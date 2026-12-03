@@ -24,6 +24,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
@@ -51,6 +52,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.dashboard.ui.Dashboard
 import de.tum.informatics.www1.artemis.native_app.feature.force_update.repository.UpdateRepository
 import de.tum.informatics.www1.artemis.native_app.feature.force_update.ui.navigateToUpdateScreen
 import de.tum.informatics.www1.artemis.native_app.feature.login.LoginScreenRoute
+import de.tum.informatics.www1.artemis.native_app.feature.login.PendingLoginDestination
 import de.tum.informatics.www1.artemis.native_app.feature.login.navigateToLogin
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.oidc.OidcAuthService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.LocalVisibleMetisContextManager
@@ -72,6 +74,9 @@ import kotlinx.coroutines.runBlocking
 import org.koin.android.ext.android.get
 import org.koin.compose.koinInject
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.flow.filterNotNull
+
+private const val IN_APP_SCHEME = "artemis"
 
 /**
  * Main and only activity used in the android app.
@@ -89,6 +94,19 @@ class MainActivity : AppCompatActivity(),
         MutableStateFlow(
             emptyList()
         )
+
+    /**
+     * A deep link received while the activity is running, e.g. from tapping a notification.
+     * The id distinguishes two requests for the same link.
+     */
+    private data class PendingDeepLink(val id: Long, val uri: Uri)
+
+    private data class WrongServerRequest(val currentHost: String, val link: Uri)
+
+    private val pendingDeepLink = MutableStateFlow<PendingDeepLink?>(null)
+    private var nextPendingDeepLinkId = 0L
+
+    private var wrongServerRequest by mutableStateOf<WrongServerRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -137,12 +155,17 @@ class MainActivity : AppCompatActivity(),
         if (oidcAuthService.handleRedirectUri(data)) {
             intent?.data = null
         }
-        val newHost = if (data != null && data.scheme == "https") data.host else null
+        // When the activity is recreated, the navigation restores its state and the link of the intent was already
+        // handled. Handling it again would replay dialogs and replace an active login.
+        val isInitialStart = savedInstanceState == null
+        val newHost = if (isInitialStart && data != null && data.scheme == "https") data.host else null
 
         val hasServerMismatch = newHost != null && newHost != currentHost
         val requiresLogin = hasServerMismatch || !isLoggedIn
 
-        var displayWrongServerDialog by mutableStateOf(hasServerMismatch)
+        if (hasServerMismatch && data != null) {
+            wrongServerRequest = WrongServerRequest(currentHost = currentHost.orEmpty(), link = data)
+        }
 
         if (hasServerMismatch || requiresLogin) {
             intent.data = null
@@ -165,38 +188,65 @@ class MainActivity : AppCompatActivity(),
 
                     LaunchedEffect(hasServerMismatch, requiresLogin) {
                         if (!hasServerMismatch && requiresLogin) {
-                            navigateToDeepLinkLogin()
+                            if (isInitialStart) {
+                                navigateToDeepLinkLogin()
+                            } else {
+                                // The restored screens require a login again, e.g. after the process was killed while
+                                // not staying logged in. An active login flow is kept, including its next destination.
+                                navController.currentBackStackEntryFlow.first()
+                                if (navController.currentDestination?.hasRoute<LoginScreenRoute>() != true) {
+                                    navController.navigateToLogin {
+                                        popUpTo(navController.graph.id) {
+                                            inclusive = true
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
                     MainActivityComposeUi(startDestination, navController)
 
-                    if (displayWrongServerDialog) {
+                    LaunchedEffect(navController) {
+                        // Deep links can only be handled once the navigation graph is set.
+                        navController.currentBackStackEntryFlow.first()
+                        pendingDeepLink.filterNotNull().collect { request ->
+                            handleDeepLinkWhileRunning(request.uri, navController)
+                            // A newer request that arrived in the meantime is kept.
+                            pendingDeepLink.compareAndSet(request, null)
+                        }
+                    }
+
+                    wrongServerRequest?.let { request ->
                         TextAlertDialog(
                             title = stringResource(id = R.string.deep_link_wrong_host_dialog_title),
                             text = stringResource(
                                 id = R.string.deep_link_wrong_host_dialog_message,
-                                currentHost.orEmpty(),
-                                newHost.orEmpty()
+                                request.currentHost,
+                                request.link.host.orEmpty()
                             ),
                             confirmButtonText = stringResource(id = R.string.deep_link_wrong_host_dialog_positive),
                             dismissButtonText = stringResource(id = R.string.deep_link_wrong_host_dialog_negative),
                             onPressPositiveButton = {
                                 lifecycleScope.launch {
-                                    if (data != null) {
-                                        unsubscribeFromNotifications(get(), get())
-                                        accountService.logout()
+                                    unsubscribeFromNotifications(get(), get())
+                                    accountService.logout()
 
-                                        val newUrl = data.scheme + "://" + data.host.orEmpty()
-                                        serverConfigurationService.updateServerUrl(newUrl)
+                                    val newUrl = request.link.scheme + "://" + request.link.host.orEmpty()
+                                    serverConfigurationService.updateServerUrl(newUrl)
 
-                                        navigateToDeepLinkLogin()
-
-                                        displayWrongServerDialog = false
+                                    navController.navigateToLogin(nextDestination = request.link.toString()) {
+                                        popUpTo(navController.graph.id) {
+                                            inclusive = true
+                                        }
                                     }
+
+                                    if (wrongServerRequest == request) wrongServerRequest = null
                                 }
                             },
-                            onDismissRequest = { displayWrongServerDialog = false }
+                            onDismissRequest = {
+                                if (wrongServerRequest == request) wrongServerRequest = null
+                            }
                         )
                     }
                 }
@@ -209,6 +259,52 @@ class MainActivity : AppCompatActivity(),
         setIntent(intent)
         if (oidcAuthService.handleRedirectUri(intent.data)) {
             intent.data = null
+            return
+        }
+
+        // MainActivity is singleTask, so a deep link that arrives while it is running, e.g. from a notification,
+        // ends up here and is not handled by the navigation on its own.
+        val uri = intent.data ?: return
+        nextPendingDeepLinkId += 1
+        pendingDeepLink.value = PendingDeepLink(id = nextPendingDeepLinkId, uri = uri)
+    }
+
+    /**
+     * Handles a deep link received while the activity is running, in the same order as on a cold start:
+     * links to another server ask to switch the server, an active login flow continues with the link afterwards,
+     * a logged in user is navigated directly and a logged out user is asked to log in first.
+     */
+    private suspend fun handleDeepLinkWhileRunning(uri: Uri, navController: NavHostController) {
+        val currentHost = serverConfigurationService.serverUrl.first().toUri().host.orEmpty()
+        when (uri.scheme) {
+            IN_APP_SCHEME -> Unit
+            "https" -> if (uri.host != currentHost) {
+                wrongServerRequest = WrongServerRequest(currentHost = currentHost, link = uri)
+                return
+            }
+
+            else -> return
+        }
+
+        // A newer supported link replaces a still open question about switching the server.
+        wrongServerRequest = null
+
+        val isLoginShown = navController.currentDestination?.hasRoute<LoginScreenRoute>() == true
+        val isLoggedIn = accountService.authenticationData.first() is AccountService.AuthenticationData.LoggedIn
+
+        when {
+            isLoginShown -> PendingLoginDestination.destination.value = uri.toString()
+            isLoggedIn -> try {
+                navController.navigate(uri)
+            } catch (_: IllegalArgumentException) {
+                // The link does not match any destination of the app.
+            }
+
+            else -> navController.navigateToLogin(nextDestination = uri.toString()) {
+                popUpTo(navController.graph.id) {
+                    inclusive = true
+                }
+            }
         }
     }
 
