@@ -31,14 +31,19 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.DeleteNotificationReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mark_as_read.MarkAsReadReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mute.MuteConversationReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.ReplyReceiver
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationText
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.toCircleShape
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -61,6 +66,10 @@ internal class CommunicationNotificationManagerImpl(
     private val dbProvider: PushCommunicationDatabaseProvider,
     private val artemisImageProvider: ArtemisImageProvider,
     private val accountDataService: AccountDataService,
+    /**
+     * Runs work that must not be bound to its caller, see [onNotificationTapped].
+     */
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : CommunicationNotificationManager, BaseNotificationManager {
 
     private val markwon by lazy { CommunicationNotificationText.createPlainTextMarkwon(context) }
@@ -189,6 +198,10 @@ internal class CommunicationNotificationManagerImpl(
                     current.second.lastOrNull()?.id == messages.lastOrNull()?.id
             if (isUnchanged) {
                 popNotification(context, notification, communication.notificationId)
+                val courseId = communication.target.courseId
+                if (courseId > 0L) {
+                    CommunicationNotificationSummary.show(context, courseId, communication.courseTitle)
+                }
             }
         }
     }
@@ -210,8 +223,14 @@ internal class CommunicationNotificationManagerImpl(
                 NotificationTargetManager.getMetisContentIntent(
                     context = context,
                     notificationTarget = communication.target
-                )
+                ) {
+                    CommunicationNotificationTap.putCommunication(this, communication.key, communication.notificationId)
+                }
             )
+            .apply {
+                val courseId = communication.target.courseId
+                if (courseId > 0L) setGroup(CommunicationNotificationSummary.groupKey(courseId))
+            }
             .setDeleteIntent(
                 constructDeletionIntent(
                     context = context,
@@ -247,21 +266,11 @@ internal class CommunicationNotificationManagerImpl(
 
 
     override suspend fun deleteCommunication(key: PushCommunicationKey, notificationId: Int?) = mutex.withLock {
-        val notificationIdToCancel = dbProvider.database.withTransaction {
-            val communication = dbProvider.pushCommunicationDao.findCommunication(key.kind, key.id)
-                ?: return@withTransaction null
-            // The communication was deleted and created again in the meantime, the new notification is kept.
-            if (notificationId != null && communication.notificationId != notificationId) return@withTransaction null
+        val communication = dbProvider.pushCommunicationDao.findCommunication(key.kind, key.id) ?: return@withLock
+        // The communication was deleted and created again in the meantime, the new notification is kept.
+        if (notificationId != null && communication.notificationId != notificationId) return@withLock
 
-            dbProvider.pushCommunicationDao.deleteCommunication(key.kind, key.id)
-            communication.notificationId
-        }
-
-        if (notificationIdToCancel != null) {
-            NotificationManagerCompat
-                .from(context)
-                .cancel(notificationIdToCancel)
-        }
+        deleteCommunicationsLocked(listOf(communication))
     }
 
     override suspend fun deleteConversationCommunications(courseId: Long, conversationId: Long) = mutex.withLock {
@@ -280,22 +289,55 @@ internal class CommunicationNotificationManagerImpl(
         }
 
     private suspend fun deleteConversationCommunicationsLocked(courseId: Long, conversationId: Long) {
-        val notificationIds = dbProvider.database.withTransaction {
+        val communications = dbProvider.pushCommunicationDao.getCommunications().filter { communication ->
+            val target = communication.target
+            target.courseId == courseId && target.conversationId == conversationId
+        }
+        deleteCommunicationsLocked(communications)
+    }
+
+    override suspend fun deleteCourseCommunications(courseId: Long) = mutex.withLock {
+        val communications = dbProvider.pushCommunicationDao.getCommunications().filter { communication ->
+            communication.target.courseId == courseId
+        }
+        deleteCommunicationsLocked(communications)
+        // Also when nothing is stored for the course anymore, the dismissed summary must not stay.
+        CommunicationNotificationSummary.cancel(context, courseId)
+    }
+
+    override fun onNotificationTapped(tap: CommunicationNotificationTap.Tap) {
+        scope.launch {
+            when (tap) {
+                is CommunicationNotificationTap.Tap.Communication -> deleteCommunication(tap.key, tap.notificationId)
+                is CommunicationNotificationTap.Tap.Course -> deleteCourseCommunications(tap.courseId)
+            }
+        }
+    }
+
+    /**
+     * Deletes the communications, clears their notifications and the summaries of courses without notifications.
+     */
+    private suspend fun deleteCommunicationsLocked(communications: List<PushCommunicationEntity>) {
+        if (communications.isEmpty()) return
+
+        val remainingCommunications = dbProvider.database.withTransaction {
+            communications.forEach { communication ->
+                dbProvider.pushCommunicationDao.deleteCommunication(communication.kind, communication.parentId)
+            }
             dbProvider.pushCommunicationDao.getCommunications()
-                .filter { communication ->
-                    val target = communication.target
-                    target.courseId == courseId && target.conversationId == conversationId
-                }
-                .map { communication ->
-                    dbProvider.pushCommunicationDao.deleteCommunication(communication.kind, communication.parentId)
-                    communication.notificationId
-                }
         }
 
         val notificationManager = NotificationManagerCompat.from(context)
-        notificationIds.forEach { notificationId ->
-            notificationManager.cancel(notificationId)
+        communications.forEach { communication ->
+            notificationManager.cancel(communication.notificationId)
         }
+
+        val coursesWithNotifications = remainingCommunications.map { it.target.courseId }.toSet()
+        communications
+            .map { it.target.courseId }
+            .filter { courseId -> courseId > 0L && courseId !in coursesWithNotifications }
+            .toSet()
+            .forEach { courseId -> CommunicationNotificationSummary.cancel(context, courseId) }
     }
 
     private fun buildMessagingStyle(

@@ -64,6 +64,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visibleme
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKey
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKind
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
 import de.tum.informatics.www1.artemis.native_app.feature.push.unsubscribeFromNotifications
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -114,6 +115,11 @@ class MainActivity : AppCompatActivity(),
 
         // Must happen before anything reads the intent, the navigation also handles the deep link of the intent itself.
         intent?.let { it.data = IncomingLinkNormalizer.normalize(it.data) }
+
+        // A recreated activity already handled the tap of its notification.
+        if (savedInstanceState == null) {
+            CommunicationNotificationTap.consume(intent)?.let(communicationNotificationManager::onNotificationTapped)
+        }
 
         // When the user is logged in, immediately display the course overview.
         val startDestination = runBlocking {
@@ -257,6 +263,7 @@ class MainActivity : AppCompatActivity(),
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        CommunicationNotificationTap.consume(intent)?.let(communicationNotificationManager::onNotificationTapped)
         if (oidcAuthService.handleRedirectUri(intent.data)) {
             intent.data = null
             return
