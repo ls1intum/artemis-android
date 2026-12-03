@@ -16,7 +16,6 @@ import coil3.request.ErrorResult
 import coil3.request.SuccessResult
 import coil3.toBitmap
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
-import de.tum.informatics.www1.artemis.native_app.core.common.markdown.ArtemisMarkdownTransformer
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ArtemisNotificationManager
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
@@ -35,6 +34,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mark_as_read.MarkAsReadReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mute.MuteConversationReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.ReplyReceiver
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationText
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.toCircleShape
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +57,8 @@ internal class CommunicationNotificationManagerImpl(
     private val artemisImageProvider: ArtemisImageProvider,
     private val accountDataService: AccountDataService,
 ) : CommunicationNotificationManager, BaseNotificationManager {
+
+    private val markwon by lazy { CommunicationNotificationText.createPlainTextMarkwon(context) }
 
     val mutableFlags: Int
         get() = if (Build.VERSION.SDK_INT >= 31) {
@@ -297,7 +299,7 @@ internal class CommunicationNotificationManagerImpl(
             style.addMessage(
                 NotificationCompat.MessagingStyle.Message(
                     getChannelManagementText(communication)
-                        ?: ArtemisMarkdownTransformer.Default.transformMarkdown(message.text),
+                        ?: CommunicationNotificationText.toPlainText(message.text, markwon),
                     message.date.toEpochMilliseconds(),
                     Person.Builder()
                         .setIcon(icon)
@@ -312,20 +314,7 @@ internal class CommunicationNotificationManagerImpl(
             else -> true
         }
 
-        val isThread = communication.notificationType is ReplyPostCommunicationNotificationType
-        style.conversationTitle = if (isThread) {
-            context.getString(
-                R.string.conversation_title_conversation_thread,
-                communication.courseTitle,
-                communication.containerTitle
-            )
-        } else {
-            context.getString(
-                R.string.conversation_title_conversation,
-                communication.courseTitle,
-                communication.containerTitle
-            )
-        }
+        style.conversationTitle = CommunicationNotificationText.conversationTitle(context, communication)
 
         return@runBlocking style
     }
