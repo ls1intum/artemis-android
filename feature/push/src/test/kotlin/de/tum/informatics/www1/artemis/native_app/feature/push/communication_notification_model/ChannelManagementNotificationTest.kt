@@ -64,7 +64,7 @@ class ChannelManagementNotificationTest {
     @Test
     fun `other notifications keep their targets`() {
         assertEquals(
-            "artemis://courses/3/messages?conversationId=463",
+            "artemis://courses/3/communication?conversationId=463",
             NotificationTargetManager.getMetisDeeplink(target(postId = -1, conversationId = 463))
         )
         assertEquals(

@@ -1,10 +1,9 @@
 package de.tum.informatics.www1.artemis.native_app.android.ui
 
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
-import androidx.navigation.navOptions
 import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.ui.courseNotificationScreen
 import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.ui.navigateToCourseNotification
 import de.tum.informatics.www1.artemis.native_app.feature.courseregistration.courseRegistration
@@ -77,20 +76,7 @@ fun NavGraphBuilder.rootNavGraph(
                     }
                 }
             } else {
-                try {
-                    navController.navigate(
-                        Uri.parse(deepLink),
-                        navOptions {
-                            popUpTo<LoginScreenRoute>()
-                        }
-                    )
-                } catch (_: IllegalArgumentException) {
-                    navController.navigateToDashboard {
-                        popUpTo(navController.graph.id) {
-                            inclusive = true
-                        }
-                    }
-                }
+                navController.navigateToContinuationAfterLogin(deepLink)
             }
         },
         onRequestOpenSettings = {
@@ -188,4 +174,21 @@ fun NavGraphBuilder.rootNavGraph(
         navController = navController
     )
 
+}
+
+/**
+ * Opens the link that the login was started for on top of the dashboard, so that going back from it ends on the
+ * dashboard instead of the login screen.
+ */
+private fun NavController.navigateToContinuationAfterLogin(deepLink: String) {
+    navigateToDashboard {
+        popUpTo(graph.id) {
+            inclusive = true
+        }
+    }
+    try {
+        navigate(deepLink.toUri())
+    } catch (_: IllegalArgumentException) {
+        // The link does not match any destination of the app, the dashboard stays open.
+    }
 }
