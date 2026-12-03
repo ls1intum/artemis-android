@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -108,6 +109,8 @@ internal class CommunicationNotificationManagerImpl(
      * Those groups cannot be extended correctly anymore and their tap target and reply action point to the reply.
      * They are removed once, before the first notification is stored with the corrected grouping.
      */
+    // commit() instead of apply(): the flag must be stored before the new notification is inserted.
+    @SuppressLint("ApplySharedPref")
     private suspend fun cleanUpLegacyReplyGroupsOnce() {
         val preferences = context.getSharedPreferences(MIGRATION_PREFERENCES, Context.MODE_PRIVATE)
         if (preferences.getBoolean(KEY_REPLY_GROUPS_BY_ROOT_POST, false)) return
