@@ -40,6 +40,8 @@ import kotlinx.coroutines.withContext
 import kotlin.time.Instant
 
 private const val TAG = "CommunicationNotificationManagerImpl"
+private const val MIGRATION_PREFERENCES = "push_communication_migrations"
+private const val KEY_REPLY_GROUPS_BY_ROOT_POST = "reply_groups_by_root_post_v1"
 
 /**
  * Handles communication notifications and pops them as communication style push notifications.
@@ -60,8 +62,10 @@ internal class CommunicationNotificationManagerImpl(
     override suspend fun popNotification(
         artemisNotification: ArtemisNotification<CommunicationNotificationType>
     ) {
+        cleanUpLegacyReplyGroupsOnce()
+
         var isPostFromAppUser = false
-        val (communication, messages) = dbProvider.database.withTransaction {
+        val stored = dbProvider.database.withTransaction {
             val parentId = dbProvider.pushCommunicationDao.insertNotification(
                 artemisNotification = artemisNotification,
                 generateNotificationId = {
@@ -71,7 +75,7 @@ internal class CommunicationNotificationManagerImpl(
                     isPostFromAppUser = content.authorId == getClientId().toString()
                     isPostFromAppUser
                 }
-            )
+            ) ?: return@withTransaction null
 
             val communication = dbProvider.pushCommunicationDao.getCommunication(parentId)
 
@@ -81,6 +85,10 @@ internal class CommunicationNotificationManagerImpl(
 
             communication to messages
         }
+
+        // The notification was skipped, e.g. because it could not be parsed or was created by the app user.
+        if (stored == null) return
+        val (communication, messages) = stored
 
         // Without this check, we would pop previous notifications in the following scenario:
         // 1. App user creates post1.
@@ -93,6 +101,34 @@ internal class CommunicationNotificationManagerImpl(
 
         if (messages.isEmpty()) return
         popCommunicationNotification(communication, messages)
+    }
+
+    /**
+     * Older app versions grouped reply notifications by the id of the reply instead of the id of the thread's root post.
+     * Those groups cannot be extended correctly anymore and their tap target and reply action point to the reply.
+     * They are removed once, before the first notification is stored with the corrected grouping.
+     */
+    private suspend fun cleanUpLegacyReplyGroupsOnce() {
+        val preferences = context.getSharedPreferences(MIGRATION_PREFERENCES, Context.MODE_PRIVATE)
+        if (preferences.getBoolean(KEY_REPLY_GROUPS_BY_ROOT_POST, false)) return
+
+        val legacyNotificationIds = dbProvider.database.withTransaction {
+            val legacyCommunications = dbProvider.pushCommunicationDao.getCommunicationsOfTypes(
+                ReplyPostCommunicationNotificationType.entries.map { it.name }
+            )
+            legacyCommunications.forEach { communication ->
+                dbProvider.pushCommunicationDao.deleteCommunication(communication.parentId)
+            }
+            legacyCommunications.map { it.notificationId }
+        }
+
+        val notificationManager = NotificationManagerCompat.from(context)
+        legacyNotificationIds.forEach { notificationId ->
+            notificationManager.cancel(notificationId)
+        }
+
+        // Persisted synchronously, so that a new notification can never be removed by a later cleanup.
+        preferences.edit().putBoolean(KEY_REPLY_GROUPS_BY_ROOT_POST, true).commit()
     }
 
     private suspend fun getClientId(): Long? {
