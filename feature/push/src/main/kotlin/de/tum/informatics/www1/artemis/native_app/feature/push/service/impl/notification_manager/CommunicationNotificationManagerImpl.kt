@@ -45,6 +45,7 @@ import kotlin.time.Instant
 private const val TAG = "CommunicationNotificationManagerImpl"
 private const val MIGRATION_PREFERENCES = "push_communication_migrations"
 private const val KEY_CHANNEL_MANAGEMENT_GROUPS_PER_EVENT = "channel_management_groups_per_event_v1"
+private const val KEY_REPLY_GROUPS_BY_ROOT_POST = "reply_groups_by_root_post_v1"
 
 /**
  * Handles communication notifications and pops them as communication style push notifications.
@@ -66,6 +67,7 @@ internal class CommunicationNotificationManagerImpl(
         artemisNotification: ArtemisNotification<CommunicationNotificationType>
     ) {
         cleanUpLegacyChannelManagementGroupsOnce()
+        cleanUpLegacyReplyGroupsOnce()
 
         var isPostFromAppUser = false
         val stored = dbProvider.database.withTransaction {
@@ -132,6 +134,36 @@ internal class CommunicationNotificationManagerImpl(
 
         // Persisted synchronously, so that a new notification can never be removed by a later cleanup.
         preferences.edit().putBoolean(KEY_CHANNEL_MANAGEMENT_GROUPS_PER_EVENT, true).commit()
+    }
+
+    /**
+     * Older app versions grouped reply notifications by the id of the reply instead of the id of the thread's root post.
+     * Those groups cannot be extended correctly anymore and their tap target and reply action point to the reply.
+     * They are removed once, before the first notification is stored with the corrected grouping.
+     */
+    // commit() instead of apply(): the flag must be stored before the new notification is inserted.
+    @SuppressLint("ApplySharedPref")
+    private suspend fun cleanUpLegacyReplyGroupsOnce() {
+        val preferences = context.getSharedPreferences(MIGRATION_PREFERENCES, Context.MODE_PRIVATE)
+        if (preferences.getBoolean(KEY_REPLY_GROUPS_BY_ROOT_POST, false)) return
+
+        val legacyNotificationIds = dbProvider.database.withTransaction {
+            val legacyCommunications = dbProvider.pushCommunicationDao.getCommunicationsOfTypes(
+                ReplyPostCommunicationNotificationType.entries.map { it.name }
+            )
+            legacyCommunications.forEach { communication ->
+                dbProvider.pushCommunicationDao.deleteCommunication(communication.parentId)
+            }
+            legacyCommunications.map { it.notificationId }
+        }
+
+        val notificationManager = NotificationManagerCompat.from(context)
+        legacyNotificationIds.forEach { notificationId ->
+            notificationManager.cancel(notificationId)
+        }
+
+        // Persisted synchronously, so that a new notification can never be removed by a later cleanup.
+        preferences.edit().putBoolean(KEY_REPLY_GROUPS_BY_ROOT_POST, true).commit()
     }
 
     private suspend fun getClientId(): Long? {
