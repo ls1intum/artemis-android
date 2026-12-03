@@ -57,7 +57,10 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visibleme
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContext
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContextManager
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContextReporter
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisiblePostList
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleStandalonePostDetails
+import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKey
+import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKind
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.unsubscribeFromNotifications
 import kotlinx.coroutines.delay
@@ -305,12 +308,22 @@ class MainActivity : AppCompatActivity(),
     }
 
     private fun cancelCommunicationNotifications(visibleMetisContext: VisibleMetisContext) {
-        if (visibleMetisContext is VisibleStandalonePostDetails) {
-            val parentId = visibleMetisContext.postId
-
-            lifecycleScope.launch {
-                communicationNotificationManager.deleteCommunication(parentId)
+        when (visibleMetisContext) {
+            is VisibleStandalonePostDetails -> lifecycleScope.launch {
+                communicationNotificationManager.deleteCommunication(
+                    PushCommunicationKey(PushCommunicationKind.THREAD, visibleMetisContext.postId)
+                )
             }
+
+            // The conversation is open, so all of its notifications are cleared, including those of its threads.
+            is VisiblePostList -> lifecycleScope.launch {
+                communicationNotificationManager.deleteConversationCommunications(
+                    courseId = visibleMetisContext.metisContext.courseId,
+                    conversationId = visibleMetisContext.metisContext.conversationId
+                )
+            }
+
+            else -> Unit
         }
     }
 

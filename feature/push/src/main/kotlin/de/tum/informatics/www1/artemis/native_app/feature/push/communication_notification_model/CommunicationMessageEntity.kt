@@ -12,13 +12,14 @@ import kotlin.time.Instant
     foreignKeys = [
         ForeignKey(
             entity = PushCommunicationEntity::class,
-            parentColumns = ["parent_id"],
-            childColumns = ["communication_parent_id"],
+            parentColumns = ["kind", "parent_id"],
+            childColumns = ["communication_kind", "communication_parent_id"],
             onDelete = ForeignKey.CASCADE
         )
     ],
     indices = [
         Index(
+            "communication_kind",
             "communication_parent_id",
             name = "i_communication_parent_id_communication_type"
         )
@@ -28,6 +29,8 @@ data class CommunicationMessageEntity(
     @PrimaryKey(autoGenerate = true)
     @ColumnInfo(name = "id")
     val id: Long = 0,
+    @ColumnInfo(name = "communication_kind")
+    val communicationKind: PushCommunicationKind,
     @ColumnInfo(name = "communication_parent_id")
     val communicationParentId: Long,
     @ColumnInfo(name = "text")

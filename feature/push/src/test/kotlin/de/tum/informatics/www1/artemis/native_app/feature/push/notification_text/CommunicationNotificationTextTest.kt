@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.CommunicationNotificationPlaceholderContent
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationEntity
+import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKind
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ReplyPostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationText
@@ -161,6 +162,36 @@ class CommunicationNotificationTextTest {
     }
 
     @Test
+    fun `mention in a top-level message is not titled as a reply`() {
+        val title = CommunicationNotificationText.conversationTitle(
+            context,
+            communication(
+                type = ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION.name,
+                containerTitle = "random",
+                conversationType = null,
+                kind = PushCommunicationKind.CONVERSATION
+            )
+        )
+
+        assertEquals("Test Course/random", title)
+    }
+
+    @Test
+    fun `mention in a reply is titled as a reply`() {
+        val title = CommunicationNotificationText.conversationTitle(
+            context,
+            communication(
+                type = ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION.name,
+                containerTitle = "random",
+                conversationType = null,
+                kind = PushCommunicationKind.THREAD
+            )
+        )
+
+        assertEquals("Re: Test Course/random", title)
+    }
+
+    @Test
     fun `announcement without title has no leading line break`() {
         val content = CommunicationNotificationPlaceholderContent.fromNotificationsPlaceholders(
             type = StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION,
@@ -188,7 +219,17 @@ class CommunicationNotificationTextTest {
         assertEquals(expected, plainText(markdown))
     }
 
-    private fun communication(type: String, containerTitle: String?, conversationType: String?) = PushCommunicationEntity(
+    private fun communication(
+        type: String,
+        containerTitle: String?,
+        conversationType: String?,
+        kind: PushCommunicationKind = if (type == ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION.name) {
+            PushCommunicationKind.THREAD
+        } else {
+            PushCommunicationKind.CONVERSATION
+        }
+    ) = PushCommunicationEntity(
+        kind = kind,
         parentId = 1,
         notificationId = 1,
         notificationTypeString = type,

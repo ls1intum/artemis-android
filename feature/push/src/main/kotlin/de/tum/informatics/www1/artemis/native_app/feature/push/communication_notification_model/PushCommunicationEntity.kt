@@ -9,14 +9,16 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import kotlinx.serialization.json.Json
 
 /**
- * A communication grouping for push notifications.
- * [parentId] is the id of the standalone post
+ * A communication grouping for push notifications, shown as one Android notification.
+ * [kind] and [parentId] form the [PushCommunicationKey].
  */
 @Entity(
     tableName = "push_communication",
-    primaryKeys = ["parent_id"]
+    primaryKeys = ["kind", "parent_id"]
 )
 data class PushCommunicationEntity(
+    @ColumnInfo(name = "kind")
+    val kind: PushCommunicationKind,
     @ColumnInfo(name = "parent_id")
     val parentId: Long,
     @ColumnInfo(name = "notification_id")
@@ -41,6 +43,9 @@ data class PushCommunicationEntity(
             ignoreUnknownKeys = true
         }
     }
+
+    val key: PushCommunicationKey
+        get() = PushCommunicationKey(kind, parentId)
 
     val conversationType: CommunicationNotificationConversationType?
         get() = conversationTypeString?.let { CommunicationNotificationConversationType.fromRawValue(it) }
