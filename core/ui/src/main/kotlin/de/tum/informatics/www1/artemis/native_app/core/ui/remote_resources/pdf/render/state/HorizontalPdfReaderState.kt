@@ -18,12 +18,18 @@ class HorizontalPdfReaderState(
                     state.pdfFile.url,
                     state.pdfFile.authToken,
                     state.pdfFile.filename,
+                    state.pdfFile.serverUrl,
                     state.isZoomEnabled
                 )
             },
             restore = { restoredList ->
-                val pdfFile = PdfFile(restoredList[0] as String, restoredList[1] as String, restoredList[2] as String)
-                val isZoomEnabled = restoredList[3] as Boolean
+                val pdfFile = PdfFile(
+                    url = restoredList[0] as String,
+                    authToken = restoredList[1] as String,
+                    filename = restoredList[2] as String,
+                    serverUrl = restoredList[3] as String,
+                )
+                val isZoomEnabled = restoredList[4] as Boolean
 
                 HorizontalPdfReaderState(
                     pdfFile = pdfFile,

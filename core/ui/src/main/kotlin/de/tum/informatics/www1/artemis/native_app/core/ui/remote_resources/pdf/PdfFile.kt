@@ -14,10 +14,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.core.content.ContextCompat.getString
 import androidx.core.content.FileProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
+import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.AuthCookieUtil
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.BaseFile
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.render.PdfRendering
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.render.state.PdfReaderState
-import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -32,12 +32,16 @@ import java.io.File
  * @property url The URL of the PDF file.
  * @property authToken The authentication token used for downloading the file.
  * @property filename The name of the file.
+ * @property serverUrl The origin we are authenticated against; the JWT
+ *   cookie is attached only when [url]'s hop matches this origin (see
+ *   [AuthCookieUtil.authCookieInterceptor]).
  */
 class PdfFile(
     override val url: String,
     override val authToken: String,
-    override val filename: String
-): BaseFile(authToken, filename, url) {
+    override val filename: String,
+    override val serverUrl: String,
+): BaseFile(authToken, filename, url, serverUrl) {
 
     fun load(
         coroutineScope: CoroutineScope,
@@ -47,10 +51,15 @@ class PdfFile(
         height: Int,
         portrait: Boolean
     ) {
-        val client = OkHttpClient()
+        val client = OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .addNetworkInterceptor(
+                AuthCookieUtil.authCookieInterceptor(authToken, serverUrl)
+            )
+            .build()
         val request = Request.Builder()
             .url(url)
-            .header(HttpHeaders.Cookie, "jwt=$authToken")
             .build()
 
         runCatching {
@@ -79,6 +88,7 @@ class PdfFile(
                         if (!response.isSuccessful) {
                             state.mError = Exception("Failed to download PDF: ${response.code}")
                             Log.e("PdfView", "Failed to download PDF: ${response.code}")
+                            return@launch
                         }
 
                         val byteStream = response.body?.byteStream()

@@ -53,6 +53,11 @@ class ArtemisImageProviderStub : ArtemisImageProvider {
     }
 
     @Composable
+    override fun rememberArtemisCoil3ImageLoader(): ImageLoader {
+        return ImageLoader(LocalContext.current)
+    }
+
+    @Composable
     override fun rememberArtemisImageLoader(): coil.ImageLoader {
         return coil.ImageLoader(LocalContext.current)
     }

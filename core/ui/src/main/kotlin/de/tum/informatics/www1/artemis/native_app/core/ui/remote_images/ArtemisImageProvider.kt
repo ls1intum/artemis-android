@@ -15,8 +15,12 @@ import coil3.request.ImageResult
 val LocalArtemisImageProvider = compositionLocalOf<ArtemisImageProvider> { EmptyArtemisImageProvider() }
 
 /**
- * Provides a way to load images from the Artemis server. This interface implementation takes care
- * of authentication and the applicable Artemis server URL.
+ * Provides a way to load images from the Artemis server. Implementations
+ * take care of authentication and the applicable Artemis server URL.
+ *
+ * The Compose helpers for painters intentionally go through the paired
+ * [rememberArtemisCoil3ImageLoader] rather than Coil3's `SingletonImageLoader`,
+ * because only the paired loader has the JWT-cookie policy installed.
  */
 interface ArtemisImageProvider {
 
@@ -33,17 +37,35 @@ interface ArtemisImageProvider {
     @Composable
     fun rememberArtemisAsyncImagePainter(
         imagePath: String,
-    ): AsyncImagePainter = rememberAsyncImagePainter(model = rememberArtemisImageRequest(imagePath))
+    ): AsyncImagePainter = rememberAsyncImagePainter(
+        model = rememberArtemisImageRequest(imagePath),
+        imageLoader = rememberArtemisCoil3ImageLoader(),
+    )
 
     @Composable
     fun rememberArtemisImageRequestByUrl(imageUrl: String): ImageRequest
 
     @Composable
     fun rememberArtemisAsyncImagePainterByUrl(imageUrl: String): AsyncImagePainter =
-        rememberAsyncImagePainter(model = rememberArtemisImageRequestByUrl(imageUrl))
+        rememberAsyncImagePainter(
+            model = rememberArtemisImageRequestByUrl(imageUrl),
+            imageLoader = rememberArtemisCoil3ImageLoader(),
+        )
 
+    /**
+     * Coil3 [coil3.ImageLoader] whose OkHttp client enforces the
+     * JWT-cookie origin policy. Pair this with
+     * [rememberArtemisImageRequest] / [rememberArtemisImageRequestByUrl]
+     * when calling `rememberAsyncImagePainter` yourself.
+     */
     @Composable
-    fun rememberArtemisImageLoader() : ImageLoader
+    fun rememberArtemisCoil3ImageLoader(): coil3.ImageLoader
+
+    /**
+     * Coil2 [ImageLoader] carrying the same policy. Markwon consumes this.
+     */
+    @Composable
+    fun rememberArtemisImageLoader(): ImageLoader
 }
 
 private class EmptyArtemisImageProvider : ArtemisImageProvider {
@@ -67,8 +89,12 @@ private class EmptyArtemisImageProvider : ArtemisImageProvider {
     }
 
     @Composable
+    override fun rememberArtemisCoil3ImageLoader(): coil3.ImageLoader {
+        return coil3.ImageLoader(LocalContext.current)
+    }
+
+    @Composable
     override fun rememberArtemisImageRequestByUrl(imageUrl: String): ImageRequest {
         return ImageRequest.Builder(LocalContext.current).build()
     }
 }
-

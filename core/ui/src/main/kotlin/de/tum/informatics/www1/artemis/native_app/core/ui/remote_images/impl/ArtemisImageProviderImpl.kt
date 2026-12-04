@@ -34,10 +34,13 @@ class ArtemisImageProviderImpl(
         val request = imageProvider.createImageRequest(
             context = context,
             imageUrl = imageUrl,
-            authorizationToken = artemisContext.authTokenOrEmptyString,
         )
 
-        val loader = coil3.ImageLoader(context)
+        val loader = imageProvider.createCoil3ImageLoader(
+            context = context,
+            authorizationToken = artemisContext.authTokenOrEmptyString,
+            serverUrl = artemisContext.serverUrl,
+        )
         return loader.execute(request)
     }
 
@@ -49,31 +52,37 @@ class ArtemisImageProviderImpl(
             .appendPathSegments(*Api.Core.Files.path)
             .appendPathSegments(imagePath)
             .buildString()
-        val authToken = artemisContext.authTokenOrEmptyString
         val context = LocalContext.current
 
-        return remember(imageUrl, authToken) {
+        return remember(imageUrl) {
             imageProvider.createImageRequest(
                 context = context,
                 imageUrl = imageUrl,
-                authorizationToken = authToken,
             )
         }
     }
 
     @Composable
     override fun rememberArtemisImageRequestByUrl(imageUrl: String): ImageRequest {
-        val artemisContext by artemisContextProvider.collectArtemisContextAsState()
-
-        val authToken = artemisContext.authTokenOrEmptyString
         val context = LocalContext.current
 
-        return remember(imageUrl, authToken) {
+        return remember(imageUrl) {
             imageProvider.createImageRequest(
                 context = context,
                 imageUrl = imageUrl,
-                authorizationToken = authToken,
             )
+        }
+    }
+
+    @Composable
+    override fun rememberArtemisCoil3ImageLoader(): coil3.ImageLoader {
+        val artemisContext by artemisContextProvider.collectArtemisContextAsState()
+        val authorizationToken = artemisContext.authTokenOrEmptyString
+        val serverUrl = artemisContext.serverUrl
+        val context = LocalContext.current
+
+        return remember(authorizationToken, serverUrl) {
+            imageProvider.createCoil3ImageLoader(context, authorizationToken, serverUrl)
         }
     }
 
@@ -81,10 +90,11 @@ class ArtemisImageProviderImpl(
     override fun rememberArtemisImageLoader(): ImageLoader {
         val artemisContext by artemisContextProvider.collectArtemisContextAsState()
         val authorizationToken = artemisContext.authTokenOrEmptyString
+        val serverUrl = artemisContext.serverUrl
         val context = LocalContext.current
 
-        return remember(authorizationToken) {
-            imageProvider.createCoil2ImageLoader(context, authorizationToken)
+        return remember(authorizationToken, serverUrl) {
+            imageProvider.createCoil2ImageLoader(context, authorizationToken, serverUrl)
         }
     }
 }
