@@ -54,6 +54,8 @@ class VerticalPdfReaderState(
                 )
             },
             restore = { restoredList ->
+                // State saved in the previous format has no server url, start fresh instead.
+                if (restoredList.size < 7) return@listSaver null
                 VerticalPdfReaderState(
                     PdfFile(restoredList[0] as String, restoredList[1] as String, restoredList[2] as String, restoredList[6] as String),
                     restoredList[3] as Boolean,

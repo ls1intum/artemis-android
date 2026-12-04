@@ -3,11 +3,13 @@ package de.tum.informatics.www1.artemis.native_app.core.ui.remote_images
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import java.util.concurrent.TimeUnit
 import org.junit.Before
 import org.junit.Test
 import org.junit.experimental.categories.Category
@@ -86,10 +88,10 @@ class ServerCookieTest {
         server.enqueue(redirectTo(otherServer.url("/target").toString()))
         otherServer.enqueue(MockResponse.Builder().code(200).build())
 
-        execute(server.url("/start").toString())
+        assertEquals(200, execute(server.url("/start").toString()))
 
-        assertEquals("jwt=token", server.takeRequest().headers["Cookie"])
-        assertNull(otherServer.takeRequest().headers["Cookie"])
+        assertEquals("jwt=token", takeRequest(server).headers["Cookie"])
+        assertNull(takeRequest(otherServer).headers["Cookie"])
     }
 
     @Test
@@ -97,11 +99,27 @@ class ServerCookieTest {
         server.enqueue(redirectTo(server.url("/target").toString()))
         server.enqueue(MockResponse.Builder().code(200).build())
 
-        execute(server.url("/start").toString())
+        assertEquals(200, execute(server.url("/start").toString()))
 
-        assertEquals("jwt=token", server.takeRequest().headers["Cookie"])
-        assertEquals("jwt=token", server.takeRequest().headers["Cookie"])
+        assertEquals("jwt=token", takeRequest(server).headers["Cookie"])
+        assertEquals("jwt=token", takeRequest(server).headers["Cookie"])
     }
+
+    @Test
+    fun `test GIVEN redirects via another origin back to the initial origin WHEN following them THEN the other origin gets no cookie`() {
+        server.enqueue(redirectTo(otherServer.url("/via").toString()))
+        otherServer.enqueue(redirectTo(server.url("/target").toString()))
+        server.enqueue(MockResponse.Builder().code(200).build())
+
+        assertEquals(200, execute(server.url("/start").toString()))
+
+        assertEquals("jwt=token", takeRequest(server).headers["Cookie"])
+        assertNull(takeRequest(otherServer).headers["Cookie"])
+        takeRequest(server)
+    }
+
+    private fun takeRequest(mockServer: MockWebServer): RecordedRequest =
+        requireNotNull(mockServer.takeRequest(5, TimeUnit.SECONDS)) { "No request within 5 seconds" }
 
     private fun redirectTo(location: String): MockResponse =
         MockResponse.Builder()
@@ -109,7 +127,7 @@ class ServerCookieTest {
             .addHeader("Location", location)
             .build()
 
-    private fun execute(url: String) {
+    private fun execute(url: String): Int {
         val client = OkHttpClient.Builder()
             .addNetworkInterceptor(CrossOriginCookieInterceptor)
             .build()
@@ -117,6 +135,6 @@ class ServerCookieTest {
             .url(url)
             .header("Cookie", "jwt=$token")
             .build()
-        client.newCall(request).execute().close()
+        return client.newCall(request).execute().use { it.code }
     }
 }
