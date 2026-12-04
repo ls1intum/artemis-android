@@ -18,7 +18,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "y-protocols": "1.0.7",
-    "yjs": "13.6.30"
+    "yjs": "13.6.33"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",
