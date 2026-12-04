@@ -22,4 +22,9 @@ class LectureReferenceMarkdownTest {
         assertTrue(text, text.contains("%3Fversion%3D3"))
         assertFalse(text, text.contains("[/lecture-unit]"))
     }
+    @Test fun parenthesisedLabelKeepsStableSlideIdentifier() {
+        val text = transformer.transformMarkdown("[slide]Intro (Part 1) Slide 3(#123)[/slide]")
+        assertTrue(text, text.contains("[Intro (Part 1) Slide 3]"))
+        assertTrue(text, text.contains("referenceType=slide&reference=%23123"))
+    }
 }
