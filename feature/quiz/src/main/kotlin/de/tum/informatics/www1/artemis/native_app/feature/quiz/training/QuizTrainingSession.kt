@@ -210,6 +210,7 @@ internal class QuizTrainingSession(private val api: QuizTrainingApi) {
                 current = q,
                 draft = TrainingDraft(),
                 evaluation = null,
+                submitRejected = false,
                 stage =
                     if (needsConfirm) TrainingStage.UNRATED_CONFIRMATION
                     else TrainingStage.ANSWERING,
@@ -256,7 +257,11 @@ internal class QuizTrainingSession(private val api: QuizTrainingApi) {
         val question =
             state.value.current?.quizQuestionWithSolutionDTO as? ShortAnswerQuizQuestion ?: return
         if (question.spots.none { it.spotNr == spot && it.id != null }) return
-        change { it.copy(draft = it.draft.copy(texts = it.draft.texts + (spot to text))) }
+        change {
+            it.copy(
+                draft = it.draft.copy(texts = it.draft.texts + (spot to capTrainingShortAnswer(text)))
+            )
+        }
     }
 
     fun moveItem(item: Long, drop: Long) {
@@ -317,7 +322,7 @@ internal class QuizTrainingSession(private val api: QuizTrainingApi) {
         val q = state.value.current ?: return
         val payload = frozen ?: return
         val gen = generation
-        change { it.copy(stage = TrainingStage.SUBMITTING) }
+        change { it.copy(stage = TrainingStage.SUBMITTING, submitRejected = false) }
         try {
             val evaluated = api.submit(q, payload)
             if (
@@ -336,7 +341,12 @@ internal class QuizTrainingSession(private val api: QuizTrainingApi) {
                 )
             }
         } catch (e: Exception) {
-            handle(e, gen) { it.copy(stage = TrainingStage.UNCERTAIN) }
+            if (e !is CancellationException && gen == generation && isAnswerRejected(e)) {
+                // A definitive refusal (e.g. 400 for a too long text, 404 for an ineligible question)
+                // means the answer was not accepted: unfreeze it so it can be edited or skipped.
+                frozen = null
+                change { it.copy(stage = TrainingStage.ANSWERING, submitRejected = true) }
+            } else handle(e, gen) { it.copy(stage = TrainingStage.UNCERTAIN) }
         }
     }
 
@@ -381,6 +391,15 @@ internal class QuizTrainingSession(private val api: QuizTrainingApi) {
             change { it.copy(stage = TrainingStage.SUMMARY, exhausted = true) }
         }
     }
+
+    /**
+     * Any 4xx except the session failures (401, 403) and the transient ones (408, 429) tells us the server
+     * did not accept the answer. Network errors, timeouts and 5xx stay uncertain.
+     */
+    private fun isAnswerRejected(e: Exception): Boolean =
+        e is StudentReviewHttpException &&
+            e.status in 400..499 &&
+            e.status !in listOf(401, 403, 408, 429)
 
     private fun handle(e: Exception, gen: Int, failure: (TrainingState) -> TrainingState) {
         if (e is CancellationException) throw e

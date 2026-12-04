@@ -11,6 +11,8 @@ internal class QuizTrainingViewModel(
     provider: KtorProvider,
     contextProvider: ArtemisContextProvider,
 ) : ViewModel() {
+    // The screen only creates this view model once the login state has been restored (see quizTraining()),
+    // so the session captured here is the one it was opened with.
     val captured = contextProvider.stateFlow.value as? ArtemisContext.LoggedIn
     val session =
         QuizTrainingSession(

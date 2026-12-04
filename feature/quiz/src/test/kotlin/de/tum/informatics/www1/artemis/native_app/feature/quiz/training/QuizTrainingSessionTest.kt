@@ -1,6 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.feature.quiz.training
 
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.data.service.StudentReviewHttpException
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.quiz.*
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission.quiz.*
 import kotlinx.coroutines.*
@@ -18,6 +19,7 @@ class QuizTrainingSessionTest {
         var pages = ArrayDeque<TrainingPage>()
         var failPage = false
         var failSubmit = false
+        var submitError: Exception? = null
         var waitSubmit: CompletableDeferred<Unit>? = null
 
         var waitOverview: CompletableDeferred<Unit>? = null
@@ -59,6 +61,7 @@ class QuizTrainingSessionTest {
         ): SubmittedAnswer {
             submissions += payload
             waitSubmit?.await()
+            submitError?.let { throw it }
             if (failSubmit) error("confirmation lost")
             return MultipleChoiceSubmittedAnswer(
                 quizQuestion = question.quizQuestionWithSolutionDTO,
@@ -321,11 +324,21 @@ class QuizTrainingSessionTest {
     @Test
     fun `unsupported question can be skipped without submitting an answer`() = runBlocking {
         val api = Api()
-        api.pages += page(question(1), question(2))
+        val unsupported =
+            TrainingQuestion(
+                MultipleChoiceQuizQuestion(id = 1, answerOptions = emptyList()),
+                true,
+                listOf(80, 90),
+                false,
+            )
+        assertFalse(trainingQuestionSupported(unsupported.quizQuestionWithSolutionDTO))
+        api.pages += page(unsupported, question(2))
         val s = QuizTrainingSession(api)
         s.start()
+        assertEquals(1L, s.state.value.current!!.quizQuestionWithSolutionDTO.id)
         s.skipQuestion()
         assertEquals(2L, s.state.value.current!!.quizQuestionWithSolutionDTO.id)
+        assertTrue(trainingQuestionSupported(s.state.value.current!!.quizQuestionWithSolutionDTO))
         assertEquals(0, s.state.value.answered)
         assertTrue(api.submissions.isEmpty())
     }
@@ -562,5 +575,121 @@ class QuizTrainingSessionTest {
         assertEquals(TrainingStage.ANSWERING, s.state.value.stage)
         assertEquals(3L, s.state.value.current!!.quizQuestionWithSolutionDTO.id)
         assertEquals(TrainingPageRequest(1, listOf(80, 90), false), api.requests.last())
+    }
+
+    private suspend fun submittedWith(error: Exception): Pair<Api, QuizTrainingSession> {
+        val api = Api()
+        api.pages += page(question(1), question(2))
+        api.submitError = error
+        val s = QuizTrainingSession(api)
+        s.start()
+        s.selectOption(100, true)
+        s.submit()
+        return api to s
+    }
+
+    @Test
+    fun `definitively rejected answers are not accepted and can be edited or skipped`() =
+        runBlocking {
+            listOf(400, 404, 409, 422).forEach { status ->
+                val (api, s) = submittedWith(StudentReviewHttpException(status))
+                assertEquals("$status", TrainingStage.ANSWERING, s.state.value.stage)
+                assertTrue("$status", s.state.value.submitRejected)
+                // The draft is kept for editing, and the same answer is not frozen for retries.
+                assertEquals(setOf(100L), s.state.value.draft.options)
+                s.retrySubmission()
+                assertEquals(1, api.submissions.size)
+                // Ending the session and continuing returns to answering, not to the uncertain screen.
+                s.finish()
+                s.continueTraining()
+                assertEquals("$status", TrainingStage.ANSWERING, s.state.value.stage)
+                s.selectOption(100, false)
+                assertTrue(s.state.value.draft.options.isEmpty())
+                s.skipQuestion()
+                assertEquals(2L, s.state.value.current!!.quizQuestionWithSolutionDTO.id)
+                assertFalse(s.state.value.submitRejected)
+                assertEquals(0, s.state.value.answered)
+            }
+        }
+
+    @Test
+    fun `an edited answer can be submitted again after a rejection`() = runBlocking {
+        val (api, s) = submittedWith(StudentReviewHttpException(400))
+        api.submitError = null
+        s.submit()
+        assertEquals(2, api.submissions.size)
+        assertEquals(TrainingStage.EVALUATED, s.state.value.stage)
+        assertFalse(s.state.value.submitRejected)
+    }
+
+    @Test
+    fun `server errors network failures and timeouts stay uncertain and retry the same answer`() =
+        runBlocking {
+            listOf<Exception>(
+                    StudentReviewHttpException(500),
+                    StudentReviewHttpException(503),
+                    StudentReviewHttpException(408),
+                    StudentReviewHttpException(429),
+                    java.net.SocketTimeoutException("timeout"),
+                    java.io.IOException("offline"),
+                )
+                .forEach { error ->
+                    val (api, s) = submittedWith(error)
+                    assertEquals("$error", TrainingStage.UNCERTAIN, s.state.value.stage)
+                    assertFalse(s.state.value.submitRejected)
+                    api.submitError = null
+                    s.retrySubmission()
+                    assertEquals(api.submissions[0], api.submissions[1])
+                    assertEquals(TrainingStage.EVALUATED, s.state.value.stage)
+                }
+        }
+
+    @Test
+    fun `an uncertain answer that the server then rejects becomes editable`() = runBlocking {
+        val (api, s) = submittedWith(java.io.IOException("offline"))
+        assertEquals(TrainingStage.UNCERTAIN, s.state.value.stage)
+        api.submitError = StudentReviewHttpException(404)
+        s.retrySubmission()
+        assertEquals(TrainingStage.ANSWERING, s.state.value.stage)
+        assertTrue(s.state.value.submitRejected)
+        s.skipQuestion()
+        assertEquals(2L, s.state.value.current!!.quizQuestionWithSolutionDTO.id)
+    }
+
+    @Test
+    fun `an expired session still ends the training access`() = runBlocking {
+        listOf(401, 403).forEach { status ->
+            val (_, s) = submittedWith(StudentReviewHttpException(status))
+            assertEquals(TrainingStage.ACCESS_LOST, s.state.value.stage)
+        }
+    }
+
+    @Test
+    fun `short answer text is capped at the 255 characters the server accepts`() = runBlocking {
+        val api = Api()
+        val q =
+            ShortAnswerQuizQuestion(
+                id = 7,
+                text = "[-spot 1]",
+                spots = listOf(ShortAnswerQuizQuestion.ShortAnswerSpot(id = 501, spotNr = 1)),
+            )
+        api.pages += page(TrainingQuestion(q, true, listOf(80, 90), false))
+        val s = QuizTrainingSession(api)
+        s.start()
+        s.setText(1, "a".repeat(400))
+        assertEquals(255, s.state.value.draft.texts[1]!!.length)
+        s.setText(1, "a".repeat(254) + "\uD83D\uDE00")
+        assertEquals("a".repeat(254), s.state.value.draft.texts[1])
+        s.setText(1, "b".repeat(255))
+        assertEquals(255, s.state.value.draft.texts[1]!!.length)
+    }
+
+    @Test
+    fun `training points are shown as whole numbers unless fractional`() {
+        assertEquals("12", formatTrainingScore(12.0, java.util.Locale.US))
+        assertEquals("0", formatTrainingScore(0.0, java.util.Locale.US))
+        assertEquals("12.5", formatTrainingScore(12.5, java.util.Locale.US))
+        assertEquals("12,5", formatTrainingScore(12.5, java.util.Locale.GERMAN))
+        assertEquals("1234", formatTrainingScore(1234.0, java.util.Locale.US))
     }
 }

@@ -20,6 +20,10 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.compose.NavigationBack
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.MarkdownText
 import de.tum.informatics.www1.artemis.native_app.core.ui.navigation.animatedComposable
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ProvideReviewImages
+import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ReviewSessionState
+import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.rememberReviewSessionState
+import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextProvider
+import org.koin.compose.koinInject
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.R
 import kotlinx.serialization.Serializable
 import org.koin.androidx.compose.koinViewModel
@@ -34,27 +38,52 @@ fun NavController.navigateToQuizTraining(courseId: Long, scorePrecision: Int) {
 fun NavGraphBuilder.quizTraining() {
     animatedComposable<QuizTrainingRoute> { entry ->
         val route = entry.toRoute<QuizTrainingRoute>()
-        val vm: QuizTrainingViewModel = koinViewModel { parametersOf(route.courseId) }
-        QuizTrainingScreens(vm, route.scorePrecision)
+        // The login state is restored asynchronously: wait for it instead of reporting an error.
+        val sessionState = rememberReviewSessionState(koinInject<ArtemisContextProvider>())
+        when (sessionState) {
+            ReviewSessionState.Loading ->
+                TrainingScaffold {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+            ReviewSessionState.Unavailable -> TrainingScaffold { TrainingAccessUnavailable() }
+            is ReviewSessionState.Active -> {
+                val vm: QuizTrainingViewModel = koinViewModel { parametersOf(route.courseId) }
+                QuizTrainingScreens(vm, route.scorePrecision)
+            }
+        }
     }
 }
 
 @Composable
-private fun QuizTrainingScreens(vm: QuizTrainingViewModel, scorePrecision: Int) {
-    val state by vm.session.state.collectAsState()
-    val pages = rememberNavController()
+private fun TrainingScaffold(content: @Composable (PaddingValues) -> Unit) {
     Scaffold(
         topBar = {
             ArtemisTopAppBar(
                 title = { Text(stringResource(R.string.training_title)) },
                 navigationIcon = { NavigationBackButton() },
             )
-        }
-    ) { insets ->
+        },
+        content = content,
+    )
+}
+
+@Composable
+private fun TrainingAccessUnavailable() {
+    Text(stringResource(R.string.training_access), Modifier.padding(24.dp))
+}
+
+@Composable
+private fun QuizTrainingScreens(vm: QuizTrainingViewModel, scorePrecision: Int) {
+    val state by vm.session.state.collectAsState()
+    // Only the session page is restored after process death; the session itself lives in memory.
+    val pages = rememberNavController()
+    TrainingScaffold { insets ->
         val captured = vm.captured
         if (state.stage == TrainingStage.ACCESS_LOST || captured == null) {
-            Text(stringResource(R.string.training_access), Modifier.padding(insets).padding(24.dp))
-            return@Scaffold
+            Box(Modifier.padding(insets)) { TrainingAccessUnavailable() }
+            return@TrainingScaffold
         }
         ProvideReviewImages(captured, onDenied = vm.session::invalidate) {
             Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.TopCenter) {
@@ -116,7 +145,9 @@ private fun TrainingOverviewPage(
                 stringResource(R.string.training_progress),
                 style = MaterialTheme.typography.titleMedium,
             )
-            entry.score?.let { Text(stringResource(R.string.training_points, it)) }
+            entry.score?.let {
+                Text(stringResource(R.string.training_points, formatTrainingScore(it)))
+            }
             entry.answeredCorrectly?.let {
                 Text(pluralStringResource(R.plurals.training_correct, it, it))
             }
@@ -189,7 +220,9 @@ private fun TrainingOverviewPage(
                         listOfNotNull(
                                 entry.rank?.let { "#$it" },
                                 entry.userName,
-                                entry.score?.let { stringResource(R.string.training_points, it) },
+                                entry.score?.let {
+                                    stringResource(R.string.training_points, formatTrainingScore(it))
+                                },
                             )
                             .joinToString(" · ")
                     )
@@ -215,7 +248,16 @@ private fun TrainingSessionPage(
             style = MaterialTheme.typography.titleMedium,
         )
         when (state.stage) {
-            TrainingStage.HOME,
+            TrainingStage.HOME -> {
+                // The session page was restored (e.g. after process death) but the in-memory session is gone.
+                Text(stringResource(R.string.training_session_lost))
+                Button(onClick = { vm.act { start() } }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.training_start))
+                }
+                OutlinedButton(onClick = onFinish) {
+                    Text(stringResource(R.string.training_back_to_overview))
+                }
+            }
             TrainingStage.LOADING -> {
                 CircularProgressIndicator()
                 Text(stringResource(R.string.training_loading))
@@ -301,6 +343,15 @@ private fun TrainingSessionPage(
                     if (state.stage == TrainingStage.SUBMITTING) {
                         CircularProgressIndicator()
                         Text(stringResource(R.string.training_submitting))
+                    }
+                    if (state.stage == TrainingStage.ANSWERING && state.submitRejected) {
+                        Text(
+                            stringResource(R.string.training_submit_rejected),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        OutlinedButton(onClick = { vm.act { skipQuestion() } }) {
+                            Text(stringResource(R.string.training_skip))
+                        }
                     }
                     if (state.stage == TrainingStage.UNCERTAIN) {
                         Text(

@@ -79,7 +79,33 @@ internal data class TrainingState(
     val evaluation: SubmittedAnswer? = null,
     val answered: Int = 0,
     val exhausted: Boolean = false,
+    /** The server definitively refused the last answer; it was not accepted and may be edited or skipped. */
+    val submitRejected: Boolean = false,
 )
+
+/** The server rejects short-answer text over 255 characters with HTTP 400. */
+internal const val TRAINING_SHORT_ANSWER_MAX_LENGTH = 255
+
+internal fun capTrainingShortAnswer(text: String): String =
+    if (text.length <= TRAINING_SHORT_ANSWER_MAX_LENGTH) text
+    else
+        text.take(TRAINING_SHORT_ANSWER_MAX_LENGTH).let {
+            // Never leave half of a surrogate pair behind.
+            if (it.last().isHighSurrogate()) it.dropLast(1) else it
+        }
+
+/** Training points are whole numbers on the server; only show a decimal for a fractional value. */
+internal fun formatTrainingScore(
+    score: Double,
+    locale: java.util.Locale = java.util.Locale.getDefault(),
+): String =
+    java.text.NumberFormat.getNumberInstance(locale)
+        .apply {
+            maximumFractionDigits = if (score == Math.rint(score)) 0 else 1
+            minimumFractionDigits = 0
+            isGroupingUsed = false
+        }
+        .format(score)
 
 /** Strip solution-bearing properties before constructing any editable native component. */
 internal fun trainingEditableQuestion(q: QuizQuestion): QuizQuestion =

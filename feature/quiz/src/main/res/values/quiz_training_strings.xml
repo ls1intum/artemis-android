@@ -3,7 +3,7 @@
     <string name="training_heading">Make your knowledge stick</string>
     <string name="training_intro">Practise one question at a time. Your answers help Artemis choose what to revisit. Take a break after ten answers, or keep going.</string>
     <string name="training_progress">Your progress</string>
-    <string name="training_points">%1$.1f training points</string>
+    <string name="training_points">%1$s training points</string>
     <string name="training_start">Start training</string>
     <string name="training_continue">Continue training</string>
     <string name="training_privacy">Leaderboard privacy</string>
@@ -35,6 +35,9 @@
     <string name="training_end_session">End this session</string>
     <string name="training_unsupported">This question cannot be displayed safely on this device. You can finish this session and try again later.</string>
     <string name="training_skip">Skip question</string>
+    <string name="training_submit_rejected">This answer was not accepted, so it was not counted. Change your answer and submit it again, or skip this question.</string>
+    <string name="training_session_lost">This training session was interrupted and could not be restored. Start again to continue with the current recommendations.</string>
+    <string name="training_back_to_overview">Back to the overview</string>
     <plurals name="training_correct">
         <item quantity="one">1 correct answer</item>
         <item quantity="other">%1$d correct answers</item>
