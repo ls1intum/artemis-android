@@ -64,7 +64,7 @@ object AttachmentUtil {
     ) {
         // We can use the download function of the BaseFile class to download the file
         val newName = name ?: link.substringAfterLast("/")
-        val file = object : BaseFile(artemisContext.authTokenOrEmptyString, newName, link) {
+        val file = object : BaseFile(artemisContext.authTokenOrEmptyString, newName, link, artemisContext.serverUrl) {
             override fun share(context: Context, file: File) {}
         }
         file.download(context)

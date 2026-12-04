@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat.getString
 import androidx.core.net.toUri
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
+import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.serverFileUrl
 import io.ktor.http.HttpHeaders
 import java.io.File
 import java.net.UnknownHostException
@@ -17,11 +18,13 @@ import java.net.UnknownHostException
  * @property authToken The authentication token used for downloading the file.
  * @property filename The name of the file.
  * @property url The URL of the file.
+ * @property serverUrl The URL of the configured server; only downloads from it carry the cookie.
  */
 abstract class BaseFile(
     open val authToken: String,
     open val filename: String,
-    open val url: String
+    open val url: String,
+    open val serverUrl: String
 ) {
     abstract fun share(context: Context, file: File)
 
@@ -29,11 +32,16 @@ abstract class BaseFile(
         try {
             val downloadManager =
                 context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            val downloadUri = url.toUri()
+            val fileUrl = serverFileUrl(url, serverUrl)
+            val downloadUri = (fileUrl?.toString() ?: url).toUri()
 
             downloadManager.enqueue(
                 DownloadManager.Request(downloadUri)
-                    .addRequestHeader(HttpHeaders.Cookie, "jwt=$authToken")
+                    .apply {
+                        if (fileUrl != null && authToken.isNotBlank()) {
+                            addRequestHeader(HttpHeaders.Cookie, "jwt=$authToken")
+                        }
+                    }
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                     .setTitle(filename)
                     .setDestinationInExternalPublicDir(

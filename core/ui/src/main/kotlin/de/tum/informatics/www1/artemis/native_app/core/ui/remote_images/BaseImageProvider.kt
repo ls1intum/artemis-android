@@ -7,9 +7,10 @@ interface BaseImageProvider {
     fun createImageRequest(
         context: Context,
         imageUrl: String,
+        serverUrl: String,
         authorizationToken: String?,
     ): ImageRequest
 
     // The markwon library still uses Coil 2
-    fun createCoil2ImageLoader(context: Context, authorizationToken: String): coil.ImageLoader
+    fun createCoil2ImageLoader(context: Context, serverUrl: String, authorizationToken: String): coil.ImageLoader
 }

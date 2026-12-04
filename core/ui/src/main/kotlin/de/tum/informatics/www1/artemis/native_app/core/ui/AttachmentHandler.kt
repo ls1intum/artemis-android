@@ -32,7 +32,8 @@ fun AttachmentHandler(
             val pdfFile = PdfFile(
                 url,
                 artemisContext.authTokenOrEmptyString,
-                fileName
+                fileName,
+                artemisContext.serverUrl
             )
             LinkBottomSheet(
                 modifier = Modifier.fillMaxSize(),
@@ -45,7 +46,8 @@ fun AttachmentHandler(
             val imageFile = ImageFile(
                 url,
                 artemisContext.authTokenOrEmptyString,
-                fileName
+                fileName,
+                artemisContext.serverUrl
             )
             LinkBottomSheet(
                 modifier = Modifier.fillMaxSize(),

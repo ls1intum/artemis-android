@@ -58,7 +58,7 @@ class BaseMarkdownLinkResolver(
             link.endsWith(".pdf") -> {
                 val pdfFile = PdfFile(link, artemisContext.authTokenOrEmptyString, MarkdownUrlUtil.decodeUrl(
                     link.substringAfterLast("/")
-                ))
+                ), artemisContext.serverUrl)
                 setBottomSheetState(LinkBottomSheetState.PDFVIEWSTATE(pdfFile))
             }
             // TODO: open Artemis link in a Modal Bottom Sheet webview to attach session cookie (https://github.com/ls1intum/artemis-android/issues/245)

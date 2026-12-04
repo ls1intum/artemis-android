@@ -14,6 +14,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.core.content.ContextCompat.getString
 import androidx.core.content.FileProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
+import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.CrossOriginCookieInterceptor
+import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.serverCookieHeader
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.BaseFile
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.render.PdfRendering
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.render.state.PdfReaderState
@@ -32,12 +34,14 @@ import java.io.File
  * @property url The URL of the PDF file.
  * @property authToken The authentication token used for downloading the file.
  * @property filename The name of the file.
+ * @property serverUrl The URL of the configured server; only requests to it carry the cookie.
  */
 class PdfFile(
     override val url: String,
     override val authToken: String,
-    override val filename: String
-): BaseFile(authToken, filename, url) {
+    override val filename: String,
+    override val serverUrl: String
+): BaseFile(authToken, filename, url, serverUrl) {
 
     fun load(
         coroutineScope: CoroutineScope,
@@ -47,10 +51,12 @@ class PdfFile(
         height: Int,
         portrait: Boolean
     ) {
-        val client = OkHttpClient()
+        val client = OkHttpClient.Builder()
+            .addNetworkInterceptor(CrossOriginCookieInterceptor)
+            .build()
         val request = Request.Builder()
             .url(url)
-            .header(HttpHeaders.Cookie, "jwt=$authToken")
+            .apply { serverCookieHeader(url, serverUrl, authToken)?.let { header(HttpHeaders.Cookie, it) } }
             .build()
 
         runCatching {

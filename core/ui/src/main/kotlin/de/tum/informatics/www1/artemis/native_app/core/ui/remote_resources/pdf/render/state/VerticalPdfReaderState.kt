@@ -49,12 +49,13 @@ class VerticalPdfReaderState(
                     state.pdfFile.filename,
                     state.isZoomEnabled,
                     state.lazyState.firstVisibleItemIndex,
-                    state.lazyState.firstVisibleItemScrollOffset
+                    state.lazyState.firstVisibleItemScrollOffset,
+                    state.pdfFile.serverUrl
                 )
             },
             restore = { restoredList ->
                 VerticalPdfReaderState(
-                    PdfFile(restoredList[0] as String, restoredList[1] as String, restoredList[2] as String),
+                    PdfFile(restoredList[0] as String, restoredList[1] as String, restoredList[2] as String, restoredList[6] as String),
                     restoredList[3] as Boolean,
                 ).apply {
                     lazyState = LazyListState(
