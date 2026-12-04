@@ -160,6 +160,50 @@ class ComposerFormattingTest {
         assertEquals("** hello **", MarkdownStyleUtil.prepareForSend("** hello **"))
     }
 
+    private fun typed(text: String): String {
+        var value = TextFieldValue("", TextRange(0))
+        for (char in text) value = MarkdownEditEngine.insertText(value, char.toString())
+        return value.text
+    }
+
+    @Test
+    fun `typed punctuation is sent without escapes that change nothing`() {
+        assertEquals(
+            "S2 a-b 1.5 \\*stern\\* \\_unter\\_ \\[klammer\\] #hash C++ 50% Ende.",
+            MarkdownStyleUtil.prepareForSend(typed("S2 a-b 1.5 *stern* _unter_ [klammer] #hash C++ 50% Ende."))
+        )
+        assertEquals("T1 Thread-Antwort aus der App", MarkdownStyleUtil.prepareForSend(typed("T1 Thread-Antwort aus der App")))
+    }
+
+    @Test
+    fun `literal formatting characters stay literal after sending`() {
+        val literals = listOf(
+            "*stern*", "**fett**", "_a_", "__b__", "***c***", "~~x~~", "`code`", "a\\*b", "\\", "a\\\nb",
+            "# h", "## h", "#hash", "- item", "+ item", "* item", "1. item", "> quote", "a\n---", "a\n===", "***", "- - -",
+            "[x](y)", "![x](y)", "[x]: https://example.com", "[x]", "<tag>", "<b>open", "</em>", "<https://example.com>",
+            "&amp;", "&#169;", "\$x\$", "\$\$x\$\$", "[user]Ada(ada)[/user]", "| a | b |\n| - | - |", "a  \nb", "=`_a=a_",
+        )
+        for (literal in literals) {
+            val sent = MarkdownStyleUtil.prepareForSend(MarkdownDocument.encode(literal.map { MarkdownGlyph(it) }))
+            assertEquals(literal, literal.map { MarkdownGlyph(it) }, MarkdownDocument.glyphs(MarkdownPresentation.parse(sent)))
+            // Sending normalises the body twice, so normalising must be idempotent.
+            assertEquals(literal, sent, MarkdownStyleUtil.prepareForSend(sent))
+        }
+    }
+
+    @Test
+    fun `escapes the renderer needs are kept although the composer shows the same text`() {
+        // Link reference definitions and unclosed HTML tags render differently on the web than in the composer.
+        assertEquals("\\[x]: https://example.com", MarkdownStyleUtil.prepareForSend(MarkdownDocument.encode("[x]: https://example.com".map { MarkdownGlyph(it) })))
+        assertEquals("\\<b>open", MarkdownStyleUtil.prepareForSend(MarkdownDocument.encode("<b>open".map { MarkdownGlyph(it) })))
+        // Many such constructs are restored at once rather than found one by one.
+        assertEquals("\\<b>open ".repeat(750), MarkdownStyleUtil.prepareForSend(MarkdownDocument.encode("<b>open ".repeat(750).map { MarkdownGlyph(it) })))
+        // Existing messages may escape the closing character instead.
+        assertEquals("<b\\>open ".repeat(750), MarkdownStyleUtil.prepareForSend("<b\\>open ".repeat(750)))
+        assertEquals("[x\\]: https://example.com\n".repeat(750), MarkdownStyleUtil.prepareForSend("[x\\]: https://example.com\n".repeat(750)))
+        assertEquals("a\\\\\nb", MarkdownStyleUtil.prepareForSend(MarkdownDocument.encode("a\\\nb".map { MarkdownGlyph(it) })))
+    }
+
     @Test
     fun `mention query excludes closing styles and text after the caret`() {
         val value = TextFieldValue("**@ada** later", TextRange(6))
