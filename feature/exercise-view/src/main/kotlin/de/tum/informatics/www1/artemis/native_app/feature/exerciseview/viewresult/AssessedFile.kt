@@ -1,6 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.feature.exerciseview.viewresult
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.webkit.MimeTypeMap
 import androidx.compose.foundation.Image
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -72,8 +74,13 @@ internal fun AssessedFile(submission: ReviewSubmission?, service: ResultReviewSe
             }
         }
         "png", "jpg", "jpeg", "webp", "gif" -> {
-            val bitmap = remember(file) { BitmapFactory.decodeFile(file.path)?.asImageBitmap() }
-            if (bitmap != null) Image(bitmap, contentDescription = filename, modifier = Modifier.fillMaxWidth())
+            // Decoded off the main thread and downsampled, so huge photos can neither freeze nor crash the screen.
+            val decoded by produceState<DecodedReviewImage?>(null, file) {
+                value = withContext(Dispatchers.IO) { DecodedReviewImage(decodeBoundedBitmap(file.path)?.asImageBitmap()) }
+            }
+            val loadedImage = decoded
+            if (loadedImage == null) CircularProgressIndicator()
+            else if (loadedImage.bitmap != null) Image(loadedImage.bitmap, contentDescription = filename, modifier = Modifier.fillMaxWidth())
             else Text(stringResource(R.string.review_file_error))
         }
         else -> OutlinedButton(onClick = {
@@ -85,3 +92,24 @@ internal fun AssessedFile(submission: ReviewSubmission?, service: ResultReviewSe
     }
     if (failed && file != null) Text(stringResource(R.string.review_file_error))
 }
+
+private class DecodedReviewImage(val bitmap: ImageBitmap?)
+
+/** Longest edge of an assessed image held in memory; larger photos are downsampled when decoded. */
+internal const val REVIEW_IMAGE_MAX_EDGE = 2048
+
+/** Power-of-two `inSampleSize` that brings the longest edge down to at most [maxEdge]. */
+internal fun reviewImageSampleSize(width: Int, height: Int, maxEdge: Int = REVIEW_IMAGE_MAX_EDGE): Int {
+    if (width <= 0 || height <= 0) return 1
+    var sampleSize = 1
+    while (maxOf(width, height) / sampleSize > maxEdge) sampleSize *= 2
+    return sampleSize
+}
+
+/** Reads the bounds first and then decodes a downsampled bitmap. Returns null if the file is not a decodable image. */
+internal fun decodeBoundedBitmap(path: String, maxEdge: Int = REVIEW_IMAGE_MAX_EDGE): Bitmap? = try {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) null
+    else BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = reviewImageSampleSize(bounds.outWidth, bounds.outHeight, maxEdge) })
+} catch (_: OutOfMemoryError) { null }

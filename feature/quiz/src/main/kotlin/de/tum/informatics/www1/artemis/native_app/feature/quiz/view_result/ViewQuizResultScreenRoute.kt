@@ -6,9 +6,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.unit.dp
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextProvider
 import org.koin.compose.koinInject
-import de.tum.informatics.www1.artemis.native_app.core.ui.collectArtemisContextAsState
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContext
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ProvideReviewImages
+import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ReviewSessionState
+import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.rememberReviewSessionState
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
@@ -69,13 +71,24 @@ internal fun ViewQuizResultScreen(
     quizType: QuizType.ViewableQuizType
 ) {
     val contextProvider: ArtemisContextProvider = koinInject()
-    val context by contextProvider.collectArtemisContextAsState()
-    val session = remember { context as? ArtemisContext.LoggedIn }
-    var denied by remember(session) { mutableStateOf(false) }
-    if (session == null || context !is ArtemisContext.LoggedIn || session.serverUrl != context.serverUrl || session.authToken != (context as? ArtemisContext.LoggedIn)?.authToken || session.loginName != (context as? ArtemisContext.LoggedIn)?.loginName || denied) {
-        Text(stringResource(R.string.quiz_review_access_unavailable), Modifier.padding(24.dp))
+    // The first logged-in session is pinned; while the app's login state is still restoring this is loading, not an error.
+    val sessionState = rememberReviewSessionState(contextProvider)
+    val pinnedSession = (sessionState as? ReviewSessionState.Active)?.session
+    var denied by remember(pinnedSession) { mutableStateOf(false) }
+    if (pinnedSession == null || denied) {
+        Scaffold(
+            modifier = modifier,
+            topBar = { QuizResultTopBar() }
+        ) { padding ->
+            if (sessionState == ReviewSessionState.Loading) {
+                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else {
+                Text(stringResource(R.string.quiz_review_access_unavailable), Modifier.padding(padding).padding(24.dp))
+            }
+        }
         return
     }
+    val session: ArtemisContext.LoggedIn = pinnedSession
     val viewModel: QuizResultViewModel = koinViewModel { parametersOf(exerciseId, quizType) }
 
     val quizExercise by viewModel.quizExerciseDataState.collectAsState()
@@ -88,20 +101,14 @@ internal fun ViewQuizResultScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            ArtemisTopAppBar(
-                title = { Text(text = stringResource(id = R.string.quiz_results_title)) },
-                navigationIcon = {
-                    NavigationBackButton()
-                },
-                actions = {
-                    IconButton(onClick = viewModel::onRequestReload) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = null
-                        )
-                    }
+            QuizResultTopBar {
+                IconButton(onClick = viewModel::onRequestReload) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = null
+                    )
                 }
-            )
+            }
         }
     ) { padding ->
         BasicDataStateUi(
@@ -139,6 +146,15 @@ internal fun ViewQuizResultScreen(
             }
         }
     }
+}
+
+@Composable
+private fun QuizResultTopBar(actions: @Composable RowScope.() -> Unit = {}) {
+    ArtemisTopAppBar(
+        title = { Text(text = stringResource(id = R.string.quiz_results_title)) },
+        navigationIcon = { NavigationBackButton() },
+        actions = actions
+    )
 }
 
 private fun <A, B, C, D, E, F> joinMultiple(

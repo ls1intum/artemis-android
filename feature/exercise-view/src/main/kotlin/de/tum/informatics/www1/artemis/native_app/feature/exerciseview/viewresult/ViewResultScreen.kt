@@ -11,23 +11,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContext
 import de.tum.informatics.www1.artemis.native_app.core.data.join
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider
-import de.tum.informatics.www1.artemis.native_app.core.ui.collectArtemisContextAsState
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.EmptyDataStateUi
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.ArtemisTopAppBar
 import de.tum.informatics.www1.artemis.native_app.core.ui.compose.NavigationBackButton
+import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ReviewSessionState
+import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.rememberReviewSessionState
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.ExerciseViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.R
 
 @Composable
 internal fun ViewResultScreen(modifier: Modifier, viewModel: ExerciseViewModel, onCloseResult: () -> Unit) {
-    val context by LocalArtemisContextProvider.current.collectArtemisContextAsState()
-    // Captured once on entry. A different account/server/token must reopen from its own exercise.
-    val session = remember { context as? ArtemisContext.LoggedIn }
+    // The first logged-in session is pinned. A different account/server/token must reopen from its own exercise.
+    val sessionState = rememberReviewSessionState(LocalArtemisContextProvider.current)
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -37,7 +37,10 @@ internal fun ViewResultScreen(modifier: Modifier, viewModel: ExerciseViewModel, 
             )
         }
     ) { padding ->
-        if (session == null || !sameReviewSession(session, context)) {
+        val session = (sessionState as? ReviewSessionState.Active)?.session
+        if (sessionState == ReviewSessionState.Loading) {
+            Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else if (session == null) {
             ReviewMessage(Modifier.padding(padding), R.string.review_access_unavailable)
         } else {
             val exercise by viewModel.exerciseDataState.collectAsState()
@@ -72,7 +75,3 @@ internal fun ViewResultScreen(modifier: Modifier, viewModel: ExerciseViewModel, 
         }
     }
 }
-
-internal fun sameReviewSession(session: ArtemisContext.LoggedIn, current: ArtemisContext): Boolean =
-    current is ArtemisContext.LoggedIn && session.serverUrl == current.serverUrl &&
-        session.authToken == current.authToken && session.loginName == current.loginName

@@ -7,12 +7,20 @@ import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission.ModelingSubmission
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.viewresult.*
 import kotlinx.serialization.json.*
+import org.junit.After
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Test
 import org.junit.experimental.categories.Category
 
 @Category(UnitTest::class)
 class ResultReviewSafetyTest {
+    private var defaultLocale: java.util.Locale? = null
+
+    // Score text uses the default locale; pin it so decimal separators do not depend on the machine running the tests.
+    @Before fun pinLocale() { defaultLocale = java.util.Locale.getDefault(); java.util.Locale.setDefault(java.util.Locale.US) }
+    @After fun restoreLocale() { defaultLocale?.let(java.util.Locale::setDefault) }
+
     @Test fun `file and modeling submissions retain immutable submitted work`() {
         val json = JsonProvider().applicationJsonConfiguration
         val file = json.decodeFromString<Submission>("""{"submissionExerciseType":"file-upload","id":11,"filePath":"/api/core/files/file-upload-exercises/1/submissions/11/answer.pdf"}""") as FileUploadSubmission

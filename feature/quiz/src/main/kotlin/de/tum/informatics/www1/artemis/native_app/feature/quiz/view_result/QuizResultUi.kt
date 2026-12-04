@@ -172,6 +172,3 @@ private fun QuizScoreResultOverview(modifier: Modifier, achievedPoints: Double?,
         fontWeight = FontWeight.Bold
     )
 }
-/** Scores are absolute quiz points; an absent score or zero maximum has no percentage. */
-internal fun quizResultFraction(achievedPoints: Double?, maxPoints: Double): Double? =
-    achievedPoints?.takeIf { it.isFinite() && maxPoints.isFinite() && maxPoints > 0 }?.div(maxPoints)

@@ -31,7 +31,7 @@ class ReviewImageProviderTest {
         val cookies = CopyOnWriteArrayList<String?>()
         val server = server { request ->
             cookies += request.requestHeaders.getFirst("Cookie")
-            if (request.requestHeaders.getFirst("Cookie") == "jwt=account-a") respond(request, 200, image) else respond(request, 403, ByteArray(0))
+            if (request.requestHeaders.getFirst("Cookie") == "jwt=account-a") respond(request, 200, image) else respond(request, 401, ByteArray(0))
         }
         var denied = 0
         val origin = "http://127.0.0.1:${server.address.port}"
@@ -44,6 +44,19 @@ class ReviewImageProviderTest {
             assertEquals(listOf("jwt=account-a", "jwt=account-b"), cookies)
             assertEquals(1, denied)
         } finally { a.close(); b.close(); server.stop(0) }
+    }
+
+    @Test(timeout = 30000) fun `401 signals a session failure while 403 only marks the single image as unavailable`() = runBlocking {
+        val server = server { request -> respond(request, if (request.requestURI.path.endsWith("session.png")) 401 else 403, ByteArray(0)) }
+        var denied = 0
+        val provider = ReviewImageProvider(context, ArtemisContextImpl.LoggedIn("http://127.0.0.1:${server.address.port}", "token", "a")) { denied++ }
+        try {
+            assertTrue(provider.loadArtemisImage(context, "withheld.png") is coil3.request.ErrorResult)
+            assertEquals(0, denied)
+            assertTrue(provider.hasImageFailure.value)
+            assertTrue(provider.loadArtemisImage(context, "session.png") is coil3.request.ErrorResult)
+            assertEquals(1, denied)
+        } finally { provider.close(); server.stop(0) }
     }
 
     @Test(timeout = 30000) fun `foreign image gets no cookie and protected redirect never reaches foreign image server`() = runBlocking {

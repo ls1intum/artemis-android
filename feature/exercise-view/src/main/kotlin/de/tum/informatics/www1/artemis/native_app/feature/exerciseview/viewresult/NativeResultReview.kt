@@ -17,14 +17,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.*
 import androidx.compose.ui.unit.dp
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContext
-import de.tum.informatics.www1.artemis.native_app.core.data.service.KtorProvider
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.*
+import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.formatExercisePoints
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.MarkdownText
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ProvideReviewImages
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.R
 import io.ktor.client.plugins.ClientRequestException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
 internal sealed interface ReviewLoad {
@@ -41,21 +42,15 @@ internal fun isReviewAccessDenied(error: Throwable): Boolean = when (error) {
 
 @Composable
 internal fun NativeResultReview(modifier: Modifier, exercise: Exercise, target: ReviewTarget, session: ArtemisContext.LoggedIn) {
-    val ktor: KtorProvider = koinInject()
-    val service = remember(ktor) { ResultReviewService(ktor) }
-    var retry by remember { mutableIntStateOf(0) }
-    var state by remember(session, target) { mutableStateOf<ReviewLoad>(ReviewLoad.Loading) }
-    LaunchedEffect(session, target, retry) {
-        state = ReviewLoad.Loading
-        state = try { ReviewLoad.Ready(service.load(session, exercise, target)) }
-        catch (cancelled: CancellationException) { throw cancelled }
-        catch (error: Exception) { ReviewLoad.Failed(isReviewAccessDenied(error)) }
-    }
+    val viewModel: NativeResultReviewViewModel = koinViewModel()
+    val service: ResultReviewService = koinInject()
+    val state by viewModel.state.collectAsState()
+    LaunchedEffect(session, target) { viewModel.load(session, exercise, target) }
     when (val current = state) {
         ReviewLoad.Loading -> Box(modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { CircularProgressIndicator() }
-        is ReviewLoad.Failed -> ReviewMessage(modifier, if (current.denied) R.string.review_access_unavailable else R.string.review_load_error) { retry++ }
-        is ReviewLoad.Ready -> ProvideReviewImages(session, onDenied = { state = ReviewLoad.Failed(true) }) {
-            ResultReviewBody(modifier, exercise, target, current.content, service, session) { state = ReviewLoad.Failed(true) }
+        is ReviewLoad.Failed -> ReviewMessage(modifier, if (current.denied) R.string.review_access_unavailable else R.string.review_load_error) { viewModel.retry() }
+        is ReviewLoad.Ready -> ProvideReviewImages(session, onDenied = viewModel::onDenied) {
+            ResultReviewBody(modifier, exercise, target, current.content, service, session, viewModel::onDenied)
         }
     }
 }
@@ -75,10 +70,11 @@ private fun ResultReviewBody(
 ) {
     var selected by remember(target) { mutableStateOf<Int?>(null) }
     var tab by remember { mutableIntStateOf(0) }
+    val precision = exercise.course?.accuracyOfScores?.toInt() ?: 1
     Column(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(exercise.title.orEmpty(), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            val score = reviewScore(target.result.score, exercise.maxPoints, exercise.course?.accuracyOfScores?.toInt() ?: 1)
+            val score = reviewScore(target.result.score, exercise.maxPoints, precision)
             Text(score ?: stringResource(R.string.review_score_unavailable), style = MaterialTheme.typography.titleMedium)
             val participation = exercise.studentParticipations.orEmpty().firstOrNull { it.id == target.participationId }
             val practice = (participation as? de.tum.informatics.www1.artemis.native_app.core.model.exercise.participation.StudentParticipation)?.testRun == true
@@ -113,7 +109,7 @@ private fun ResultReviewBody(
                 Column(pane.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     ReviewHeading(R.string.review_assessed_work)
                     when (exercise) {
-                        is TextExercise -> AssessedText(content, selected) { selected = it }
+                        is TextExercise -> AssessedText(content, selected, precision) { selected = it }
                         is FileUploadExercise -> AssessedFile(content.submission, service, session, onDenied)
                         is ProgrammingExercise -> ProgrammingSource(content, target, service, session, selected, onDenied)
                         is ModelingExercise -> {
@@ -130,7 +126,7 @@ private fun ResultReviewBody(
             val feedback: @Composable (Modifier) -> Unit = { pane ->
                 Column(pane.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     ReviewHeading(R.string.review_feedback)
-                    FeedbackList(content, exercise is ProgrammingExercise, selected, { selected = it; if (!wide && content.feedback.getOrNull(it)?.reference != null && exercise !is FileUploadExercise) tab = 0 }, service, session, onDenied)
+                    FeedbackList(content, exercise is ProgrammingExercise, selected, precision, { selected = it; if (!wide && content.feedback.getOrNull(it)?.reference != null && exercise !is FileUploadExercise) tab = 0 }, service, session, onDenied)
                     if (exercise is ProgrammingExercise) ProgrammingLogs(target, service, session, onDenied)
                 }
             }
@@ -155,7 +151,7 @@ internal fun ReviewHeading(label: Int) {
 }
 
 @Composable
-private fun AssessedText(content: ReviewContent, selected: Int?, onSelect: (Int) -> Unit) {
+private fun AssessedText(content: ReviewContent, selected: Int?, precision: Int, onSelect: (Int) -> Unit) {
     val submission = content.submission
     val text = submission?.text
     if (text == null) { Text(stringResource(R.string.review_source_unavailable)); return }
@@ -177,13 +173,13 @@ private fun AssessedText(content: ReviewContent, selected: Int?, onSelect: (Int)
     SelectionContainer { Text(answer, style = MaterialTheme.typography.bodyLarge) }
     selected?.let { content.feedback.getOrNull(it) }?.let { feedback ->
         HorizontalDivider()
-        FeedbackText(feedback)
+        FeedbackText(feedback, precision)
     }
 }
 
 @Composable
 private fun FeedbackList(
-    content: ReviewContent, programming: Boolean, selected: Int?, onSelect: (Int) -> Unit,
+    content: ReviewContent, programming: Boolean, selected: Int?, precision: Int, onSelect: (Int) -> Unit,
     service: ResultReviewService, session: ArtemisContext.LoggedIn, onDenied: () -> Unit,
 ) {
     if (content.feedback.isEmpty()) Text(stringResource(R.string.review_no_feedback))
@@ -204,7 +200,7 @@ private fun FeedbackList(
                 shape = MaterialTheme.shapes.medium,
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FeedbackText(feedback)
+                    FeedbackText(feedback, precision)
                     val range = content.submission?.rangeFor(feedback)
                     if (!programming && feedback.reference != null) {
                         Text(stringResource(if (range != null || content.submission?.model != null) R.string.review_located_feedback else R.string.review_unlocated_feedback), style = MaterialTheme.typography.labelMedium)
@@ -218,10 +214,10 @@ private fun FeedbackList(
 }
 
 @Composable
-private fun FeedbackText(feedback: ReviewFeedback) {
+private fun FeedbackText(feedback: ReviewFeedback, precision: Int) {
     val status = if (feedback.group == FeedbackGroup.TESTS) when (feedback.positive) { true -> R.string.review_test_passed; false -> R.string.review_test_failed; null -> R.string.review_test_unknown }
     else when (feedback.positive) { true -> R.string.review_positive; false -> R.string.review_negative; null -> R.string.review_note }
-    Text(listOfNotNull(stringResource(status), feedback.credits?.let { stringResource(R.string.review_points, it) }).joinToString(" · "), style = MaterialTheme.typography.labelMedium)
+    Text(listOfNotNull(stringResource(status), feedback.credits?.let { stringResource(R.string.review_points, formatExercisePoints(it, precision)) }).joinToString(" · "), style = MaterialTheme.typography.labelMedium)
     feedback.title?.let { SelectionContainer { Text(it, style = MaterialTheme.typography.titleSmall) } }
     if (feedback.message.isNotBlank()) MarkdownText(markdown = feedback.previewMessage, selectable = true)
     feedback.codeLocation()?.let { location ->

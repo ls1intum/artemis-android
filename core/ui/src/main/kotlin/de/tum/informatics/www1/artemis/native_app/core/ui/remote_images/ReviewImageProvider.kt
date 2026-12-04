@@ -51,7 +51,9 @@ class ReviewImageProvider(
                 chain.proceed(request).also { response ->
                     if (!response.isSuccessful) {
                         failed.value = true
-                        if (protected && response.code in listOf(401, 403)) onDenied()
+                        // Only 401 means the captured session is invalid. A 403 is a withheld single image and must not
+                        // turn the whole review into "access unavailable"; it only raises the image-unavailable banner.
+                        if (protected && response.code == 401) onDenied()
                     }
                 }
             } catch (error: Exception) { failed.value = true; throw error }

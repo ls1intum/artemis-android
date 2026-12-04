@@ -7,12 +7,20 @@ import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission.TextSubmission
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.viewresult.*
 import kotlinx.serialization.json.Json
+import org.junit.After
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Test
 import org.junit.experimental.categories.Category
 
 @Category(UnitTest::class)
 class ResultReviewContractsTest {
+    private var defaultLocale: java.util.Locale? = null
+
+    // Score text uses the default locale; pin it so decimal separators do not depend on the machine running the tests.
+    @Before fun pinLocale() { defaultLocale = java.util.Locale.getDefault(); java.util.Locale.setDefault(java.util.Locale.US) }
+    @After fun restoreLocale() { defaultLocale?.let(java.util.Locale::setDefault) }
+
     private val json = Json { ignoreUnknownKeys = true }
 
     @Test fun `public feedback preserves signed long id and standardized message without private attributes`() {
