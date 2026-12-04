@@ -42,6 +42,8 @@ class PdfFile(
     override val filename: String,
     val serverUrl: String,
     documentScopeKey: String,
+    /** An already authenticated file owned by the caller (e.g. an embedded review); it is rendered as is. */
+    private val localFile: File? = null,
 ) : BaseFile(authToken, filename, url) {
 
     // Position identity deliberately ignores token/version queries. Bytes belong only to this open
@@ -85,6 +87,29 @@ class PdfFile(
         portrait: Boolean,
     ): kotlinx.coroutines.Job {
         val generation = state.beginLoad()
+        localFile?.let { local ->
+            return coroutineScope.launch(Dispatchers.IO) {
+                var rendering: PdfRendering? = null
+                try {
+                    val descriptor = ParcelFileDescriptor.open(local, ParcelFileDescriptor.MODE_READ_ONLY)
+                    rendering =
+                        try {
+                            PdfRendering(descriptor, width, height, portrait)
+                        } catch (error: Throwable) {
+                            descriptor.close()
+                            throw error
+                        }
+                    ensureActive()
+                    if (state.installLocalDocument(generation, local, rendering)) rendering = null
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    if (isActive && state.isCurrentLoad(generation)) state.mError = error
+                } finally {
+                    rendering?.close()
+                }
+            }
+        }
         return coroutineScope.launch(Dispatchers.IO) {
             val cache = PdfDocumentCache.shared(context.applicationContext.cacheDir)
             var ownedLease: PdfDocumentCache.Lease? = null

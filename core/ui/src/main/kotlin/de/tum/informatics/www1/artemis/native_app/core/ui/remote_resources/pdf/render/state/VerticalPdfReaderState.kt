@@ -16,6 +16,9 @@ class VerticalPdfReaderState(
     override var currentPage: Int = 0
         get() = if (pdfPageCount > 0) lazyState.firstVisibleItemIndex.coerceIn(0, pdfPageCount - 1) + 1 else 0
 
+    /** The first visible page, used by an embedded review; the same page the reader reports as current. */
+    val firstVisiblePage: Int get() = currentPage
+
     override var isScrolling: Boolean = lazyState.isScrollInProgress
 
 }

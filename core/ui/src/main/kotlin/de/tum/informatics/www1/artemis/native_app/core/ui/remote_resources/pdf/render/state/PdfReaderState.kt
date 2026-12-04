@@ -69,6 +69,17 @@ abstract class PdfReaderState(
         return true
     }
 
+    /** Installs a file the caller owns (it is not in the document cache), so no cache lease is held for it. */
+    @Synchronized internal fun installLocalDocument(generation: Long, file: File, rendering: PdfRendering): Boolean {
+        if (generation != loadGeneration) return false
+        pdfRender?.close()
+        documentLease?.close()
+        documentLease = null
+        mFile = file
+        pdfRender = rendering
+        return true
+    }
+
     @Synchronized fun close() {
         loadGeneration++
         pdfRender?.close()
