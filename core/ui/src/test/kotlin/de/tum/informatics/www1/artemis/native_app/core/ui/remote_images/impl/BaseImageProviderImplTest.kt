@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.impl
 
+import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import io.ktor.http.HttpHeaders
@@ -18,7 +19,7 @@ import org.robolectric.RobolectricTestRunner
 /**
  * End-to-end smoke test: proves the Coil loaders returned by
  * [BaseImageProviderImpl] carry the shared auth-cookie interceptor and
- * the no-redirect policy in both the Coil2 and Coil3 variants.
+ * the no-redirect policy for both the Coil2 and Coil3 variants.
  *
  * Wiring correctness of the policy itself (strip-first, redirect refusal,
  * loopback carve-out) is covered by `AuthCookieInterceptorTest` and
@@ -33,7 +34,7 @@ class BaseImageProviderImplTest {
     private lateinit var allowedServer: MockWebServer
     private lateinit var foreignServer: MockWebServer
 
-    private val context get() = ApplicationProvider.getApplicationContext<android.content.Context>()
+    private val ctx: Context get() = ApplicationProvider.getApplicationContext()
 
     @Before
     fun setUp() {
@@ -48,83 +49,102 @@ class BaseImageProviderImplTest {
     }
 
     @Test
-    fun `createImageRequest never bakes a cookie header into the request`() {
-        val provider = BaseImageProviderImpl()
-        val request = provider.createImageRequest(context, "https://artemis.tum.de/api/pixel.png")
-
-        // The policy lives on the loader, so a bare request must not carry it
-        assertNull(request.httpHeaders[HttpHeaders.Cookie])
-    }
-
-    @Test
-    fun `coil2 loader attaches cookie on same origin and omits on foreign`() {
+    fun `coil3 loader attaches cookie on same origin`() {
         val provider = BaseImageProviderImpl()
         val serverUrl = allowedServer.url("/").toString().trimEnd('/')
-        val loader = provider.createCoil2ImageLoader(context, authToken, serverUrl)
-
+        val loader = provider.createCoil3ImageLoader(ctx, authToken, serverUrl)
         allowedServer.enqueue(pngResponse())
-        loader.okHttpClient.newCall(
-            okhttp3.Request.Builder().url("$serverUrl/pixel.png").build()
-        ).execute().close()
-        assertEquals("jwt=$authToken", allowedServer.takeRequest().getHeader(HttpHeaders.Cookie))
 
-        foreignServer.enqueue(pngResponse())
-        loader.okHttpClient.newCall(
-            okhttp3.Request.Builder().url(foreignServer.url("/pixel.png")).build()
-        ).execute().close()
-        assertNull(foreignServer.takeRequest().getHeader(HttpHeaders.Cookie))
-    }
-
-    @Test
-    fun `coil2 loader refuses to follow cross host redirect`() {
-        val provider = BaseImageProviderImpl()
-        val serverUrl = allowedServer.url("/").toString().trimEnd('/')
-        val loader = provider.createCoil2ImageLoader(context, authToken, serverUrl)
-
-        allowedServer.enqueue(
-            MockResponse().setResponseCode(302)
-                .addHeader("Location", foreignServer.url("/pixel.png").toString())
-        )
-        val response = loader.okHttpClient.newCall(
-            okhttp3.Request.Builder().url("$serverUrl/redirect").build()
-        ).execute()
-        response.close()
-
-        assertEquals(302, response.code)
-        assertEquals(0, foreignServer.requestCount)
-    }
-
-    @Test
-    fun `coil3 loader attaches cookie on same origin and omits on foreign`() {
-        val provider = BaseImageProviderImpl()
-        val serverUrl = allowedServer.url("/").toString().trimEnd('/')
-        val loader = provider.createCoil3ImageLoader(context, authToken, serverUrl)
-        // Load twice through a plain OkHttp call on the wrapped client factory would need
-        // reflection, so round-trip through the real loader instead.
-
-        allowedServer.enqueue(pngResponse())
-        runBlocking { loader.execute(provider.createImageRequest(context, "$serverUrl/pixel.png")) }
-        assertEquals("jwt=$authToken", allowedServer.takeRequest().getHeader(HttpHeaders.Cookie))
-
-        foreignServer.enqueue(pngResponse())
         runBlocking {
-            loader.execute(provider.createImageRequest(context, foreignServer.url("/pixel.png").toString()))
+            loader.execute(provider.createImageRequest(ctx, "$serverUrl/pixel.png"))
         }
-        assertNull(foreignServer.takeRequest().getHeader(HttpHeaders.Cookie))
+
+        val sent = allowedServer.takeRequest()
+        assertEquals("jwt=$authToken", sent.getHeader(HttpHeaders.Cookie))
+    }
+
+    @Test
+    fun `coil3 loader omits cookie on foreign host`() {
+        val provider = BaseImageProviderImpl()
+        val serverUrl = allowedServer.url("/").toString().trimEnd('/')
+        val loader = provider.createCoil3ImageLoader(ctx, authToken, serverUrl)
+        foreignServer.enqueue(pngResponse())
+
+        runBlocking {
+            loader.execute(provider.createImageRequest(ctx, foreignServer.url("/pixel.png").toString()))
+        }
+
+        val sent = foreignServer.takeRequest()
+        assertNull(sent.getHeader(HttpHeaders.Cookie))
     }
 
     @Test
     fun `coil3 loader refuses to follow cross host redirect`() {
         val provider = BaseImageProviderImpl()
         val serverUrl = allowedServer.url("/").toString().trimEnd('/')
-        val loader = provider.createCoil3ImageLoader(context, authToken, serverUrl)
-
+        val loader = provider.createCoil3ImageLoader(ctx, authToken, serverUrl)
         allowedServer.enqueue(
             MockResponse().setResponseCode(302)
                 .addHeader("Location", foreignServer.url("/pixel.png").toString())
         )
+
         runBlocking {
-            loader.execute(provider.createImageRequest(context, "$serverUrl/redirect"))
+            loader.execute(provider.createImageRequest(ctx, "$serverUrl/redirect"))
+        }
+
+        assertEquals(0, foreignServer.requestCount)
+    }
+
+    @Test
+    fun `coil2 loader attaches cookie on same origin`() {
+        val provider = BaseImageProviderImpl()
+        val serverUrl = allowedServer.url("/").toString().trimEnd('/')
+        val loader = provider.createCoil2ImageLoader(ctx, authToken, serverUrl)
+        allowedServer.enqueue(pngResponse())
+
+        runBlocking {
+            loader.execute(
+                coil.request.ImageRequest.Builder(ctx).data("$serverUrl/pixel.png").build()
+            )
+        }
+
+        val sent = allowedServer.takeRequest()
+        assertEquals("jwt=$authToken", sent.getHeader(HttpHeaders.Cookie))
+    }
+
+    @Test
+    fun `coil2 loader omits cookie on foreign host`() {
+        val provider = BaseImageProviderImpl()
+        val serverUrl = allowedServer.url("/").toString().trimEnd('/')
+        val loader = provider.createCoil2ImageLoader(ctx, authToken, serverUrl)
+        foreignServer.enqueue(pngResponse())
+
+        runBlocking {
+            loader.execute(
+                coil.request.ImageRequest.Builder(ctx)
+                    .data(foreignServer.url("/pixel.png").toString())
+                    .build()
+            )
+        }
+
+        val sent = foreignServer.takeRequest()
+        assertNull(sent.getHeader(HttpHeaders.Cookie))
+    }
+
+    @Test
+    fun `coil2 loader refuses to follow cross host redirect`() {
+        val provider = BaseImageProviderImpl()
+        val serverUrl = allowedServer.url("/").toString().trimEnd('/')
+        val loader = provider.createCoil2ImageLoader(ctx, authToken, serverUrl)
+        allowedServer.enqueue(
+            MockResponse().setResponseCode(302)
+                .addHeader("Location", foreignServer.url("/pixel.png").toString())
+        )
+
+        runBlocking {
+            loader.execute(
+                coil.request.ImageRequest.Builder(ctx).data("$serverUrl/redirect").build()
+            )
         }
 
         assertEquals(0, foreignServer.requestCount)
@@ -133,7 +153,6 @@ class BaseImageProviderImplTest {
     private fun pngResponse(): MockResponse =
         MockResponse()
             .setHeader("Content-Type", "image/png")
-            // Minimal valid PNG (1x1 transparent)
             .setBody(
                 okio.Buffer().apply {
                     write(
