@@ -69,6 +69,12 @@ internal fun TextExerciseParticipationUi(
                 stringResource(R.string.participate_text_exercise_retry), retrySave
             )
         }
+        if (state.draftReadFailed) {
+            Notice(
+                stringResource(R.string.participate_text_exercise_read_failed),
+                stringResource(R.string.participate_text_exercise_retry_read), retrySave
+            )
+        }
         if (state.loadFailed) {
             Notice(
                 stringResource(R.string.participate_text_exercise_load_failed),
@@ -110,7 +116,7 @@ internal fun TextExerciseParticipationUi(
             )
         }
         if (state.text.length > TEXT_EXERCISE_MAX_LENGTH) {
-            Text(stringResource(R.string.participate_text_exercise_too_long), color = MaterialTheme.colorScheme.error)
+            Text(stringResource(R.string.participate_text_exercise_too_long, TEXT_EXERCISE_MAX_LENGTH), color = MaterialTheme.colorScheme.error)
         }
     }
 }
@@ -120,6 +126,7 @@ private fun DraftStatus(state: TextExerciseEditorState) {
     val message = when {
         state.submittingElsewhere -> R.string.participate_text_exercise_other_submission
         state.submitting -> R.string.participate_text_exercise_uploading_changes
+        state.draftReadFailed -> R.string.participate_text_exercise_unreadable
         state.localSaveFailed -> R.string.participate_text_exercise_unsaved
         state.saving -> R.string.participate_text_exercise_saving
         state.loading -> R.string.participate_text_exercise_loading
@@ -127,6 +134,7 @@ private fun DraftStatus(state: TextExerciseEditorState) {
         state.recovered -> R.string.participate_text_exercise_recovered
         else -> R.string.participate_text_exercise_saved_locally
     }
+    val failed = state.localSaveFailed || state.draftReadFailed
     Row(
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,
@@ -138,12 +146,12 @@ private fun DraftStatus(state: TextExerciseEditorState) {
             Icon(
                 modifier = Modifier.size(18.dp),
                 imageVector = when {
-                    state.localSaveFailed -> Icons.Default.Warning
+                    failed -> Icons.Default.Warning
                     state.isSubmitted -> Icons.Default.CheckCircle
                     else -> Icons.Default.PhoneAndroid
                 },
                 contentDescription = null,
-                tint = if (state.localSaveFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                tint = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
             )
         }
         Text(stringResource(message), style = MaterialTheme.typography.labelLarge)

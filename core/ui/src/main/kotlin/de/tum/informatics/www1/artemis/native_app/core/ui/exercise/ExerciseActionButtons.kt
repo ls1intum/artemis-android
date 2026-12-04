@@ -24,7 +24,6 @@ fun ExerciseActionButtons(
     modifier: Modifier,
     exercise: Exercise,
     templateStatus: ResultTemplateStatus? = LocalTemplateStatusProvider.current(),
-    showResult: Boolean = true,
     actions: ExerciseActions
 ) {
     val latestParticipation = exercise.getSpecificStudentParticipation(false)

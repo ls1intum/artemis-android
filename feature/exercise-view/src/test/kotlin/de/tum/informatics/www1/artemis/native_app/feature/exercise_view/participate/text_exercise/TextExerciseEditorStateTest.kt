@@ -349,6 +349,8 @@ class TextExerciseEditorStateTest {
         val model = model()
         runCurrent()
         assertFalse(model.state.value.draftReady)
+        assertTrue(model.state.value.draftReadFailed)
+        assertFalse(model.state.value.localSaveFailed)
         model.updateText("Must not replace the unread draft")
         runCurrent()
         assertEquals("Unseen saved work", drafts[key]?.text)
@@ -356,6 +358,62 @@ class TextExerciseEditorStateTest {
         model.retryLocalSave()
         runCurrent()
         assertEquals("Unseen saved work", model.state.value.text)
+        assertFalse(model.state.value.draftReadFailed)
+    }
+
+    @Test fun `unedited draft follows a changed server answer without a false conflict`() = runTest(dispatcher) {
+        model()
+        runCurrent()
+        // Merely opening the editor persisted the server text as a draft.
+        assertEquals("Original", drafts[key]?.text)
+        server = TextSubmission(id = 4, text = "Teammate answer", submitted = false)
+        val reopened = model()
+        runCurrent()
+        assertNull(reopened.state.value.conflict)
+        assertFalse(reopened.state.value.recovered)
+        assertEquals("Teammate answer", reopened.state.value.text)
+        assertTrue(reopened.state.value.canSubmit)
+        assertEquals("Teammate answer", drafts[key]?.text)
+        assertEquals(4, drafts[key]?.base?.id)
+    }
+
+    @Test fun `unedited draft adopts a submitted teammate answer and never offers to overwrite it`() = runTest(dispatcher) {
+        model()
+        runCurrent()
+        server = TextSubmission(id = 4, text = "Teammate submitted", submitted = true)
+        val reopened = model()
+        runCurrent()
+        assertNull(reopened.state.value.conflict)
+        assertEquals("Teammate submitted", reopened.state.value.text)
+        assertTrue(reopened.state.value.isSubmitted)
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun `edited draft conflicts with a changed server answer and blocks submit`() = runTest(dispatcher) {
+        val first = model()
+        runCurrent()
+        first.updateText("My edit")
+        runCurrent()
+        server = TextSubmission(id = 4, text = "Teammate answer", submitted = true)
+        val reopened = model()
+        runCurrent()
+        assertEquals("My edit", reopened.state.value.text)
+        assertEquals("Teammate answer", reopened.state.value.conflict?.text)
+        assertTrue(reopened.state.value.recovered)
+        assertFalse(reopened.state.value.canSubmit)
+    }
+
+    @Test fun `edited draft is kept when the server answer is unchanged`() = runTest(dispatcher) {
+        val first = model()
+        runCurrent()
+        first.updateText("My edit")
+        runCurrent()
+        val reopened = model()
+        runCurrent()
+        assertEquals("My edit", reopened.state.value.text)
+        assertNull(reopened.state.value.conflict)
+        assertTrue(reopened.state.value.recovered)
+        assertTrue(reopened.state.value.canSubmit)
     }
 
     @Test fun `assessed answer remains eligible for an explicit new submission`() = runTest(dispatcher) {

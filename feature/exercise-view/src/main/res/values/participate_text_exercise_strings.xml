@@ -15,6 +15,9 @@
     <string name="participate_text_exercise_recovered">Recovered draft on this device</string>
     <string name="participate_text_exercise_unsaved">Draft is not saved</string>
     <string name="participate_text_exercise_local_failed">Could not save your draft on this device. Keep this editor open or copy your answer.</string>
+    <string name="participate_text_exercise_read_failed">Could not read your saved draft on this device. Retry to avoid overwriting it.</string>
+    <string name="participate_text_exercise_retry_read">Retry reading</string>
+    <string name="participate_text_exercise_unreadable">Saved draft could not be read</string>
     <string name="participate_text_exercise_load_failed">Could not check the server answer. You can keep writing your local draft.</string>
     <string name="participate_text_exercise_retry">Retry saving</string>
     <string name="participate_text_exercise_reload">Reload server answer</string>
@@ -23,7 +26,7 @@
     <string name="participate_text_exercise_placeholder">Write your answer here…</string>
     <string name="participate_text_exercise_copy">Copy answer</string>
     <string name="participate_text_exercise_count">%1$d / %2$d characters</string>
-    <string name="participate_text_exercise_too_long">Your answer exceeds the 30,000-character limit. Shorten it before submitting.</string>
+    <string name="participate_text_exercise_too_long">Your answer exceeds the %1$,d-character limit. Shorten it before submitting.</string>
     <string name="participate_text_exercise_session_changed">Your editing session changed. Reopen this exercise to continue. Your saved draft belongs to the original account.</string>
     <string name="participate_text_exercise_conflict">The server answer changed on another device or by a team member. Review it before submitting.</string>
     <string name="participate_text_exercise_review">Review server answer</string>

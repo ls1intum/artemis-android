@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.exerciseview.participate.textexercise
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -71,6 +72,8 @@ internal class TextExerciseEditingCoordinator(
     }
 }
 
+private val draftJson = Json { ignoreUnknownKeys = true }
+
 /** One app-wide owner serializes reads and writes, including across editor recreation. */
 internal class FileTextExerciseDraftStore(
     private val directory: File,
@@ -86,7 +89,14 @@ internal class FileTextExerciseDraftStore(
     override suspend fun load(key: TextExerciseDraftKey, owner: String): TextExerciseDraft? = enqueue {
         coordinator.claim(key, owner)
         val file = file(key)
-        if (!file.exists()) null else Json.decodeFromString<TextExerciseDraft>(file.readText(Charsets.UTF_8))
+        if (!file.exists()) return@enqueue null
+        val content = file.readText(Charsets.UTF_8)
+        try {
+            draftJson.decodeFromString<TextExerciseDraft>(content)
+        } catch (_: IllegalArgumentException) { // includes SerializationException
+            quarantine(file)
+            null
+        }
     }.await()
 
     override fun save(key: TextExerciseDraftKey, owner: String, draft: TextExerciseDraft): Deferred<Boolean> = enqueue {
@@ -96,7 +106,7 @@ internal class FileTextExerciseDraftStore(
         val temporary = File(destination.path + ".tmp")
         try {
             FileOutputStream(temporary).use { output ->
-                output.write(Json.encodeToString(draft).toByteArray(Charsets.UTF_8))
+                output.write(draftJson.encodeToString(draft).toByteArray(Charsets.UTF_8))
                 output.fd.sync()
             }
             // AtomicFile logs some rename/sync failures instead of throwing; report them to the editor.
@@ -105,6 +115,11 @@ internal class FileTextExerciseDraftStore(
         } finally {
             temporary.delete()
         }
+    }
+
+    /** A draft that can never be decoded would block the editor forever: keep it for diagnosis, but start fresh. */
+    private fun quarantine(file: File) {
+        Files.move(file.toPath(), File(file.path + ".corrupt").toPath(), REPLACE_EXISTING)
     }
 
     private fun file(key: TextExerciseDraftKey): File {
@@ -116,11 +131,13 @@ internal class FileTextExerciseDraftStore(
         return File(directory, "$name.json")
     }
 
-    private fun <T> enqueue(block: () -> T): Deferred<T> {
+    /** Never lets a failing operation (even an [Error]) stop the queue or leave its caller waiting. */
+    internal fun <T> enqueue(block: () -> T): Deferred<T> {
         val result = CompletableDeferred<T>()
         check(operations.trySend {
             try { result.complete(block()) }
-            catch (exception: Exception) { result.completeExceptionally(exception) }
+            catch (cancellation: CancellationException) { result.cancel(cancellation) }
+            catch (throwable: Throwable) { result.completeExceptionally(throwable) }
         }.isSuccess)
         return result
     }

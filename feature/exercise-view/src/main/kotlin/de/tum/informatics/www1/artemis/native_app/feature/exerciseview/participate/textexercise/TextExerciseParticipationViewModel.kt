@@ -32,6 +32,7 @@ internal data class TextExerciseEditorState(
     val loadFailed: Boolean = false,
     val saving: Boolean = false,
     val localSaveFailed: Boolean = false,
+    val draftReadFailed: Boolean = false,
     val submitting: Boolean = false,
     val submittingElsewhere: Boolean = false,
     val submitFailed: Boolean = false,
@@ -71,7 +72,6 @@ internal class TextExerciseParticipationViewModel(
     private val owner = UUID.randomUUID().toString()
     private var ownershipClaimed = false
     private var base: TextExerciseServerVersion? = null
-    private var edited = false
     private var saveVersion = 0L
     private var deadlineJob: Job? = null
     private var loadJob: Job? = null
@@ -112,13 +112,19 @@ internal class TextExerciseParticipationViewModel(
                     ownershipClaimed = true
                     if (!sessionCurrent()) return@launch
                     base = draft?.base
-                    // updateText can also be called while the initial disk read is pending.
-                    if (!edited) _state.value = _state.value.copy(text = draft?.text.orEmpty(), recovered = draft != null)
-                    _state.value = _state.value.copy(draftReady = true, localSaveFailed = false)
+                    // Only a draft that differs from its server baseline is a local edit worth protecting.
+                    // draftReady is still false here, so updateText cannot have changed the text yet.
+                    _state.value = _state.value.copy(
+                        text = draft?.text.orEmpty(), recovered = draft?.hasLocalEdits() == true,
+                        draftReady = true, localSaveFailed = false, draftReadFailed = false
+                    )
                 } catch (exception: CancellationException) {
                     throw exception
                 } catch (_: Exception) {
-                    if (sessionCurrent()) _state.value = _state.value.copy(loading = false, localSaveFailed = true)
+                    // The store already moved aside corrupt files, so this is a failed read (e.g. I/O). Typing
+                    // stays disabled so an unseen draft is not overwritten; retrying reads it again.
+                    ownershipClaimed = true
+                    if (sessionCurrent()) _state.value = _state.value.copy(loading = false, draftReadFailed = true)
                     return@launch
                 }
             }
@@ -137,9 +143,11 @@ internal class TextExerciseParticipationViewModel(
     private fun reconcile(participation: Participation) {
         val latest = latestSubmission(participation).version()
         val current = _state.value
-        val hadDraft = current.recovered || edited
-        val conflict = current.text != latest.text && (base?.let { it != latest } ?: (hadDraft && latest.text.isNotEmpty()))
-        if (!hadDraft) _state.value = current.copy(text = latest.text)
+        // An unedited text (equal to its baseline, e.g. a draft saved by merely opening the editor) is not a
+        // local change: it silently follows the server instead of conflicting with a newer answer.
+        val hasLocalEdits = current.text != base?.text.orEmpty()
+        val conflict = hasLocalEdits && current.text != latest.text && (base?.let { it != latest } ?: latest.text.isNotEmpty())
+        if (!hasLocalEdits) _state.value = current.copy(text = latest.text, recovered = false)
         if (!conflict) base = latest
         _state.value = _state.value.copy(
             participation = participation, server = latest, conflict = latest.takeIf { conflict },
@@ -151,7 +159,6 @@ internal class TextExerciseParticipationViewModel(
 
     fun updateText(newText: String) {
         if (!sessionCurrent() || !_state.value.draftReady) return
-        edited = true
         _state.value = _state.value.copy(text = newText, submitFailed = false, recovered = false)
         persist()
     }
@@ -260,6 +267,8 @@ internal class TextExerciseParticipationViewModel(
         id = this?.id, text = this?.text ?: fallbackText, submitted = this?.submitted == true
     )
 }
+
+private fun TextExerciseDraft.hasLocalEdits() = text != base?.text.orEmpty()
 
 /** Mirrors course text submissions: a late initialization remains eligible; assessed answers can be resubmitted. */
 internal fun isTextSubmissionOpen(participation: Participation, now: Instant): Boolean {

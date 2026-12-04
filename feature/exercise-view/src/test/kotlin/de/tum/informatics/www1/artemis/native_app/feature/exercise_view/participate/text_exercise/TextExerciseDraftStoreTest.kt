@@ -15,7 +15,9 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.rules.TemporaryFolder
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFails
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 @Category(UnitTest::class)
@@ -72,5 +74,39 @@ class TextExerciseDraftStoreTest {
         check(blockedDirectory.delete())
         store.save(key, "one", TextExerciseDraft("Recovered")).await()
         assertEquals("Recovered", store.load(key, "one")?.text)
+    }
+
+    @Test fun `unknown keys in a stored draft are ignored`() = runBlocking {
+        val directory = folder.newFolder()
+        val store = newStore(directory)
+        store.load(key, "one")
+        store.save(key, "one", TextExerciseDraft("Known")).await()
+        val file = directory.listFiles()!!.single()
+        file.writeText("""{"text":"Known","futureField":42,"base":{"id":3,"text":"B","submitted":true,"extra":1}}""")
+        val draft = store.load(key, "one")
+        assertEquals("Known", draft?.text)
+        assertEquals(3, draft?.base?.id)
+    }
+
+    @Test fun `corrupt draft is moved aside so the editor can continue`() = runBlocking {
+        val directory = folder.newFolder()
+        val store = newStore(directory)
+        store.load(key, "one")
+        store.save(key, "one", TextExerciseDraft("Original")).await()
+        val file = directory.listFiles()!!.single()
+        file.writeText("{ not json")
+        assertNull(store.load(key, "one"))
+        assertFalse(file.exists())
+        assertEquals("{ not json", File(file.path + ".corrupt").readText())
+        store.save(key, "one", TextExerciseDraft("Fresh")).await()
+        assertEquals("Fresh", store.load(key, "one")?.text)
+    }
+
+    @Test fun `an Error in one operation does not stop the persistence queue`() = runBlocking {
+        val store = newStore(folder.newFolder())
+        store.load(key, "one")
+        assertFailsWith<AssertionError> { store.enqueue<Unit> { throw AssertionError("boom") }.await() }
+        store.save(key, "one", TextExerciseDraft("After the error")).await()
+        assertEquals("After the error", store.load(key, "one")?.text)
     }
 }
