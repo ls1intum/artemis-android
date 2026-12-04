@@ -9,7 +9,6 @@
     <string name="lecture_media_loading">Medium wird geladen…</string>
     <string name="lecture_media_provider">Manche Anbieter erfordern ihre Website oder erlauben keine eingebettete Wiedergabe.</string>
     <string name="lecture_media_fullscreen">Vollbild</string>
-    <string name="lecture_media_exit_fullscreen">Vollbild beenden</string>
     <string name="lecture_media_missing">Diese Vorlesungsressource ist nicht verfügbar oder noch nicht freigegeben.</string>
     <string name="lecture_media_reopen_source">Öffne diese Ressource erneut über die Vorlesung oder Nachricht.</string>
     <string name="lecture_media_open_attachment">Anhang öffnen</string>

@@ -22,8 +22,8 @@ import de.tum.informatics.www1.artemis.native_app.feature.lectureview.R
 internal fun LectureUnitVideoUi(
     modifier: Modifier,
     lectureUnit: LectureUnitAttachmentVideo,
-    onClickOpenLink: () -> Unit,
     onClickOpenAttachment: (Attachment) -> Unit,
+    lectureId: Long? = null,
     onPageOpened: () -> Unit = {},
 ) {
     val linkOpener = LocalLinkOpener.current
@@ -49,7 +49,7 @@ internal fun LectureUnitVideoUi(
                 onClickOpenLink = {
                     if (
                         de.tum.informatics.www1.artemis.native_app.feature.lectureview
-                            .openLectureUnitMedia(lectureUnit, null, session, linkOpener)
+                            .openLectureUnitMedia(lectureUnit, lectureId, session, linkOpener)
                     )
                         onPageOpened()
                     else invalid = true

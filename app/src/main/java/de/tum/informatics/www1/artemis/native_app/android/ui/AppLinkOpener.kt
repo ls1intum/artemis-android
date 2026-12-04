@@ -49,14 +49,6 @@ internal class AppLinkOpener(
         }
     }
 
-    override fun openLectureVideoPage(url: String) {
-        if (mediaHttpUri(url) == null) return
-        context.startActivity(
-            Intent(context, LectureWebVideoActivity::class.java)
-                .putExtra(LectureWebVideoActivity.URL_EXTRA, url)
-        )
-    }
-
     override fun openLink(url: String) {
         val uri = Uri.parse(url)
         val mediaHost =

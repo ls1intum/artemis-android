@@ -162,6 +162,7 @@ internal fun LectureOverviewTab(
             LectureUnitBottomSheetContent(
                 modifier = modifier,
                 lectureUnit = selectedLectureUnit ?: return@ModalBottomSheet,
+                lectureId = lecture.id,
                 onRequestViewLink = onRequestViewLink,
                 onRequestOpenAttachment = {
                     onRequestOpenAttachment(it)
@@ -458,6 +459,7 @@ private fun LazyListScope.lectureUnitSection(
 private fun LectureUnitBottomSheetContent(
     modifier: Modifier,
     lectureUnit: LectureUnit,
+    lectureId: Long?,
     onRequestViewLink: (String) -> Unit,
     onRequestOpenAttachment: (Attachment) -> Unit,
     onPageOpened: () -> Unit,
@@ -470,10 +472,8 @@ private fun LectureUnitBottomSheetContent(
                 LectureUnitVideoUi(
                     modifier = childModifier,
                     lectureUnit = lectureUnit,
-                    onClickOpenLink = {
-                        onRequestViewLink(lectureUnit.videoSource.orEmpty())
-                    },
                     onClickOpenAttachment = onRequestOpenAttachment,
+                    lectureId = lectureId,
                     onPageOpened = onPageOpened,
                 )
             }

@@ -87,7 +87,6 @@ class LectureVideoUiTest {
                             videoSource = "https://a.test/lecture.MP4?signature=private",
                         ),
                         {},
-                        {},
                     )
                 }
             }
@@ -97,6 +96,56 @@ class LectureVideoUiTest {
             .performClick()
         compose.runOnIdle {
             assertNotNull("Native video must navigate instead of creating a Dialog", request)
+        }
+    }
+
+    @Test
+    fun videoPagePassesLectureIdSoPdfPositionMatchesRowTap() {
+        var request: de.tum.informatics.www1.artemis.native_app.core.ui.media.MediaPageRequest? =
+            null
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(
+                    LocalLinkOpener provides
+                        object : LinkOpener {
+                            override fun openLink(url: String) {}
+
+                            override fun openMediaPage(
+                                value:
+                                    de.tum.informatics.www1.artemis.native_app.core.ui.media.MediaPageRequest
+                            ): Boolean {
+                                request = value
+                                return true
+                            }
+                        }
+                ) {
+                    LectureUnitVideoUi(
+                        Modifier,
+                        LectureUnitAttachmentVideo(
+                            id = 3,
+                            name = "Recording",
+                            videoSource = "https://a.test/lecture.MP4",
+                            attachment =
+                                de.tum.informatics.www1.artemis.native_app.core.model.lecture
+                                    .Attachment(
+                                        id = 4,
+                                        name = "Slides",
+                                        link = "https://a.test/slides.pdf",
+                                        attachmentType =
+                                            de.tum.informatics.www1.artemis.native_app.core.model.lecture.Attachment.AttachmentType.FILE,
+                                    ),
+                        ),
+                        {},
+                        lectureId = 7,
+                    )
+                }
+            }
+        }
+        compose
+            .onNodeWithText(context.getString(R.string.lecture_view_open_video_link_button))
+            .performClick()
+        compose.runOnIdle {
+            assertEquals("lecture/7/attachment/4", request?.relatedPdf?.identity)
         }
     }
 
@@ -123,7 +172,6 @@ class LectureVideoUiTest {
                             id = 1,
                             videoSource = "https://provider.test/watch?v=1",
                         ),
-                        {},
                         {},
                     )
                 }
@@ -154,7 +202,6 @@ class LectureVideoUiTest {
                     LectureUnitVideoUi(
                         Modifier,
                         LectureUnitAttachmentVideo(id = 2, videoSource = "javascript:alert(1)"),
-                        {},
                         {},
                     )
                 }
