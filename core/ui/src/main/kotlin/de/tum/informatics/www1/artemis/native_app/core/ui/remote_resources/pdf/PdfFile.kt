@@ -193,12 +193,13 @@ class PdfFile(
     }
 
     override fun share(context: Context, file: File) {
-        PdfDocumentCache.shared(context.cacheDir).retainForShare(file)
+        // Share a copy named after the document; the cache file is named by a hash.
+        val sharedFile = PdfShareFiles.prepare(context.cacheDir, file, filename)
         val pdfUri =
             FileProvider.getUriForFile(
                 context,
                 "${context.packageName}.fileprovider",
-                file,
+                sharedFile,
             )
 
         val shareIntent =
