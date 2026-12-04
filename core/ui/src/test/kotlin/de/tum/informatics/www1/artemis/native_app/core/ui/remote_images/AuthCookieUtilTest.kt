@@ -1,8 +1,10 @@
 package de.tum.informatics.www1.artemis.native_app.core.ui.remote_images
 
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.ui.BuildConfig
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.experimental.categories.Category
 
@@ -197,7 +199,10 @@ class AuthCookieUtilTest {
 
     @Test
     fun `http on loopback accepted in debug build`() {
-        // core-ui tests build against the debug variant, so BuildConfig.DEBUG is true
+        // The loopback carve-out only exists in debug builds, so this test
+        // is meaningful only there. In release the policy correctly refuses
+        // plain http, so we skip the assertion rather than invert it.
+        assumeTrue(BuildConfig.DEBUG)
         assertTrue(
             AuthCookieUtil.shouldAttachAuthCookie(
                 "http://localhost:8080/api",
@@ -209,10 +214,23 @@ class AuthCookieUtilTest {
 
     @Test
     fun `http on emulator loopback accepted in debug build`() {
+        assumeTrue(BuildConfig.DEBUG)
         assertTrue(
             AuthCookieUtil.shouldAttachAuthCookie(
                 "http://10.0.2.2:8080/api",
                 "http://10.0.2.2:8080",
+                token,
+            )
+        )
+    }
+
+    @Test
+    fun `http on loopback rejected in release build`() {
+        assumeTrue(!BuildConfig.DEBUG)
+        assertFalse(
+            AuthCookieUtil.shouldAttachAuthCookie(
+                "http://localhost:8080/api",
+                "http://localhost:8080",
                 token,
             )
         )

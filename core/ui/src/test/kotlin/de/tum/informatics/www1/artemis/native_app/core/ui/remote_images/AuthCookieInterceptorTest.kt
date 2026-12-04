@@ -1,6 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.core.ui.remote_images
 
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.ui.BuildConfig
 import io.ktor.http.HttpHeaders
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -10,6 +11,7 @@ import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.experimental.categories.Category
@@ -55,6 +57,10 @@ class AuthCookieInterceptorTest {
 
     @Test
     fun `cookie is attached on same origin loopback`() {
+        // MockWebServer speaks plain http, so the loopback carve-out only
+        // kicks in on debug builds. The release variant correctly refuses
+        // this request, covered by [cookie is not attached in release].
+        assumeTrue(BuildConfig.DEBUG)
         allowedServer.enqueue(MockResponse().setBody("ok"))
         val serverUrl = allowedServer.url("/").toString().trimEnd('/')
         val client = clientFor(serverUrl)
@@ -63,6 +69,19 @@ class AuthCookieInterceptorTest {
 
         val sent: RecordedRequest = allowedServer.takeRequest()
         assertEquals("jwt=$authToken", sent.getHeader(HttpHeaders.Cookie))
+    }
+
+    @Test
+    fun `cookie is not attached in release build even on loopback`() {
+        assumeTrue(!BuildConfig.DEBUG)
+        allowedServer.enqueue(MockResponse().setBody("ok"))
+        val serverUrl = allowedServer.url("/").toString().trimEnd('/')
+        val client = clientFor(serverUrl)
+
+        client.newCall(pingRequest("$serverUrl/pixel.png")).execute().close()
+
+        val sent = allowedServer.takeRequest()
+        assertNull(sent.getHeader(HttpHeaders.Cookie))
     }
 
     @Test
