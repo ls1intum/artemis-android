@@ -5,17 +5,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.experimental.categories.Category
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 
 /**
- * Covers [AuthCookieUtil.shouldAttachAuthCookie].
- *
- * Robolectric is only in play so [de.tum.informatics.www1.artemis.native_app.core.ui.BuildConfig]
- * is resolvable at runtime. The policy itself is pure JVM.
+ * Covers [AuthCookieUtil.shouldAttachAuthCookie]. Pure JVM; `BuildConfig`
+ * is resolved from the module's generated class on the test classpath.
  */
 @Category(UnitTest::class)
-@RunWith(RobolectricTestRunner::class)
 class AuthCookieUtilTest {
 
     private val artemis = "https://artemis.tum.de"

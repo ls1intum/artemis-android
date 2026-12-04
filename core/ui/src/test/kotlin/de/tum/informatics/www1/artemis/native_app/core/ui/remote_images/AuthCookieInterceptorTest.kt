@@ -13,17 +13,16 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.experimental.categories.Category
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 
 /**
  * Drives [AuthCookieUtil.authCookieInterceptor] against a real
  * [MockWebServer] so we can also exercise the strip-first behaviour and
  * confirm the interceptor refuses to let a caller-supplied credential
  * reach a foreign host.
+ *
+ * Pure JVM; no Android framework calls here.
  */
 @Category(UnitTest::class)
-@RunWith(RobolectricTestRunner::class)
 class AuthCookieInterceptorTest {
 
     private val authToken = "signed.jwt.value"
