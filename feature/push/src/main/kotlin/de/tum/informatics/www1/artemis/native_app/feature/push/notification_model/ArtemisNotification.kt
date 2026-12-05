@@ -69,9 +69,6 @@ object ArtemisNotificationDeserializer :
     }
 }
 
-val ArtemisNotification<CommunicationNotificationType>.parentId: Long
-    get() = NotificationTargetGenerator.generateCommunicationTarget(courseNotificationDTO).postId
-
 // This serializer is needed to handle the incompatible date format sent by the server, which is not compatible with the default Instant serializer.
 object SafeInstantSerializer : KSerializer<Instant> {
     override val descriptor: SerialDescriptor =

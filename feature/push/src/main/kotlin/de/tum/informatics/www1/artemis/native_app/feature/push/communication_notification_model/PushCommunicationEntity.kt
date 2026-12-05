@@ -9,14 +9,16 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import kotlinx.serialization.json.Json
 
 /**
- * A communication grouping for push notifications.
- * [parentId] is the id of the standalone post
+ * A communication grouping for push notifications, shown as one Android notification.
+ * [kind] and [parentId] form the [PushCommunicationKey].
  */
 @Entity(
     tableName = "push_communication",
-    primaryKeys = ["parent_id"]
+    primaryKeys = ["kind", "parent_id"]
 )
 data class PushCommunicationEntity(
+    @ColumnInfo(name = "kind")
+    val kind: PushCommunicationKind,
     @ColumnInfo(name = "parent_id")
     val parentId: Long,
     @ColumnInfo(name = "notification_id")
@@ -42,6 +44,9 @@ data class PushCommunicationEntity(
         }
     }
 
+    val key: PushCommunicationKey
+        get() = PushCommunicationKey(kind, parentId)
+
     val conversationType: CommunicationNotificationConversationType?
         get() = conversationTypeString?.let { CommunicationNotificationConversationType.fromRawValue(it) }
 
@@ -51,6 +56,15 @@ data class PushCommunicationEntity(
             } catch (e: IllegalArgumentException) {
                 ReplyPostCommunicationNotificationType.valueOf(notificationTypeString)
             }
+
+    /**
+     * Whether a quick reply can be sent from the notification. The reply of a conversation notification is a new
+     * top-level message, which the server rejects in announcement channels for everyone but moderators. Channel
+     * management notifications have nothing to reply to.
+     */
+    val supportsReply: Boolean
+        get() = kind != PushCommunicationKind.CHANNEL_MANAGEMENT &&
+                notificationType != StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION
 
     val target: CommunicationPostTarget
         get() = try {

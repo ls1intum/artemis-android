@@ -6,7 +6,7 @@ import de.tum.informatics.www1.artemis.native_app.core.common.markdown.ArtemisMa
 import de.tum.informatics.www1.artemis.native_app.feature.push.R
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.CommunicationNotificationConversationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationEntity
-import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ReplyPostCommunicationNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKind
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
 import io.noties.markwon.AbstractMarkwonPlugin
 import io.noties.markwon.Markwon
@@ -82,7 +82,8 @@ internal object CommunicationNotificationText {
             communication.containerTitle
         }
 
-        val isThread = communication.notificationType is ReplyPostCommunicationNotificationType
+        // A mention in a top-level message is not a reply, only the notifications of threads are titled as replies.
+        val isThread = communication.kind == PushCommunicationKind.THREAD
         if (isThread) {
             return context.getString(
                 R.string.conversation_title_conversation_thread,

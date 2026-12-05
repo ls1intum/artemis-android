@@ -7,13 +7,11 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ArtemisNotification
-import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ChannelManagementNotificationKey
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationTargetGenerator
-import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ReplyPostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.getNotificationPlaceholders
-import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.parentId
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager.toJsonString
 import kotlin.time.Instant
 
 @Dao
@@ -23,23 +21,33 @@ interface PushCommunicationDao {
         private const val TAG = "PushCommunicationDao"
     }
 
-    @Query("select exists(select * from push_communication where parent_id = :parentId)")
-    suspend fun hasPushCommunication(parentId: Long): Boolean
+    @Query("select exists(select * from push_communication where kind = :kind and parent_id = :parentId)")
+    suspend fun hasPushCommunication(kind: PushCommunicationKind, parentId: Long): Boolean
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertPushCommunication(pushCommunicationEntity: PushCommunicationEntity)
 
-    @Query("update push_communication set course_title = :courseTitle where parent_id = :parentId")
+    /**
+     * A mention in a top-level message carries no conversation type, a later message of the same conversation can.
+     */
+    @Query(
+        """
+        update push_communication set course_title = :courseTitle, chat_type = coalesce(chat_type, :conversationTypeString)
+        where kind = :kind and parent_id = :parentId
+        """
+    )
     suspend fun updatePushCommunication(
+        kind: PushCommunicationKind,
         parentId: Long,
         courseTitle: String,
+        conversationTypeString: String?
     )
 
     @Insert
     suspend fun insertCommunicationMessage(communicationMessageEntity: CommunicationMessageEntity)
 
     /**
-     * @return The parentId used for the communication and message entities,
+     * @return The key of the communication the message was added to,
      * or null if the notification was not stored and must not be shown.
      */
     @Transaction
@@ -47,38 +55,36 @@ interface PushCommunicationDao {
         artemisNotification: ArtemisNotification<CommunicationNotificationType>,
         generateNotificationId: suspend () -> Int,
         isPostFromAppUser: suspend (CommunicationNotificationPlaceholderContent) -> Boolean
-    ): Long? {
+    ): PushCommunicationKey? {
         val courseNotificationDTO = artemisNotification.courseNotificationDTO
-        val isChannelManagement = ChannelManagementNotificationKey.isChannelManagement(courseNotificationDTO.notificationType)
-        val parentId = if (isChannelManagement) {
-            ChannelManagementNotificationKey.from(courseNotificationDTO) ?: run {
-                Log.w(TAG, "Skipping channel notification without notification id")
-                return null
-            }
-        } else {
-            artemisNotification.parentId
+        // Replies without a root post, messages without a conversation and channel events without a notification id
+        // cannot be grouped and opened correctly.
+        val key = PushCommunicationKey.from(courseNotificationDTO) ?: run {
+            Log.w(TAG, "Skipping communication notification without the id it is grouped by")
+            return null
         }
 
         // The same event delivered twice must not add a second message.
-        if (isChannelManagement && hasPushCommunication(parentId)) return null
+        if (key.kind == PushCommunicationKind.CHANNEL_MANAGEMENT && hasPushCommunication(key.kind, key.id)) return null
 
-        val targetString = NotificationTargetGenerator.generateTargetString(artemisNotification.courseNotificationDTO)
+        val targetString = if (key.kind == PushCommunicationKind.CONVERSATION) {
+            // The notification of a conversation opens the conversation, not one of its messages.
+            // A post id of -1 stands for the conversation itself, see NotificationTargetManager.getMetisDeeplink.
+            NotificationTargetGenerator.generateCommunicationTarget(courseNotificationDTO)
+                .copy(postId = -1L)
+                .toJsonString()
+        } else {
+            NotificationTargetGenerator.generateTargetString(courseNotificationDTO)
+        }
 
         val placeholders = artemisNotification.getNotificationPlaceholders()
 
         val message: CommunicationMessageEntity = try {
             val content = CommunicationNotificationPlaceholderContent.fromNotificationsPlaceholders(
-                type = artemisNotification.courseNotificationDTO.notificationType as CommunicationNotificationType,
+                type = courseNotificationDTO.notificationType as CommunicationNotificationType,
                 notificationPlaceholders = placeholders,
-                target = NotificationTargetManager.getCommunicationNotificationTarget(artemisNotification.courseNotificationDTO),
+                target = NotificationTargetManager.getCommunicationNotificationTarget(courseNotificationDTO),
             ) ?: return null
-
-            // Answer and mention notifications are grouped by and navigate to the root post of the thread
-            // (see NotificationTargetGenerator). Without a root post they cannot be shown correctly.
-            if (artemisNotification.courseNotificationDTO.notificationType is ReplyPostCommunicationNotificationType && parentId <= 0L) {
-                Log.w(TAG, "Skipping reply notification without root post id")
-                return null
-            }
 
             if (isPostFromAppUser(content)) {
                 // As a temporary fix for receiving notifications for own posts.
@@ -86,16 +92,19 @@ interface PushCommunicationDao {
                 return null
             }
 
-            if (hasPushCommunication(parentId)) {
+            if (hasPushCommunication(key.kind, key.id)) {
                 updatePushCommunication(
-                    parentId = parentId,
-                    courseTitle = content.courseName
+                    kind = key.kind,
+                    parentId = key.id,
+                    courseTitle = content.courseName,
+                    conversationTypeString = content.conversationType?.rawValue
                 )
             } else {
                 val pushCommunicationEntity = PushCommunicationEntity(
-                    parentId = parentId,
+                    kind = key.kind,
+                    parentId = key.id,
                     notificationId = generateNotificationId(),
-                    notificationTypeString = artemisNotification.courseNotificationDTO.notificationType.toString(),
+                    notificationTypeString = courseNotificationDTO.notificationType.toString(),
                     courseTitle = content.courseName,
                     containerTitle = content.channelName,
                     targetString = targetString,
@@ -106,12 +115,13 @@ interface PushCommunicationDao {
             }
 
             CommunicationMessageEntity(
-                communicationParentId = parentId,
+                communicationKind = key.kind,
+                communicationParentId = key.id,
                 text = content.messageContent,
                 authorId = content.authorId,
                 authorName = content.authorName,
                 authorImageUrl = content.authorImageUrl,
-                date = artemisNotification.courseNotificationDTO.creationDate
+                date = courseNotificationDTO.creationDate
             )
         } catch (e: Exception) {
             Log.e(TAG, "Error while parsing artemis communication notification", e)
@@ -119,46 +129,55 @@ interface PushCommunicationDao {
         }
 
         insertCommunicationMessage(message)
-        return parentId
+        return key
     }
 
+    /**
+     * Adds a message written by the user to the communication, if it still is the notification with [notificationId].
+     * @return true if the message was added.
+     */
     @Transaction
     suspend fun insertSelfMessage(
-        parentId: Long,
-        authorLoginName: String,
+        key: PushCommunicationKey,
+        notificationId: Int,
+        authorId: String,
         authorName: String,
         authorImageUrl: String?,
         body: String,
         date: Instant
-    ) {
-        if (hasPushCommunication(parentId)) {
-            insertCommunicationMessage(
-                CommunicationMessageEntity(
-                    communicationParentId = parentId,
-                    text = body,
-                    authorId = authorLoginName,
-                    authorName = authorName,
-                    authorImageUrl = authorImageUrl,
-                    date = date
-                )
+    ): Boolean {
+        val communication = findCommunication(key.kind, key.id) ?: return false
+        if (communication.notificationId != notificationId) return false
+
+        insertCommunicationMessage(
+            CommunicationMessageEntity(
+                communicationKind = key.kind,
+                communicationParentId = key.id,
+                text = body,
+                authorId = authorId,
+                authorName = authorName,
+                authorImageUrl = authorImageUrl,
+                date = date
             )
-        }
+        )
+        return true
     }
 
-    @Query("select * from push_communication where parent_id = :parentId")
-    suspend fun getCommunication(parentId: Long): PushCommunicationEntity
+    @Query("select * from push_communication where kind = :kind and parent_id = :parentId")
+    suspend fun getCommunication(kind: PushCommunicationKind, parentId: Long): PushCommunicationEntity
 
-    @Query("select * from push_communication where parent_id = :parentId")
-    suspend fun findCommunication(parentId: Long): PushCommunicationEntity?
+    @Query("select * from push_communication where kind = :kind and parent_id = :parentId")
+    suspend fun findCommunication(kind: PushCommunicationKind, parentId: Long): PushCommunicationEntity?
 
-    @Query("select * from push_communication where notification_type in (:notificationTypes)")
-    suspend fun getCommunicationsOfTypes(notificationTypes: List<String>): List<PushCommunicationEntity>
+    @Query("select * from push_communication")
+    suspend fun getCommunications(): List<PushCommunicationEntity>
 
-    @Query("select * from push_communication_message where communication_parent_id = :parentId order by id asc")
+    @Query("select * from push_communication_message where communication_kind = :kind and communication_parent_id = :parentId order by id asc")
     suspend fun getCommunicationMessages(
+        kind: PushCommunicationKind,
         parentId: Long
     ): List<CommunicationMessageEntity>
 
-    @Query("delete from push_communication where parent_id = :parentId")
-    suspend fun deleteCommunication(parentId: Long)
+    @Query("delete from push_communication where kind = :kind and parent_id = :parentId")
+    suspend fun deleteCommunication(kind: PushCommunicationKind, parentId: Long)
 }
