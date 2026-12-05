@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.quiz
 
+import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -30,6 +31,8 @@ import de.tum.informatics.www1.artemis.native_app.feature.quiz.service.QuizExerc
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.service.QuizParticipationService
 import kotlinx.coroutines.flow.flowOf
 
+// Deterministic screenshot fixture, intentionally independent of a production ViewModelStore.
+@SuppressLint("ViewModelConstructorInComposable")
 @PlayStoreScreenshots
 @Composable
 fun `Quiz - Multiple Choice Question`() {
@@ -39,6 +42,15 @@ fun `Quiz - Multiple Choice Question`() {
         quizType = QuizType.Live,
         savedStateHandle = SavedStateHandle(),
         quizExerciseService = object : QuizExerciseService {
+            override suspend fun findReviewAttempts(exerciseId: Long, serverUrl: String, authToken: String): NetworkResponse<List<de.tum.informatics.www1.artemis.native_app.feature.quiz.view_result.QuizReviewAttempt>> = NetworkResponse.Failure(RuntimeException("Stub"))
+            override suspend fun findResultParticipation(
+                exerciseId: Long,
+                serverUrl: String,
+                authToken: String,
+                participationId: Long?,
+                submissionId: Int?,
+            ): NetworkResponse<Participation> = NetworkResponse.Failure(RuntimeException("Stub"))
+
             override suspend fun findForStudent(
                 exerciseId: Long,
                 serverUrl: String,

@@ -20,6 +20,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -40,6 +41,8 @@ inline fun <T> BasicDataStateUi(
     loadingText: String = stringResource(R.string.basic_data_state_ui_loading),
     failureText: String = stringResource(R.string.basic_data_state_ui_failure),
     retryButtonText: String = stringResource(R.string.basic_data_state_ui_retry),
+    failureImageVector: ImageVector = Icons.Outlined.SignalWifiOff,
+    showRetryButton: Boolean = true,
     enablePullToRefresh: Boolean = true,
     noinline onClickRetry: () -> Unit,
     crossinline successUi: @Composable (BoxScope.(data: T) -> Unit)
@@ -67,6 +70,8 @@ inline fun <T> BasicDataStateUi(
                 loadingText = loadingText,
                 failureText = failureText,
                 retryButtonText = retryButtonText,
+                failureImageVector = failureImageVector,
+                showRetryButton = showRetryButton,
                 onClickRetry = onClickRetry,
                 successUi = successUi
             )
@@ -81,6 +86,8 @@ inline fun <T> BasicDataStateUi(
                 loadingText = loadingText,
                 failureText = failureText,
                 retryButtonText = retryButtonText,
+                failureImageVector = failureImageVector,
+                showRetryButton = showRetryButton,
                 enablePullToRefresh = false,
                 onClickRetry = onClickRetry,
                 successUi = successUi
@@ -95,6 +102,8 @@ inline fun <T> Content(
     loadingText: String,
     failureText: String,
     retryButtonText: String,
+    failureImageVector: ImageVector = Icons.Outlined.SignalWifiOff,
+    showRetryButton: Boolean = true,
     enablePullToRefresh: Boolean = true,
     noinline onClickRetry: () -> Unit,
     crossinline successUi: @Composable (BoxScope.(data: T) -> Unit)
@@ -111,14 +120,16 @@ inline fun <T> Content(
                         .padding(horizontal = Spacings.ScreenHorizontalSpacing)
                         .align(Alignment.CenterHorizontally),
                     hint = failureText,
-                    imageVector = Icons.Outlined.SignalWifiOff
+                    imageVector = failureImageVector
                 )
 
-                TextButton(
-                    onClick = onClickRetry,
-                    content = { Text(text = retryButtonText) },
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                )
+                if (showRetryButton) {
+                    TextButton(
+                        onClick = onClickRetry,
+                        content = { Text(text = retryButtonText) },
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
+                }
             }
         }
 

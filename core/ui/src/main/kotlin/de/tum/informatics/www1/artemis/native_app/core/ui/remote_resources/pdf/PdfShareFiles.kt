@@ -1,0 +1,66 @@
+package de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf
+
+import java.io.File
+
+/**
+ * Prepares the copy of a cached PDF that is handed to other apps. The cache names its files by a
+ * hash, so the receiving app would show the hash instead of the document name. Each share gets a
+ * copy named after the (sanitised) display name inside [SHARE_DIRECTORY], a sub directory of the
+ * cache directory, which the FileProvider already exposes through its `cache-path`. Copies are
+ * grouped by source file so that equal display names of different documents cannot collide, and
+ * groups older than [RETENTION_MS] are deleted on the next share.
+ */
+internal object PdfShareFiles {
+    const val SHARE_DIRECTORY = "lecture-pdf-shares"
+    private const val RETENTION_MS = 24L * 60 * 60 * 1000
+    private const val MAX_BASE_NAME_LENGTH = 100
+    private const val FALLBACK_BASE_NAME = "document"
+    private val reservedCharacters = "<>:\"|?*".toSet()
+
+    /** Returns a file name that is safe to use as one path segment and always ends with `.pdf`. */
+    fun sanitizeFileName(displayName: String): String {
+        // Keep only the last path segment, which neutralises "../" and absolute paths.
+        var base = displayName.substringAfterLast('/').substringAfterLast('\\')
+        base = buildString {
+            base.forEach { char ->
+                when {
+                    Character.isISOControl(char) || char.category == CharCategory.FORMAT -> Unit
+                    char in reservedCharacters -> append('_')
+                    else -> append(char)
+                }
+            }
+        }
+        base = base.trim()
+        if (base.endsWith(".pdf", ignoreCase = true)) base = base.dropLast(".pdf".length)
+        // No leading dots (hidden files, ".."), no trailing dots or blanks.
+        base = base.trim().trim('.').trim()
+        if (base.length > MAX_BASE_NAME_LENGTH) {
+            base = base.take(MAX_BASE_NAME_LENGTH).let { if (it.last().isHighSurrogate()) it.dropLast(1) else it }.trim()
+        }
+        if (base.isEmpty()) base = FALLBACK_BASE_NAME
+        return "$base.pdf"
+    }
+
+    /** Copies [source] to a display-named file below the share directory and returns the copy. */
+    fun prepare(
+        cacheDirectory: File,
+        source: File,
+        displayName: String,
+        now: Long = System.currentTimeMillis(),
+    ): File {
+        val root = File(cacheDirectory, SHARE_DIRECTORY)
+        deleteStale(root, now)
+        val group = File(root, source.nameWithoutExtension.filter { it.isLetterOrDigit() }.ifEmpty { "file" })
+        check(group.mkdirs() || group.isDirectory) { "Cannot create share directory" }
+        val target = File(group, sanitizeFileName(displayName))
+        check(target.canonicalFile.parentFile == group.canonicalFile) { "Unsafe share file name" }
+        source.copyTo(target, overwrite = true)
+        target.setLastModified(now)
+        group.setLastModified(now)
+        return target
+    }
+
+    private fun deleteStale(root: File, now: Long) {
+        root.listFiles().orEmpty().filter { now - it.lastModified() >= RETENTION_MS }.forEach { it.deleteRecursively() }
+    }
+}

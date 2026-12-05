@@ -126,8 +126,9 @@ class PushNotificationVisibleContextTest {
                 creationDate = Clock.System.now(),
                 category = NotificationCategory.COMMUNICATION,
                 parameters = CourseNotificationParameters(
-                    postId = if (type is ReplyPostCommunicationNotificationType) null else target.postId,
-                    replyId = if (type is ReplyPostCommunicationNotificationType) target.postId else null,
+                    // The root post of the thread. A reply additionally carries its own, unrelated id.
+                    postId = target.postId,
+                    replyId = if (type is ReplyPostCommunicationNotificationType) target.postId + 1000 else null,
                     channelId = target.conversationId,
                     courseTitle = "Test Course"
                 ),

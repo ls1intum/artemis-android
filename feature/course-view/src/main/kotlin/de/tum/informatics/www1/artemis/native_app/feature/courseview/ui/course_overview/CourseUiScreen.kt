@@ -1,8 +1,11 @@
 package de.tum.informatics.www1.artemis.native_app.feature.courseview.ui.course_overview
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,8 +71,16 @@ private data class CourseScreenRoute(
     val conversationId: Long? = null,
     val postId: Long? = null,
     val username: String? = null,
-    val userId: Long? = null
+    val userId: Long? = null,
+    val openCommunication: Boolean = false
 )
+
+/**
+ * The course screen with its communication tab opened. A separate route is needed, because a deep link
+ * cannot set [CourseScreenRoute.openCommunication] to true.
+ */
+@Serializable
+private data class CourseCommunicationRoute(val courseId: Long)
 
 @Serializable
 sealed class CourseTab {
@@ -96,6 +107,7 @@ fun NavGraphBuilder.course(
     onNavigateToTextExerciseParticipation: (exerciseId: Long, participationId: Long) -> Unit,
     onParticipateInQuiz: (courseId: Long, exerciseId: Long, isPractice: Boolean) -> Unit,
     onViewQuizResults: (courseId: Long, exerciseId: Long) -> Unit,
+    onQuizTraining: (courseId: Long, scorePrecision: Int) -> Unit = { _, _ -> },
     onNavigateToLecture: (courseId: Long, lectureId: Long) -> Unit,
     onNavigateToFaq: (faqId: Long) -> Unit,
     onNavigateBack: () -> Unit,
@@ -107,10 +119,7 @@ fun NavGraphBuilder.course(
             CommunicationDeeplinks.ToOneToOneChatByUsername.generateLinks() +
             CommunicationDeeplinks.ToOneToOneChatByUserId.generateLinks() +
             CommunicationDeeplinks.ToPostById.generateLinks()
-    animatedComposable<CourseScreenRoute>(
-        deepLinks = deepLinks
-    ) { backStackEntry ->
-        val route: CourseScreenRoute = backStackEntry.toRoute()
+    val courseScreen: @Composable (CourseScreenRoute) -> Unit = { route ->
         val courseId = route.courseId
 
         val artemisContextProvider = LocalArtemisContextProvider.current
@@ -131,6 +140,7 @@ fun NavGraphBuilder.course(
             postId = postId,
             username = username,
             userId = userId,
+            openCommunication = route.openCommunication,
             onNavigateToExercise = onNavigateToExercise,
             onNavigateToTextExerciseParticipation = onNavigateToTextExerciseParticipation,
             onNavigateToExerciseResultView = onNavigateToExerciseResultView,
@@ -142,11 +152,25 @@ fun NavGraphBuilder.course(
                 )
             },
             onClickViewQuizResults = onViewQuizResults,
+            onQuizTraining = onQuizTraining,
             onNavigateToLecture = { lectureId -> onNavigateToLecture(courseId, lectureId) },
             onNavigateToFaq = onNavigateToFaq,
             onNavigateBack = onNavigateBack,
             onNavigateNotificationSection = { id ->  onNavigateNotificationSection(id) }
         )
+    }
+
+    animatedComposable<CourseScreenRoute>(
+        deepLinks = deepLinks
+    ) { backStackEntry ->
+        courseScreen(backStackEntry.toRoute())
+    }
+
+    animatedComposable<CourseCommunicationRoute>(
+        deepLinks = CommunicationDeeplinks.ToCourseCommunication.generateLinks()
+    ) { backStackEntry ->
+        val route: CourseCommunicationRoute = backStackEntry.toRoute()
+        courseScreen(CourseScreenRoute(courseId = route.courseId, openCommunication = true))
     }
 }
 
@@ -159,11 +183,13 @@ fun CourseUiScreen(
     postId: Long? = null,
     username: String? = null,
     userId: Long? = null,
+    openCommunication: Boolean = false,
     onNavigateToExercise: (exerciseId: Long) -> Unit,
     onNavigateToTextExerciseParticipation: (exerciseId: Long, participationId: Long) -> Unit,
     onNavigateToExerciseResultView: (exerciseId: Long) -> Unit,
     onParticipateInQuiz: (exerciseId: Long, isPractice: Boolean) -> Unit,
     onClickViewQuizResults: (courseId: Long, exerciseId: Long) -> Unit,
+    onQuizTraining: (courseId: Long, scorePrecision: Int) -> Unit = { _, _ -> },
     onNavigateToLecture: (lectureId: Long) -> Unit,
     onNavigateToFaq: (faqId: Long) -> Unit,
     onNavigateBack: () -> Unit,
@@ -200,6 +226,7 @@ fun CourseUiScreen(
         courseDataState = courseDataState,
         username = username,
         userId = userId,
+        openCommunication = openCommunication,
         lectureSearchConfiguration = lectureSearchConfiguration,
         exerciseSearchConfiguration = exerciseSearchConfiguration,
         collapsingContentState = collapsingContentState,
@@ -210,6 +237,7 @@ fun CourseUiScreen(
         onParticipateInQuiz = onParticipateInQuiz,
         onNavigateToExerciseResultView = onNavigateToExerciseResultView,
         onClickViewQuizResults = onClickViewQuizResults,
+        onQuizTraining = onQuizTraining,
         courseId = courseId,
         lecturesTimeFrameDataState = lecturesTimeFrameDataState,
         onNavigateToLecture = onNavigateToLecture,
@@ -236,6 +264,7 @@ internal fun CourseUiScreen(
     postId: Long? = null,
     username: String? = null,
     userId: Long? = null,
+    openCommunication: Boolean = false,
     lectureSearchConfiguration: CourseSearchConfiguration,
     collapsingContentState: CollapsingContentState,
     exerciseSearchConfiguration: CourseSearchConfiguration,
@@ -247,6 +276,7 @@ internal fun CourseUiScreen(
     onParticipateInQuiz: (exerciseId: Long, isPractice: Boolean) -> Unit,
     onNavigateToExerciseResultView: (exerciseId: Long) -> Unit,
     onClickViewQuizResults: (courseId: Long, exerciseId: Long) -> Unit,
+    onQuizTraining: (courseId: Long, scorePrecision: Int) -> Unit = { _, _ -> },
     onNavigateToLecture: (lectureId: Long) -> Unit,
     onClickStartTextExercise: (exerciseId: Long) -> Unit,
     onNavigateToFaq: (faqId: Long) -> Unit,
@@ -303,6 +333,7 @@ internal fun CourseUiScreen(
     val initialTab = when {
         conversationId != null || postId != null -> CourseTab.Communication
         username != null || userId != null -> CourseTab.Communication
+        openCommunication -> CourseTab.Communication
         else -> CourseTab.Exercises
     }
 
@@ -312,36 +343,48 @@ internal fun CourseUiScreen(
     ) {
         composable<CourseTab.Exercises> {
             scaffold(exerciseSearchConfiguration) {
-                EmptyDataStateUi(dataState = exercisesTimeFrameDataState) { exercises ->
-                    SinglePageExerciseBody(
-                        modifier = Modifier.fillMaxSize(),
-                        exercises = exercises,
-                        query = if (exerciseSearchConfiguration is CourseSearchConfiguration.Search) exerciseSearchConfiguration.query else "",
-                        collapsingContentState = collapsingContentState,
-                        onClickExercise = onNavigateToExercise,
-                        actions = BoundExerciseActions(
-                            onClickStartTextExercise = onClickStartTextExercise,
-                            onClickOpenQuiz = { exerciseId ->
-                                onParticipateInQuiz(exerciseId, false)
-                            },
-                            onClickPracticeQuiz = { exerciseId ->
-                                onParticipateInQuiz(exerciseId, true)
-                            },
-                            onClickStartQuiz = { exerciseId ->
-                                onParticipateInQuiz(exerciseId, false)
-                            },
-                            onClickOpenTextExercise = onNavigateToTextExerciseParticipation,
-                            onClickViewResult = onNavigateToExerciseResultView,
-                            onClickViewQuizResults = { exerciseId ->
-                                onClickViewQuizResults(
-                                    courseId,
-                                    exerciseId
-                                )
-                            }
-                        ),
-                        title = courseName,
-                        searchConfiguration = exerciseSearchConfiguration
-                    )
+                Column(Modifier.fillMaxSize()) {
+                    OutlinedButton(
+                        onClick = {
+                            val precision = (courseDataState as? DataState.Success)?.data?.accuracyOfScores?.toInt() ?: 1
+                            onQuizTraining(courseId, precision)
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        enabled = courseDataState is DataState.Success
+                    ) {
+                        Text(stringResource(R.string.course_quiz_training))
+                    }
+                    EmptyDataStateUi(dataState = exercisesTimeFrameDataState) { exercises ->
+                        SinglePageExerciseBody(
+                            modifier = Modifier.weight(1f),
+                            exercises = exercises,
+                            query = if (exerciseSearchConfiguration is CourseSearchConfiguration.Search) exerciseSearchConfiguration.query else "",
+                            collapsingContentState = collapsingContentState,
+                            onClickExercise = onNavigateToExercise,
+                            actions = BoundExerciseActions(
+                                onClickStartTextExercise = onClickStartTextExercise,
+                                onClickOpenQuiz = { exerciseId ->
+                                    onParticipateInQuiz(exerciseId, false)
+                                },
+                                onClickPracticeQuiz = { exerciseId ->
+                                    onParticipateInQuiz(exerciseId, true)
+                                },
+                                onClickStartQuiz = { exerciseId ->
+                                    onParticipateInQuiz(exerciseId, false)
+                                },
+                                onClickOpenTextExercise = onNavigateToTextExerciseParticipation,
+                                onClickViewResult = onNavigateToExerciseResultView,
+                                onClickViewQuizResults = { exerciseId ->
+                                    onClickViewQuizResults(
+                                        courseId,
+                                        exerciseId
+                                    )
+                                }
+                            ),
+                            title = courseName,
+                            searchConfiguration = exerciseSearchConfiguration
+                        )
+                    }
                 }
             }
         }

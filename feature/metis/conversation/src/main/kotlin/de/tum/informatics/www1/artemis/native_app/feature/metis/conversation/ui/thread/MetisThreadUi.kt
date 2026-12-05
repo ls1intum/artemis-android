@@ -16,6 +16,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.SignalWifiOff
+import androidx.compose.material.icons.outlined.SpeakerNotesOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -38,6 +41,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.R
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.emoji_picker.service.EmojiService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.emoji_picker.ui.ProvideEmojis
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.service.MetisModificationFailure
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.service.network.PostUnavailableException
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.service.model.LinkPreview
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.ui.ChatListItem
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.ConversationViewModel
@@ -199,6 +203,7 @@ internal fun MetisThreadUi(
     val isReplyEnabled = isReplyEnabled(conversationDataState = conversationDataState)
     val context = LocalContext.current
     val conversationName by rememberDerivedConversationName(conversationDataState)
+    val isPostUnavailable = (postDataState as? DataState.Failure)?.throwable is PostUnavailableException
 
     ProvideEmojis(emojiService) {
         MetisReplyHandler(
@@ -213,8 +218,12 @@ internal fun MetisThreadUi(
                         dataState = postDataState,
                         enablePullToRefresh = false,
                         loadingText = stringResource(id = R.string.standalone_post_loading),
-                        failureText = stringResource(id = R.string.standalone_post_failure),
+                        failureText = stringResource(
+                            id = if (isPostUnavailable) R.string.standalone_post_unavailable else R.string.standalone_post_failure
+                        ),
                         retryButtonText = stringResource(id = R.string.standalone_post_try_again),
+                        failureImageVector = if (isPostUnavailable) Icons.Outlined.SpeakerNotesOff else Icons.Outlined.SignalWifiOff,
+                        showRetryButton = !isPostUnavailable,
                         onClickRetry = onRequestReload
                     ) { post ->
                         MetisPostListHandler(
