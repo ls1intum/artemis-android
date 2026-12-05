@@ -1,0 +1,151 @@
+package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.lifecycle.viewModelScope
+import androidx.paging.PagingSource
+import androidx.paging.PagingState
+import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
+import de.tum.informatics.www1.artemis.native_app.core.data.test.AccountDataServiceStub
+import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
+import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
+import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
+import de.tum.informatics.www1.artemis.native_app.core.test.BaseComposeTest
+import de.tum.informatics.www1.artemis.native_app.core.ui.R
+import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
+import de.tum.informatics.www1.artemis.native_app.device.test.NetworkStatusProviderStub
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.MetisStorageService
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.service.network.MetisService
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.pojo.PostPojo
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
+import org.junit.After
+import org.junit.Test
+import org.junit.experimental.categories.Category
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@Category(UnitTest::class)
+@RunWith(RobolectricTestRunner::class)
+class ConversationLoadFailureUiTest : BaseComposeTest() {
+
+    private val conversationId = 2L
+
+    private var conversationRequestCount = 0
+
+    private val conversationService = mockk<ConversationService>(relaxed = true) {
+        coEvery { getConversations(any(), any(), any()) } answers {
+            conversationRequestCount++
+            NetworkResponse.Failure(RuntimeException("403 Forbidden"))
+        }
+    }
+
+    private val metisService = mockk<MetisService>(relaxed = true) {
+        coEvery { getPosts(any(), any(), any(), any(), any()) } returns NetworkResponse.Failure(RuntimeException("403 Forbidden"))
+    }
+
+    private val viewModel = ConversationViewModel(
+        courseId = 1,
+        conversationId = conversationId,
+        initialPostId = null,
+        websocketProvider = mockk<WebsocketProvider>(relaxed = true) {
+            every { connectionState } returns emptyFlow()
+            every { isConnected } returns flowOf(true)
+        },
+        metisModificationService = mockk(relaxed = true),
+        metisStorageService = mockk<MetisStorageService>(relaxed = true) {
+            every { getLatestKnownPost(any(), any(), any()) } returns flowOf(null)
+            every { getStoredPosts(any(), any()) } answers { EmptyPostsPagingSource() }
+        },
+        savedPostService = mockk(relaxed = true),
+        serverConfigurationService = mockk<ServerConfigurationService> {
+            every { serverUrl } returns flowOf("https://artemis.example/")
+            every { host } returns flowOf("artemis.example")
+        },
+        accountService = mockk<AccountService> {
+            every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "user"))
+        },
+        networkStatusProvider = NetworkStatusProviderStub(),
+        conversationService = conversationService,
+        replyTextStorageService = mockk(relaxed = true),
+        courseService = mockk(relaxed = true) { every { onArtemisContextChanged } returns emptyFlow() },
+        createPostService = mockk(relaxed = true),
+        faqRepository = mockk(relaxed = true),
+        accountDataService = AccountDataServiceStub(Account(id = 20)),
+        metisService = metisService,
+        coroutineContext = testDispatcher
+    )
+
+    @After
+    fun tearDown() {
+        viewModel.forwardMessageUseCase.viewModelScope.cancel()
+        viewModel.viewModelScope.cancel()
+    }
+
+    @Test
+    fun `test GIVEN the conversation cannot be loaded WHEN opening it THEN a failure message with a working retry button replaces the loading placeholder`() {
+        setupUiAndSettle()
+
+        val context = RuntimeEnvironment.getApplication()
+        composeTestRule
+            .onNodeWithText(context.getString(R.string.basic_data_state_ui_failure))
+            .assertIsDisplayed()
+        composeTestRule
+            .onNodeWithText("placeholder")
+            .assertDoesNotExist()
+
+        val requestCountBeforeRetry = conversationRequestCount
+
+        composeTestRule
+            .onNodeWithText(context.getString(R.string.basic_data_state_ui_retry))
+            .assertIsDisplayed()
+            .performClick()
+        settle()
+
+        assertTrue(conversationRequestCount > requestCountBeforeRetry)
+        composeTestRule
+            .onNodeWithText(context.getString(R.string.basic_data_state_ui_failure))
+            .assertIsDisplayed()
+    }
+
+    private fun setupUiAndSettle() {
+        composeTestRule.setContent {
+            ConversationChatListScreen(
+                modifier = Modifier.fillMaxSize(),
+                viewModel = viewModel,
+                onNavigateBack = {},
+                onNavigateToSettings = {},
+                onClickViewPost = {},
+                onSidebarToggle = {}
+            )
+        }
+        settle()
+    }
+
+    private fun settle() {
+        repeat(5) {
+            testDispatcher.scheduler.advanceUntilIdle()
+            composeTestRule.waitForIdle()
+        }
+    }
+
+    private class EmptyPostsPagingSource : PagingSource<Int, PostPojo>() {
+        override fun getRefreshKey(state: PagingState<Int, PostPojo>): Int? = null
+
+        override suspend fun load(params: LoadParams<Int>): LoadResult<Int, PostPojo> =
+            LoadResult.Page(data = emptyList(), prevKey = null, nextKey = null)
+    }
+}

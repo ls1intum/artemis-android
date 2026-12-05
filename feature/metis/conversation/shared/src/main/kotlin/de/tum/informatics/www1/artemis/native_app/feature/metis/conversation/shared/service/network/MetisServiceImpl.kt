@@ -155,16 +155,7 @@ class MetisServiceImpl(
             serverUrl = serverUrl
         )
 
-        when (posts) {
-            is NetworkResponse.Failure -> return NetworkResponse.Failure(posts.exception)
-            is NetworkResponse.Response -> {
-                if (posts.data.size != 1) {
-                    return NetworkResponse.Failure(RuntimeException("Expected exactly one post"))
-                }
-
-                return NetworkResponse.Response(posts.data.first())
-            }
-        }
+        return posts.toSinglePost()
     }
 
     override suspend fun fetchLinkPreview(
@@ -284,4 +275,19 @@ class MetisServiceImpl(
         val id: Long,
         val messages: List<ForwardedMessage>
     )
+}
+
+/**
+ * Maps the result of searching for a single post by its id.
+ * An empty result means that the post does not exist (anymore), e.g. because it was deleted.
+ */
+internal fun NetworkResponse<List<StandalonePost>>.toSinglePost(): NetworkResponse<StandalonePost> {
+    return when (this) {
+        is NetworkResponse.Failure -> NetworkResponse.Failure(exception)
+        is NetworkResponse.Response -> when (data.size) {
+            0 -> NetworkResponse.Failure(PostUnavailableException())
+            1 -> NetworkResponse.Response(data.first())
+            else -> NetworkResponse.Failure(RuntimeException("Expected exactly one post"))
+        }
+    }
 }

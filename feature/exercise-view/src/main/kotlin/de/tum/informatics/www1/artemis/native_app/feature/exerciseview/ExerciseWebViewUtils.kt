@@ -6,7 +6,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.google.accompanist.web.WebContent
 import com.google.accompanist.web.WebViewState
-import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.ResultTemplateStatus
 import io.ktor.http.URLBuilder
 import io.ktor.http.appendPathSegments
 
@@ -41,42 +40,6 @@ internal fun getProblemStatementWebViewState(
     return remember(url) {
         derivedStateOf {
             url?.let {
-                WebViewState(WebContent.Url(url = it))
-            }
-        }
-    }.value
-}
-
-@Composable
-internal fun getFeedbackViewWebViewState(
-    serverUrl: String,
-    courseId: Long,
-    exerciseId: Long,
-    participationId: Long,
-    resultId: Long,
-    templateStatus: ResultTemplateStatus
-): WebViewState {
-    val url by remember(serverUrl, courseId, exerciseId, resultId, templateStatus) {
-        derivedStateOf {
-            URLBuilder(serverUrl).apply {
-                appendPathSegments(
-                    "courses",
-                    courseId.toString(),
-                    "exercises",
-                    exerciseId.toString(),
-                    "participations",
-                    participationId.toString(),
-                    "results",
-                    resultId.toString(),
-                    "feedback"
-                )
-            }.buildString()
-        }
-    }
-
-    return remember(url) {
-        derivedStateOf {
-            url.let {
                 WebViewState(WebContent.Url(url = it))
             }
         }
