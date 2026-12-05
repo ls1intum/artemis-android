@@ -36,6 +36,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mark_as_read.MarkAsReadReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mute.MuteConversationReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.ReplyReceiver
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ActiveNotificationsProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationText
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
@@ -66,6 +67,10 @@ internal class CommunicationNotificationManagerImpl(
     private val dbProvider: PushCommunicationDatabaseProvider,
     private val artemisImageProvider: ArtemisImageProvider,
     private val accountDataService: AccountDataService,
+    /**
+     * The notifications that are really shown, the stored communications can outlive them.
+     */
+    private val activeNotifications: ActiveNotificationsProvider = ActiveNotificationsProvider.system(context),
     /**
      * Runs work that must not be bound to its caller, see [onNotificationTapped].
      */
@@ -290,12 +295,15 @@ internal class CommunicationNotificationManagerImpl(
     }
 
     override suspend fun deleteCourseCommunications(courseId: Long) = mutex.withLock {
+        // Only what the system removed with the summary is deleted. A notification that is shown again, e.g. because
+        // a message arrived between the tap and this cleanup, belongs to a newer message and is kept.
+        val shownIds = shownNotificationIds()
         val communications = dbProvider.pushCommunicationDao.getCommunications().filter { communication ->
-            communication.target.courseId == courseId
+            communication.target.courseId == courseId && communication.notificationId !in shownIds
         }
         deleteCommunicationsLocked(communications)
         // Also when nothing is stored for the course anymore, the dismissed summary must not stay.
-        CommunicationNotificationSummary.cancel(context, courseId)
+        cancelSummaryIfEmpty(courseId, cancelledIds = emptySet())
     }
 
     override fun onNotificationTapped(tap: CommunicationNotificationTap.Tap) {
@@ -313,11 +321,10 @@ internal class CommunicationNotificationManagerImpl(
     private suspend fun deleteCommunicationsLocked(communications: List<PushCommunicationEntity>) {
         if (communications.isEmpty()) return
 
-        val remainingCommunications = dbProvider.database.withTransaction {
+        dbProvider.database.withTransaction {
             communications.forEach { communication ->
                 dbProvider.pushCommunicationDao.deleteCommunication(communication.kind, communication.parentId)
             }
-            dbProvider.pushCommunicationDao.getCommunications()
         }
 
         val notificationManager = NotificationManagerCompat.from(context)
@@ -325,12 +332,37 @@ internal class CommunicationNotificationManagerImpl(
             notificationManager.cancel(communication.notificationId)
         }
 
-        val coursesWithNotifications = remainingCommunications.map { it.target.courseId }.toSet()
+        val cancelledIds = communications.map { it.notificationId }.toSet()
         communications
             .map { it.target.courseId }
-            .filter { courseId -> courseId > 0L && courseId !in coursesWithNotifications }
+            .filter { courseId -> courseId > 0L }
             .toSet()
-            .forEach { courseId -> CommunicationNotificationSummary.cancel(context, courseId) }
+            .forEach { courseId -> cancelSummaryIfEmpty(courseId, cancelledIds) }
+    }
+
+    /**
+     * The ids of the notifications of communications that are shown, the summaries use a tag.
+     */
+    private fun shownNotificationIds(): Set<Int> = activeNotifications.activeNotifications()
+        .filter { it.tag == null }
+        .map { it.id }
+        .toSet()
+
+    /**
+     * Cancels the summary if no notification of the course is shown anymore, regardless of what is stored: stored
+     * communications can outlive their notifications and must not keep a summary without notifications.
+     * [cancelledIds] were just cancelled and are ignored, the system may still list them for a moment.
+     */
+    private fun cancelSummaryIfEmpty(courseId: Long, cancelledIds: Set<Int>) {
+        if (courseId <= 0L) return
+        val groupKey = CommunicationNotificationSummary.groupKey(courseId)
+        val hasShownChild = activeNotifications.activeNotifications().any { shown ->
+            shown.tag == null &&
+                    shown.id !in cancelledIds &&
+                    shown.notification.group == groupKey &&
+                    shown.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
+        }
+        if (!hasShownChild) CommunicationNotificationSummary.cancel(context, courseId)
     }
 
     private fun buildMessagingStyle(

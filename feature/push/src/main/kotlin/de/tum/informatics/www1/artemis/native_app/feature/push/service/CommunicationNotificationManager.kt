@@ -53,7 +53,9 @@ interface CommunicationNotificationManager {
     suspend fun deleteConversationCommunicationsOf(key: PushCommunicationKey, notificationId: Int): Boolean
 
     /**
-     * Deletes all communications of a course and clears their notifications, e.g. after their summary was dismissed.
+     * Deletes the communications of a course whose notifications are no longer shown, e.g. after their summary was
+     * dismissed or tapped, which makes the system remove all of them. A communication that is shown again, e.g. because
+     * a message arrived in the meantime, is kept. Cancels the summary if no notification of the course is shown.
      */
     suspend fun deleteCourseCommunications(courseId: Long)
 

@@ -165,6 +165,7 @@ class NotificationGroupSummaryTest {
         val action = "test_delete_course_action"
         context.registerReceiver(DeleteCourseNotificationsReceiver(), IntentFilter(action), Context.RECEIVER_NOT_EXPORTED)
         val deleteIntent = shadowOf(summary(3).notification.deleteIntent).savedIntent
+        removeCourseFromTray(3)
         context.sendBroadcast(Intent(deleteIntent).setComponent(null).setAction(action))
         shadowOf(Looper.getMainLooper()).idle()
         // Cancelling the summary is the last step of the receiver's work.
@@ -176,6 +177,70 @@ class NotificationGroupSummaryTest {
         assertNotNull(summary(4))
         assertEquals(listOf(4L), dao.getCommunications().map { it.target.courseId })
         assertEquals(listOf("communication_course_4"), children().map { it.notification.group })
+    }
+
+    @Test
+    fun `stored communications without a shown notification do not keep a summary`() = runTest {
+        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        // A reboot clears the tray without delete intents, the stored communication stays.
+        notificationManager().cancelAll()
+        manager.popNotification(notification(courseId = 3, channelId = 12, postId = 52))
+        assertEquals(2, dao.getCommunications().size)
+        assertEquals(1, children().size)
+        assertNotNull(summary(3))
+
+        manager.deleteCommunication(PushCommunicationKey(PushCommunicationKind.CONVERSATION, 12))
+
+        assertEquals(emptyList(), children())
+        assertNull(findSummary(3))
+    }
+
+    @Test
+    fun `cleaning up a course keeps a summary while another of its notifications is shown`() = runTest {
+        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(notification(courseId = 3, channelId = 12, postId = 52))
+        val stale = dao.getCommunication(PushCommunicationKind.CONVERSATION, 11)
+        notificationManager().cancel(stale.notificationId)
+
+        manager.deleteConversationCommunications(courseId = 3, conversationId = 11)
+
+        assertNotNull(summary(3))
+        assertEquals(1, children().size)
+    }
+
+    @Test
+    fun `a message arriving between the tap and the cleanup keeps its notification`() = runTest {
+        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(notification(courseId = 3, channelId = 12, postId = 52))
+        manager.popNotification(notification(courseId = 4, channelId = 21, postId = 61))
+
+        // The summary of the course is tapped, the system removes it and its notifications.
+        removeCourseFromTray(3)
+        // A message of an already known and a new conversation arrives before the cleanup runs.
+        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 53))
+        manager.popNotification(notification(courseId = 3, channelId = 13, postId = 54))
+
+        manager.deleteCourseCommunications(3)
+
+        assertEquals(
+            setOf(11L, 13L),
+            dao.getCommunications().filter { it.target.courseId == 3L }.map { it.target.conversationId }.toSet()
+        )
+        assertEquals(2, children().count { it.notification.group == "communication_course_3" })
+        assertNotNull(summary(3))
+        assertEquals(1, children().count { it.notification.group == "communication_course_4" })
+        assertNotNull(summary(4))
+    }
+
+    @Test
+    fun `cleaning up a course removes stale communications and its summary`() = runTest {
+        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        notificationManager().cancelAll()
+
+        manager.deleteCourseCommunications(3)
+
+        assertEquals(emptyList(), dao.getCommunications())
+        assertNull(findSummary(3))
     }
 
     @Test
@@ -235,6 +300,8 @@ class NotificationGroupSummaryTest {
         assertNotNull(dao.findCommunication(PushCommunicationKind.CONVERSATION, 12))
         assertNotNull(summary(3))
 
+        // Tapping the summary makes the system remove it and all notifications of its course.
+        removeCourseFromTray(3)
         manager.onNotificationTapped(CommunicationNotificationTap.Tap.Course(3))
         withTimeout(5_000) { managerJob.children.toList().joinAll() }
         assertEquals(emptyList(), dao.getCommunications())
@@ -257,8 +324,19 @@ class NotificationGroupSummaryTest {
         assertNull(CommunicationNotificationTap.consume(fromHistory))
     }
 
+    private fun notificationManager() = context.getSystemService(NotificationManager::class.java)
+
     private fun activeNotifications(): List<StatusBarNotification> =
-        context.getSystemService(NotificationManager::class.java).activeNotifications.toList()
+        notificationManager().activeNotifications.toList()
+
+    /**
+     * The system removes a summary and its notifications together when the summary is tapped or dismissed.
+     */
+    private fun removeCourseFromTray(courseId: Long) {
+        activeNotifications()
+            .filter { it.notification.group == "communication_course_$courseId" }
+            .forEach { notificationManager().cancel(it.tag, it.id) }
+    }
 
     private fun children() = activeNotifications().filter { it.tag == null }
 
