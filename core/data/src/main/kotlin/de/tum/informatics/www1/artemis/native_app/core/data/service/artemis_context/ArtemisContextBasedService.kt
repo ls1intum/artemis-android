@@ -25,7 +25,7 @@ interface ArtemisContextBasedService<T: ArtemisContext> {
  * @param serviceCall A suspend function representing the network call to be performed.
  * @return A flow emitting `DataState` representing the state of the network call.
  */
-fun <T : Any, S, AC> S.performAutoReloadingNetworkCall(
+fun <T : Any, S, AC : ArtemisContext> S.performAutoReloadingNetworkCall(
     networkStatusProvider: NetworkStatusProvider,
     manualReloadFlow: Flow<Unit> = emptyFlow(),
     serviceCall: suspend S.() -> NetworkResponse<T>
