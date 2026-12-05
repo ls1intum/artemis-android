@@ -24,7 +24,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 /**
- * Reply and mention notifications must be grouped by and navigate to the root post of the thread.
+ * Reply notifications and mentions in replies must be grouped by and navigate to the root post of the thread.
  * The ids are taken from a real notification: root post 51 and reply 17 in conversation 11 of course 3.
  */
 @Category(UnitTest::class)
@@ -35,6 +35,9 @@ class ReplyNotificationRootPostTest {
     private val databaseProvider = PushCommunicationTestDatabaseProvider(context)
     private val dao = databaseProvider.pushCommunicationDao
 
+    private val thread = PushCommunicationKey(PushCommunicationKind.THREAD, 51)
+    private val conversation = PushCommunicationKey(PushCommunicationKind.CONVERSATION, 11)
+
     @After
     fun tearDown() {
         databaseProvider.database.close()
@@ -42,29 +45,29 @@ class ReplyNotificationRootPostTest {
 
     @Test
     fun `reply notification is grouped by and targets the root post`() = runTest {
-        val parentId = insert(notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, replyId = 17))
+        val key = insert(notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, replyId = 17))
 
-        assertEquals(51L, parentId)
-        assertEquals(51L, dao.getCommunication(51).target.postId)
-        assertNull(dao.findCommunication(17))
+        assertEquals(thread, key)
+        assertEquals(51L, dao.getCommunication(thread.kind, thread.id).target.postId)
+        assertNull(dao.findCommunication(PushCommunicationKind.THREAD, 17))
     }
 
     @Test
-    fun `post and replies share one group when the reply arrives first`() = runTest {
+    fun `replies of a thread share one notification`() = runTest {
         insert(notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, replyId = 17))
-        insert(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION))
         insert(notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, replyId = 18))
 
-        assertEquals(3, dao.getCommunicationMessages(51).size)
+        assertEquals(2, dao.getCommunicationMessages(thread.kind, thread.id).size)
     }
 
     @Test
-    fun `post and replies share one group when the post arrives first`() = runTest {
+    fun `the post and its replies are separate notifications of the conversation and the thread`() = runTest {
         insert(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION))
         insert(notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, replyId = 17))
 
-        assertEquals(2, dao.getCommunicationMessages(51).size)
-        assertEquals(51L, dao.getCommunication(51).target.postId)
+        assertEquals(1, dao.getCommunicationMessages(conversation.kind, conversation.id).size)
+        assertEquals(1, dao.getCommunicationMessages(thread.kind, thread.id).size)
+        assertEquals(51L, dao.getCommunication(thread.kind, thread.id).target.postId)
     }
 
     @Test
@@ -78,40 +81,39 @@ class ReplyNotificationRootPostTest {
 
     @Test
     fun `mention in a reply shows the reply text`() = runTest {
-        insert(notification(ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION, replyId = 17))
+        assertEquals(thread, insert(notification(ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION, replyId = 17)))
 
-        assertEquals("reply text", dao.getCommunicationMessages(51).single().text)
-        assertEquals(51L, dao.getCommunication(51).target.postId)
+        assertEquals("reply text", dao.getCommunicationMessages(thread.kind, thread.id).single().text)
+        assertEquals(51L, dao.getCommunication(thread.kind, thread.id).target.postId)
     }
 
     @Test
     fun `mention in a post shows the post text`() = runTest {
-        insert(notification(ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION, replyId = null))
+        assertEquals(conversation, insert(notification(ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION, replyId = null)))
 
-        assertEquals("post text", dao.getCommunicationMessages(51).single().text)
+        assertEquals("post text", dao.getCommunicationMessages(conversation.kind, conversation.id).single().text)
     }
 
     @Test
     fun `reply without root post is skipped`() = runTest {
-        val parentId = insert(notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, replyId = 17, postId = null))
+        val key = insert(notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, replyId = 17, postId = null))
 
-        assertNull(parentId)
-        assertNull(dao.findCommunication(17))
-        assertNull(dao.findCommunication(0))
+        assertNull(key)
+        assertEquals(emptyList(), dao.getCommunications())
     }
 
     @Test
     fun `own post is skipped`() = runTest {
-        val parentId = dao.insertNotification(
+        val key = dao.insertNotification(
             artemisNotification = notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION),
             generateNotificationId = { 1 },
             isPostFromAppUser = { true }
         )
 
-        assertNull(parentId)
+        assertNull(key)
     }
 
-    private suspend fun insert(notification: ArtemisNotification<CommunicationNotificationType>): Long? {
+    private suspend fun insert(notification: ArtemisNotification<CommunicationNotificationType>): PushCommunicationKey? {
         return dao.insertNotification(
             artemisNotification = notification,
             generateNotificationId = { 1 },

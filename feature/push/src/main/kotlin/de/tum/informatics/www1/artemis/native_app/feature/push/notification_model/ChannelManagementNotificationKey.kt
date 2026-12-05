@@ -21,8 +21,6 @@ internal object ChannelManagementNotificationKey {
         return -(OFFSET + notificationId)
     }
 
-    val legacySharedKeys = listOf(-1L, 0L)
-
     private val channelManagementTypes = setOf(
         StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION,
         StandalonePostCommunicationNotificationType.REMOVED_FROM_CHANNEL_NOTIFICATION,
