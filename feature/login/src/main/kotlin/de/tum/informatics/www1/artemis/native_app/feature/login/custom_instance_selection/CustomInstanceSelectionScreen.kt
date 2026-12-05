@@ -55,11 +55,17 @@ internal class CustomInstanceSelectionViewModel(
     val isServerReachable: StateFlow<CanReachState> = _serverUrl.transformLatest { serverUrl ->
         emit(CanReachState.UNKNOWN)
 
-        if (serverUrl.isBlank()) return@transformLatest
+        val normalizedServerUrl = ServerUrlNormalizer.normalize(serverUrl)
+        if (normalizedServerUrl is NormalizedServerUrl.Blank) return@transformLatest
 
         delay(1.seconds)
 
-        val response = serverProfileInfoService.getServerProfileInfo(serverUrl)
+        if (normalizedServerUrl !is NormalizedServerUrl.Valid) {
+            emit(CanReachState.FAILED)
+            return@transformLatest
+        }
+
+        val response = serverProfileInfoService.getServerProfileInfo(normalizedServerUrl.url)
 
         emit(
             when (response) {
@@ -75,8 +81,11 @@ internal class CustomInstanceSelectionViewModel(
     }
 
     fun setCustomInstance(onDone: () -> Unit) {
+        val normalizedServerUrl = ServerUrlNormalizer.normalize(serverUrl.value)
+        if (normalizedServerUrl !is NormalizedServerUrl.Valid) return
+
         viewModelScope.launch {
-            serverConfigurationService.updateServerUrl(serverUrl.value)
+            serverConfigurationService.updateServerUrl(normalizedServerUrl.url)
             onDone()
         }
     }
@@ -121,7 +130,8 @@ internal fun CustomInstanceSelectionScreen(
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                label = { Text(text = stringResource(id = R.string.account_select_custom_instance_selection_text_field_label)) }
+                label = { Text(text = stringResource(id = R.string.account_select_custom_instance_selection_text_field_label)) },
+                placeholder = { Text(text = stringResource(id = R.string.account_select_custom_instance_selection_text_field_placeholder)) }
             )
 
             Row(

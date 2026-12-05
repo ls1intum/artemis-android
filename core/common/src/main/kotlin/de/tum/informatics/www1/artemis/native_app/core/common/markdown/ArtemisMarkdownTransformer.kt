@@ -10,7 +10,9 @@ abstract class ArtemisMarkdownTransformer {
         "\\[(text|quiz|lecture|modeling|file-upload|programming)](.*)\\(((?:/|\\w|\\d)+)\\)\\[/\\1]".toRegex()
     private val userMarkdownPattern = "\\[user](.*?)\\((.*?)\\)\\[/user]".toRegex()
     private val channelMarkdownPattern = "\\[channel](.*?)\\((\\d+?)\\)\\[/channel]".toRegex()
-    private val lectureContentMarkdownPattern = "\\[(attachment|lecture-unit|slide)](.*?)\\(([/\\w\\d\\-_\\.\\s]+)\\)\\[/\\1]".toRegex()
+    // Only finds the tagged span. Label and reference are split by splitLabelAndReference, because
+    // both may contain parentheses and a regex cannot match balanced parentheses.
+    private val lectureContentMarkdownPattern = "\\[(attachment|lecture-unit|slide)](.*?)\\[/\\1]".toRegex()
     private val fileUploadMessagePattern = "(\\!?)\\[(.*?)]\\((/api(/core)?/files/[\\w\\d/\\-_.\\s]+)\\)".toRegex()
     private val faqMarkdownPattern = "\\[faq](.*?)\\((.*?)\\)\\[/faq]".toRegex()
 
@@ -42,8 +44,9 @@ abstract class ArtemisMarkdownTransformer {
         }.let {
             lectureContentMarkdownPattern.replace(it) { matchResult ->
                 val type = matchResult.groups[1]?.value.orEmpty()
-                val fileName = matchResult.groups[2]?.value.orEmpty()
-                val url = matchResult.groups[3]?.value.orEmpty()
+                val body = matchResult.groups[2]?.value.orEmpty()
+                val (fileName, url) = splitLabelAndReference(body)
+                    ?: return@replace matchResult.value
                 transformLectureContentMarkdown(
                     type = type,
                     fileName = fileName,
@@ -70,6 +73,31 @@ abstract class ArtemisMarkdownTransformer {
                 transformFaqMarkdown(title, url)
             }
         }
+    }
+
+    /**
+     * Splits `label(reference)` into label and reference. The reference is the LAST parenthesised group
+     * that ends the body (the body ends right before the closing tag). Parentheses are matched in a
+     * balanced way from the end, so labels like `Intro (Part 1) Slide 3` and references like
+     * `attachment-unit/8/intro(draft).pdf` both work. Returns null if the body does not end in a
+     * balanced, non-empty `(...)` group.
+     */
+    private fun splitLabelAndReference(body: String): Pair<String, String>? {
+        if (!body.endsWith(')')) return null
+        var depth = 0
+        for (i in body.indices.reversed()) {
+            when (body[i]) {
+                ')' -> depth++
+                '(' -> {
+                    depth--
+                    if (depth == 0) {
+                        val reference = body.substring(i + 1, body.length - 1)
+                        return if (reference.isEmpty()) null else body.substring(0, i) to reference
+                    }
+                }
+            }
+        }
+        return null
     }
 
     protected open fun transformExerciseMarkdown(

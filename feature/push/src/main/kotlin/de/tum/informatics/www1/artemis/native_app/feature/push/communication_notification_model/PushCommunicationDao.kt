@@ -13,7 +13,6 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.getNotificationPlaceholders
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.parentId
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager.toJsonString
 import kotlin.time.Instant
 
 @Dao
@@ -39,16 +38,17 @@ interface PushCommunicationDao {
     suspend fun insertCommunicationMessage(communicationMessageEntity: CommunicationMessageEntity)
 
     /**
-     * @return The parentId used for the communication and message entities.
+     * @return The parentId used for the communication and message entities,
+     * or null if the notification was not stored and must not be shown.
      */
     @Transaction
     suspend fun insertNotification(
         artemisNotification: ArtemisNotification<CommunicationNotificationType>,
         generateNotificationId: suspend () -> Int,
         isPostFromAppUser: suspend (CommunicationNotificationPlaceholderContent) -> Boolean
-    ): Long {
-        var parentId = artemisNotification.parentId
-        var targetString = NotificationTargetGenerator.generateTargetString(artemisNotification.courseNotificationDTO)
+    ): Long? {
+        val parentId = artemisNotification.parentId
+        val targetString = NotificationTargetGenerator.generateTargetString(artemisNotification.courseNotificationDTO)
 
         val placeholders = artemisNotification.getNotificationPlaceholders()
 
@@ -57,22 +57,19 @@ interface PushCommunicationDao {
                 type = artemisNotification.courseNotificationDTO.notificationType as CommunicationNotificationType,
                 notificationPlaceholders = placeholders,
                 target = NotificationTargetManager.getCommunicationNotificationTarget(artemisNotification.courseNotificationDTO),
-            ) ?: return -1
+            ) ?: return null
 
-            if (artemisNotification.courseNotificationDTO.notificationType is ReplyPostCommunicationNotificationType) {
-                // For answer notifications, we set the parentId to the basePostId. This allows to group
-                // multiple answer notifications.
-                parentId = content.messageId.toLong()
-
-                // We also change the target postId to the basePostId. This allows to navigate to the thread of the post.
-                val target = NotificationTargetManager.getCommunicationNotificationTarget(artemisNotification.courseNotificationDTO)
-                targetString = target.copy(postId = parentId).toJsonString()
+            // Answer and mention notifications are grouped by and navigate to the root post of the thread
+            // (see NotificationTargetGenerator). Without a root post they cannot be shown correctly.
+            if (artemisNotification.courseNotificationDTO.notificationType is ReplyPostCommunicationNotificationType && parentId <= 0L) {
+                Log.w(TAG, "Skipping reply notification without root post id")
+                return null
             }
 
             if (isPostFromAppUser(content)) {
                 // As a temporary fix for receiving notifications for own posts.
                 // See: https://github.com/ls1intum/artemis-android/issues/326
-                return -1
+                return null
             }
 
             if (hasPushCommunication(parentId)) {
@@ -104,7 +101,7 @@ interface PushCommunicationDao {
             )
         } catch (e: Exception) {
             Log.e(TAG, "Error while parsing artemis communication notification", e)
-            return -1
+            return null
         }
 
         insertCommunicationMessage(message)
@@ -136,6 +133,12 @@ interface PushCommunicationDao {
 
     @Query("select * from push_communication where parent_id = :parentId")
     suspend fun getCommunication(parentId: Long): PushCommunicationEntity
+
+    @Query("select * from push_communication where parent_id = :parentId")
+    suspend fun findCommunication(parentId: Long): PushCommunicationEntity?
+
+    @Query("select * from push_communication where notification_type in (:notificationTypes)")
+    suspend fun getCommunicationsOfTypes(notificationTypes: List<String>): List<PushCommunicationEntity>
 
     @Query("select * from push_communication_message where communication_parent_id = :parentId order by id asc")
     suspend fun getCommunicationMessages(

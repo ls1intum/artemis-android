@@ -21,13 +21,14 @@ abstract class BaseCommunicationNotificationReceiver : BroadcastReceiver(), Koin
 
     override fun onReceive(context: Context, intent: Intent) {
         val parentId = intent.getLongExtra(PARENT_ID, 0)
-        val pushCommunicationEntity = runBlocking { getCommunication(parentId) }
+        // The communication can already be gone, e.g. when the notification was cleared while this action was pending.
+        val pushCommunicationEntity = runBlocking { getCommunication(parentId) } ?: return
         onReceive(pushCommunicationEntity, context, intent)
     }
 
-    private suspend fun getCommunication(parentId: Long): PushCommunicationEntity {
+    private suspend fun getCommunication(parentId: Long): PushCommunicationEntity? {
         val pushCommunicationDatabaseProvider: PushCommunicationDatabaseProvider = get()
-        return pushCommunicationDatabaseProvider.pushCommunicationDao.getCommunication(parentId)
+        return pushCommunicationDatabaseProvider.pushCommunicationDao.findCommunication(parentId)
     }
 
     abstract fun onReceive(communicationEntity: PushCommunicationEntity, context: Context, intent: Intent)
