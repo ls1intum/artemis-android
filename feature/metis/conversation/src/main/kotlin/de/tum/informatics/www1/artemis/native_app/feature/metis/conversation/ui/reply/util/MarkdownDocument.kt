@@ -195,7 +195,7 @@ internal object MarkdownDocument {
         while (index < source.length - 1) {
             val next = source[index + 1]
             val escape = source[index] == '\\' && next.code in 33..126 && !next.isLetterOrDigit()
-            if (escape && next in ESCAPED) escapes += index
+            if (escape && next in ESCAPED && !mustStayEscaped(source, index)) escapes += index
             index += if (escape) 2 else 1
         }
         if (escapes.isEmpty()) return source
@@ -245,6 +245,22 @@ internal object MarkdownDocument {
         return without(removed)
     }
     private const val ESCAPED = "\\`*_[]<>~&$#!+-=."
+    /**
+     * Neither oracle (the composer parser and CommonMark HTML) knows the extra syntax of the Artemis web client,
+     * so these escapes are kept even though removing them changes neither of them:
+     * - `\#` before digits: an unescaped `#12` becomes a post reference link, and the web editor writes `\#` here
+     *   on purpose (`message_literal_hash`, also across `*`, `_`, `~` and `<ins>` between the hash and its digits).
+     * - `\$`: the web editor always escapes `$`, and its KaTeX plugin turns an unescaped `$x$` into a formula.
+     * - `\[` before a reference tag such as `[user]`: the web reference grammar also matches tags without payload.
+     */
+    private fun mustStayEscaped(source: String, escape: Int): Boolean = when (source[escape + 1]) {
+        '$' -> true
+        '#' -> hashBeforeDigit.matchAt(source, escape + 2) != null
+        '[' -> referenceTag.matchAt(source, escape + 2) != null
+        else -> false
+    }
+    private val hashBeforeDigit = Regex("(?:[*_~]|\\\\[*_~]|</?(?:ins|u)>)*\\d")
+    private val referenceTag = Regex("(?:user|channel|programming|modeling|quiz|text|file\\\\?-upload|lecture|lecture\\\\?-unit|attachment|slide|faq)\\\\?]")
     private val commonMarkParser = Parser.builder().build()
     private val htmlRenderer = HtmlRenderer.builder().build()
     private fun html(source: String) = htmlRenderer.render(commonMarkParser.parse(source))

@@ -37,6 +37,8 @@ sealed class ReplyMode() {
         fun onCreateNewMessage(): MetisModificationTask {
             val value = currentText.value
             val normalized = MarkdownStyleUtil.prepareForSend(value.text)
+            // The upstream send reads the editor state, so the normalised text must be written back before it.
+            // Editing sends the normalised text directly and keeps the escapes in its buffer.
             if (normalized != value.text) onUpdateTextUpstream(value.copy(text = normalized, composition = null))
             return onCreateNewMessageUpstream()
         }
