@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import coil.ImageLoader
+import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.ImageResult
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContext
@@ -34,10 +35,11 @@ class ArtemisImageProviderImpl(
         val request = imageProvider.createImageRequest(
             context = context,
             imageUrl = imageUrl,
+            serverUrl = artemisContext.serverUrl,
             authorizationToken = artemisContext.authTokenOrEmptyString,
         )
 
-        val loader = coil3.ImageLoader(context)
+        val loader = SingletonImageLoader.get(context)
         return loader.execute(request)
     }
 
@@ -52,10 +54,11 @@ class ArtemisImageProviderImpl(
         val authToken = artemisContext.authTokenOrEmptyString
         val context = LocalContext.current
 
-        return remember(imageUrl, authToken) {
+        return remember(imageUrl, artemisContext.serverUrl, authToken) {
             imageProvider.createImageRequest(
                 context = context,
                 imageUrl = imageUrl,
+                serverUrl = artemisContext.serverUrl,
                 authorizationToken = authToken,
             )
         }
@@ -68,10 +71,11 @@ class ArtemisImageProviderImpl(
         val authToken = artemisContext.authTokenOrEmptyString
         val context = LocalContext.current
 
-        return remember(imageUrl, authToken) {
+        return remember(imageUrl, artemisContext.serverUrl, authToken) {
             imageProvider.createImageRequest(
                 context = context,
                 imageUrl = imageUrl,
+                serverUrl = artemisContext.serverUrl,
                 authorizationToken = authToken,
             )
         }
@@ -83,8 +87,8 @@ class ArtemisImageProviderImpl(
         val authorizationToken = artemisContext.authTokenOrEmptyString
         val context = LocalContext.current
 
-        return remember(authorizationToken) {
-            imageProvider.createCoil2ImageLoader(context, authorizationToken)
+        return remember(artemisContext.serverUrl, authorizationToken) {
+            imageProvider.createCoil2ImageLoader(context, artemisContext.serverUrl, authorizationToken)
         }
     }
 }

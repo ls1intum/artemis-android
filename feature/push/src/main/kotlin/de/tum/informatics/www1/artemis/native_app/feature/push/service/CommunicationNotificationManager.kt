@@ -51,4 +51,17 @@ interface CommunicationNotificationManager {
      * @return false if the notification was cleared or replaced in the meantime, then nothing is deleted.
      */
     suspend fun deleteConversationCommunicationsOf(key: PushCommunicationKey, notificationId: Int): Boolean
+
+    /**
+     * Deletes the communications of a course whose notifications are no longer shown, e.g. after their summary was
+     * dismissed or tapped, which makes the system remove all of them. A communication that is shown again, e.g. because
+     * a message arrived in the meantime, is kept. Cancels the summary if no notification of the course is shown.
+     */
+    suspend fun deleteCourseCommunications(courseId: Long)
+
+    /**
+     * Removes what the system removed from the tray when a notification was tapped. Returns immediately, the work is
+     * not bound to the caller, e.g. an activity that is destroyed in the meantime.
+     */
+    fun onNotificationTapped(tap: CommunicationNotificationTap.Tap)
 }
