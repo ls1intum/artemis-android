@@ -112,18 +112,36 @@ class NavigationBoundaryTestApplication : Application() {
                                     >
                             ) = Unit
 
+                            override suspend fun hasCommunication(
+                                key: de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKey,
+                                notificationId: Int,
+                            ) = false
+
                             override suspend fun addSelfMessage(
-                                parentId: Long,
-                                authorLoginName: String,
+                                key: de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKey,
+                                notificationId: Int,
+                                authorId: String,
                                 authorName: String,
                                 authorImageUrl: String?,
                                 body: String,
                                 date: kotlin.time.Instant,
                             ) = Unit
 
-                            override suspend fun repopNotification(parentId: Long) = Unit
+                            override suspend fun repopNotification(
+                                key: de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKey
+                            ) = Unit
 
-                            override suspend fun deleteCommunication(parentId: Long) = Unit
+                            override suspend fun deleteCommunication(
+                                key: de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKey,
+                                notificationId: Int?,
+                            ) = Unit
+
+                            override suspend fun deleteConversationCommunications(courseId: Long, conversationId: Long) = Unit
+
+                            override suspend fun deleteConversationCommunicationsOf(
+                                key: de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKey,
+                                notificationId: Int,
+                            ) = false
                         }
                     }
                 }

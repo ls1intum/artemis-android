@@ -4,6 +4,8 @@
     <string name="push_notification_action_mute">Mute</string>
 
     <string name="push_notification_action_reply">Reply</string>
+    <!-- Shown as the sender of the messages the user wrote, if the name of the user is unknown. -->
+    <string name="push_notification_messaging_user_fallback_name">You</string>
 
     <!-- Notification Type Titles -->
     <string name="push_notification_title_addChannel">Added to Channel</string>
@@ -13,6 +15,9 @@
     <string name="push_notification_title_newMention">New Mention</string>
     <string name="push_notification_title_newMessage">New Message</string>
     <string name="push_notification_title_removeChannel">Removed from Channel</string>
+    <string name="push_notification_text_added_to_conversation">You were added to %1$s.</string>
+    <string name="push_notification_text_removed_from_conversation">You were removed from %1$s.</string>
+    <string name="push_notification_text_conversation_deleted">%1$s was deleted.</string>
     <string name="push_notification_title_attachmentChanged">Attachment Changed</string>
     <string name="push_notification_title_tutorialGroupDeregistered">Tutorial Group Deregistered</string>
     <string name="push_notification_title_duplicateTestCase">Duplicate Test Case</string>

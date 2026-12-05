@@ -55,16 +55,25 @@ internal object NotificationTargetManager {
         }
     }
 
-    private fun getMetisDeeplink(notificationTarget: MetisTarget): String {
+    /**
+     * @return the deep link to open for the target, or null if the app should just be opened.
+     */
+    internal fun getMetisDeeplink(notificationTarget: MetisTarget): String? {
         return when (notificationTarget) {
             is CommunicationPostTarget -> {
                 if (notificationTarget.postId == -1L) {
-                    CommunicationDeeplinks.ToConversation.inAppLink(
+                    // Opened from the conversation overview of the course, so that back navigates there.
+                    CommunicationDeeplinks.ToCourseCommunication.inAppLink(
                         notificationTarget.courseId,
                         notificationTarget.conversationId
                     )
                 } else if (notificationTarget.postId == 0L) {
-                    " " // This case is for channel deletion or removal, which does not have a specific deeplink
+                    // Channel deletion or removal: the conversation is gone, so the course communication is opened.
+                    if (notificationTarget.courseId > 0L) {
+                        CommunicationDeeplinks.ToCourseCommunication.inAppLink(notificationTarget.courseId)
+                    } else {
+                        null
+                    }
                 }
                 else {
                     CommunicationDeeplinks.ToPostById.inAppLink(
@@ -77,11 +86,10 @@ internal object NotificationTargetManager {
         }
     }
 
-    fun getMetisContentIntent(context: Context, notificationTarget: MetisTarget): PendingIntent =
-        getDeeplinkIntent(
-            context,
-            getMetisDeeplink(notificationTarget)
-        )
+    fun getMetisContentIntent(context: Context, notificationTarget: MetisTarget): PendingIntent {
+        val deeplink = getMetisDeeplink(notificationTarget) ?: return buildOpenAppIntent(context)
+        return getDeeplinkIntent(context, deeplink)
+    }
 
     private fun getDeeplinkIntent(context: Context, deeplink: String): PendingIntent =
         PendingIntent.getActivity(

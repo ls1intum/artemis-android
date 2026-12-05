@@ -45,6 +45,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.LocalLinkOpener
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalWindowSizeClassProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.WindowSizeClassProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.alert.TextAlertDialog
+import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.IncomingLinkNormalizer
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.link_resolving.LocalMarkdownLinkResolver
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.LocalArtemisImageProvider
 import de.tum.informatics.www1.artemis.native_app.feature.dashboard.ui.DashboardScreenRoute
@@ -58,7 +59,10 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visibleme
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContext
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContextManager
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContextReporter
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisiblePostList
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleStandalonePostDetails
+import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKey
+import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKind
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.unsubscribeFromNotifications
 import kotlinx.coroutines.delay
@@ -107,6 +111,9 @@ class MainActivity : AppCompatActivity(),
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        // Must happen before anything reads the intent, the navigation also handles the deep link of the intent itself.
+        IncomingLinkNormalizer.normalizeIntent(intent)
 
         // When the user is logged in, immediately display the course overview.
         val startDestination = runBlocking {
@@ -257,6 +264,7 @@ class MainActivity : AppCompatActivity(),
 
         // MainActivity is singleTask, so a deep link that arrives while it is running, e.g. from a notification,
         // ends up here and is not handled by the navigation on its own.
+        IncomingLinkNormalizer.normalizeIntent(intent)
         val uri = intent.data ?: return
         nextPendingDeepLinkId += 1
         pendingDeepLink.value = PendingDeepLink(id = nextPendingDeepLinkId, uri = uri)
@@ -391,12 +399,22 @@ class MainActivity : AppCompatActivity(),
     }
 
     private fun cancelCommunicationNotifications(visibleMetisContext: VisibleMetisContext) {
-        if (visibleMetisContext is VisibleStandalonePostDetails) {
-            val parentId = visibleMetisContext.postId
-
-            lifecycleScope.launch {
-                communicationNotificationManager.deleteCommunication(parentId)
+        when (visibleMetisContext) {
+            is VisibleStandalonePostDetails -> lifecycleScope.launch {
+                communicationNotificationManager.deleteCommunication(
+                    PushCommunicationKey(PushCommunicationKind.THREAD, visibleMetisContext.postId)
+                )
             }
+
+            // The conversation is open, so all of its notifications are cleared, including those of its threads.
+            is VisiblePostList -> lifecycleScope.launch {
+                communicationNotificationManager.deleteConversationCommunications(
+                    courseId = visibleMetisContext.metisContext.courseId,
+                    conversationId = visibleMetisContext.metisContext.conversationId
+                )
+            }
+
+            else -> Unit
         }
     }
 
