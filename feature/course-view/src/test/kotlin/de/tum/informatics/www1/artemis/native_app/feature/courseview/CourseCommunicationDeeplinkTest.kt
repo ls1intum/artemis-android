@@ -8,6 +8,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.createGraph
 import androidx.test.core.app.ApplicationProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.IncomingLinkNormalizer
 import de.tum.informatics.www1.artemis.native_app.feature.courseview.ui.course_overview.course
 import org.junit.Before
@@ -16,6 +17,7 @@ import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -55,6 +57,25 @@ class CourseCommunicationDeeplinkTest {
 
         assertDestination("CourseCommunicationRoute")
         assertEquals(3L, argument("courseId"))
+        assertNull(argument("conversationId"))
+    }
+
+    @Test
+    fun `course communication link with conversation opens the conversation in the course communication`() {
+        open("artemis://courses/3/communication?conversationId=275")
+
+        assertDestination("CourseCommunicationRoute")
+        assertEquals(3L, argument("courseId"))
+        assertEquals(275L, argument("conversationId"))
+    }
+
+    @Test
+    fun `notification links to a conversation use the course communication link`() {
+        assertEquals(
+            "artemis://courses/3/communication?conversationId=275",
+            CommunicationDeeplinks.ToCourseCommunication.inAppLink(3, 275)
+        )
+        assertEquals("artemis://courses/3/communication", CommunicationDeeplinks.ToCourseCommunication.inAppLink(3))
     }
 
     @Test
