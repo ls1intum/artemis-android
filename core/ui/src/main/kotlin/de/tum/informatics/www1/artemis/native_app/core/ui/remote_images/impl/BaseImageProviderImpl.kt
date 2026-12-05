@@ -5,8 +5,8 @@ import coil.ImageLoader
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
 import coil3.request.ImageRequest
+import de.tum.informatics.www1.artemis.native_app.core.ui.media.mediaHttpClient
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.BaseImageProvider
-import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.CrossOriginCookieInterceptor
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.serverCookieHeader
 import io.ktor.http.HttpHeaders
 
@@ -37,17 +37,8 @@ class BaseImageProviderImpl : BaseImageProvider {
         authorizationToken: String
     ): ImageLoader {
         return ImageLoader.Builder(context)
-            .okHttpClient {
-                okhttp3.OkHttpClient.Builder()
-                    .addInterceptor { chain ->
-                        val request = chain.request()
-                        val cookie = serverCookieHeader(request.url.toString(), serverUrl, authorizationToken)
-                            ?: return@addInterceptor chain.proceed(request)
-                        chain.proceed(request.newBuilder().header(HttpHeaders.Cookie, cookie).build())
-                    }
-                    .addNetworkInterceptor(CrossOriginCookieInterceptor)
-                    .build()
-            }
+            // Attaches the cookie only to requests starting on the server origin, never after a redirect left it.
+            .okHttpClient { mediaHttpClient(serverUrl, authorizationToken) }
             .build()
     }
 }

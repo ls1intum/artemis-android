@@ -1,6 +1,8 @@
 package de.tum.informatics.www1.artemis.native_app.core.ui.remote_images
 
+import coil3.network.httpHeaders
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.impl.BaseImageProviderImpl
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
@@ -106,7 +108,7 @@ class ServerCookieTest {
     }
 
     @Test
-    fun `test GIVEN redirects via another origin back to the initial origin WHEN following them THEN the other origin gets no cookie`() {
+    fun `test GIVEN redirects via another origin back to the initial origin WHEN following them THEN the cookie is never attached again`() {
         server.enqueue(redirectTo(otherServer.url("/via").toString()))
         otherServer.enqueue(redirectTo(server.url("/target").toString()))
         server.enqueue(MockResponse.Builder().code(200).build())
@@ -115,7 +117,69 @@ class ServerCookieTest {
 
         assertEquals("jwt=token", takeRequest(server).headers["Cookie"])
         assertNull(takeRequest(otherServer).headers["Cookie"])
-        takeRequest(server)
+        // The call returned to the server origin, but it has left it once: the policy is sticky.
+        val returned = takeRequest(server)
+        assertEquals("/target", returned.url.encodedPath)
+        assertNull(returned.headers["Cookie"])
+    }
+
+    @Test
+    fun `test GIVEN a request without a cookie WHEN following a redirect THEN no cookie is invented`() {
+        server.enqueue(redirectTo(server.url("/target").toString()))
+        server.enqueue(MockResponse.Builder().code(200).build())
+
+        assertEquals(200, execute(server.url("/start").toString(), cookie = null))
+
+        assertNull(takeRequest(server).headers["Cookie"])
+        assertNull(takeRequest(server).headers["Cookie"])
+    }
+
+    @Test
+    fun `test GIVEN urls that look like the server but are not WHEN creating the cookie header THEN no cookie is returned`() {
+        // user-info, trailing dot, IDN / non-ASCII hosts, backslashes and look-alike hosts fail closed
+        listOf(
+            "https://artemis.example.org@evil.example.com/a.png",
+            "https://artemis.example.org:443@evil.example.com/a.png",
+            "https://artemis.example.org.@evil.example.com/a.png",
+            "https://evil.example.com\\@artemis.example.org/a.png",
+            "https://artemis.example.org\\@evil.example.com/a.png",
+            "https://artemis.example.org./a.png",
+            "https://artemis.example.org..evil.com/a.png",
+            "https://artemis.exämple.org/a.png",
+            "https://xn--artemis.example.org/a.png",
+            "https://\u0430rtemis.example.org/a.png",
+            "https://artemis.example.org%2eevil.com/a.png",
+        ).forEach { url ->
+            assertNull(url, serverCookieHeader(url, serverUrl, token))
+        }
+    }
+
+    @Test
+    fun `test GIVEN an idn or trailing dot server url WHEN creating the cookie header THEN it fails closed`() {
+        assertNull(serverCookieHeader("https://artemis.example.org/a.png", "https://artemis.example.org./", token))
+        assertNull(serverCookieHeader("https://bücher.example/a.png", "https://bücher.example/", token))
+        assertNull(serverCookieHeader("https://xn--bcher-kva.example/a.png", "https://bücher.example/", token))
+    }
+
+    @Test
+    fun `test GIVEN spelling variants of the server origin WHEN creating the cookie header THEN the cookie is returned`() {
+        assertEquals("jwt=token", serverCookieHeader("HTTPS://Artemis.Example.ORG/a.png", serverUrl, token))
+        assertEquals("jwt=token", serverCookieHeader("https://artemis.example.org:443/a.png", serverUrl, token))
+        assertEquals("jwt=token", serverCookieHeader("http://artemis.example.org:80/a.png", "http://artemis.example.org", token))
+    }
+
+    @Test
+    fun `test GIVEN the provider WHEN creating image requests THEN only server urls carry the cookie`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val provider = BaseImageProviderImpl()
+
+        fun cookie(url: String, token: String? = this.token) =
+            provider.createImageRequest(context, url, serverUrl, token).httpHeaders["Cookie"]
+
+        assertEquals("jwt=token", cookie("https://artemis.example.org/api/core/files/a.png"))
+        assertNull(cookie("https://evil.example.com/x.png"))
+        assertNull(cookie("https://artemis.example.org@evil.example.com/x.png"))
+        assertNull(cookie("https://artemis.example.org/api/core/files/a.png", token = null))
     }
 
     private fun takeRequest(mockServer: MockWebServer): RecordedRequest =
@@ -127,13 +191,13 @@ class ServerCookieTest {
             .addHeader("Location", location)
             .build()
 
-    private fun execute(url: String): Int {
+    private fun execute(url: String, cookie: String? = "jwt=$token"): Int {
         val client = OkHttpClient.Builder()
-            .addNetworkInterceptor(CrossOriginCookieInterceptor)
+            .restrictCookieToInitialOrigin()
             .build()
         val request = Request.Builder()
             .url(url)
-            .header("Cookie", "jwt=$token")
+            .apply { cookie?.let { header("Cookie", it) } }
             .build()
         return client.newCall(request).execute().use { it.code }
     }

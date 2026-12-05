@@ -12,7 +12,7 @@ import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
 import de.tum.informatics.www1.artemis.native_app.core.common.CurrentActivityListener
-import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.CrossOriginCookieInterceptor
+import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.restrictCookieToInitialOrigin
 import io.sentry.android.core.SentryAndroid
 import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.OkHttpClient
@@ -73,7 +73,7 @@ class ArtemisApplication : Application(), SingletonImageLoader.Factory, CurrentA
                     OkHttpNetworkFetcherFactory(
                         callFactory = {
                             OkHttpClient.Builder()
-                                .addNetworkInterceptor(CrossOriginCookieInterceptor)
+                                .restrictCookieToInitialOrigin()
                                 .build()
                         }
                     )
