@@ -54,7 +54,8 @@ class ArtemisImageProviderStub : ArtemisImageProvider {
 
     @Composable
     override fun rememberArtemisCoil3ImageLoader(): ImageLoader {
-        return ImageLoader(LocalContext.current)
+        // The painters load through this loader, so it must be the one setup() installed with the fake engine.
+        return SingletonImageLoader.get(LocalContext.current)
     }
 
     @Composable
