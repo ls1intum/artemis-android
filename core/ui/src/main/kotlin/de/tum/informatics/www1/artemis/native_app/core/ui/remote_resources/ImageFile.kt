@@ -15,12 +15,14 @@ import java.io.File
  * @property url The URL of the PDF file.
  * @property authToken The authentication token used for downloading the file.
  * @property filename The name of the file.
+ * @property serverUrl The URL of the configured server; only downloads from it carry the cookie.
  */
 class ImageFile(
     override val url: String,
     override val authToken: String,
-    override val filename: String
-): BaseFile(authToken, filename, url) {
+    override val filename: String,
+    override val serverUrl: String
+): BaseFile(authToken, filename, url, serverUrl) {
 
     override fun share(context: Context, file: File) {
         val imageUri = FileProvider.getUriForFile(

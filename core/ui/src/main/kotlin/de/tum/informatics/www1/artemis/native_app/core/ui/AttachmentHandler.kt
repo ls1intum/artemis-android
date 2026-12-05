@@ -104,6 +104,7 @@ fun AttachmentHandler(
                     url,
                     token,
                     fileName,
+                    artemisContext.serverUrl,
                 )
             LinkBottomSheet(
                 modifier = Modifier.fillMaxSize(),

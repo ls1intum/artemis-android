@@ -35,16 +35,17 @@ import okhttp3.Request
  * @property url The URL of the PDF file.
  * @property authToken The authentication token used for downloading the file.
  * @property filename The name of the file.
+ * @property serverUrl The URL of the configured server; only requests to it carry the cookie.
  */
 class PdfFile(
     override val url: String,
     override val authToken: String,
     override val filename: String,
-    val serverUrl: String,
+    override val serverUrl: String,
     documentScopeKey: String,
     /** An already authenticated file owned by the caller (e.g. an embedded review); it is rendered as is. */
     private val localFile: File? = null,
-) : BaseFile(authToken, filename, url) {
+) : BaseFile(authToken, filename, url, serverUrl) {
 
     // Position identity deliberately ignores token/version queries. Bytes belong only to this open
     // reader: reuse between modes, but fetch again after dismissal/reopen even at a stable URL.
