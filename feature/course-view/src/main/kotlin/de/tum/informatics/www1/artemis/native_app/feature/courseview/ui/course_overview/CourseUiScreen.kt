@@ -71,7 +71,19 @@ private data class CourseScreenRoute(
     val conversationId: Long? = null,
     val postId: Long? = null,
     val username: String? = null,
-    val userId: Long? = null
+    val userId: Long? = null,
+    val openCommunication: Boolean = false
+)
+
+/**
+ * The course screen with its communication tab opened. A separate route is needed, because a deep link
+ * cannot set [CourseScreenRoute.openCommunication] to true.
+ * A conversation opened through this route goes back to the conversation overview of the course.
+ */
+@Serializable
+private data class CourseCommunicationRoute(
+    val courseId: Long,
+    val conversationId: Long? = null
 )
 
 @Serializable
@@ -111,10 +123,7 @@ fun NavGraphBuilder.course(
             CommunicationDeeplinks.ToOneToOneChatByUsername.generateLinks() +
             CommunicationDeeplinks.ToOneToOneChatByUserId.generateLinks() +
             CommunicationDeeplinks.ToPostById.generateLinks()
-    animatedComposable<CourseScreenRoute>(
-        deepLinks = deepLinks
-    ) { backStackEntry ->
-        val route: CourseScreenRoute = backStackEntry.toRoute()
+    val courseScreen: @Composable (CourseScreenRoute) -> Unit = { route ->
         val courseId = route.courseId
 
         val artemisContextProvider = LocalArtemisContextProvider.current
@@ -135,6 +144,7 @@ fun NavGraphBuilder.course(
             postId = postId,
             username = username,
             userId = userId,
+            openCommunication = route.openCommunication,
             onNavigateToExercise = onNavigateToExercise,
             onNavigateToTextExerciseParticipation = onNavigateToTextExerciseParticipation,
             onNavigateToExerciseResultView = onNavigateToExerciseResultView,
@@ -153,6 +163,25 @@ fun NavGraphBuilder.course(
             onNavigateNotificationSection = { id ->  onNavigateNotificationSection(id) }
         )
     }
+
+    animatedComposable<CourseScreenRoute>(
+        deepLinks = deepLinks
+    ) { backStackEntry ->
+        courseScreen(backStackEntry.toRoute())
+    }
+
+    animatedComposable<CourseCommunicationRoute>(
+        deepLinks = CommunicationDeeplinks.ToCourseCommunication.generateLinks()
+    ) { backStackEntry ->
+        val route: CourseCommunicationRoute = backStackEntry.toRoute()
+        courseScreen(
+            CourseScreenRoute(
+                courseId = route.courseId,
+                conversationId = route.conversationId,
+                openCommunication = true
+            )
+        )
+    }
 }
 
 @Composable
@@ -164,6 +193,7 @@ fun CourseUiScreen(
     postId: Long? = null,
     username: String? = null,
     userId: Long? = null,
+    openCommunication: Boolean = false,
     onNavigateToExercise: (exerciseId: Long) -> Unit,
     onNavigateToTextExerciseParticipation: (exerciseId: Long, participationId: Long) -> Unit,
     onNavigateToExerciseResultView: (exerciseId: Long) -> Unit,
@@ -206,6 +236,7 @@ fun CourseUiScreen(
         courseDataState = courseDataState,
         username = username,
         userId = userId,
+        openCommunication = openCommunication,
         lectureSearchConfiguration = lectureSearchConfiguration,
         exerciseSearchConfiguration = exerciseSearchConfiguration,
         collapsingContentState = collapsingContentState,
@@ -243,6 +274,7 @@ internal fun CourseUiScreen(
     postId: Long? = null,
     username: String? = null,
     userId: Long? = null,
+    openCommunication: Boolean = false,
     lectureSearchConfiguration: CourseSearchConfiguration,
     collapsingContentState: CollapsingContentState,
     exerciseSearchConfiguration: CourseSearchConfiguration,
@@ -311,6 +343,7 @@ internal fun CourseUiScreen(
     val initialTab = when {
         conversationId != null || postId != null -> CourseTab.Communication
         username != null || userId != null -> CourseTab.Communication
+        openCommunication -> CourseTab.Communication
         else -> CourseTab.Exercises
     }
 
@@ -401,12 +434,13 @@ internal fun CourseUiScreen(
                     return@EmptyDataStateUi
                 }
 
-                val initialConfiguration = remember(conversationId, postId, username, userId) {
+                val initialConfiguration = remember(conversationId, postId, username, userId, openCommunication) {
                     getInitialConversationConfiguration(
                         conversationId,
                         postId,
                         username,
-                        userId
+                        userId,
+                        openCommunication
                     )
                 }
 
@@ -448,15 +482,21 @@ private fun CommunicationDisabledInfo() {
     }
 }
 
-private fun getInitialConversationConfiguration(
+/**
+ * @param openCommunication true if the conversation was opened from outside the app, e.g. by a notification, through
+ * the course communication link. Back then shows the conversation overview of the course. Links within the app open
+ * the conversation on top of the current screen, back returns to that screen.
+ */
+internal fun getInitialConversationConfiguration(
     conversationId: Long?,
     postId: Long?,
     username: String?,
-    userId: Long?
+    userId: Long?,
+    openCommunication: Boolean
 ): ConversationConfiguration = when {
     conversationId != null -> {
         val chatConfig = OpenedConversation(
-            _prevConfiguration = IgnoreCustomBackHandling,
+            _prevConfiguration = if (openCommunication) NothingOpened else IgnoreCustomBackHandling,
             conversationId = conversationId,
             openedThread = null
         )

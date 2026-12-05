@@ -9,23 +9,26 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisContext
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationEntity
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.BaseCommunicationNotificationReceiver
-import kotlinx.coroutines.runBlocking
-import org.koin.core.component.get
 
 class MuteConversationReceiver : BaseCommunicationNotificationReceiver() {
 
-    override fun onReceive(
+    override suspend fun onReceive(
         communicationEntity: PushCommunicationEntity,
         context: Context,
         intent: Intent
     ) {
-        enqueueMuteConversationWorker(
-            metisContext = communicationEntity.target.metisContext,
-            context = context
+        // The whole conversation is muted, so all of its notifications are cleared.
+        val isCurrent = communicationNotificationManager.deleteConversationCommunicationsOf(
+            key = communicationEntity.key,
+            notificationId = communicationEntity.notificationId
         )
-        deleteNotification(communicationEntity.parentId)
+        if (isCurrent) {
+            enqueueMuteConversationWorker(
+                metisContext = communicationEntity.target.metisContext,
+                context = context
+            )
+        }
     }
 
     private fun enqueueMuteConversationWorker(
@@ -45,12 +48,5 @@ class MuteConversationReceiver : BaseCommunicationNotificationReceiver() {
             .build()
 
         WorkManager.getInstance(context).enqueue(muteWorkRequest)
-    }
-
-    private fun deleteNotification(parentId: Long) {
-        val communicationNotificationManager: CommunicationNotificationManager = get()
-        runBlocking {
-            communicationNotificationManager.deleteCommunication(parentId = parentId)
-        }
     }
 }

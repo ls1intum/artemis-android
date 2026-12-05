@@ -1,6 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager
 
-import android.annotation.SuppressLint
+import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -19,14 +19,17 @@ import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificatio
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ArtemisNotificationManager
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.humanReadableName
 import de.tum.informatics.www1.artemis.native_app.feature.push.PushCommunicationDatabaseProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.R
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.CommunicationMessageEntity
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.CommunicationNotificationConversationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationEntity
+import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKey
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ArtemisNotification
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ChannelManagementNotificationKey
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
-import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ReplyPostCommunicationNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.DeleteNotificationReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mark_as_read.MarkAsReadReceiver
@@ -37,12 +40,17 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.toCircleShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.time.Instant
 
 private const val TAG = "CommunicationNotificationManagerImpl"
-private const val MIGRATION_PREFERENCES = "push_communication_migrations"
-private const val KEY_REPLY_GROUPS_BY_ROOT_POST = "reply_groups_by_root_post_v1"
+
+/**
+ * Only the latest messages of a communication are shown, MessagingStyle does not display more of them.
+ */
+private const val MAX_SHOWN_MESSAGES = 25
 
 /**
  * Handles communication notifications and pops them as communication style push notifications.
@@ -57,6 +65,12 @@ internal class CommunicationNotificationManagerImpl(
 
     private val markwon by lazy { CommunicationNotificationText.createPlainTextMarkwon(context) }
 
+    /**
+     * Serializes all changes to the stored communications and their notifications, so that a notification is never
+     * posted for a communication that is being deleted at the same time.
+     */
+    private val mutex = Mutex()
+
     val mutableFlags: Int
         get() = if (Build.VERSION.SDK_INT >= 31) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
@@ -65,75 +79,33 @@ internal class CommunicationNotificationManagerImpl(
     override suspend fun popNotification(
         artemisNotification: ArtemisNotification<CommunicationNotificationType>
     ) {
-        cleanUpLegacyReplyGroupsOnce()
+        val stored = mutex.withLock {
+            dbProvider.database.withTransaction {
+                val key = dbProvider.pushCommunicationDao.insertNotification(
+                    artemisNotification = artemisNotification,
+                    generateNotificationId = {
+                        ArtemisNotificationManager.getNextNotificationId(context)
+                    },
+                    isPostFromAppUser = { content ->
+                        content.authorId == getClientId().toString()
+                    }
+                ) ?: return@withTransaction null
 
-        var isPostFromAppUser = false
-        val stored = dbProvider.database.withTransaction {
-            val parentId = dbProvider.pushCommunicationDao.insertNotification(
-                artemisNotification = artemisNotification,
-                generateNotificationId = {
-                    ArtemisNotificationManager.getNextNotificationId(context)
-                },
-                isPostFromAppUser = { content ->
-                    isPostFromAppUser = content.authorId == getClientId().toString()
-                    isPostFromAppUser
-                }
-            ) ?: return@withTransaction null
+                val communication = dbProvider.pushCommunicationDao.getCommunication(key.kind, key.id)
 
-            val communication = dbProvider.pushCommunicationDao.getCommunication(parentId)
+                val messages = dbProvider.pushCommunicationDao.getCommunicationMessages(key.kind, key.id)
 
-            val messages = dbProvider.pushCommunicationDao.getCommunicationMessages(
-                parentId
-            )
-
-            communication to messages
+                communication to messages
+            }
         }
 
         // The notification was skipped, e.g. because it could not be parsed or was created by the app user.
+        // Skipping it also keeps an earlier notification from being popped again by the app user's own post.
         if (stored == null) return
         val (communication, messages) = stored
 
-        // Without this check, we would pop previous notifications in the following scenario:
-        // 1. App user creates post1.
-        // 2. Other user replies answer1 in post1's thread.
-        //      -> User gets notification for answer1 (desired).
-        // 3. App user replies answer2 in post1's thread.
-        //      -> User would get not get notification for answer2 (desired).
-        //      -> BUT: Notification for answer1 would be popped again (not desired).
-        if (isPostFromAppUser) return
-
         if (messages.isEmpty()) return
         popCommunicationNotification(communication, messages)
-    }
-
-    /**
-     * Older app versions grouped reply notifications by the id of the reply instead of the id of the thread's root post.
-     * Those groups cannot be extended correctly anymore and their tap target and reply action point to the reply.
-     * They are removed once, before the first notification is stored with the corrected grouping.
-     */
-    // commit() instead of apply(): the flag must be stored before the new notification is inserted.
-    @SuppressLint("ApplySharedPref")
-    private suspend fun cleanUpLegacyReplyGroupsOnce() {
-        val preferences = context.getSharedPreferences(MIGRATION_PREFERENCES, Context.MODE_PRIVATE)
-        if (preferences.getBoolean(KEY_REPLY_GROUPS_BY_ROOT_POST, false)) return
-
-        val legacyNotificationIds = dbProvider.database.withTransaction {
-            val legacyCommunications = dbProvider.pushCommunicationDao.getCommunicationsOfTypes(
-                ReplyPostCommunicationNotificationType.entries.map { it.name }
-            )
-            legacyCommunications.forEach { communication ->
-                dbProvider.pushCommunicationDao.deleteCommunication(communication.parentId)
-            }
-            legacyCommunications.map { it.notificationId }
-        }
-
-        val notificationManager = NotificationManagerCompat.from(context)
-        legacyNotificationIds.forEach { notificationId ->
-            notificationManager.cancel(notificationId)
-        }
-
-        // Persisted synchronously, so that a new notification can never be removed by a later cleanup.
-        preferences.edit().putBoolean(KEY_REPLY_GROUPS_BY_ROOT_POST, true).commit()
     }
 
     private suspend fun getClientId(): Long? {
@@ -141,53 +113,85 @@ internal class CommunicationNotificationManagerImpl(
         return accountData?.id
     }
 
+    override suspend fun hasCommunication(key: PushCommunicationKey, notificationId: Int): Boolean {
+        val communication = dbProvider.pushCommunicationDao.findCommunication(key.kind, key.id)
+        return communication?.notificationId == notificationId
+    }
+
     override suspend fun addSelfMessage(
-        parentId: Long,
-        authorLoginName: String,
+        key: PushCommunicationKey,
+        notificationId: Int,
+        authorId: String,
         authorName: String,
         authorImageUrl: String?,
         body: String,
         date: Instant
     ) {
-        dbProvider.pushCommunicationDao.insertSelfMessage(
-            parentId = parentId,
-            authorLoginName = authorLoginName,
-            authorName = authorName,
-            authorImageUrl = authorImageUrl,
-            body = body,
-            date = date
-        )
-        repopNotification(parentId)
+        val stored = mutex.withLock {
+            val isAdded = dbProvider.pushCommunicationDao.insertSelfMessage(
+                key = key,
+                notificationId = notificationId,
+                authorId = authorId,
+                authorName = authorName,
+                authorImageUrl = authorImageUrl,
+                body = body,
+                date = date
+            )
+            if (isAdded) readCommunication(key) else null
+        }
+
+        if (stored != null) {
+            popCommunicationNotification(stored.first, stored.second, silent = true)
+        }
     }
 
-    override suspend fun repopNotification(
-        parentId: Long
-    ) {
-        val (communication, messages) = dbProvider.database.withTransaction {
-            if (!dbProvider.pushCommunicationDao.hasPushCommunication(parentId)
-            ) return@withTransaction null to null
+    override suspend fun repopNotification(key: PushCommunicationKey) {
+        val stored = mutex.withLock { readCommunication(key) } ?: return
+        popCommunicationNotification(stored.first, stored.second, silent = true)
+    }
 
-            val communication = dbProvider.pushCommunicationDao.getCommunication(parentId)
+    private suspend fun readCommunication(key: PushCommunicationKey): Pair<PushCommunicationEntity, List<CommunicationMessageEntity>>? =
+        dbProvider.database.withTransaction {
+            val communication = dbProvider.pushCommunicationDao.findCommunication(key.kind, key.id)
+                ?: return@withTransaction null
 
-            val messages = dbProvider.pushCommunicationDao.getCommunicationMessages(parentId)
+            val messages = dbProvider.pushCommunicationDao.getCommunicationMessages(key.kind, key.id)
 
             communication to messages
         }
 
-        if (communication != null && messages != null) {
-            popCommunicationNotification(communication, messages, silent = true)
-        }
-    }
-
-    private fun popCommunicationNotification(
+    /**
+     * The notification is built without holding the mutex, because loading the profile images can take long and
+     * actions of other notifications must not wait for it. It is only posted if the communication still has exactly
+     * these messages: a deleted communication must not reappear, a newer message posts its own notification.
+     */
+    private suspend fun popCommunicationNotification(
         communication: PushCommunicationEntity,
         messages: List<CommunicationMessageEntity>,
         silent: Boolean = false
     ) {
+        val notification = buildCommunicationNotification(communication, messages, silent)
+
+        mutex.withLock {
+            val current = readCommunication(communication.key)
+            val isUnchanged = current != null &&
+                    current.first.notificationId == communication.notificationId &&
+                    current.second.lastOrNull()?.id == messages.lastOrNull()?.id
+            if (isUnchanged) {
+                popNotification(context, notification, communication.notificationId)
+            }
+        }
+    }
+
+    private fun buildCommunicationNotification(
+        communication: PushCommunicationEntity,
+        messages: List<CommunicationMessageEntity>,
+        silent: Boolean
+    ): Notification {
         val notificationChannel: ArtemisNotificationChannel =
             ArtemisNotificationChannel.CommunicationNotificationChannel
 
-        val notification = NotificationCompat.Builder(context, notificationChannel.id)
+        return NotificationCompat.Builder(context, notificationChannel.id)
             .setStyle(buildMessagingStyle(communication, messages))
             .setSmallIcon(R.drawable.push_notification_icon)
             .setAutoCancel(true)
@@ -201,48 +205,89 @@ internal class CommunicationNotificationManagerImpl(
             .setDeleteIntent(
                 constructDeletionIntent(
                     context = context,
-                    parentId = communication.parentId
+                    communication = communication
                 )
             )
-            .addAction(
-                buildDirectReplyAction(
-                    context = context,
-                    communication = communication,
-                    notificationId = communication.notificationId
-                )
-            )
-            .addAction(
-                buildMarkAsReadAction(
-                    context = context,
-                    communication = communication,
-                )
-            )
-            .addAction(
-                buildMuteAction(
-                    context = context,
-                    communication = communication,
-                )
-            )
+            .apply {
+                // There is nothing to reply to, mark as read or mute when being added to or removed from a conversation.
+                if (!ChannelManagementNotificationKey.isChannelManagement(communication.notificationType)) {
+                    // Announcements cannot be answered with a new top-level message, see PushCommunicationEntity.supportsReply.
+                    if (communication.supportsReply) {
+                        addAction(
+                            buildDirectReplyAction(
+                                context = context,
+                                communication = communication,
+                                notificationId = communication.notificationId
+                            )
+                        )
+                    }
+                    addAction(
+                        buildMarkAsReadAction(
+                            context = context,
+                            communication = communication,
+                        )
+                    )
+                    addAction(
+                        buildMuteAction(
+                            context = context,
+                            communication = communication,
+                        )
+                    )
+                }
+            }
             .build()
-
-        popNotification(context, notification, communication.notificationId)
     }
 
 
-    override suspend fun deleteCommunication(parentId: Long) {
-        val notificationId = dbProvider.database.withTransaction {
-            if (!dbProvider.pushCommunicationDao.hasPushCommunication(parentId)
-            ) return@withTransaction null
+    override suspend fun deleteCommunication(key: PushCommunicationKey, notificationId: Int?) = mutex.withLock {
+        val notificationIdToCancel = dbProvider.database.withTransaction {
+            val communication = dbProvider.pushCommunicationDao.findCommunication(key.kind, key.id)
+                ?: return@withTransaction null
+            // The communication was deleted and created again in the meantime, the new notification is kept.
+            if (notificationId != null && communication.notificationId != notificationId) return@withTransaction null
 
-            val communication = dbProvider.pushCommunicationDao.getCommunication(parentId)
-            dbProvider.pushCommunicationDao.deleteCommunication(parentId)
+            dbProvider.pushCommunicationDao.deleteCommunication(key.kind, key.id)
             communication.notificationId
         }
 
-        if (notificationId != null) {
+        if (notificationIdToCancel != null) {
             NotificationManagerCompat
                 .from(context)
-                .cancel(notificationId)
+                .cancel(notificationIdToCancel)
+        }
+    }
+
+    override suspend fun deleteConversationCommunications(courseId: Long, conversationId: Long) = mutex.withLock {
+        deleteConversationCommunicationsLocked(courseId, conversationId)
+    }
+
+    override suspend fun deleteConversationCommunicationsOf(key: PushCommunicationKey, notificationId: Int): Boolean =
+        mutex.withLock {
+            val communication = dbProvider.pushCommunicationDao.findCommunication(key.kind, key.id)
+            // The notification was cleared or replaced in the meantime, its action is outdated.
+            if (communication?.notificationId != notificationId) return@withLock false
+
+            val target = communication.target
+            deleteConversationCommunicationsLocked(target.courseId, target.conversationId)
+            true
+        }
+
+    private suspend fun deleteConversationCommunicationsLocked(courseId: Long, conversationId: Long) {
+        val notificationIds = dbProvider.database.withTransaction {
+            dbProvider.pushCommunicationDao.getCommunications()
+                .filter { communication ->
+                    val target = communication.target
+                    target.courseId == courseId && target.conversationId == conversationId
+                }
+                .map { communication ->
+                    dbProvider.pushCommunicationDao.deleteCommunication(communication.kind, communication.parentId)
+                    communication.notificationId
+                }
+        }
+
+        val notificationManager = NotificationManagerCompat.from(context)
+        notificationIds.forEach { notificationId ->
+            notificationManager.cancel(notificationId)
         }
     }
 
@@ -250,23 +295,38 @@ internal class CommunicationNotificationManagerImpl(
         communication: PushCommunicationEntity,
         messages: List<CommunicationMessageEntity>
     ): NotificationCompat.MessagingStyle = runBlocking {
-        val firstMessage = messages.first()
-        val person = Person.Builder().setName(firstMessage.authorName).build()
+        // The user of the style is the user of the app, messages they sent themselves are shown as theirs.
+        val account = accountDataService.getCachedAccountData()
+        val userId = account?.id?.toString()
+        val userName = account?.humanReadableName?.takeIf { it.isNotBlank() }
+            ?: context.getString(R.string.push_notification_messaging_user_fallback_name)
+        val user = Person.Builder()
+            .setKey(userId)
+            .setName(userName)
+            .build()
 
-        val style = NotificationCompat.MessagingStyle(person)
-        messages.forEach { message ->
-            val icon = withContext(Dispatchers.IO) {
-                getMessageIcon(message)
+        val style = NotificationCompat.MessagingStyle(user)
+        // Only the latest messages are shown, the others do not need to be prepared.
+        messages.takeLast(MAX_SHOWN_MESSAGES).forEach { message ->
+            // A message without a sender is a message of the user.
+            val sender: Person? = if (userId != null && message.authorId == userId) {
+                null
+            } else {
+                val icon = withContext(Dispatchers.IO) {
+                    getMessageIcon(message)
+                }
+                Person.Builder()
+                    .setIcon(icon)
+                    .setName(message.authorName)
+                    .build()
             }
 
             style.addMessage(
                 NotificationCompat.MessagingStyle.Message(
-                    CommunicationNotificationText.toPlainText(message.text, markwon),
+                    getChannelManagementText(communication)
+                        ?: CommunicationNotificationText.toPlainText(message.text, markwon),
                     message.date.toEpochMilliseconds(),
-                    Person.Builder()
-                        .setIcon(icon)
-                        .setName(message.authorName)
-                        .build()
+                    sender
                 )
             )
         }
@@ -279,6 +339,23 @@ internal class CommunicationNotificationManagerImpl(
         style.conversationTitle = CommunicationNotificationText.conversationTitle(context, communication)
 
         return@runBlocking style
+    }
+
+    /**
+     * The texts of channel management notifications are resolved here, because their placeholders contain
+     * no text and the parser has no access to the resources.
+     */
+    private fun getChannelManagementText(communication: PushCommunicationEntity): String? {
+        val conversationName = communication.containerTitle.orEmpty()
+        return when (communication.notificationType) {
+            StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION ->
+                context.getString(R.string.push_notification_text_added_to_conversation, conversationName)
+            StandalonePostCommunicationNotificationType.REMOVED_FROM_CHANNEL_NOTIFICATION ->
+                context.getString(R.string.push_notification_text_removed_from_conversation, conversationName)
+            StandalonePostCommunicationNotificationType.CHANNEL_DELETED_NOTIFICATION ->
+                context.getString(R.string.push_notification_text_conversation_deleted, conversationName)
+            else -> null
+        }
     }
 
     private suspend fun getMessageIcon(message: CommunicationMessageEntity): IconCompat? {
@@ -304,11 +381,11 @@ internal class CommunicationNotificationManagerImpl(
 
     private fun constructDeletionIntent(
         context: Context,
-        parentId: Long
+        communication: PushCommunicationEntity
     ): PendingIntent = PendingIntent.getBroadcast(
         context,
-        parentId.asRequestCode(),
-        buildIntentWithParentId<DeleteNotificationReceiver>(parentId),
+        communication.parentId.asRequestCode(),
+        buildIntentFor<DeleteNotificationReceiver>(communication),
         PendingIntent.FLAG_IMMUTABLE
     )
 
@@ -323,7 +400,7 @@ internal class CommunicationNotificationManagerImpl(
             .setLabel(replyText)
             .build()
 
-        val resultIntent = buildIntentWithParentId<ReplyReceiver>(communication.parentId)
+        val resultIntent = buildIntentFor<ReplyReceiver>(communication)
         val pendingIntent: PendingIntent =
             PendingIntent.getBroadcast(
                 context,
@@ -347,7 +424,7 @@ internal class CommunicationNotificationManagerImpl(
         communication: PushCommunicationEntity,
     ): NotificationCompat.Action {
         val parentId = communication.parentId
-        val resultIntent = buildIntentWithParentId<MarkAsReadReceiver>(parentId)
+        val resultIntent = buildIntentFor<MarkAsReadReceiver>(communication)
         val pendingIntent: PendingIntent =
             PendingIntent.getBroadcast(
                 context,
@@ -370,7 +447,7 @@ internal class CommunicationNotificationManagerImpl(
         communication: PushCommunicationEntity,
     ): NotificationCompat.Action {
         val parentId = communication.parentId
-        val resultIntent = buildIntentWithParentId<MuteConversationReceiver>(parentId)
+        val resultIntent = buildIntentFor<MuteConversationReceiver>(communication)
         val pendingIntent: PendingIntent =
             PendingIntent.getBroadcast(
                 context,
@@ -388,10 +465,17 @@ internal class CommunicationNotificationManagerImpl(
             .build()
     }
 
-    private inline fun <reified T: BaseCommunicationNotificationReceiver>buildIntentWithParentId(
-        parentId: Long
+    /**
+     * The identifier makes the intent, and therefore its PendingIntent, unique for this notification: extras are not
+     * part of the identity of a PendingIntent, and different communications can share the same id or request code.
+     */
+    private inline fun <reified T: BaseCommunicationNotificationReceiver>buildIntentFor(
+        communication: PushCommunicationEntity
     ) = Intent(context, T::class.java)
-        .putExtra(BaseCommunicationNotificationReceiver.PARENT_ID, parentId)
+        .putExtra(BaseCommunicationNotificationReceiver.KIND, communication.kind.name)
+        .putExtra(BaseCommunicationNotificationReceiver.PARENT_ID, communication.parentId)
+        .putExtra(BaseCommunicationNotificationReceiver.NOTIFICATION_ID, communication.notificationId)
+        .setIdentifier("${communication.kind.name}:${communication.parentId}:${communication.notificationId}")
 
     private fun Long.asRequestCode() = (this % Int.MAX_VALUE).toInt()
 }

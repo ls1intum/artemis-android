@@ -2,6 +2,21 @@ package de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks
 
 object CommunicationDeeplinks {
 
+    /**
+     * Opens the communication tab of a course, optionally with a conversation opened from its conversation overview,
+     * so that going back from the conversation shows the overview. Used for notifications, in-app links use
+     * [ToConversation].
+     */
+    object ToCourseCommunication : ArtemisDeeplink() {
+        override val path = "courses/{courseId}/communication?conversationId={conversationId}"
+        override val type = Type.ONLY_IN_APP
+
+        fun inAppLink(courseId: Long, conversationId: Long? = null): String {
+            val link = "$IN_APP_HOST/courses/$courseId/communication"
+            return if (conversationId == null) link else "$link?conversationId=$conversationId"
+        }
+    }
+
     object ToConversation : ArtemisDeeplink() {
         override val path = "courses/{courseId}/messages?conversationId={conversationId}"
         override val type = Type.IN_APP_AND_WEB
