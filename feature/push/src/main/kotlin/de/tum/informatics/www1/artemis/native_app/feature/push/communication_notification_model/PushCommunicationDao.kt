@@ -7,6 +7,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ArtemisNotification
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ChannelManagementNotificationKey
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationTargetGenerator
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ReplyPostCommunicationNotificationType
@@ -47,7 +48,20 @@ interface PushCommunicationDao {
         generateNotificationId: suspend () -> Int,
         isPostFromAppUser: suspend (CommunicationNotificationPlaceholderContent) -> Boolean
     ): Long? {
-        val parentId = artemisNotification.parentId
+        val courseNotificationDTO = artemisNotification.courseNotificationDTO
+        val isChannelManagement = ChannelManagementNotificationKey.isChannelManagement(courseNotificationDTO.notificationType)
+        val parentId = if (isChannelManagement) {
+            ChannelManagementNotificationKey.from(courseNotificationDTO) ?: run {
+                Log.w(TAG, "Skipping channel notification without notification id")
+                return null
+            }
+        } else {
+            artemisNotification.parentId
+        }
+
+        // The same event delivered twice must not add a second message.
+        if (isChannelManagement && hasPushCommunication(parentId)) return null
+
         val targetString = NotificationTargetGenerator.generateTargetString(artemisNotification.courseNotificationDTO)
 
         val placeholders = artemisNotification.getNotificationPlaceholders()
