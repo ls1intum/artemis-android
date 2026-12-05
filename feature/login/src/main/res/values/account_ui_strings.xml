@@ -24,6 +24,7 @@
     <string name="account_select_custom_instance_selection_title">Custom artemis instance</string>
     <string name="account_select_custom_instance_selection_instruction">Enter the url of your artemis instance. For example _https://artemis.ase.in.tum.de_. If you are unsure what your artemis instance is, ask your teacher or instructor.</string>
     <string name="account_select_custom_instance_selection_text_field_label">Your instance url</string>
+    <string name="account_select_custom_instance_selection_text_field_placeholder">https://artemis.example.org</string>
     <string name="account_select_custom_instance_selection_reach_success">Successfully connected to entered instance.</string>
     <string name="account_select_custom_instance_selection_reach_failure">Could not connect to your instance.</string>
     <string name="account_select_custom_instance_selection_reach_unknown">Waiting for connection</string>

@@ -2,6 +2,8 @@ package de.tum.informatics.www1.artemis.native_app.feature.login
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,6 +21,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.navigation.animatedCom
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.ServerNotificationStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.push.ui.PushNotificationSettingsScreen
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
@@ -26,6 +29,8 @@ import org.koin.compose.koinInject
 
 @Serializable
 data class LoginScreenRoute(val nextDestination: String?)
+
+internal const val LOGIN_CONTINUATION_KEY = "login_continuation"
 
 /**
  * @param nextDestination the deep link to a destination that should be opened after a successful login
@@ -50,8 +55,28 @@ fun NavGraphBuilder.loginNavGraph(
         val screen = it.toRoute<LoginScreenRoute>()
         val nextDestinationValue = screen.nextDestination
 
-        var nextDestination by remember(nextDestinationValue) {
-            mutableStateOf(if (nextDestinationValue == null || nextDestinationValue == "null") null else nextDestinationValue)
+        // Once changed, the next destination is kept in the saved state of this entry, so that it survives the
+        // recreation of the activity. A stored null means that it was cleared.
+        val savedStateHandle = it.savedStateHandle
+        var nextDestination by remember {
+            mutableStateOf(
+                if (savedStateHandle.contains(LOGIN_CONTINUATION_KEY)) {
+                    savedStateHandle.get<String>(LOGIN_CONTINUATION_KEY)
+                } else if (nextDestinationValue == null || nextDestinationValue == "null") {
+                    null
+                } else {
+                    nextDestinationValue
+                }
+            )
+        }
+
+        // A deep link opened while the login flow is shown replaces the next destination without restarting the login.
+        val pendingDestination by PendingLoginDestination.destination.collectAsState()
+        LaunchedEffect(pendingDestination) {
+            val pending = pendingDestination ?: return@LaunchedEffect
+            nextDestination = pending
+            savedStateHandle[LOGIN_CONTINUATION_KEY] = pending
+            PendingLoginDestination.destination.compareAndSet(pending, null)
         }
 
         val scope = rememberCoroutineScope()
@@ -61,7 +86,9 @@ fun NavGraphBuilder.loginNavGraph(
         var currentContent by rememberSaveable { mutableStateOf(LoginScreenContent.LOGIN) }
 
         val onFinishedLoginFlowImpl = {
-            onFinishedLoginFlow(nextDestination)
+            // A deep link that arrived in the same moment has not been taken over yet.
+            val latestPending = PendingLoginDestination.destination.getAndUpdate { null }
+            onFinishedLoginFlow(latestPending ?: nextDestination)
         }
 
         AnimatedContent(
@@ -89,6 +116,8 @@ fun NavGraphBuilder.loginNavGraph(
                         onRequestOpenSettings = onRequestOpenSettings,
                         onNavigatedToInstanceSelection = {
                             nextDestination = null
+                            savedStateHandle[LOGIN_CONTINUATION_KEY] = null
+                            PendingLoginDestination.destination.value = null
                         }
                     )
                 }

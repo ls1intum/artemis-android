@@ -38,4 +38,7 @@ dependencies {
 
     testImplementation(libs.mockk.android)
     testImplementation(libs.mockk.agent)
+
+    // Room needs to process the in-memory database that the unit tests define.
+    add("kspTest", libs.androidx.room.compiler)
 }

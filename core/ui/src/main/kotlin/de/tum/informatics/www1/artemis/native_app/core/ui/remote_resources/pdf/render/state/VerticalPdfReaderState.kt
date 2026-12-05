@@ -2,9 +2,7 @@ package de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.PdfFile
 
 class VerticalPdfReaderState(
@@ -15,59 +13,14 @@ class VerticalPdfReaderState(
     internal var lazyState: LazyListState = LazyListState()
         private set
 
-    override var currentPage: Int = currentPage()
-        get() = currentPage()
+    override var currentPage: Int = 0
+        get() = if (pdfPageCount > 0) lazyState.firstVisibleItemIndex.coerceIn(0, pdfPageCount - 1) + 1 else 0
+
+    /** The first visible page, used by an embedded review; the same page the reader reports as current. */
+    val firstVisiblePage: Int get() = currentPage
 
     override var isScrolling: Boolean = lazyState.isScrollInProgress
 
-    private fun currentPage(): Int {
-        return pdfRender?.let { pdfRender ->
-            val currentMinIndex = lazyState.firstVisibleItemIndex
-            var lastVisibleIndex = currentMinIndex
-            var totalVisiblePortion =
-                (pdfRender.pageLists[currentMinIndex].dimension.height * scale) - lazyState.firstVisibleItemScrollOffset
-            for (i in currentMinIndex + 1 until pdfPageCount) {
-                val newTotalVisiblePortion =
-                    totalVisiblePortion + (pdfRender.pageLists[i].dimension.height * scale)
-                if (newTotalVisiblePortion <= pdfRender.height) {
-                    lastVisibleIndex = i
-                    totalVisiblePortion = newTotalVisiblePortion
-                } else {
-                    break
-                }
-            }
-            lastVisibleIndex + 1
-        } ?: 0
-    }
-
-    companion object {
-        val Saver: Saver<VerticalPdfReaderState, *> = listSaver(
-            save = { state ->
-                listOf(
-                    state.pdfFile.url,
-                    state.pdfFile.authToken,
-                    state.pdfFile.filename,
-                    state.isZoomEnabled,
-                    state.lazyState.firstVisibleItemIndex,
-                    state.lazyState.firstVisibleItemScrollOffset,
-                    state.pdfFile.serverUrl
-                )
-            },
-            restore = { restoredList ->
-                // State saved in the previous format has no server url, start fresh instead.
-                if (restoredList.size < 7) return@listSaver null
-                VerticalPdfReaderState(
-                    PdfFile(restoredList[0] as String, restoredList[1] as String, restoredList[2] as String, restoredList[6] as String),
-                    restoredList[3] as Boolean,
-                ).apply {
-                    lazyState = LazyListState(
-                        firstVisibleItemIndex = restoredList[4] as Int,
-                        firstVisibleItemScrollOffset = restoredList[5] as Int
-                    )
-                }
-            }
-        )
-    }
 }
 
 @Composable
@@ -75,7 +28,7 @@ fun rememberVerticalPdfReaderState(
     pdfFile: PdfFile,
     isZoomEnabled: Boolean = true,
 ): VerticalPdfReaderState {
-    return rememberSaveable(saver = VerticalPdfReaderState.Saver) {
+    return remember(pdfFile) {
         VerticalPdfReaderState(pdfFile, isZoomEnabled)
     }
 }
