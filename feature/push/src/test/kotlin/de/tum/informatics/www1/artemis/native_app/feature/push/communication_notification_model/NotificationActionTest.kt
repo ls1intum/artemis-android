@@ -120,6 +120,17 @@ class NotificationActionTest {
     }
 
     @Test
+    fun `reply to an announcement notification sends nothing`() = runTest {
+        store(conversation, notificationId = 7, postId = -1, type = "NEW_ANNOUNCEMENT_NOTIFICATION")
+
+        // The reply action was offered by earlier versions, the server rejects top-level posts in announcement channels.
+        ReplyReceiver().handle(context, replyIntent(conversation, notificationId = 7, text = "hello"))
+
+        coVerify(exactly = 0) { createPostService.createPost(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { createPostService.createAnswerPost(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
     fun `actions of a replaced or cleared notification do nothing`() = runTest {
         store(conversation, notificationId = 9, postId = -1)
 
@@ -230,13 +241,18 @@ class NotificationActionTest {
         coVerify(exactly = 1) { manager.addSelfMessage(any(), any(), any(), any(), any(), any(), any()) }
     }
 
-    private fun store(key: PushCommunicationKey, notificationId: Int, postId: Long) = runBlocking {
+    private fun store(
+        key: PushCommunicationKey,
+        notificationId: Int,
+        postId: Long,
+        type: String = "NEW_POST_NOTIFICATION"
+    ) = runBlocking {
         dao.insertPushCommunication(
             PushCommunicationEntity(
                 kind = key.kind,
                 parentId = key.id,
                 notificationId = notificationId,
-                notificationTypeString = "NEW_POST_NOTIFICATION",
+                notificationTypeString = type,
                 courseTitle = "Test Course",
                 containerTitle = "random",
                 targetString = """{"message":"new-message","entity":"message","id":$postId,"course":3,"conversation":11}""",

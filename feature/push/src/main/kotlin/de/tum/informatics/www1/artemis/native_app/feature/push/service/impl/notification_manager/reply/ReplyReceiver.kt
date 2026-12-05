@@ -29,6 +29,9 @@ class ReplyReceiver : BaseCommunicationNotificationReceiver() {
         context: Context,
         intent: Intent
     ) {
+        // Notifications that were posted before the action was removed may still offer it.
+        if (!communicationEntity.supportsReply) return
+
         val remoteInput = RemoteInput.getResultsFromIntent(intent) ?: return
         val response = remoteInput.getCharSequence(REPLY_INTENT_KEY).toString()
         if (response.isBlank()) return

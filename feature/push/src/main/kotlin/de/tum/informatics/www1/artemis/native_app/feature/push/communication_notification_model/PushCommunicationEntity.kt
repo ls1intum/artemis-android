@@ -57,6 +57,15 @@ data class PushCommunicationEntity(
                 ReplyPostCommunicationNotificationType.valueOf(notificationTypeString)
             }
 
+    /**
+     * Whether a quick reply can be sent from the notification. The reply of a conversation notification is a new
+     * top-level message, which the server rejects in announcement channels for everyone but moderators. Channel
+     * management notifications have nothing to reply to.
+     */
+    val supportsReply: Boolean
+        get() = kind != PushCommunicationKind.CHANNEL_MANAGEMENT &&
+                notificationType != StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION
+
     val target: CommunicationPostTarget
         get() = try {
             json.decodeFromString<CommunicationPostTarget>(targetString)

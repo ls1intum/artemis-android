@@ -164,6 +164,22 @@ class ConversationNotificationTest {
     }
 
     @Test
+    fun `announcement notifications offer no reply but can be marked as read and muted`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 60, channelId = 12))
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 61, channelId = 11))
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 62, channelId = 11))
+
+        val announcements = posted(dao.getCommunication(PushCommunicationKind.CONVERSATION, 11))
+        assertEquals(2, announcements.actions.size)
+        assertTrue(announcements.actions.none { !it.remoteInputs.isNullOrEmpty() })
+
+        // A regular conversation keeps the reply action, a thread answers the announcement in its thread.
+        val regular = posted(dao.getCommunication(PushCommunicationKind.CONVERSATION, 12))
+        assertEquals(3, regular.actions.size)
+        assertEquals(1, regular.actions.count { !it.remoteInputs.isNullOrEmpty() })
+    }
+
+    @Test
     fun `clearing a conversation removes its messages and threads only`() = runTest {
         manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
         manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
