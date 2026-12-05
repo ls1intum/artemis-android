@@ -14,7 +14,6 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.getNotificationPlaceholders
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.parentId
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager.toJsonString
 import kotlin.time.Instant
 
 @Dao
@@ -51,7 +50,7 @@ interface PushCommunicationDao {
     ): Long? {
         val courseNotificationDTO = artemisNotification.courseNotificationDTO
         val isChannelManagement = ChannelManagementNotificationKey.isChannelManagement(courseNotificationDTO.notificationType)
-        var parentId = if (isChannelManagement) {
+        val parentId = if (isChannelManagement) {
             ChannelManagementNotificationKey.from(courseNotificationDTO) ?: run {
                 Log.w(TAG, "Skipping channel notification without notification id")
                 return null
@@ -63,7 +62,7 @@ interface PushCommunicationDao {
         // The same event delivered twice must not add a second message.
         if (isChannelManagement && hasPushCommunication(parentId)) return null
 
-        var targetString = NotificationTargetGenerator.generateTargetString(artemisNotification.courseNotificationDTO)
+        val targetString = NotificationTargetGenerator.generateTargetString(artemisNotification.courseNotificationDTO)
 
         val placeholders = artemisNotification.getNotificationPlaceholders()
 
@@ -74,14 +73,11 @@ interface PushCommunicationDao {
                 target = NotificationTargetManager.getCommunicationNotificationTarget(artemisNotification.courseNotificationDTO),
             ) ?: return null
 
-            if (artemisNotification.courseNotificationDTO.notificationType is ReplyPostCommunicationNotificationType) {
-                // For answer notifications, we set the parentId to the basePostId. This allows to group
-                // multiple answer notifications.
-                parentId = content.messageId.toLong()
-
-                // We also change the target postId to the basePostId. This allows to navigate to the thread of the post.
-                val target = NotificationTargetManager.getCommunicationNotificationTarget(artemisNotification.courseNotificationDTO)
-                targetString = target.copy(postId = parentId).toJsonString()
+            // Answer and mention notifications are grouped by and navigate to the root post of the thread
+            // (see NotificationTargetGenerator). Without a root post they cannot be shown correctly.
+            if (artemisNotification.courseNotificationDTO.notificationType is ReplyPostCommunicationNotificationType && parentId <= 0L) {
+                Log.w(TAG, "Skipping reply notification without root post id")
+                return null
             }
 
             if (isPostFromAppUser(content)) {
@@ -154,6 +150,9 @@ interface PushCommunicationDao {
 
     @Query("select * from push_communication where parent_id = :parentId")
     suspend fun findCommunication(parentId: Long): PushCommunicationEntity?
+
+    @Query("select * from push_communication where notification_type in (:notificationTypes)")
+    suspend fun getCommunicationsOfTypes(notificationTypes: List<String>): List<PushCommunicationEntity>
 
     @Query("select * from push_communication_message where communication_parent_id = :parentId order by id asc")
     suspend fun getCommunicationMessages(

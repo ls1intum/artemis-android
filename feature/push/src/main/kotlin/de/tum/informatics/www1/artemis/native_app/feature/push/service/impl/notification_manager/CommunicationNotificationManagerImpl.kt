@@ -16,7 +16,6 @@ import coil3.request.ErrorResult
 import coil3.request.SuccessResult
 import coil3.toBitmap
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
-import de.tum.informatics.www1.artemis.native_app.core.common.markdown.ArtemisMarkdownTransformer
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ArtemisNotificationManager
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
@@ -35,6 +34,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mark_as_read.MarkAsReadReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mute.MuteConversationReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.ReplyReceiver
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationText
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.toCircleShape
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +45,7 @@ import kotlin.time.Instant
 private const val TAG = "CommunicationNotificationManagerImpl"
 private const val MIGRATION_PREFERENCES = "push_communication_migrations"
 private const val KEY_CHANNEL_MANAGEMENT_GROUPS_PER_EVENT = "channel_management_groups_per_event_v1"
+private const val KEY_REPLY_GROUPS_BY_ROOT_POST = "reply_groups_by_root_post_v1"
 
 /**
  * Handles communication notifications and pops them as communication style push notifications.
@@ -57,6 +58,8 @@ internal class CommunicationNotificationManagerImpl(
     private val accountDataService: AccountDataService,
 ) : CommunicationNotificationManager, BaseNotificationManager {
 
+    private val markwon by lazy { CommunicationNotificationText.createPlainTextMarkwon(context) }
+
     val mutableFlags: Int
         get() = if (Build.VERSION.SDK_INT >= 31) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
@@ -66,6 +69,7 @@ internal class CommunicationNotificationManagerImpl(
         artemisNotification: ArtemisNotification<CommunicationNotificationType>
     ) {
         cleanUpLegacyChannelManagementGroupsOnce()
+        cleanUpLegacyReplyGroupsOnce()
 
         var isPostFromAppUser = false
         val stored = dbProvider.database.withTransaction {
@@ -111,18 +115,48 @@ internal class CommunicationNotificationManagerImpl(
      * "deleted" notifications under 0, so they replaced each other and kept the first title.
      * Those groups are removed once, before the first notification is stored with its own key.
      */
-    // commit() instead of apply(): the flag must be stored before the new notification is inserted.
-    @SuppressLint("ApplySharedPref")
     private suspend fun cleanUpLegacyChannelManagementGroupsOnce() {
-        val preferences = context.getSharedPreferences(MIGRATION_PREFERENCES, Context.MODE_PRIVATE)
-        if (preferences.getBoolean(KEY_CHANNEL_MANAGEMENT_GROUPS_PER_EVENT, false)) return
-
-        val legacyNotificationIds = dbProvider.database.withTransaction {
+        cleanUpLegacyGroupsOnce(KEY_CHANNEL_MANAGEMENT_GROUPS_PER_EVENT) {
             ChannelManagementNotificationKey.legacySharedKeys.mapNotNull { legacyKey ->
                 val communication = dbProvider.pushCommunicationDao.findCommunication(legacyKey) ?: return@mapNotNull null
                 dbProvider.pushCommunicationDao.deleteCommunication(legacyKey)
                 communication.notificationId
             }
+        }
+    }
+
+    /**
+     * Older app versions grouped reply notifications by the id of the reply instead of the id of the thread's root post.
+     * Those groups cannot be extended correctly anymore and their tap target and reply action point to the reply.
+     * They are removed once, before the first notification is stored with the corrected grouping.
+     */
+    private suspend fun cleanUpLegacyReplyGroupsOnce() {
+        cleanUpLegacyGroupsOnce(KEY_REPLY_GROUPS_BY_ROOT_POST) {
+            val legacyCommunications = dbProvider.pushCommunicationDao.getCommunicationsOfTypes(
+                ReplyPostCommunicationNotificationType.entries.map { it.name }
+            )
+            legacyCommunications.forEach { communication ->
+                dbProvider.pushCommunicationDao.deleteCommunication(communication.parentId)
+            }
+            legacyCommunications.map { it.notificationId }
+        }
+    }
+
+    /**
+     * Runs [deleteLegacyCommunications] in a transaction once per [migrationKey], and cancels the notifications
+     * of the returned notification ids.
+     */
+    // commit() instead of apply(): the flag must be stored before the new notification is inserted.
+    @SuppressLint("ApplySharedPref")
+    private suspend fun cleanUpLegacyGroupsOnce(
+        migrationKey: String,
+        deleteLegacyCommunications: suspend () -> List<Int>
+    ) {
+        val preferences = context.getSharedPreferences(MIGRATION_PREFERENCES, Context.MODE_PRIVATE)
+        if (preferences.getBoolean(migrationKey, false)) return
+
+        val legacyNotificationIds = dbProvider.database.withTransaction {
+            deleteLegacyCommunications()
         }
 
         val notificationManager = NotificationManagerCompat.from(context)
@@ -131,7 +165,7 @@ internal class CommunicationNotificationManagerImpl(
         }
 
         // Persisted synchronously, so that a new notification can never be removed by a later cleanup.
-        preferences.edit().putBoolean(KEY_CHANNEL_MANAGEMENT_GROUPS_PER_EVENT, true).commit()
+        preferences.edit().putBoolean(migrationKey, true).commit()
     }
 
     private suspend fun getClientId(): Long? {
@@ -265,7 +299,7 @@ internal class CommunicationNotificationManagerImpl(
             style.addMessage(
                 NotificationCompat.MessagingStyle.Message(
                     getChannelManagementText(communication)
-                        ?: ArtemisMarkdownTransformer.Default.transformMarkdown(message.text),
+                        ?: CommunicationNotificationText.toPlainText(message.text, markwon),
                     message.date.toEpochMilliseconds(),
                     Person.Builder()
                         .setIcon(icon)
@@ -280,20 +314,7 @@ internal class CommunicationNotificationManagerImpl(
             else -> true
         }
 
-        val isThread = communication.notificationType is ReplyPostCommunicationNotificationType
-        style.conversationTitle = if (isThread) {
-            context.getString(
-                R.string.conversation_title_conversation_thread,
-                communication.courseTitle,
-                communication.containerTitle
-            )
-        } else {
-            context.getString(
-                R.string.conversation_title_conversation,
-                communication.courseTitle,
-                communication.containerTitle
-            )
-        }
+        style.conversationTitle = CommunicationNotificationText.conversationTitle(context, communication)
 
         return@runBlocking style
     }

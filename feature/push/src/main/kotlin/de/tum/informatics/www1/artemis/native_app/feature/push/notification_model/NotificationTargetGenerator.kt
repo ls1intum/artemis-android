@@ -23,7 +23,7 @@ object NotificationTargetGenerator {
             StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION -> -1L
             StandalonePostCommunicationNotificationType.REMOVED_FROM_CHANNEL_NOTIFICATION,
             StandalonePostCommunicationNotificationType.CHANNEL_DELETED_NOTIFICATION -> 0L
-            ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION -> params.replyId ?: 0L
+            // Replies and mentions target the root post of the thread, the reply itself cannot be opened directly.
             else -> params.postId ?: 0L
         }
 
@@ -35,6 +35,9 @@ object NotificationTargetGenerator {
 
         val message = when (courseNotificationDTO.notificationType) {
             ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION -> MESSAGE_NEW_REPLY
+            // A mention can be part of a post or of a reply. Only a reply has a replyId.
+            ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION ->
+                if ((params.replyId ?: 0L) > 0L) MESSAGE_NEW_REPLY else CommunicationPostTarget.MESSAGE_NEW_MESSAGE
             else -> CommunicationPostTarget.MESSAGE_NEW_MESSAGE
         }
 

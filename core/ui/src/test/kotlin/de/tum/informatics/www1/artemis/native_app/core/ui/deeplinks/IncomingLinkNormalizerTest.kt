@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks
 
+import android.content.Intent
 import android.net.Uri
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import org.junit.Test
@@ -36,6 +37,19 @@ class IncomingLinkNormalizerTest {
     @Test
     fun `missing link stays missing`() {
         assertNull(IncomingLinkNormalizer.normalize(null))
+    }
+
+    @Test
+    fun `intent data is normalized`() {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("artemis://courses/3/messages"))
+        IncomingLinkNormalizer.normalizeIntent(intent)
+        assertEquals(Uri.parse("artemis://courses/3/communication"), intent.data)
+
+        val otherIntent = Intent(Intent.ACTION_VIEW, Uri.parse("artemis://courses/3/11/51"))
+        IncomingLinkNormalizer.normalizeIntent(otherIntent)
+        assertEquals(Uri.parse("artemis://courses/3/11/51"), otherIntent.data)
+
+        IncomingLinkNormalizer.normalizeIntent(null)
     }
 
     private fun assertNormalized(expected: String, input: String) {

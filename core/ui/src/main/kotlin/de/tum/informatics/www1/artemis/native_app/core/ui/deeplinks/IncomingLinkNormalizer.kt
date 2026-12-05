@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks
 
+import android.content.Intent
 import android.net.Uri
 import androidx.core.net.toUri
 
@@ -26,5 +27,13 @@ object IncomingLinkNormalizer {
 
         val courseId = bareMessagesPath.find(uri.path.orEmpty())?.groupValues?.get(1)?.toLongOrNull() ?: return uri
         return CommunicationDeeplinks.ToCourseCommunication.inAppLink(courseId).toUri()
+    }
+
+    /**
+     * Applies [normalize] to the data of the [intent]. Must be used for every intent that reaches the app,
+     * on start as well as while the app is running.
+     */
+    fun normalizeIntent(intent: Intent?) {
+        intent?.let { it.data = normalize(it.data) }
     }
 }
