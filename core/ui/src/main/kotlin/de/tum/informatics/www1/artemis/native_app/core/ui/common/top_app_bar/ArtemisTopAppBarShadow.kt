@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativePaint
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -25,7 +26,7 @@ fun Modifier.dropShadowBelow(
 ) = this.drawBehind {
     drawIntoCanvas { canvas ->
         val paint = Paint()
-        val frameworkPaint = paint.asFrameworkPaint()
+        val frameworkPaint = paint.nativePaint
         frameworkPaint.maskFilter = (BlurMaskFilter(elevation.toPx(), BlurMaskFilter.Blur.NORMAL))
 
         frameworkPaint.color = color.toArgb()
@@ -61,7 +62,7 @@ fun Modifier.innerShadow(
         canvas.saveLayer(size.toRect(), paint)
         canvas.drawOutline(shadowOutline, paint)
 
-        paint.asFrameworkPaint().apply {
+        paint.nativePaint.apply {
             xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
             if (4.dp.toPx() > 0) {
                 maskFilter = BlurMaskFilter(4.dp.toPx(), BlurMaskFilter.Blur.NORMAL)

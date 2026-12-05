@@ -21,8 +21,8 @@ RUN mkdir -p "$JAVA_HOME" && \
 ENV PATH="${JAVA_HOME}/bin:${ANDROID_HOME}/cmdline-tools/23.0/bin:${PATH}"
 RUN sdkmanager "cmdline-tools;23.0"
 # Keep the platform and build tools aligned with gradle/libs.versions.toml.
-RUN sdkmanager "build-tools;37.0.0" "platforms;android-37.0" "platform-tools" "emulator" && \
-    test -f "${ANDROID_HOME}/platforms/android-37.0/android.jar"
+RUN sdkmanager "build-tools;37.0.0" "platforms;android-37.1" "platform-tools" "emulator" && \
+    test -f "${ANDROID_HOME}/platforms/android-37.1/android.jar"
 
 FROM android-toolchain AS builder
 
