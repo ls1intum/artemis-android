@@ -14,6 +14,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.CommunicationPostTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.ExerciseTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.MetisTarget
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
 
 internal object NotificationTargetManager {
 
@@ -86,19 +87,40 @@ internal object NotificationTargetManager {
         }
     }
 
-    fun getMetisContentIntent(context: Context, notificationTarget: MetisTarget): PendingIntent {
-        val deeplink = getMetisDeeplink(notificationTarget) ?: return buildOpenAppIntent(context)
-        return getDeeplinkIntent(context, deeplink)
+    /**
+     * @param configureIntent adds information about the tapped notification to the intent that is opened.
+     */
+    fun getMetisContentIntent(
+        context: Context,
+        notificationTarget: MetisTarget,
+        configureIntent: Intent.() -> Unit = {}
+    ): PendingIntent {
+        val deeplink = getMetisDeeplink(notificationTarget) ?: return buildOpenAppIntent(context, configureIntent)
+        return getDeeplinkIntent(context, deeplink, configureIntent)
     }
 
-    private fun getDeeplinkIntent(context: Context, deeplink: String): PendingIntent =
+    /**
+     * Opens the communication of the course, used for the summary of the notifications of a course.
+     */
+    fun getCourseCommunicationContentIntent(context: Context, courseId: Long): PendingIntent = getDeeplinkIntent(
+        context,
+        CommunicationDeeplinks.ToCourseCommunication.inAppLink(courseId)
+    ) {
+        CommunicationNotificationTap.putCourse(this, courseId)
+    }
+
+    private fun getDeeplinkIntent(
+        context: Context,
+        deeplink: String,
+        configureIntent: Intent.() -> Unit = {}
+    ): PendingIntent =
         PendingIntent.getActivity(
             context,
             0,
             Intent(
                 Intent.ACTION_VIEW,
                 Uri.parse(deeplink)
-            ),
+            ).apply(configureIntent),
             PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -121,10 +143,13 @@ internal object NotificationTargetManager {
         """.trimIndent()
     }
 
-    private fun buildOpenAppIntent(context: Context): PendingIntent = PendingIntent.getActivity(
+    private fun buildOpenAppIntent(
+        context: Context,
+        configureIntent: Intent.() -> Unit = {}
+    ): PendingIntent = PendingIntent.getActivity(
         context,
         0,
-        Intent(context, MainActivity),
+        Intent(context, MainActivity).apply(configureIntent),
         PendingIntent.FLAG_IMMUTABLE
     )
 }

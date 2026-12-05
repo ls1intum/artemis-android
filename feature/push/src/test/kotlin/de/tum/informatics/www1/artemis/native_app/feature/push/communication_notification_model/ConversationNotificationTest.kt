@@ -308,8 +308,11 @@ class ConversationNotificationTest {
         assertEquals(emptyList(), dao.getCommunications())
     }
 
+    /**
+     * The notifications of the communications, without the summaries of their courses (see NotificationGroupSummaryTest).
+     */
     private fun activeNotifications() =
-        context.getSystemService(NotificationManager::class.java).activeNotifications.toList()
+        context.getSystemService(NotificationManager::class.java).activeNotifications.filter { it.tag == null }
 
     private fun posted(communication: PushCommunicationEntity): Notification =
         activeNotifications().single { it.id == communication.notificationId }.notification
