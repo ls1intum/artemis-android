@@ -64,7 +64,7 @@ class ChannelManagementNotificationTest {
     @Test
     fun `other notifications keep their targets`() {
         assertEquals(
-            "artemis://courses/3/messages?conversationId=463",
+            "artemis://courses/3/communication?conversationId=463",
             NotificationTargetManager.getMetisDeeplink(target(postId = -1, conversationId = 463))
         )
         assertEquals(
@@ -79,21 +79,21 @@ class ChannelManagementNotificationTest {
         val removed = dao.insert(notification(StandalonePostCommunicationNotificationType.REMOVED_FROM_CHANNEL_NOTIFICATION, notificationId = 102))
         val deleted = dao.insert(notification(StandalonePostCommunicationNotificationType.CHANNEL_DELETED_NOTIFICATION, notificationId = 103))
 
-        assertEquals(listOf(-111L, -112L, -113L), listOf(added, removed, deleted))
+        assertEquals(listOf(-111L, -112L, -113L).map(::managementKey), listOf(added, removed, deleted))
         listOf(-111L, -112L, -113L).forEach { key ->
-            assertEquals("pushtest-loeschen", dao.getCommunication(key).containerTitle)
+            assertEquals("pushtest-loeschen", dao.getCommunication(PushCommunicationKind.CHANNEL_MANAGEMENT, key).containerTitle)
         }
-        assertEquals(-1L, dao.getCommunication(-111).target.postId)
-        assertEquals(0L, dao.getCommunication(-112).target.postId)
+        assertEquals(-1L, dao.getCommunication(PushCommunicationKind.CHANNEL_MANAGEMENT, -111).target.postId)
+        assertEquals(0L, dao.getCommunication(PushCommunicationKind.CHANNEL_MANAGEMENT, -112).target.postId)
     }
 
     @Test
     fun `the same event delivered twice is stored once`() = runTest {
         val notification = notification(StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION, notificationId = 101)
 
-        assertEquals(-111L, dao.insert(notification))
+        assertEquals(managementKey(-111L), dao.insert(notification))
         assertNull(dao.insert(notification))
-        assertEquals(1, dao.getCommunicationMessages(-111).size)
+        assertEquals(1, dao.getCommunicationMessages(PushCommunicationKind.CHANNEL_MANAGEMENT, -111).size)
     }
 
     @Test
@@ -103,15 +103,10 @@ class ChannelManagementNotificationTest {
     }
 
     @Test
-    fun `legacy shared groups are removed once and new notifications have no actions`() = runTest {
-        insertLegacyGroup(-1)
-        insertLegacyGroup(0)
-
+    fun `channel management notifications have no actions and show the event text`() = runTest {
         manager.popNotification(notification(StandalonePostCommunicationNotificationType.CHANNEL_DELETED_NOTIFICATION, notificationId = 103))
 
-        assertNull(dao.findCommunication(-1))
-        assertNull(dao.findCommunication(0))
-        val stored = assertNotNull(dao.findCommunication(-113))
+        val stored = assertNotNull(dao.findCommunication(PushCommunicationKind.CHANNEL_MANAGEMENT, -113))
 
         val posted = context.getSystemService(NotificationManager::class.java).activeNotifications
             .single { it.id == stored.notificationId }
@@ -119,33 +114,16 @@ class ChannelManagementNotificationTest {
         assertTrue(posted.actions.isNullOrEmpty())
         val text = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted)?.messages?.single()?.text
         assertEquals("pushtest-loeschen was deleted.", text.toString())
-
-        // A group stored under a legacy key after the cleanup is not removed again.
-        insertLegacyGroup(-1)
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION, notificationId = 104))
-        assertNotNull(dao.findCommunication(-1))
     }
 
-    private suspend fun PushCommunicationDao.insert(notification: CommunicationArtemisNotification): Long? =
+    private fun managementKey(id: Long) = PushCommunicationKey(PushCommunicationKind.CHANNEL_MANAGEMENT, id)
+
+    private suspend fun PushCommunicationDao.insert(notification: CommunicationArtemisNotification): PushCommunicationKey? =
         insertNotification(
             artemisNotification = notification,
             generateNotificationId = { 1 },
             isPostFromAppUser = { false }
         )
-
-    private suspend fun insertLegacyGroup(key: Long) {
-        dao.insertPushCommunication(
-            PushCommunicationEntity(
-                parentId = key,
-                notificationId = 500 + key.toInt(),
-                notificationTypeString = StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION.name,
-                courseTitle = "Test Course",
-                containerTitle = "Group Chat",
-                targetString = "{}",
-                conversationTypeString = null
-            )
-        )
-    }
 
     private fun target(postId: Long, conversationId: Long) = CommunicationPostTarget(
         message = CommunicationPostTarget.MESSAGE_NEW_MESSAGE,
