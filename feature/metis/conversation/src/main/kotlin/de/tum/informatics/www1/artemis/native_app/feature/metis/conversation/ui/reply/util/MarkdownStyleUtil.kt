@@ -83,7 +83,7 @@ internal object MarkdownStyleUtil {
             result = result.removeRange(span.start, span.end)
             boundary = span.start
         }
-        return result
+        return MarkdownDocument.removeRedundantEscapes(result)
     }
 
     /** Backspace at an invisible delimiter removes the format rather than exposing broken syntax. */

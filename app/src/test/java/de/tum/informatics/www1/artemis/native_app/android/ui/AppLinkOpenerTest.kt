@@ -142,6 +142,12 @@ class NavigationBoundaryTestApplication : Application() {
                                 key: de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKey,
                                 notificationId: Int,
                             ) = false
+
+                            override suspend fun deleteCourseCommunications(courseId: Long) = Unit
+
+                            override fun onNotificationTapped(
+                                tap: de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap.Tap
+                            ) = Unit
                         }
                     }
                 }
