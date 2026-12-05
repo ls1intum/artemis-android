@@ -31,6 +31,10 @@ class ReplyReceiver : BaseCommunicationNotificationReceiver() {
         val remoteInput = RemoteInput.getResultsFromIntent(intent) ?: return
         val response = remoteInput.getCharSequence(REPLY_INTENT_KEY).toString()
 
+        val target = communicationEntity.target
+        // Replies can only be posted into the thread of an existing post.
+        if (target.postId <= 0L || target.conversationId <= 0L) return
+
         if (response.isNotBlank()) {
             createReplyPost(
                 metisContext = communicationEntity.target.metisContext,
