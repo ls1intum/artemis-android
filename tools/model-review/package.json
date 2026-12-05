@@ -26,6 +26,6 @@
   },
   "private": true,
   "overrides": {
-    "@xyflow/system": "0.0.84"
+    "@xyflow/system": "1.0.1"
   }
 }
