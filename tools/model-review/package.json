@@ -14,7 +14,7 @@
   "type": "module",
   "dependencies": {
     "@tumaet/apollon": "5.3.1",
-    "@xyflow/react": "12.11.1",
+    "@xyflow/react": "13.0.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "y-protocols": "1.0.7",
