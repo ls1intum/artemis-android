@@ -65,7 +65,7 @@ internal fun AssessedFile(submission: ReviewSubmission?, service: ResultReviewSe
         "pdf" -> {
             // Reuse the zoomable native reader, with an already authenticated, transient local artifact.
             // Its state is not saved: neither credentials nor protected work enter a saved-state bundle.
-            val pdf = remember(file) { PdfFile("", "", filename, localFile = file) }
+            val pdf = remember(file) { PdfFile("", "", filename, serverUrl = "", documentScopeKey = "review:${file.name}", localFile = file) }
             val state = remember(file) { VerticalPdfReaderState(pdf, isZoomEnabled = true) }
             if (state.error != null) Text(stringResource(R.string.review_file_error))
             else {
