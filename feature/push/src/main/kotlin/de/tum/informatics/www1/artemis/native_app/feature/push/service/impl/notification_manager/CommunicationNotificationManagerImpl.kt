@@ -25,7 +25,10 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.communication_not
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.CommunicationNotificationConversationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationEntity
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ArtemisNotification
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ChannelManagementNotificationKey
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ReplyPostCommunicationNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.DeleteNotificationReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mark_as_read.MarkAsReadReceiver
@@ -41,6 +44,7 @@ import kotlin.time.Instant
 
 private const val TAG = "CommunicationNotificationManagerImpl"
 private const val MIGRATION_PREFERENCES = "push_communication_migrations"
+private const val KEY_CHANNEL_MANAGEMENT_GROUPS_PER_EVENT = "channel_management_groups_per_event_v1"
 private const val KEY_REPLY_GROUPS_BY_ROOT_POST = "reply_groups_by_root_post_v1"
 
 /**
@@ -64,6 +68,7 @@ internal class CommunicationNotificationManagerImpl(
     override suspend fun popNotification(
         artemisNotification: ArtemisNotification<CommunicationNotificationType>
     ) {
+        cleanUpLegacyChannelManagementGroupsOnce()
         cleanUpLegacyReplyGroupsOnce()
 
         var isPostFromAppUser = false
@@ -106,17 +111,27 @@ internal class CommunicationNotificationManagerImpl(
     }
 
     /**
+     * Older app versions stored all "added to" notifications under the shared key -1 and all "removed from" and
+     * "deleted" notifications under 0, so they replaced each other and kept the first title.
+     * Those groups are removed once, before the first notification is stored with its own key.
+     */
+    private suspend fun cleanUpLegacyChannelManagementGroupsOnce() {
+        cleanUpLegacyGroupsOnce(KEY_CHANNEL_MANAGEMENT_GROUPS_PER_EVENT) {
+            ChannelManagementNotificationKey.legacySharedKeys.mapNotNull { legacyKey ->
+                val communication = dbProvider.pushCommunicationDao.findCommunication(legacyKey) ?: return@mapNotNull null
+                dbProvider.pushCommunicationDao.deleteCommunication(legacyKey)
+                communication.notificationId
+            }
+        }
+    }
+
+    /**
      * Older app versions grouped reply notifications by the id of the reply instead of the id of the thread's root post.
      * Those groups cannot be extended correctly anymore and their tap target and reply action point to the reply.
      * They are removed once, before the first notification is stored with the corrected grouping.
      */
-    // commit() instead of apply(): the flag must be stored before the new notification is inserted.
-    @SuppressLint("ApplySharedPref")
     private suspend fun cleanUpLegacyReplyGroupsOnce() {
-        val preferences = context.getSharedPreferences(MIGRATION_PREFERENCES, Context.MODE_PRIVATE)
-        if (preferences.getBoolean(KEY_REPLY_GROUPS_BY_ROOT_POST, false)) return
-
-        val legacyNotificationIds = dbProvider.database.withTransaction {
+        cleanUpLegacyGroupsOnce(KEY_REPLY_GROUPS_BY_ROOT_POST) {
             val legacyCommunications = dbProvider.pushCommunicationDao.getCommunicationsOfTypes(
                 ReplyPostCommunicationNotificationType.entries.map { it.name }
             )
@@ -125,6 +140,24 @@ internal class CommunicationNotificationManagerImpl(
             }
             legacyCommunications.map { it.notificationId }
         }
+    }
+
+    /**
+     * Runs [deleteLegacyCommunications] in a transaction once per [migrationKey], and cancels the notifications
+     * of the returned notification ids.
+     */
+    // commit() instead of apply(): the flag must be stored before the new notification is inserted.
+    @SuppressLint("ApplySharedPref")
+    private suspend fun cleanUpLegacyGroupsOnce(
+        migrationKey: String,
+        deleteLegacyCommunications: suspend () -> List<Int>
+    ) {
+        val preferences = context.getSharedPreferences(MIGRATION_PREFERENCES, Context.MODE_PRIVATE)
+        if (preferences.getBoolean(migrationKey, false)) return
+
+        val legacyNotificationIds = dbProvider.database.withTransaction {
+            deleteLegacyCommunications()
+        }
 
         val notificationManager = NotificationManagerCompat.from(context)
         legacyNotificationIds.forEach { notificationId ->
@@ -132,7 +165,7 @@ internal class CommunicationNotificationManagerImpl(
         }
 
         // Persisted synchronously, so that a new notification can never be removed by a later cleanup.
-        preferences.edit().putBoolean(KEY_REPLY_GROUPS_BY_ROOT_POST, true).commit()
+        preferences.edit().putBoolean(migrationKey, true).commit()
     }
 
     private suspend fun getClientId(): Long? {
@@ -203,25 +236,30 @@ internal class CommunicationNotificationManagerImpl(
                     parentId = communication.parentId
                 )
             )
-            .addAction(
-                buildDirectReplyAction(
-                    context = context,
-                    communication = communication,
-                    notificationId = communication.notificationId
-                )
-            )
-            .addAction(
-                buildMarkAsReadAction(
-                    context = context,
-                    communication = communication,
-                )
-            )
-            .addAction(
-                buildMuteAction(
-                    context = context,
-                    communication = communication,
-                )
-            )
+            .apply {
+                // There is nothing to reply to, mark as read or mute when being added to or removed from a conversation.
+                if (!ChannelManagementNotificationKey.isChannelManagement(communication.notificationType)) {
+                    addAction(
+                        buildDirectReplyAction(
+                            context = context,
+                            communication = communication,
+                            notificationId = communication.notificationId
+                        )
+                    )
+                    addAction(
+                        buildMarkAsReadAction(
+                            context = context,
+                            communication = communication,
+                        )
+                    )
+                    addAction(
+                        buildMuteAction(
+                            context = context,
+                            communication = communication,
+                        )
+                    )
+                }
+            }
             .build()
 
         popNotification(context, notification, communication.notificationId)
@@ -260,7 +298,8 @@ internal class CommunicationNotificationManagerImpl(
 
             style.addMessage(
                 NotificationCompat.MessagingStyle.Message(
-                    CommunicationNotificationText.toPlainText(message.text, markwon),
+                    getChannelManagementText(communication)
+                        ?: CommunicationNotificationText.toPlainText(message.text, markwon),
                     message.date.toEpochMilliseconds(),
                     Person.Builder()
                         .setIcon(icon)
@@ -278,6 +317,23 @@ internal class CommunicationNotificationManagerImpl(
         style.conversationTitle = CommunicationNotificationText.conversationTitle(context, communication)
 
         return@runBlocking style
+    }
+
+    /**
+     * The texts of channel management notifications are resolved here, because their placeholders contain
+     * no text and the parser has no access to the resources.
+     */
+    private fun getChannelManagementText(communication: PushCommunicationEntity): String? {
+        val conversationName = communication.containerTitle.orEmpty()
+        return when (communication.notificationType) {
+            StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION ->
+                context.getString(R.string.push_notification_text_added_to_conversation, conversationName)
+            StandalonePostCommunicationNotificationType.REMOVED_FROM_CHANNEL_NOTIFICATION ->
+                context.getString(R.string.push_notification_text_removed_from_conversation, conversationName)
+            StandalonePostCommunicationNotificationType.CHANNEL_DELETED_NOTIFICATION ->
+                context.getString(R.string.push_notification_text_conversation_deleted, conversationName)
+            else -> null
+        }
     }
 
     private suspend fun getMessageIcon(message: CommunicationMessageEntity): IconCompat? {
