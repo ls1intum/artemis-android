@@ -63,7 +63,8 @@ internal object NotificationTargetManager {
         return when (notificationTarget) {
             is CommunicationPostTarget -> {
                 if (notificationTarget.postId == -1L) {
-                    CommunicationDeeplinks.ToConversation.inAppLink(
+                    // Opened from the conversation overview of the course, so that back navigates there.
+                    CommunicationDeeplinks.ToCourseCommunication.inAppLink(
                         notificationTarget.courseId,
                         notificationTarget.conversationId
                     )

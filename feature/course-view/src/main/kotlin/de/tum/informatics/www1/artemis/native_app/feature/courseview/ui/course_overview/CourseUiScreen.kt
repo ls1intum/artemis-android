@@ -78,9 +78,13 @@ private data class CourseScreenRoute(
 /**
  * The course screen with its communication tab opened. A separate route is needed, because a deep link
  * cannot set [CourseScreenRoute.openCommunication] to true.
+ * A conversation opened through this route goes back to the conversation overview of the course.
  */
 @Serializable
-private data class CourseCommunicationRoute(val courseId: Long)
+private data class CourseCommunicationRoute(
+    val courseId: Long,
+    val conversationId: Long? = null
+)
 
 @Serializable
 sealed class CourseTab {
@@ -170,7 +174,13 @@ fun NavGraphBuilder.course(
         deepLinks = CommunicationDeeplinks.ToCourseCommunication.generateLinks()
     ) { backStackEntry ->
         val route: CourseCommunicationRoute = backStackEntry.toRoute()
-        courseScreen(CourseScreenRoute(courseId = route.courseId, openCommunication = true))
+        courseScreen(
+            CourseScreenRoute(
+                courseId = route.courseId,
+                conversationId = route.conversationId,
+                openCommunication = true
+            )
+        )
     }
 }
 
@@ -424,12 +434,13 @@ internal fun CourseUiScreen(
                     return@EmptyDataStateUi
                 }
 
-                val initialConfiguration = remember(conversationId, postId, username, userId) {
+                val initialConfiguration = remember(conversationId, postId, username, userId, openCommunication) {
                     getInitialConversationConfiguration(
                         conversationId,
                         postId,
                         username,
-                        userId
+                        userId,
+                        openCommunication
                     )
                 }
 
@@ -471,15 +482,21 @@ private fun CommunicationDisabledInfo() {
     }
 }
 
-private fun getInitialConversationConfiguration(
+/**
+ * @param openCommunication true if the conversation was opened from outside the app, e.g. by a notification, through
+ * the course communication link. Back then shows the conversation overview of the course. Links within the app open
+ * the conversation on top of the current screen, back returns to that screen.
+ */
+internal fun getInitialConversationConfiguration(
     conversationId: Long?,
     postId: Long?,
     username: String?,
-    userId: Long?
+    userId: Long?,
+    openCommunication: Boolean
 ): ConversationConfiguration = when {
     conversationId != null -> {
         val chatConfig = OpenedConversation(
-            _prevConfiguration = IgnoreCustomBackHandling,
+            _prevConfiguration = if (openCommunication) NothingOpened else IgnoreCustomBackHandling,
             conversationId = conversationId,
             openedThread = null
         )
