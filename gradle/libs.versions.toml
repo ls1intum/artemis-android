@@ -1,5 +1,6 @@
 [versions]
 compileSdk = "37"
+compileSdkMinor = "1"
 targetSdk = "37"
 minSdk = "30"
 buildToolsVersion = "37.0.0"
