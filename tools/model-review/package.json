@@ -13,7 +13,7 @@
   "license": "MIT",
   "type": "module",
   "dependencies": {
-    "@tumaet/apollon": "5.3.1",
+    "@tumaet/apollon": "5.5.1",
     "@xyflow/react": "12.11.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
