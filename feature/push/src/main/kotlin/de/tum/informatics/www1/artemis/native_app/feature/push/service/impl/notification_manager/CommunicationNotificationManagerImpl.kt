@@ -88,7 +88,6 @@ internal class CommunicationNotificationManagerImpl(
     override suspend fun popNotification(
         artemisNotification: ArtemisNotification<CommunicationNotificationType>
     ) {
-        var isPostFromAppUser = false
         val stored = mutex.withLock {
             dbProvider.database.withTransaction {
                 val key = dbProvider.pushCommunicationDao.insertNotification(
@@ -97,8 +96,7 @@ internal class CommunicationNotificationManagerImpl(
                         ArtemisNotificationManager.getNextNotificationId(context)
                     },
                     isPostFromAppUser = { content ->
-                        isPostFromAppUser = content.authorId == getClientId().toString()
-                        isPostFromAppUser
+                        content.authorId == getClientId().toString()
                     }
                 ) ?: return@withTransaction null
 
@@ -111,17 +109,9 @@ internal class CommunicationNotificationManagerImpl(
         }
 
         // The notification was skipped, e.g. because it could not be parsed or was created by the app user.
+        // Skipping it also keeps an earlier notification from being popped again by the app user's own post.
         if (stored == null) return
         val (communication, messages) = stored
-
-        // Without this check, we would pop previous notifications in the following scenario:
-        // 1. App user creates post1.
-        // 2. Other user replies answer1 in post1's thread.
-        //      -> User gets notification for answer1 (desired).
-        // 3. App user replies answer2 in post1's thread.
-        //      -> User would get not get notification for answer2 (desired).
-        //      -> BUT: Notification for answer1 would be popped again (not desired).
-        if (isPostFromAppUser) return
 
         if (messages.isEmpty()) return
         popCommunicationNotification(communication, messages)
@@ -240,13 +230,16 @@ internal class CommunicationNotificationManagerImpl(
             .apply {
                 // There is nothing to reply to, mark as read or mute when being added to or removed from a conversation.
                 if (!ChannelManagementNotificationKey.isChannelManagement(communication.notificationType)) {
-                    addAction(
-                        buildDirectReplyAction(
-                            context = context,
-                            communication = communication,
-                            notificationId = communication.notificationId
+                    // Announcements cannot be answered with a new top-level message, see PushCommunicationEntity.supportsReply.
+                    if (communication.supportsReply) {
+                        addAction(
+                            buildDirectReplyAction(
+                                context = context,
+                                communication = communication,
+                                notificationId = communication.notificationId
+                            )
                         )
-                    )
+                    }
                     addAction(
                         buildMarkAsReadAction(
                             context = context,

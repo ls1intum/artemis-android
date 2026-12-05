@@ -114,7 +114,7 @@ class MainActivity : AppCompatActivity(),
         enableEdgeToEdge()
 
         // Must happen before anything reads the intent, the navigation also handles the deep link of the intent itself.
-        intent?.let { it.data = IncomingLinkNormalizer.normalize(it.data) }
+        IncomingLinkNormalizer.normalizeIntent(intent)
 
         // A recreated activity already handled the tap of its notification.
         if (savedInstanceState == null) {
@@ -271,6 +271,7 @@ class MainActivity : AppCompatActivity(),
 
         // MainActivity is singleTask, so a deep link that arrives while it is running, e.g. from a notification,
         // ends up here and is not handled by the navigation on its own.
+        IncomingLinkNormalizer.normalizeIntent(intent)
         val uri = intent.data ?: return
         nextPendingDeepLinkId += 1
         pendingDeepLink.value = PendingDeepLink(id = nextPendingDeepLinkId, uri = uri)
@@ -344,7 +345,7 @@ class MainActivity : AppCompatActivity(),
         }
 
         val linkOpener = remember {
-            CustomTabsLinkOpener(this@MainActivity)
+            AppLinkOpener(this@MainActivity, navController)
         }
 
         CompositionLocalProvider(
@@ -397,12 +398,6 @@ class MainActivity : AppCompatActivity(),
         }
     }
 
-    private class CustomTabsLinkOpener(private val context: Context) : LinkOpener {
-        override fun openLink(url: String) {
-            CustomTabsIntent.Builder().build()
-                .launchUrl(context, Uri.parse(url))
-        }
-    }
 
     override fun onResume() {
         super.onResume()

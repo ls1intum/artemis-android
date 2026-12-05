@@ -25,13 +25,26 @@ internal object CommunicationNotificationText {
      * in the app: Artemis specific references are resolved first, then the markdown markup is removed.
      */
     fun toPlainText(markdown: String, markwon: Markwon): String {
-        val transformed = ArtemisMarkdownTransformer.Default.transformMarkdown(markdown)
+        val transformed = NotificationMarkdownTransformer.transformMarkdown(markdown)
         // Rendering is serialized, notifications can be built concurrently (push messages and reply workers).
         // parse and render are called directly, because toMarkdown falls back to the raw input for an empty result.
         val rendered = synchronized(this) {
             markwon.render(markwon.parse(transformed))
         }
         return rendered.toString().trim()
+    }
+
+    /**
+     * Shows user mentions with the full name, as the conversation does, instead of the login.
+     * The name is escaped, so markdown characters in it are shown as text and cannot join the following text.
+     */
+    private object NotificationMarkdownTransformer : ArtemisMarkdownTransformer() {
+        private val markdownPunctuation = Regex("""[\\`*_{}\[\]()<>#+\-.!|~&]""")
+
+        override fun transformUserMentionMarkdown(text: String, fullName: String, userName: String): String {
+            val name = fullName.ifBlank { userName }
+            return "@" + name.replace(markdownPunctuation) { "\\" + it.value }
+        }
     }
 
     /**

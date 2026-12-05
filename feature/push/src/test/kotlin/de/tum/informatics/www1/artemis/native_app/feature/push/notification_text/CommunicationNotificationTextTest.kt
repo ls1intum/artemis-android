@@ -75,10 +75,23 @@ class CommunicationNotificationTextTest {
     }
 
     @Test
-    fun `user mentions are resolved`() {
+    fun `user mentions show the full name like the conversation`() {
         assertPlainText(
-            "Hallo @artemis_test_user_1",
+            "Hallo @Test User 1 Artemis",
             "Hallo [user]Test User 1 Artemis(artemis_test_user_1)[/user]"
+        )
+    }
+
+    @Test
+    fun `user mentions without full name show the login`() {
+        assertPlainText("Hallo @artemis_test_user_1", "Hallo [user](artemis_test_user_1)[/user]")
+    }
+
+    @Test
+    fun `markdown characters in mentioned names are shown as text`() {
+        assertPlainText(
+            "Hallo @[Alice](away) und @*Bob*_",
+            "Hallo [user][Alice](alice)[/user](away) und [user]*Bob*_(bob)[/user]"
         )
     }
 
