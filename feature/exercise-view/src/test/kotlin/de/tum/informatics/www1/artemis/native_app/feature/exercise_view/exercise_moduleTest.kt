@@ -2,6 +2,7 @@ package de.tum.informatics.www1.artemis.native_app.feature.exercise_view
 
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.data.service.KtorProvider
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.CourseExerciseService
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.ExerciseService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
@@ -42,7 +43,8 @@ internal class exercise_moduleTest {
                 ExerciseService::class,
                 ChannelService::class,
                 LiveParticipationService::class,
-                CourseExerciseService::class
+                CourseExerciseService::class,
+                KtorProvider::class
             )
         )
     }

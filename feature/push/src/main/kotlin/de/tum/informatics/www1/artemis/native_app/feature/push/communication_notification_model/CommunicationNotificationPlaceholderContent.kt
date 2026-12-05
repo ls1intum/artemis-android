@@ -50,7 +50,9 @@ data class CommunicationNotificationPlaceholderContent(
                         authorId = notificationPlaceholders[6],
                         messageId = notificationPlaceholders[7],
                         authorImageUrl = profilePic,
-                        messageContent = "${notificationPlaceholders[1]}\n${notificationPlaceholders[2]}",
+                        messageContent = listOf(notificationPlaceholders[1], notificationPlaceholders[2])
+                            .filter { it.isNotBlank() }
+                            .joinToString(separator = "\n"),
                         conversationType = null,
                         isReply = false
                     )

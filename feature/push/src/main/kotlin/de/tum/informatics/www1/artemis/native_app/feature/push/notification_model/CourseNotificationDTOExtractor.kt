@@ -85,8 +85,10 @@ object CourseNotificationDTOExtractor {
             params.channelName ?: "",
             params.replyImageUrl ?: "",
             params.replyAuthorId?.toString() ?: "",
-            params.postId?.toString() ?: "",
-            params.replyId?.toString() ?: params.postId?.toString() ?: "0" // Use postId as fallback for replyId
+            // "postingId": the posting that triggered the notification (the reply, or the post itself for a mention in a post)
+            params.replyId?.toString() ?: params.postId?.toString() ?: "",
+            // "parentPostId": the root post of the thread
+            params.postId?.toString() ?: ""
         )
     }
     
@@ -102,8 +104,10 @@ object CourseNotificationDTOExtractor {
             params.channelName ?: "",
             params.replyImageUrl ?: "",
             params.replyAuthorId?.toString() ?: "",
-            params.postId?.toString() ?: "",
-            params.replyId?.toString() ?: params.postId?.toString() ?: "0" // Use postId as fallback for replyId
+            // "postingId": the posting that triggered the notification (the reply, or the post itself for a mention in a post)
+            params.replyId?.toString() ?: params.postId?.toString() ?: "",
+            // "parentPostId": the root post of the thread
+            params.postId?.toString() ?: ""
         )
     }
     
