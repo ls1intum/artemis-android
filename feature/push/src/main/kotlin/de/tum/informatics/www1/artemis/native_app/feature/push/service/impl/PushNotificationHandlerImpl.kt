@@ -7,10 +7,11 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visibleme
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContextReporter
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisiblePostList
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleStandalonePostDetails
+import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKey
+import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKind
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationType
-import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ReplyPostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.getNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.NotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationHandler
@@ -50,7 +51,8 @@ class PushNotificationHandlerImpl(
                 courseNotificationDTO = notification.courseNotificationDTO
             )
 
-            val visibleMetisContext = if (notificationType is ReplyPostCommunicationNotificationType) {
+            val kind = PushCommunicationKey.kindOf(notification.courseNotificationDTO)
+            val visibleMetisContext = if (kind == PushCommunicationKind.THREAD) {
                 VisibleStandalonePostDetails(
                     metisContext = metisTarget.metisContext,
                     postId = metisTarget.postId

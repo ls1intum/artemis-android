@@ -113,10 +113,41 @@ class PushNotificationVisibleContextTest {
         assert(result)
     }
 
+    @Test
+    fun `mention in a top-level message is not shown while its conversation is open`() {
+        val notification = buildNotification(
+            type = ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION,
+            target = buildTarget(),
+            replyId = null
+        )
+
+        assert(isVisible(notification, VisiblePostList(metisContext = MetisContext.Conversation(courseId, conversationId))))
+        assert(!isVisible(notification, VisibleStandalonePostDetails(MetisContext.Conversation(courseId, conversationId), postId)))
+    }
+
+    @Test
+    fun `mention in a reply is only hidden while its thread is open`() {
+        val notification = buildNotification(
+            type = ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION,
+            target = buildTarget()
+        )
+
+        assert(!isVisible(notification, VisiblePostList(metisContext = MetisContext.Conversation(courseId, conversationId))))
+        assert(isVisible(notification, VisibleStandalonePostDetails(MetisContext.Conversation(courseId, conversationId), postId)))
+    }
+
+    private fun isVisible(
+        notification: ArtemisNotification<CommunicationNotificationType>,
+        visibleMetisContext: VisibleMetisContext
+    ): Boolean = PushNotificationHandlerImpl.isNotificationContextInVisibleMetisContexts(
+        notification = notification,
+        visibleMetisContexts = listOf(visibleMetisContext)
+    )
 
     private fun buildNotification(
         type: CommunicationNotificationType,
         target: CommunicationPostTarget,
+        replyId: Long? = if (type is ReplyPostCommunicationNotificationType) target.postId + 1000 else null
     ): ArtemisNotification<CommunicationNotificationType> {
         return CommunicationArtemisNotification(
             courseNotificationDTO = CourseNotificationDTO(
@@ -128,7 +159,7 @@ class PushNotificationVisibleContextTest {
                 parameters = CourseNotificationParameters(
                     // The root post of the thread. A reply additionally carries its own, unrelated id.
                     postId = target.postId,
-                    replyId = if (type is ReplyPostCommunicationNotificationType) target.postId + 1000 else null,
+                    replyId = replyId,
                     channelId = target.conversationId,
                     courseTitle = "Test Course"
                 ),
