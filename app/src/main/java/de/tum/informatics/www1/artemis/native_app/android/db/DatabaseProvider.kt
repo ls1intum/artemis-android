@@ -6,6 +6,7 @@ import de.tum.informatics.www1.artemis.native_app.core.datastore.room.BaseDataba
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.MetisDao
 import de.tum.informatics.www1.artemis.native_app.feature.push.PushCommunicationDatabaseProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationDao
+import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationMigration
 
 internal class DatabaseProvider(context: Context) : BaseDatabaseProvider {
     override val database: AppDatabase =
@@ -15,6 +16,7 @@ internal class DatabaseProvider(context: Context) : BaseDatabaseProvider {
                 AppDatabase::class.java,
                 "artemis_db"
             )
+            .addMigrations(PushCommunicationMigration.migration16To17(context))
             .fallbackToDestructiveMigration()
             .build()
 }

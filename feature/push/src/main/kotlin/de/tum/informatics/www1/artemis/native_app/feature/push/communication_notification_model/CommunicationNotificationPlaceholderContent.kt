@@ -23,10 +23,8 @@ data class CommunicationNotificationPlaceholderContent(
     val authorId: String,
     val authorName: String,
     val authorImageUrl: String?,
-    val messageId: String,
     val messageContent: String,
-    val conversationType: CommunicationNotificationConversationType?,
-    val isReply: Boolean
+    val conversationType: CommunicationNotificationConversationType?
 ) {
     companion object {
 
@@ -48,11 +46,11 @@ data class CommunicationNotificationPlaceholderContent(
                         channelName = "New Announcement Post",
                         courseName = notificationPlaceholders[0],
                         authorId = notificationPlaceholders[6],
-                        messageId = notificationPlaceholders[7],
                         authorImageUrl = profilePic,
-                        messageContent = "${notificationPlaceholders[1]}\n${notificationPlaceholders[2]}",
-                        conversationType = null,
-                        isReply = false
+                        messageContent = listOf(notificationPlaceholders[1], notificationPlaceholders[2])
+                            .filter { it.isNotBlank() }
+                            .joinToString(separator = "\n"),
+                        conversationType = null
                     )
                 }
 
@@ -67,11 +65,9 @@ data class CommunicationNotificationPlaceholderContent(
                         channelName = notificationPlaceholders[3],
                         courseName = notificationPlaceholders[0],
                         authorId = notificationPlaceholders[7],
-                        messageId = notificationPlaceholders[8],
                         authorImageUrl = profilePic,
                         messageContent = notificationPlaceholders[1],
-                        conversationType = CommunicationNotificationConversationType.fromRawValue(notificationPlaceholders[5]),
-                        isReply = false
+                        conversationType = CommunicationNotificationConversationType.fromRawValue(notificationPlaceholders[5])
                     )
                 }
                                
@@ -94,11 +90,9 @@ data class CommunicationNotificationPlaceholderContent(
                         channelName = notificationPlaceholders[7],
                         courseName = notificationPlaceholders[0],
                         authorId = notificationPlaceholders[9],
-                        messageId = notificationPlaceholders[11],
                         authorImageUrl = profilePic,
                         messageContent = content,
-                        conversationType = null,
-                        isReply = true
+                        conversationType = null
                     )
                 }
 
@@ -113,11 +107,9 @@ data class CommunicationNotificationPlaceholderContent(
                         channelName = notificationPlaceholders[1],
                         courseName = notificationPlaceholders[0],
                         authorId = notificationPlaceholders[4],
-                        messageId = "0",
                         authorImageUrl = profilePic,
                         messageContent = "You have been added to the channel",
-                        conversationType = null,
-                        isReply = false
+                        conversationType = null
                     )
                 }
 
@@ -131,11 +123,9 @@ data class CommunicationNotificationPlaceholderContent(
                         channelName = notificationPlaceholders[1],
                         courseName = notificationPlaceholders[0],
                         authorId = notificationPlaceholders[4],
-                        messageId = "0",
                         authorImageUrl = profilePic,
                         messageContent = "You have been removed from the channel",
-                        conversationType = null,
-                        isReply = false
+                        conversationType = null
                     )
                 }
 
@@ -149,11 +139,9 @@ data class CommunicationNotificationPlaceholderContent(
                         channelName = notificationPlaceholders[1],
                         courseName = notificationPlaceholders[0],
                         authorId = notificationPlaceholders[4],
-                        messageId = "0",
                         authorImageUrl = profilePic,
                         messageContent = "The channel has been deleted",
-                        conversationType = null,
-                        isReply = false
+                        conversationType = null
                     )
                 }
             }

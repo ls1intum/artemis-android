@@ -59,6 +59,7 @@ import de.tum.informatics.www1.artemis.native_app.core.data.isSuccess
 import de.tum.informatics.www1.artemis.native_app.core.data.orNull
 import de.tum.informatics.www1.artemis.native_app.core.ui.BuildConfig
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalLinkOpener
+import de.tum.informatics.www1.artemis.native_app.core.ui.common.BasicDataStateUi
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.BasicSearchTextField
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.EmptyDataStateUi
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.AdaptiveNavigationIcon
@@ -164,6 +165,15 @@ internal fun ConversationChatListScreen(
                     posts = posts
                 )
             }
+        } else if (conversationDataState is DataState.Failure) {
+            BasicDataStateUi(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                dataState = conversationDataState,
+                enablePullToRefresh = false,
+                onClickRetry = viewModel::onRequestReload
+            ) {}
         }
     }
 }
@@ -231,7 +241,9 @@ fun ConversationChatListScreen(
                         EmptyDataStateUi(
                             dataState = conversationDataState,
                             otherwise = {
-                                Text("placeholder", Modifier.placeholder(true))
+                                if (conversationDataState !is DataState.Failure) {
+                                    Text("placeholder", Modifier.placeholder(true))
+                                }
                             }
                         ) {
                             ConversationTitle(

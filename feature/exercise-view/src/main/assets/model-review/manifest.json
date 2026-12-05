@@ -1,0 +1,30 @@
+{
+  "version": "1.0.0",
+  "apollonVersion": "5.5.1",
+  "files": {
+    "LICENSE": {
+      "bytes": 1089,
+      "sha256": "b6a81f9556563f4fa0b272c03b8e59eab34bfa0366696ff7f94d26522af382bd"
+    },
+    "THIRD-PARTY-NOTICES.txt": {
+      "bytes": 1213,
+      "sha256": "b456ff93da3fa067094326b1d007b7f0270b6a84887d130745a7143b7ba1e916"
+    },
+    "artemis-model-review-1.0.0.css": {
+      "bytes": 568841,
+      "sha256": "c5f8283d788177ddb83f7702f1bcf97566b3d69872b65da980cf3391145fa936"
+    },
+    "artemis-model-review-1.0.0.js": {
+      "bytes": 1700181,
+      "sha256": "c3bb961384164ed13ba82339fb5833e9f8b159eeee615603376cb2a43fe93462"
+    },
+    "artemis-model-review-1.0.0.js.LEGAL.txt": {
+      "bytes": 4506,
+      "sha256": "1aacb42d1a866c729073dcd9dcddf3dba98e74102a8912354e10efe1dba0fa61"
+    },
+    "index.html": {
+      "bytes": 755,
+      "sha256": "cb3ec537ea6d97ce551fd1cb1a69258652bad7c7b9763b548f8a83e40d7f09b7"
+    }
+  }
+}

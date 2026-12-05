@@ -52,6 +52,18 @@
         </activity>
 
         <activity
+            android:name=".ui.LectureMediaActivity"
+            android:exported="false"
+            android:configChanges="smallestScreenSize|screenSize|screenLayout|orientation"
+            android:theme="@style/AppTheme" />
+
+        <activity
+            android:name=".ui.LectureWebVideoActivity"
+            android:exported="false"
+            android:process=":lecture_media"
+            android:theme="@style/AppTheme" />
+
+        <activity
             android:name="com.google.android.gms.oss.licenses.OssLicensesActivity"
             android:theme="@style/AppThemeActionBar" />
 
@@ -94,5 +106,6 @@
         <receiver android:name="de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mark_as_read.MarkAsReadReceiver" />
         <receiver android:name="de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mute.MuteConversationReceiver" />
         <receiver android:name="de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.DeleteNotificationReceiver" />
+        <receiver android:name="de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.DeleteCourseNotificationsReceiver" />
     </application>
 </manifest>

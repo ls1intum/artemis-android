@@ -1,5 +1,6 @@
 [versions]
 compileSdk = "37"
+compileSdkMinor = "1"
 targetSdk = "37"
 minSdk = "30"
 buildToolsVersion = "37.0.0"
@@ -7,38 +8,44 @@ buildToolsVersion = "37.0.0"
 accompanist = "0.36.0"                # the last release of the deprecated artifacts below
 accompanistPermissions = "0.37.3"     # the only one still released
 androidDesugarJdkLibs = "2.1.5"
-androidGradlePlugin = "9.4.1"
+androidGradlePlugin = "9.5.3"
 androidxActivity = "1.13.0"
 androidxAppCompat = "1.8.0"
-androidxComposeBom = "2026.09.00"
+androidxComposeBom = "2026.12.00"
 androidxCredentials = "1.6.0"
 androidxDataStore = "1.3.0"
-androidxLifecycle = "2.11.0"
+androidxLifecycle = "2.11.1"
 androidxNavigation = "2.10.2"
 androidxPaging = "3.5.3"
 androidxPagingCompose = "3.5.3"
 coil = "3.6.3"
 coil2 = "2.7.0"     # The markwon library still depends on coil2: https://github.com/ls1intum/artemis-android/issues/171
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 kotlinxCoroutines = "1.11.0"
 kotlinxDatetime = "0.8.0-0.6.x-compat"
-kotlinxSerializationJson = "1.12.0"
+kotlinxSerializationJson = "1.13.0"
 koin = "4.2.2"
 kover = "0.9.11"
 krop = "0.2.0"
 krossbow = "10.1.0"
-ktor = "3.6.0"
+ktor = "3.6.2"
 markwon = "4.6.2"
 markdown = "0.7.18"
-mockk = "1.14.11"
+mockk = "1.14.13"
 ossLicensesPlugin = "0.13.0"
 placeholderMaterial = "2.0.0"
 room = "2.8.5"
-sentry-android = "8.61.1"
+sentry-android = "8.67.0"
 work = "2.12.0"
 browser = "1.10.0"
+media3 = "1.11.1"
 
 [libraries]
+androidx-media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
+androidx-media3-hls = { group = "androidx.media3", name = "media3-exoplayer-hls", version.ref = "media3" }
+androidx-media3-ui = { group = "androidx.media3", name = "media3-ui", version.ref = "media3" }
+androidx-media3-okhttp = { group = "androidx.media3", name = "media3-datasource-okhttp", version.ref = "media3" }
+
 accompanist-placeholder-material = { group = "com.google.accompanist", name = "accompanist-placeholder-material", version.ref = "accompanist" }
 accompanist-flowlayout = { group = "com.google.accompanist", name = "accompanist-flowlayout", version.ref = "accompanist" }
 accompanist-swiperefresh = { group = "com.google.accompanist", name = "accompanist-swiperefresh", version.ref = "accompanist" }
@@ -78,7 +85,7 @@ androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = 
 androidx-security-crypto = { group = "androidx.security", name = "security-crypto", version = "1.1.0" }
 androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "work" }
 auth0-java-jwt = { group = "com.auth0.android", name = "jwtdecode", version = "2.1.0" }
-bouncycastle-bcprov = { group = "org.bouncycastle", name = "bcprov-jdk18on", version = "1.86" }
+bouncycastle-bcprov = { group = "org.bouncycastle", name = "bcprov-jdk18on", version = "1.87" }
 androidx-test-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version = "3.7.0" }
 coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
 coil-compose-core = { group = "io.coil-kt.coil3", name = "coil-compose-core", version.ref = "coil" }
@@ -86,10 +93,10 @@ coil-test = { group = "io.coil-kt.coil3", name = "coil-test", version.ref = "coi
 coil-network = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil" }
 coil2-base = { group = "io.coil-kt", name = "coil-base", version.ref = "coil2" }
 edge2edge-preview = { group = "de.drick.compose", name = "edge-to-edge-preview", version = "0.10.1" }
-google-firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version = "35.1.0" }
+google-firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version = "35.2.0" }
 google-firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging" }
-google-play-services-basement = { group = "com.google.android.gms", name = "play-services-basement", version = "18.12.0" }
-guava = { group = "com.google.guava", name = "guava", version = "33.7.2-jre" }
+google-play-services-basement = { group = "com.google.android.gms", name = "play-services-basement", version = "18.12.1" }
+guava = { group = "com.google.guava", name = "guava", version = "33.8.0-jre" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "kotlinxCoroutines" }
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
 kotlinx-coroutines-core-jvm = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core-jvm", version.ref = "kotlinxCoroutines" }
@@ -133,10 +140,11 @@ noties-markwon-simple-ext = { group = "io.noties.markwon", name = "simple-ext", 
 noties-markwon-image-coil = { group = "io.noties.markwon", name = "image-coil", version.ref = "markwon" }
 oss-licenses-plugin = { module = "com.google.android.gms:oss-licenses-plugin", version.ref = "ossLicensesPlugin" }
 objenesis = { group = "org.objenesis", name = "objenesis", version = "3.6" }
+okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver3", version = "5.5.1" }
 placeholder-material = { group = "io.github.fornewid", name = "placeholder-material3", version.ref = "placeholderMaterial" }
-play-services-oss-licences = { group = "com.google.android.gms", name = "play-services-oss-licenses", version = "17.5.2" }
+play-services-oss-licences = { group = "com.google.android.gms", name = "play-services-oss-licenses", version = "17.5.3" }
 protobuf-java = { group = "com.google.protobuf", name = "protobuf-java", version = "4.36.2" }
-robolectric = { group = "org.robolectric", name = "robolectric", version = "4.17" }
+robolectric = { group = "org.robolectric", name = "robolectric", version = "4.18.1" }
 sentry-android = { group = "io.sentry", name = "sentry-android", version.ref = "sentry-android" }
 sentry-compose-android = { group = "io.sentry", name = "sentry-compose-android", version.ref = "sentry-android" }
 toolbar-compose = { group = "me.onebone", name = "toolbar-compose", version = "2.3.5" }
@@ -151,8 +159,8 @@ android-application = { id = "com.android.application", version.ref = "androidGr
 android-library = { id = "com.android.library", version.ref = "androidGradlePlugin" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 google-firebase-appdistribution = { id = "com.google.firebase.appdistribution", version = "5.3.1" }
-google-ksp = { id = "com.google.devtools.ksp", version = "2.3.12" }
-google-services = { id = "com.google.gms.google-services", version = "4.5.0" }
+google-ksp = { id = "com.google.devtools.ksp", version = "2.3.15" }
+google-services = { id = "com.google.gms.google-services", version = "4.6.0" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }

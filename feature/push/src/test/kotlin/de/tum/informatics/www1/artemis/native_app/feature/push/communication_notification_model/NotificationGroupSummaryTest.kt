@@ -1,0 +1,378 @@
+package de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Looper
+import android.service.notification.StatusBarNotification
+import androidx.test.core.app.ApplicationProvider
+import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationArtemisNotification
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationParameters
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationCategory
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationStatus
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.PushCommunicationDatabaseProvider
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.DeleteCourseNotificationsReceiver
+import io.mockk.coEvery
+import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Test
+import org.junit.experimental.categories.Category
+import org.junit.runner.RunWith
+import org.koin.core.context.startKoin
+import org.koin.core.context.stopKoin
+import org.koin.dsl.module
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import kotlin.time.Clock
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * The notifications of a course form one group with a summary that opens the communication of the course.
+ */
+@Category(UnitTest::class)
+@RunWith(RobolectricTestRunner::class)
+class NotificationGroupSummaryTest {
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val databaseProvider = PushCommunicationTestDatabaseProvider(context)
+    private val dao = databaseProvider.pushCommunicationDao
+
+    private val accountDataService: AccountDataService = mockk {
+        coEvery { getCachedAccountData() } returns null
+    }
+
+    private val managerJob = Job()
+
+    /**
+     * While closed, the next lookup of a communication waits, and with it the manager operation that holds the mutex.
+     */
+    private var lookupGate: CompletableDeferred<Unit>? = null
+
+    private val gatedDao = object : PushCommunicationDao by dao {
+        override suspend fun findCommunication(kind: PushCommunicationKind, parentId: Long): PushCommunicationEntity? {
+            lookupGate?.let { gate ->
+                lookupGate = null
+                gate.await()
+            }
+            return dao.findCommunication(kind, parentId)
+        }
+    }
+
+    private val gatedDatabaseProvider = object : PushCommunicationDatabaseProvider {
+        override val database = databaseProvider.database
+        override val pushCommunicationDao: PushCommunicationDao = gatedDao
+    }
+
+    private val manager = CommunicationNotificationManagerImpl(
+        context = context,
+        dbProvider = gatedDatabaseProvider,
+        artemisImageProvider = mockk(relaxed = true),
+        accountDataService = accountDataService,
+        scope = CoroutineScope(managerJob + Dispatchers.IO)
+    )
+
+    @After
+    fun tearDown() {
+        stopKoin()
+        managerJob.cancel()
+        databaseProvider.database.close()
+    }
+
+    @Test
+    fun `notifications of a course are grouped under a summary that opens the course communication`() = runTest {
+        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(notification(courseId = 3, channelId = 12, postId = 52))
+
+        val children = children()
+        assertEquals(2, children.size)
+        children.forEach { child -> assertEquals("communication_course_3", child.notification.group) }
+
+        val summary = summary(3).notification
+        assertEquals("communication_course_3", summary.group)
+        assertTrue(summary.flags and Notification.FLAG_GROUP_SUMMARY != 0)
+        assertTrue(summary.flags and Notification.FLAG_AUTO_CANCEL != 0)
+        assertEquals(Notification.GROUP_ALERT_CHILDREN, summary.groupAlertBehavior)
+        assertEquals("Test Course", summary.extras.getString(Notification.EXTRA_TITLE))
+
+        val contentIntent = shadowOf(summary.contentIntent).savedIntent
+        assertEquals("artemis://courses/3/communication", contentIntent.dataString)
+        assertEquals(CommunicationNotificationTap.Tap.Course(3), CommunicationNotificationTap.consume(Intent(contentIntent)))
+        assertEquals(
+            DeleteCourseNotificationsReceiver::class.java.name,
+            shadowOf(summary.deleteIntent).savedIntent.component?.className
+        )
+    }
+
+    @Test
+    fun `each course has its own summary`() = runTest {
+        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(notification(courseId = 4, channelId = 21, postId = 61))
+
+        assertNotNull(summary(3))
+        assertNotNull(summary(4))
+        assertEquals(setOf("communication_course_3", "communication_course_4"), children().map { it.notification.group }.toSet())
+    }
+
+    @Test
+    fun `the summary is removed with the last notification of its course only`() = runTest {
+        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(notification(courseId = 3, channelId = 12, postId = 52))
+
+        manager.deleteConversationCommunications(courseId = 3, conversationId = 11)
+        assertNotNull(summary(3))
+
+        manager.deleteCommunication(PushCommunicationKey(PushCommunicationKind.CONVERSATION, 12))
+        assertNull(findSummary(3))
+        assertEquals(emptyList(), children())
+    }
+
+    @Test
+    fun `dismissing the summary clears all notifications of its course`() = runBlocking {
+        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(notification(courseId = 3, channelId = 12, postId = 52))
+        manager.popNotification(notification(courseId = 4, channelId = 21, postId = 61))
+        startKoin {
+            modules(module { single<CommunicationNotificationManager> { manager } })
+        }
+
+        // The delete intent of the summary, delivered to its receiver.
+        val action = "test_delete_course_action"
+        context.registerReceiver(DeleteCourseNotificationsReceiver(), IntentFilter(action), Context.RECEIVER_NOT_EXPORTED)
+        val deleteIntent = shadowOf(summary(3).notification.deleteIntent).savedIntent
+        removeCourseFromTray(3)
+        context.sendBroadcast(Intent(deleteIntent).setComponent(null).setAction(action))
+        shadowOf(Looper.getMainLooper()).idle()
+        // Cancelling the summary is the last step of the receiver's work.
+        withTimeout(5_000) {
+            while (findSummary(3) != null || dao.getCommunications().any { it.target.courseId == 3L }) delay(10)
+        }
+
+        assertNull(findSummary(3))
+        assertNotNull(summary(4))
+        assertEquals(listOf(4L), dao.getCommunications().map { it.target.courseId })
+        assertEquals(listOf("communication_course_4"), children().map { it.notification.group })
+    }
+
+    @Test
+    fun `stored communications without a shown notification do not keep a summary`() = runTest {
+        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        // A reboot clears the tray without delete intents, the stored communication stays.
+        notificationManager().cancelAll()
+        manager.popNotification(notification(courseId = 3, channelId = 12, postId = 52))
+        assertEquals(2, dao.getCommunications().size)
+        assertEquals(1, children().size)
+        assertNotNull(summary(3))
+
+        manager.deleteCommunication(PushCommunicationKey(PushCommunicationKind.CONVERSATION, 12))
+
+        assertEquals(emptyList(), children())
+        assertNull(findSummary(3))
+    }
+
+    @Test
+    fun `cleaning up a course keeps a summary while another of its notifications is shown`() = runTest {
+        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(notification(courseId = 3, channelId = 12, postId = 52))
+        val stale = dao.getCommunication(PushCommunicationKind.CONVERSATION, 11)
+        notificationManager().cancel(stale.notificationId)
+
+        manager.deleteConversationCommunications(courseId = 3, conversationId = 11)
+
+        assertNotNull(summary(3))
+        assertEquals(1, children().size)
+    }
+
+    @Test
+    fun `a message arriving between the tap and the cleanup keeps its notification`() = runTest {
+        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(notification(courseId = 3, channelId = 12, postId = 52))
+        manager.popNotification(notification(courseId = 4, channelId = 21, postId = 61))
+
+        // The summary of the course is tapped, the system removes it and its notifications.
+        removeCourseFromTray(3)
+        // A message of an already known and a new conversation arrives before the cleanup runs.
+        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 53))
+        manager.popNotification(notification(courseId = 3, channelId = 13, postId = 54))
+
+        manager.deleteCourseCommunications(3)
+
+        assertEquals(
+            setOf(11L, 13L),
+            dao.getCommunications().filter { it.target.courseId == 3L }.map { it.target.conversationId }.toSet()
+        )
+        assertEquals(2, children().count { it.notification.group == "communication_course_3" })
+        assertNotNull(summary(3))
+        assertEquals(1, children().count { it.notification.group == "communication_course_4" })
+        assertNotNull(summary(4))
+    }
+
+    @Test
+    fun `cleaning up a course removes stale communications and its summary`() = runTest {
+        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        notificationManager().cancelAll()
+
+        manager.deleteCourseCommunications(3)
+
+        assertEquals(emptyList(), dao.getCommunications())
+        assertNull(findSummary(3))
+    }
+
+    @Test
+    fun `content intents name the tapped notification and are distinct for notifications opening the same link`() = runTest {
+        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(
+            notification(
+                courseId = 3,
+                channelId = 11,
+                postId = null,
+                type = StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION,
+                notificationId = 90
+            )
+        )
+        val conversation = dao.getCommunication(PushCommunicationKind.CONVERSATION, 11)
+        val added = dao.getCommunication(PushCommunicationKind.CHANNEL_MANAGEMENT, -100)
+
+        val conversationIntent = contentIntent(conversation)
+        val addedIntent = contentIntent(added)
+        assertEquals(conversationIntent.dataString, addedIntent.dataString)
+        assertFalse(conversationIntent.filterEquals(addedIntent))
+        assertEquals(
+            CommunicationNotificationTap.Tap.Communication(conversation.key, conversation.notificationId),
+            CommunicationNotificationTap.consume(Intent(conversationIntent))
+        )
+    }
+
+    @Test
+    fun `a tapped notification is removed even when its caller is gone`() = runBlocking {
+        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(notification(courseId = 3, channelId = 12, postId = 52))
+        val tapped = dao.getCommunication(PushCommunicationKind.CONVERSATION, 11)
+
+        // Another operation holds the mutex while the tap is reported.
+        val gate = CompletableDeferred<Unit>()
+        lookupGate = gate
+        val busy = launch(Dispatchers.IO) {
+            manager.deleteCommunication(PushCommunicationKey(PushCommunicationKind.THREAD, 99))
+        }
+        withTimeout(5_000) {
+            while (lookupGate != null) delay(10)
+        }
+
+        // The activity that reports the tap is destroyed while the cleanup waits for the mutex.
+        val activityScope = CoroutineScope(Job())
+        activityScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            manager.onNotificationTapped(CommunicationNotificationTap.Tap.Communication(tapped.key, tapped.notificationId))
+        }
+        activityScope.cancel()
+        assertNotNull(dao.findCommunication(tapped.kind, tapped.parentId))
+
+        gate.complete(Unit)
+        busy.join()
+        withTimeout(5_000) { managerJob.children.toList().joinAll() }
+
+        assertNull(dao.findCommunication(tapped.kind, tapped.parentId))
+        assertNotNull(dao.findCommunication(PushCommunicationKind.CONVERSATION, 12))
+        assertNotNull(summary(3))
+
+        // Tapping the summary makes the system remove it and all notifications of its course.
+        removeCourseFromTray(3)
+        manager.onNotificationTapped(CommunicationNotificationTap.Tap.Course(3))
+        withTimeout(5_000) { managerJob.children.toList().joinAll() }
+        assertEquals(emptyList(), dao.getCommunications())
+        assertNull(findSummary(3))
+    }
+
+    @Test
+    fun `tap extras are read once and ignored when the app is relaunched from the recent apps`() {
+        val key = PushCommunicationKey(PushCommunicationKind.THREAD, 51)
+        val intent = Intent()
+        CommunicationNotificationTap.putCommunication(intent, key, 7)
+
+        assertEquals(CommunicationNotificationTap.Tap.Communication(key, 7), CommunicationNotificationTap.consume(intent))
+        assertNull(CommunicationNotificationTap.consume(intent))
+        assertNull(CommunicationNotificationTap.consume(Intent()))
+        assertNull(CommunicationNotificationTap.consume(null))
+
+        val fromHistory = Intent().addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        CommunicationNotificationTap.putCourse(fromHistory, 3)
+        assertNull(CommunicationNotificationTap.consume(fromHistory))
+    }
+
+    private fun notificationManager() = context.getSystemService(NotificationManager::class.java)
+
+    private fun activeNotifications(): List<StatusBarNotification> =
+        notificationManager().activeNotifications.toList()
+
+    /**
+     * The system removes a summary and its notifications together when the summary is tapped or dismissed.
+     */
+    private fun removeCourseFromTray(courseId: Long) {
+        activeNotifications()
+            .filter { it.notification.group == "communication_course_$courseId" }
+            .forEach { notificationManager().cancel(it.tag, it.id) }
+    }
+
+    private fun children() = activeNotifications().filter { it.tag == null }
+
+    private fun findSummary(courseId: Long) = activeNotifications().singleOrNull { it.tag == "communication_course_summary_$courseId" }
+
+    private fun summary(courseId: Long) = assertNotNull(findSummary(courseId))
+
+    private fun contentIntent(communication: PushCommunicationEntity): Intent =
+        shadowOf(children().single { it.id == communication.notificationId }.notification.contentIntent).savedIntent
+
+    private fun notification(
+        courseId: Long,
+        channelId: Long,
+        postId: Long?,
+        type: CommunicationNotificationType = StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION,
+        notificationId: Long = postId ?: 1
+    ) = CommunicationArtemisNotification(
+        courseNotificationDTO = CourseNotificationDTO(
+            notificationType = type,
+            notificationId = notificationId,
+            courseId = courseId,
+            creationDate = Clock.System.now(),
+            category = NotificationCategory.COMMUNICATION,
+            parameters = CourseNotificationParameters(
+                courseTitle = "Test Course",
+                postMarkdownContent = "text",
+                channelName = "random",
+                channelType = "channel",
+                postId = postId,
+                authorId = 6L,
+                authorName = "Other Person",
+                channelId = channelId,
+                channelModerator = "Other Person"
+            ),
+            status = NotificationStatus.UNSEEN
+        ),
+        version = 1
+    )
+}

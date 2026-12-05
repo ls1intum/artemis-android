@@ -49,4 +49,6 @@ dependencies {
     debugImplementation(libs.edge2edge.preview)
 
     testImplementation(project(":core:common-test"))
+    testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.service
 
+import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKey
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
 import kotlin.time.Instant
@@ -10,11 +11,18 @@ interface CommunicationNotificationManager {
     )
 
     /**
+     * @return true if the communication is stored and still shown as the notification with [notificationId].
+     */
+    suspend fun hasCommunication(key: PushCommunicationKey, notificationId: Int): Boolean
+
+    /**
      * Add a message to the notification sent by the user themself using direct reply.
+     * Nothing happens if the notification with [notificationId] was cleared in the meantime.
      */
     suspend fun addSelfMessage(
-        parentId: Long,
-        authorLoginName: String,
+        key: PushCommunicationKey,
+        notificationId: Int,
+        authorId: String,
         authorName: String,
         authorImageUrl: String?,
         body: String,
@@ -24,12 +32,36 @@ interface CommunicationNotificationManager {
     /**
      * Reads the notification from the database and pops the notification
      */
-    suspend fun repopNotification(
-        parentId: Long
-    )
+    suspend fun repopNotification(key: PushCommunicationKey)
 
     /**
      * Deletes a communication and clears the notification from the notification tray.
+     * If [notificationId] is given, the communication is only deleted if it is still shown as this notification.
      */
-    suspend fun deleteCommunication(parentId: Long)
+    suspend fun deleteCommunication(key: PushCommunicationKey, notificationId: Int? = null)
+
+    /**
+     * Deletes all communications of a conversation, its messages and threads, and clears their notifications.
+     */
+    suspend fun deleteConversationCommunications(courseId: Long, conversationId: Long)
+
+    /**
+     * Deletes all communications of the conversation that the notification of [key] belongs to, like
+     * [deleteConversationCommunications], if it is still shown as the notification with [notificationId].
+     * @return false if the notification was cleared or replaced in the meantime, then nothing is deleted.
+     */
+    suspend fun deleteConversationCommunicationsOf(key: PushCommunicationKey, notificationId: Int): Boolean
+
+    /**
+     * Deletes the communications of a course whose notifications are no longer shown, e.g. after their summary was
+     * dismissed or tapped, which makes the system remove all of them. A communication that is shown again, e.g. because
+     * a message arrived in the meantime, is kept. Cancels the summary if no notification of the course is shown.
+     */
+    suspend fun deleteCourseCommunications(courseId: Long)
+
+    /**
+     * Removes what the system removed from the tray when a notification was tapped. Returns immediately, the work is
+     * not bound to the caller, e.g. an activity that is destroyed in the meantime.
+     */
+    fun onNotificationTapped(tap: CommunicationNotificationTap.Tap)
 }

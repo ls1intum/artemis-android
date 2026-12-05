@@ -160,6 +160,125 @@ class ComposerFormattingTest {
         assertEquals("** hello **", MarkdownStyleUtil.prepareForSend("** hello **"))
     }
 
+    private fun typed(text: String): String {
+        var value = TextFieldValue("", TextRange(0))
+        for (char in text) value = MarkdownEditEngine.insertText(value, char.toString())
+        return value.text
+    }
+
+    @Test
+    fun `typed punctuation is sent without escapes that change nothing`() {
+        assertEquals(
+            "S2 a-b 1.5 \\*stern\\* \\_unter\\_ \\[klammer\\] #hash C++ 50% Ende.",
+            MarkdownStyleUtil.prepareForSend(typed("S2 a-b 1.5 *stern* _unter_ [klammer] #hash C++ 50% Ende."))
+        )
+        assertEquals("T1 Thread-Antwort aus der App", MarkdownStyleUtil.prepareForSend(typed("T1 Thread-Antwort aus der App")))
+    }
+
+    @Test
+    fun `literal formatting characters stay literal after sending`() {
+        val literals = listOf(
+            "*stern*", "**fett**", "_a_", "__b__", "***c***", "~~x~~", "`code`", "a\\*b", "\\", "a\\\nb",
+            "# h", "## h", "#hash", "- item", "+ item", "* item", "1. item", "> quote", "a\n---", "a\n===", "***", "- - -",
+            "[x](y)", "![x](y)", "[x]: https://example.com", "[x]", "<tag>", "<b>open", "</em>", "<https://example.com>",
+            "&amp;", "&#169;", "\$x\$", "\$\$x\$\$", "[user]Ada(ada)[/user]", "| a | b |\n| - | - |", "a  \nb", "=`_a=a_",
+        )
+        for (literal in literals) {
+            val sent = MarkdownStyleUtil.prepareForSend(MarkdownDocument.encode(literal.map { MarkdownGlyph(it) }))
+            assertEquals(literal, literal.map { MarkdownGlyph(it) }, MarkdownDocument.glyphs(MarkdownPresentation.parse(sent)))
+            // Sending normalises the body twice, so normalising must be idempotent.
+            assertEquals(literal, sent, MarkdownStyleUtil.prepareForSend(sent))
+        }
+    }
+
+    @Test
+    fun `escapes the renderer needs are kept although the composer shows the same text`() {
+        // Link reference definitions and unclosed HTML tags render differently on the web than in the composer.
+        assertEquals("\\[x]: https://example.com", MarkdownStyleUtil.prepareForSend(MarkdownDocument.encode("[x]: https://example.com".map { MarkdownGlyph(it) })))
+        assertEquals("\\<b>open", MarkdownStyleUtil.prepareForSend(MarkdownDocument.encode("<b>open".map { MarkdownGlyph(it) })))
+        // Many such constructs are restored at once rather than found one by one.
+        assertEquals("\\<b>open ".repeat(750), MarkdownStyleUtil.prepareForSend(MarkdownDocument.encode("<b>open ".repeat(750).map { MarkdownGlyph(it) })))
+        // Existing messages may escape the closing character instead.
+        assertEquals("<b\\>open ".repeat(750), MarkdownStyleUtil.prepareForSend("<b\\>open ".repeat(750)))
+        assertEquals("[x\\]: https://example.com\n".repeat(750), MarkdownStyleUtil.prepareForSend("[x\\]: https://example.com\n".repeat(750)))
+        assertEquals("a\\\\\nb", MarkdownStyleUtil.prepareForSend(MarkdownDocument.encode("a\\\nb".map { MarkdownGlyph(it) })))
+    }
+
+    private fun encoded(literal: String) = MarkdownDocument.encode(literal.map { MarkdownGlyph(it) })
+
+    @Test
+    fun `typed hash before digits keeps its escape because the web turns it into a post reference`() {
+        for ((literal, expected) in listOf(
+            "#3" to "\\#3",
+            "#12 text" to "\\#12 text",
+            "a #3" to "a \\#3",
+            "Aufgabe #3 und #4." to "Aufgabe \\#3 und \\#4.",
+            "#hash und #" to "#hash und #",
+        )) {
+            assertEquals(literal, expected, MarkdownStyleUtil.prepareForSend(typed(literal)))
+            assertEquals(literal, expected, MarkdownStyleUtil.prepareForSend(encoded(literal)))
+        }
+    }
+
+    @Test
+    fun `hash escape survives formatting between hash and digits`() {
+        for (source in listOf("\\#**3**", "\\#_3_", "\\#~~3~~", "\\#<ins>3</ins>", "**\\#**3")) {
+            assertEquals(source, source, MarkdownStyleUtil.prepareForSend(source))
+        }
+    }
+
+    @Test
+    fun `entity like text stays literal and does not become a reference`() {
+        for (literal in listOf("&#35;", "&#35;3", "&#3", "a &#3 b", "&amp;#3", "#&#51;")) {
+            val sent = MarkdownStyleUtil.prepareForSend(encoded(literal))
+            assertEquals(literal, literal.map { MarkdownGlyph(it) }, MarkdownDocument.glyphs(MarkdownPresentation.parse(sent)))
+            assertEquals(literal, sent, MarkdownStyleUtil.prepareForSend(sent))
+            // No unescaped hash may be followed by digits, which the web client links to a post.
+            assertFalse(literal + " -> " + sent, Regex("(?<!\\\\)(?<!&)#\\d").containsMatchIn(sent))
+        }
+        assertEquals("&\\#35;", MarkdownStyleUtil.prepareForSend(encoded("&#35;")))
+    }
+
+    @Test
+    fun `editing keeps the escapes written by the web client`() {
+        // The web editor writes \# before digits and always escapes dollars.
+        assertEquals("Aufgabe \\#3 und a-b", MarkdownStyleUtil.prepareForSend("Aufgabe \\#3 und a\\-b"))
+        assertEquals("\\#3", MarkdownStyleUtil.prepareForSend("\\#3"))
+        assertEquals("\\#12 text \\$5 x-y", MarkdownStyleUtil.prepareForSend("\\#12 text \\$5 x\\-y"))
+        // An already unescaped reference is untouched.
+        assertEquals("siehe #3", MarkdownStyleUtil.prepareForSend("siehe #3"))
+    }
+
+    @Test
+    fun `dollar signs stay escaped because the web client always escapes them and renders unescaped math`() {
+        assertEquals("5 \\\$ und \\\$x\\\$", MarkdownStyleUtil.prepareForSend(encoded("5 \$ und \$x\$")))
+        assertEquals("\\\$\\\$x\\\$\\\$", MarkdownStyleUtil.prepareForSend(typed("\$\$x\$\$")))
+        assertEquals("Preis 5\\\$", MarkdownStyleUtil.prepareForSend(typed("Preis 5\$")))
+    }
+
+    @Test
+    fun `reference tags without payload keep their escaped bracket`() {
+        for (tag in listOf("user", "channel", "lecture", "lecture-unit", "faq")) {
+            val literal = "[$tag]x[/$tag]"
+            val sent = MarkdownStyleUtil.prepareForSend(encoded(literal))
+            assertTrue(literal + " -> " + sent, sent.startsWith("\\[$tag]x"))
+            assertEquals(literal, literal.map { MarkdownGlyph(it) }, MarkdownDocument.glyphs(MarkdownPresentation.parse(sent)))
+        }
+    }
+
+    @Test
+    fun `backslashes in code are never mistaken for escapes`() {
+        for (source in listOf("`a\\#b`", "`\\*x\\*`", "`\\#3`", "a `\\` b", "```\n\\*x\\*\n\\#3\n```", "x\\\\#3", "\\\\*a*")) {
+            val glyphs = MarkdownDocument.glyphs(MarkdownPresentation.parse(source))
+            val sent = MarkdownStyleUtil.prepareForSend(MarkdownDocument.encode(glyphs))
+            assertEquals(source, glyphs, MarkdownDocument.glyphs(MarkdownPresentation.parse(sent)))
+            assertEquals(source, sent, MarkdownStyleUtil.prepareForSend(sent))
+        }
+        // Code content is sent verbatim, including backslashes that precede punctuation.
+        assertEquals("`a\\#b`", MarkdownStyleUtil.prepareForSend("`a\\#b`"))
+        assertEquals("```\n\\*x\\*\n```", MarkdownStyleUtil.prepareForSend("```\n\\*x\\*\n```"))
+    }
+
     @Test
     fun `mention query excludes closing styles and text after the caret`() {
         val value = TextFieldValue("**@ada** later", TextRange(6))

@@ -9,10 +9,13 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.memory.MemoryCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
 import de.tum.informatics.www1.artemis.native_app.core.common.CurrentActivityListener
+import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.restrictCookieToInitialOrigin
 import io.sentry.android.core.SentryAndroid
 import kotlinx.coroutines.flow.MutableStateFlow
+import okhttp3.OkHttpClient
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.workmanager.koin.workManagerFactory
 import org.koin.core.context.startKoin
@@ -22,6 +25,12 @@ class ArtemisApplication : Application(), SingletonImageLoader.Factory, CurrentA
     override val currentActivity = MutableStateFlow<Activity?>(null)
 
     override fun onCreate() {
+        if (getProcessName().endsWith(":lecture_media")) {
+            // This process must never share SAML/JWT cookies or WebView storage with login.
+            android.webkit.WebView.setDataDirectorySuffix("lecture_media")
+            super.onCreate()
+            return
+        }
         super.onCreate()
 
         SentryAndroid.init(this) {
@@ -58,6 +67,17 @@ class ArtemisApplication : Application(), SingletonImageLoader.Factory, CurrentA
                 MemoryCache.Builder()
                     .maxSizePercent(context, 0.25)
                     .build()
+            }
+            .components {
+                add(
+                    OkHttpNetworkFetcherFactory(
+                        callFactory = {
+                            OkHttpClient.Builder()
+                                .restrictCookieToInitialOrigin()
+                                .build()
+                        }
+                    )
+                )
             }
             .build()
 

@@ -9,11 +9,8 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisContext
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationEntity
-import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKind
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.BaseCommunicationNotificationReceiver
-import kotlinx.coroutines.runBlocking
-import org.koin.core.component.get
 
 /**
  * onReceive will be called by the mark as read action of the notification.
@@ -21,19 +18,35 @@ import org.koin.core.component.get
  */
 class MarkAsReadReceiver : BaseCommunicationNotificationReceiver() {
 
-    override fun onReceive(
+    override suspend fun onReceive(
         communicationEntity: PushCommunicationEntity,
         context: Context,
         intent: Intent
     ) {
-        // New thread replies do not increase a conversation's unread count, so we don't need to mark them as read.
-        if (communicationEntity.notificationType is StandalonePostCommunicationNotificationType) {
-            enqueueMarkConversationAsReadWorker(
-                metisContext = communicationEntity.target.metisContext,
-                context = context
+        val metisContext = communicationEntity.target.metisContext
+        when (communicationEntity.kind) {
+            PushCommunicationKind.CONVERSATION -> {
+                // The whole conversation is read, so its threads are cleared as well.
+                val isCurrent = communicationNotificationManager.deleteConversationCommunicationsOf(
+                    key = communicationEntity.key,
+                    notificationId = communicationEntity.notificationId
+                )
+                if (isCurrent) {
+                    enqueueMarkConversationAsReadWorker(
+                        metisContext = metisContext,
+                        context = context
+                    )
+                }
+            }
+
+            // New thread replies do not increase a conversation's unread count, so we don't need to mark them as read.
+            // Other unread messages of the conversation stay visible.
+            PushCommunicationKind.THREAD,
+            PushCommunicationKind.CHANNEL_MANAGEMENT -> communicationNotificationManager.deleteCommunication(
+                key = communicationEntity.key,
+                notificationId = communicationEntity.notificationId
             )
         }
-        deleteNotification(communicationEntity.parentId)
     }
 
     private fun enqueueMarkConversationAsReadWorker(
@@ -53,12 +66,5 @@ class MarkAsReadReceiver : BaseCommunicationNotificationReceiver() {
             .build()
 
         WorkManager.getInstance(context).enqueue(markAsReadWorkRequest)
-    }
-
-    private fun deleteNotification(parentId: Long) {
-        val communicationNotificationManager: CommunicationNotificationManager = get()
-        runBlocking {
-            communicationNotificationManager.deleteCommunication(parentId = parentId)
-        }
     }
 }

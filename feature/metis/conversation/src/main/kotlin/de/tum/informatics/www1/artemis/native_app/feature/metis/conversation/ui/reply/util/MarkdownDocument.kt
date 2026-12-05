@@ -1,6 +1,8 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.util
 
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.MarkdownStyle
+import org.commonmark.parser.Parser
+import org.commonmark.renderer.html.HtmlRenderer
 
 /** Visible UTF-16 units retain independent marks, links and immutable Artemis payloads. */
 internal data class MarkdownGlyph(
@@ -168,12 +170,101 @@ internal object MarkdownDocument {
                 append(fence).append(padding).append(body).append(padding).append(fence)
             } else {
                 for (glyph in glyphs.subList(start, index)) {
-                    if (!glyph.verbatim && glyph.char in "\\`*_[]<>~&$#!+\\-=.") append('\\')
+                    if (!glyph.verbatim && glyph.char in ESCAPED) append('\\')
                     append(glyph.char)
                 }
             }
         }
     }
+    /**
+     * Encoded fragments escape every punctuation mark, because their final context is unknown while editing.
+     * Before sending, drop each escape whose removal changes neither the composer glyphs nor the CommonMark HTML.
+     */
+    fun removeRedundantEscapes(source: String): String {
+        // A restored escape can become redundant once a later one is restored, so repeat until nothing changes.
+        var current = source
+        while (true) {
+            val next = removeEscapesOnce(current)
+            if (next == current) return next
+            current = next
+        }
+    }
+    private fun removeEscapesOnce(source: String): String {
+        val escapes = mutableListOf<Int>()
+        var index = 0
+        while (index < source.length - 1) {
+            val next = source[index + 1]
+            val escape = source[index] == '\\' && next.code in 33..126 && !next.isLetterOrDigit()
+            if (escape && next in ESCAPED && !mustStayEscaped(source, index)) escapes += index
+            index += if (escape) 2 else 1
+        }
+        if (escapes.isEmpty()) return source
+        val original = MarkdownPresentation.parse(source)
+        val expectedGlyphs = glyphs(original)
+        val expectedHtml = html(source)
+        fun without(removed: Set<Int>) = source.filterIndexed { at, _ -> at !in removed }
+        fun keepsRendering(text: String) = glyphs(MarkdownPresentation.parse(text)) == expectedGlyphs && html(text) == expectedHtml
+        // Drop all candidates, then restore each escape whose character the composer now reads as syntax
+        // (hidden, replaced, or with other marks), until the whole document renders as before.
+        val removed = escapes.toMutableSet()
+        while (removed.isNotEmpty()) {
+            val text = without(removed)
+            val parsed = MarkdownPresentation.parse(text)
+            val actualGlyphs = glyphs(parsed)
+            if (actualGlyphs == expectedGlyphs && html(text) == expectedHtml) return text
+            val syntax = removed.sorted().filterIndexed { order, escape ->
+                val at = escape - order
+                val visible = parsed.offsetMapping.originalToTransformed(at)
+                parsed.offsetMapping.originalToTransformed(at + 1) != visible + 1 ||
+                    actualGlyphs.getOrNull(visible) != expectedGlyphs.getOrNull(original.offsetMapping.originalToTransformed(escape))
+            }
+            if (syntax.isEmpty()) break
+            removed -= syntax.toSet()
+        }
+        // Only the HTML differs. Restore the escapes of the constructs the composer does not parse, one class
+        // at a time: inline HTML tags, link reference definitions and hard line breaks.
+        for (char in "<>[]\\") {
+            removed -= removed.filter { source[it + 1] == char }.toSet()
+            val text = without(removed)
+            if (keepsRendering(text)) return text
+        }
+        // Anything else: find the escapes it needs by bisection.
+        val kept = removed.sorted()
+        removed.clear()
+        fun remove(candidates: List<Int>) {
+            if (candidates.isEmpty()) return
+            if (keepsRendering(without(removed + candidates))) {
+                removed += candidates
+                return
+            }
+            if (candidates.size == 1) return
+            remove(candidates.subList(0, candidates.size / 2))
+            remove(candidates.subList(candidates.size / 2, candidates.size))
+        }
+        remove(kept)
+        return without(removed)
+    }
+    private const val ESCAPED = "\\`*_[]<>~&$#!+-=."
+    /**
+     * Neither oracle (the composer parser and CommonMark HTML) knows the extra syntax of the Artemis web client,
+     * so these escapes are kept even though removing them changes neither of them:
+     * - `\#` before digits: an unescaped `#12` becomes a post reference link, and the web editor writes `\#` here
+     *   on purpose (`message_literal_hash`, also across `*`, `_`, `~` and `<ins>` between the hash and its digits).
+     * - `\$`: the web editor always escapes `$`, and its KaTeX plugin turns an unescaped `$x$` into a formula.
+     * - `\[` before a reference tag such as `[user]`: the web reference grammar also matches tags without payload.
+     */
+    private fun mustStayEscaped(source: String, escape: Int): Boolean = when (source[escape + 1]) {
+        '$' -> true
+        '#' -> hashBeforeDigit.matchAt(source, escape + 2) != null
+        '[' -> referenceTag.matchAt(source, escape + 2) != null
+        else -> false
+    }
+    private val hashBeforeDigit = Regex("(?:[*_~]|\\\\[*_~]|</?(?:ins|u)>)*\\d")
+    private val referenceTag = Regex("(?:user|channel|programming|modeling|quiz|text|file\\\\?-upload|lecture|lecture\\\\?-unit|attachment|slide|faq)\\\\?]")
+    private val commonMarkParser = Parser.builder().build()
+    private val htmlRenderer = HtmlRenderer.builder().build()
+    private fun html(source: String) = htmlRenderer.render(commonMarkParser.parse(source))
+
     private fun encodeHtml(glyphs: List<MarkdownGlyph>): String = buildString {
         var index = 0
         while (index < glyphs.size) {
