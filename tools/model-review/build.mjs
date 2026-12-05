@@ -9,7 +9,7 @@ await build({entryPoints:['src/viewer.mjs'],bundle:true,minify:true,format:'iife
  for(const input of Object.keys(result.metafile.inputs)) {
   const match=input.match(/node_modules\/((?:@[^/]+\/)?[^/]+)/);if(match)packages.add(match[1]);
  }
- const notices=['Artemis model review 1.0.0 — built with official npm @tumaet/apollon 5.3.1.','Source: https://github.com/ls1intum/Apollon (MIT).','All dependencies are bundled locally. Embedded Inter font: SIL Open Font License 1.1.','No native tokens or network access are required.',''];
+ const notices=['Artemis model review 1.0.0 — built with official npm @tumaet/apollon 5.5.1.','Source: https://github.com/ls1intum/Apollon (MIT).','All dependencies are bundled locally. Embedded Inter font: SIL Open Font License 1.1.','No native tokens or network access are required.',''];
  for(const name of [...packages].sort()) {
   const directory=`node_modules/${name}`;const pkg=JSON.parse(await readFile(`${directory}/package.json`,'utf8'));
   notices.push(`${name} ${pkg.version} — ${pkg.license??'see license file'}`);
@@ -23,7 +23,7 @@ await build({entryPoints:['src/viewer.mjs'],bundle:true,minify:true,format:'iife
 });
 await copyFile('src/index.html','dist/index.html');
 await copyFile('LICENSE','dist/LICENSE');
-const manifest={version:'1.0.0',apollonVersion:'5.3.1',files:{}};
+const manifest={version:'1.0.0',apollonVersion:'5.5.1',files:{}};
 for(const file of await readdir('dist')) if((await stat(`dist/${file}`)).isFile()) {
  const bytes=await readFile(`dist/${file}`);manifest.files[file]={bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};
 }

@@ -92,6 +92,6 @@ canvas.addEventListener('click',event=>{
   current.selectedReference=index.originalById.get(id)??id;
   updateSelection(false);notifySelection(id,index,window);
 });
-window.ArtemisModelReview=Object.freeze({isReady:true,version:'1.0.0',apollonVersion:'5.3.1',renderBase64});
+window.ArtemisModelReview=Object.freeze({isReady:true,version:'1.0.0',apollonVersion:'5.5.1',renderBase64});
 try {window.ArtemisModelBridge?.ready?.();} catch {}
-try {window.webkit?.messageHandlers?.modelReady?.postMessage({version:'1.0.0',apollonVersion:'5.3.1'});} catch {}
+try {window.webkit?.messageHandlers?.modelReady?.postMessage({version:'1.0.0',apollonVersion:'5.5.1'});} catch {}

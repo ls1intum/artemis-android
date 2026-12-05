@@ -1,6 +1,6 @@
 # Offline Artemis model review
 
-Version 1.0.0, bundled from the official npm release **@tumaet/apollon 5.3.1**. This is a local read-only canvas for native result review. Copy the complete `dist/` directory into a native app's bundled resources, preserving relative paths. Load `dist/index.html` in the app's local WebView. Do not ship `node_modules/`, test fixtures, or browser proof images.
+Version 1.0.0, bundled from the official npm release **@tumaet/apollon 5.5.1**. This is a local read-only canvas for native result review. Copy the complete `dist/` directory into a native app's bundled resources, preserving relative paths. Load `dist/index.html` in the app's local WebView. Do not ship `node_modules/`, test fixtures, or browser proof images.
 
 ## Native API
 
@@ -41,7 +41,7 @@ Optional lifecycle callbacks:
 
 | Event | Android | iOS |
 | --- | --- | --- |
-| Script ready | `ArtemisModelBridge.ready()` | `modelReady.postMessage({version:'1.0.0',apollonVersion:'5.3.1'})` |
+| Script ready | `ArtemisModelBridge.ready()` | `modelReady.postMessage({version:'1.0.0',apollonVersion:'5.5.1'})` |
 | Invalid model | `ArtemisModelBridge.renderError(message)` | `modelError.postMessage({message})` |
 
 The ready guard and render return value work without these optional handlers. Optional handler exceptions are swallowed; they cannot break the canvas.
@@ -69,7 +69,7 @@ npm test
 
 `package-lock.json` pins all transitive versions and the official Apollon registry integrity. Build/test require development-time npm/browser downloads on a clean machine. Runtime requires none. `npm run build` produces minified JS, CSS with embedded fonts, HTML, license notices and a SHA-256/byte manifest in `dist/`. Two consecutive builds produced identical manifests. The two-platform Playwright suite opens the actual `file:` index in Chromium and WebKit.
 
-The Apollon npm tarball is `https://registry.npmjs.org/@tumaet/apollon/-/apollon-5.3.1.tgz`, integrity `sha512-VaDNg2Ibs5JFMLV2AJIZoJV7SEJ8W01s9+pawCk9mxj5mCp6MaFlpjHMpPpODw/2B/KXNm7npKIMhS7qfB4Lvw==`.
+The Apollon npm tarball is `https://registry.npmjs.org/@tumaet/apollon/-/apollon-5.5.1.tgz`, integrity `sha512-+mt8nrWrQHSrjvHIr+1Chl5RASl09sJ3qjnKouJfSUZDCU08TIzO/xMyea7CZgMQ14CZceYDe1xCqnx8dlpUfg==`.
 
 ## Licenses and sources
 
@@ -79,4 +79,4 @@ Reference diagram fixtures came from the local read-only Apollon checkout's `sta
 
 ## Compatibility caveat
 
-The upstream deployment fixture contains relationship `2f98cc2d-5d0f-41c4-b18c-9a1db6920065` with `targetHandle:'right-top'` on a deployment interface. Apollon 5.3.1 exposes only cardinal handles on that interface, so the raw fixture draws 7/8 relationships. The original is retained as `fixtures/deployment-diagram-upstream.json`; the representative `deployment-diagram.json` uses the supported `right` handle and draws all 8. All IDs are identical. The viewer now validates component/deployment interface endpoints before constructing Apollon. Any explicit handle other than `top`, `right`, `bottom`, or `left` rejects the entire model with `{ok:false,error:...}`, an accessible unavailable state and existing `renderError`/`modelError` callbacks: “This model uses an unsupported connection handle and cannot be displayed completely.” Missing relationship endpoint IDs also fail validation. The unchanged original fixture has a browser regression test expecting that error. The viewer never guesses a handle, rewrites an identifier, or presents this known partial rendering as a complete diagram. Other diagram-specific handle combinations still follow the upstream renderer; the new explicit guard is scoped to four-way component/deployment interfaces.
+The upstream deployment fixture contains relationship `2f98cc2d-5d0f-41c4-b18c-9a1db6920065` with `targetHandle:'right-top'` on a deployment interface. Apollon 5.5.1 exposes only cardinal handles on that interface, so the raw fixture draws 7/8 relationships. The original is retained as `fixtures/deployment-diagram-upstream.json`; the representative `deployment-diagram.json` uses the supported `right` handle and draws all 8. All IDs are identical. The viewer now validates component/deployment interface endpoints before constructing Apollon. Any explicit handle other than `top`, `right`, `bottom`, or `left` rejects the entire model with `{ok:false,error:...}`, an accessible unavailable state and existing `renderError`/`modelError` callbacks: “This model uses an unsupported connection handle and cannot be displayed completely.” Missing relationship endpoint IDs also fail validation. The unchanged original fixture has a browser regression test expecting that error. The viewer never guesses a handle, rewrites an identifier, or presents this known partial rendering as a complete diagram. Other diagram-specific handle combinations still follow the upstream renderer; the new explicit guard is scoped to four-way component/deployment interfaces.

@@ -1,7 +1,7 @@
 {
   "name": "artemis-offline-model-review",
   "version": "1.0.0",
-  "description": "Offline read-only Apollon 5.3.1 model canvas for native result review",
+  "description": "Offline read-only Apollon 5.5.1 model canvas for native result review",
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test tests/core.test.mjs && playwright test",
@@ -13,16 +13,19 @@
   "license": "MIT",
   "type": "module",
   "dependencies": {
-    "@tumaet/apollon": "5.3.1",
-    "@xyflow/react": "12.11.1",
+    "@tumaet/apollon": "5.5.1",
+    "@xyflow/react": "12.12.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "y-protocols": "1.0.7",
-    "yjs": "13.6.30"
+    "yjs": "13.6.33"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
     "esbuild": "0.28.2"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "@xyflow/system": "0.0.84"
+  }
 }
