@@ -65,7 +65,6 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.communication_not
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKind
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
-import de.tum.informatics.www1.artemis.native_app.feature.push.unsubscribeFromNotifications
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -235,9 +234,7 @@ class MainActivity : AppCompatActivity(),
                             dismissButtonText = stringResource(id = R.string.deep_link_wrong_host_dialog_negative),
                             onPressPositiveButton = {
                                 lifecycleScope.launch {
-                                    unsubscribeFromNotifications(get(), get())
-                                    accountService.logout()
-
+                                    // Changing the server ends the session of the current server.
                                     val newUrl = request.link.scheme + "://" + request.link.host.orEmpty()
                                     serverConfigurationService.updateServerUrl(newUrl)
 
