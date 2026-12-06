@@ -9,7 +9,6 @@ import de.tum.informatics.www1.artemis.native_app.core.datastore.authToken
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
 import de.tum.informatics.www1.artemis.native_app.core.device.awaitInternetConnection
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
-import de.tum.informatics.www1.artemis.native_app.core.websocket.util.WebsocketCompressionUtil
 import io.ktor.http.URLBuilder
 import io.ktor.http.URLProtocol
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -20,7 +19,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.WhileSubscribed
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
@@ -30,7 +28,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.shareIn
@@ -214,30 +211,16 @@ class WebsocketProviderImpl(
     ): Flow<WebsocketProvider.WebsocketData<T>> {
         return session
             .transformLatest { currentSession ->
-                val flow: Flow<WebsocketProvider.WebsocketData<T>> = flow {
-                    emitAll(
-                        currentSession.subscribe(topic)
-                    )
-                }
-                    .onStart {
-                        Log.d(TAG, "subscribe! $topic")
-                        emit(WebsocketProvider.WebsocketData.Subscribe())
-                    }
-                    .onCompletion {
-                        Log.d(TAG, "unsubscribe! $topic")
-                    }
-                    .catch { e ->
-                        Log.e(TAG, "Subscription $topic reported error: ${e.localizedMessage}")
-                    }
-                    .map {
-                        val deserialized = WebsocketCompressionUtil.deserializeMessage(
-                            message = it,
-                            jsonConfig = jsonProvider.applicationJsonConfiguration,
-                            deserializer = deserializer
+                val flow: Flow<WebsocketProvider.WebsocketData<T>> = decodedSubscription(
+                    topic = topic,
+                    frames = flow {
+                        emitAll(
+                            currentSession.subscribe(topic)
                         )
-                        Log.d(TAG, "Received message: $deserialized")
-                        return@map WebsocketProvider.WebsocketData.Message(deserialized)
-                    }
+                    },
+                    json = jsonProvider.applicationJsonConfiguration,
+                    deserializer = deserializer
+                )
 
                 emitAll(
                     merge(

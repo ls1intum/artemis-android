@@ -55,6 +55,9 @@ class ConversationWebSocketUpdateUseCase(
                     listOf(dto.post.id ?: return)
                 )
             }
+
+            // The server sends NEW_MESSAGE only on the conversation membership topic, never for posts.
+            MetisCrudAction.NEW_MESSAGE -> Unit
         }
     }
 }
