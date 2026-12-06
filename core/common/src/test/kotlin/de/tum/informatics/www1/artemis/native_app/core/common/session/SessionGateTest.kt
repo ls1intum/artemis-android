@@ -27,6 +27,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -52,7 +53,13 @@ class SessionGateTest {
     // Registered out of order: the gate sorts them.
     private val environment = FakeEnvironment(SERVER_A, listOf(secondCleanup, firstCleanup), listOf(restoreHook))
 
-    private fun TestScope.now(): Instant = Instant.fromEpochMilliseconds(START_MILLIS + testScheduler.currentTime)
+    /**
+     * Moves the gate's clock without running its timers, to check the synchronous validity rules.
+     */
+    private var clockOffset: Duration = Duration.ZERO
+
+    private fun TestScope.now(): Instant =
+        Instant.fromEpochMilliseconds(START_MILLIS + testScheduler.currentTime) + clockOffset
 
     private fun TestScope.jwt(login: String, validFor: Duration = 30.days, variant: Int = 0): String =
         testJwt(login, now() + validFor, variant)
@@ -331,8 +338,8 @@ class SessionGateTest {
         val refreshed = gate.begin(SERVER_A, jwt("alice", validFor = 30.days, variant = 2), persistent = true)
 
         assertEquals(RetireResult.NOT_CURRENT, gate.retire(first.token, first.revision, RetireReason.EXPIRED))
-        // The timer of the first revision would have fired after one day.
-        advanceTimeBy(2.days)
+        // The timer of the first revision would have fired one hour before its expiry.
+        advanceTimeBy(7.days)
         runCurrent()
 
         assertEquals(refreshed, gate.awaitSnapshot())
@@ -340,13 +347,21 @@ class SessionGateTest {
     }
 
     @Test
-    fun `the expiry timer retires the revision it was scheduled for`() = runTest {
+    fun `a running session stays ready until one hour before its expiry`() = runTest {
         val gate = newGate()
         val session = gate.begin(SERVER_A, jwt("alice", validFor = 6.days), persistent = true)
 
-        advanceTimeBy(1.days - 1.seconds)
+        // Four days left: below the rule for stored credentials, but the running session is kept.
+        advanceTimeBy(2.days)
+        runCurrent()
         assertEquals(session, gate.awaitSnapshot())
 
+        advanceTimeBy(4.days - 1.hours - 1.seconds)
+        runCurrent()
+        assertEquals(session, gate.awaitSnapshot())
+        assertTrue(firstCleanup.calls.isEmpty())
+
+        // The timer fires at the cutoff.
         advanceTimeBy(2.seconds)
         runCurrent()
         assertTrue(gate.isLoggedOut())
@@ -354,16 +369,44 @@ class SessionGateTest {
     }
 
     @Test
-    fun `await snapshot never returns credentials that are about to expire`() = runTest {
+    fun `await snapshot checks the running cutoff synchronously`() = runTest {
         val gate = newGate()
         val session = gate.begin(SERVER_A, jwt("alice", validFor = 6.days), persistent = true)
-        // The timer has not run yet, the snapshot is checked synchronously.
-        testScheduler.advanceTimeBy(1.days + 1.seconds)
 
+        // The clock moves without the timer running.
+        clockOffset = 2.days
+        assertEquals(session, gate.awaitSnapshot())
+
+        clockOffset = 6.days - 1.hours
         assertNull(gate.awaitSnapshot())
         runCurrent()
         assertTrue(gate.isLoggedOut())
         assertEquals(session.token, firstCleanup.calls.single().token)
+    }
+
+    @Test
+    fun `credentials with less than five days left are not restored on startup`() = runTest {
+        val gate = newGate()
+        val session = gate.begin(SERVER_A, jwt("alice", validFor = 30.days), persistent = true)
+        clockOffset = 26.days
+        assertEquals(session, gate.awaitSnapshot())
+
+        val restarted = restartedGate()
+
+        assertTrue(restarted.isLoggedOut())
+        assertNull(credentialStore.read())
+        assertEquals(session.token, firstCleanup.calls.single().token)
+    }
+
+    @Test
+    fun `an upgrade with less than five days left does not restore the login`() = runTest {
+        credentialStore.persistentJwt = jwt("alice", validFor = 4.days)
+
+        val gate = newGate()
+
+        assertNull(gate.awaitSnapshot())
+        assertNull(credentialStore.read())
+        assertTrue(restoreHook.restored.isEmpty())
     }
 
     @Test

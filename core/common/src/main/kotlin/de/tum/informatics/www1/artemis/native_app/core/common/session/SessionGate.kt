@@ -28,6 +28,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
@@ -54,9 +55,14 @@ class SessionGate(
         private const val TAG = "SessionGate"
 
         /**
-         * Credentials that expire sooner are no longer used.
+         * Credentials that expire sooner are not admitted when they are stored or restored.
          */
         val MIN_REMAINING_VALIDITY: Duration = 5.days
+
+        /**
+         * An admitted session ends this long before its credentials expire.
+         */
+        val RUNNING_EXPIRY_TOLERANCE: Duration = 1.hours
     }
 
     private class Live(
@@ -176,14 +182,14 @@ class SessionGate(
     fun currentSnapshot(): SessionSnapshot? = live?.snapshot
 
     /**
-     * Waits until the gate is ready and returns the admitted session, or null when logged out. Credentials that are
-     * no longer valid are never returned, their session is retired instead.
+     * Waits until the gate is ready and returns the admitted session, or null when logged out. Credentials past the
+     * running cutoff (see [RUNNING_EXPIRY_TOLERANCE]) are never returned, their session is retired instead.
      */
     suspend fun awaitSnapshot(): SessionSnapshot? {
         start()
         readiness.first { it }
         val current = live ?: return null
-        if (!isValid(current.expiresAt)) {
+        if (!isStillRunning(current.expiresAt)) {
             scope.launch { retireQuietly(current.token, current.revision, RetireReason.EXPIRED) }
             return null
         }
@@ -635,14 +641,23 @@ class SessionGate(
         return if (isValid(decoded.expiresAt)) stored to decoded else null
     }
 
+    /**
+     * The rule for storing or restoring credentials.
+     */
     private fun isValid(expiresAt: Instant?): Boolean =
         expiresAt == null || expiresAt - clock.now() > MIN_REMAINING_VALIDITY
+
+    /**
+     * The rule for an admitted session, the same moment as the expiry timer.
+     */
+    private fun isStillRunning(expiresAt: Instant?): Boolean =
+        expiresAt == null || clock.now() < expiresAt - RUNNING_EXPIRY_TOLERANCE
 
     private fun scheduleExpiry(admitted: Live) {
         expiryJob?.cancel()
         val expiresAt = admitted.expiresAt ?: return
         expiryJob = scope.launch {
-            delay((expiresAt - MIN_REMAINING_VALIDITY) - clock.now())
+            delay((expiresAt - RUNNING_EXPIRY_TOLERANCE) - clock.now())
             retireQuietly(admitted.token, admitted.revision, RetireReason.EXPIRED)
         }
     }
