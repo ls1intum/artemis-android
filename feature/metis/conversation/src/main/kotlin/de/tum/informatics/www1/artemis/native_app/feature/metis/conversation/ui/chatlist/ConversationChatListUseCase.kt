@@ -417,6 +417,10 @@ class ConversationChatListUseCase(
             var currentPageNum = 0
 
             val loadedPosts = mutableListOf<StandalonePost>()
+            var firstPage = emptyList<StandalonePost>()
+
+            // Taken before the first request, so that posts arriving in the meantime are never considered deleted.
+            val deletionCandidates = metisStorageService.getServerSidePostSnapshots(host, metisContext)
 
             while (true) {
                 if (currentPageNum > maxPageNum) {
@@ -445,6 +449,9 @@ class ConversationChatListUseCase(
                 )) {
                     is NetworkResponse.Response -> {
                         loadedPosts += postResult.data
+                        if (currentPageNum == 0) {
+                            firstPage = postResult.data
+                        }
 
                         val reachedEndOfPagination = postResult.data.size < pageSize
 
@@ -458,10 +465,13 @@ class ConversationChatListUseCase(
                             )
 
                             // We have loaded all missing posts. Insert into db.
-                            metisStorageService.insertOrUpdatePostsAndRemoveDeletedPosts(
+                            // Deleted posts are detected using the first page only, as later pages may have shifted in the meantime.
+                            metisStorageService.insertOrUpdatePostsAndRemoveDeletedNewestPosts(
                                 host = host,
                                 metisContext = metisContext,
                                 posts = loadedPosts,
+                                firstPage = firstPage,
+                                deletionCandidates = deletionCandidates,
                                 removeAllOlderPosts = true
                             )
 
@@ -502,7 +512,7 @@ class ConversationChatListUseCase(
 
         // Start a coroutine for each page we have to request
         return coroutineScope {
-            val updatedPosts = (startPageNum until endPageNum)
+            val updatedPosts = (startPageNum..endPageNum)
                 .map { pageNum ->
                     async {
                         MetisRemoteMediator.loadPosts(
@@ -553,6 +563,13 @@ class ConversationChatListUseCase(
         pageNum: Int,
         clearPreviousPosts: Boolean
     ): NetworkResponse<Int> {
+        // Taken before the request, so that posts arriving in the meantime are never considered deleted.
+        val deletionCandidates = if (pageNum == 0) {
+            metisStorageService.getServerSidePostSnapshots(host, metisContext)
+        } else {
+            emptyList()
+        }
+
         val loadedPosts = when (val networkResponse =
             MetisRemoteMediator.loadPosts(
                 metisService = metisService,
@@ -567,7 +584,16 @@ class ConversationChatListUseCase(
             is NetworkResponse.Response -> networkResponse.data
         }
 
-        if (clearPreviousPosts) {
+        if (pageNum == 0) {
+            metisStorageService.insertOrUpdatePostsAndRemoveDeletedNewestPosts(
+                host = host,
+                metisContext = metisContext,
+                posts = loadedPosts,
+                firstPage = loadedPosts,
+                deletionCandidates = deletionCandidates,
+                removeAllOlderPosts = clearPreviousPosts
+            )
+        } else if (clearPreviousPosts) {
             metisStorageService.insertOrUpdatePostsAndRemoveDeletedPosts(
                 host = host,
                 metisContext = metisContext,
