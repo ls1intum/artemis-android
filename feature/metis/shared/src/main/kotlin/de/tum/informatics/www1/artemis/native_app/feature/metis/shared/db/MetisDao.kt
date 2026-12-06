@@ -16,6 +16,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.entiti
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.entities.StandalonePostTagEntity
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.entities.StandalonePostingEntity
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.pojo.PostPojo
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.pojo.StandalonePostSnapshot
 import kotlinx.coroutines.flow.Flow
 import kotlin.time.Instant
 
@@ -176,6 +177,35 @@ interface MetisDao {
         courseId: Long,
         conversationId: Long,
         threshold: Instant,
+        postingType: BasePostingEntity.PostingType = BasePostingEntity.PostingType.STANDALONE
+    )
+
+    /**
+     * Query the posts of the given context that are known to the server, i.e. that have a server side post id.
+     */
+    @Query("""
+        select mpc.client_post_id, mpc.server_post_id, p.creation_date
+        from metis_post_context mpc, postings p
+        where mpc.server_id = :host and mpc.course_id = :courseId and mpc.conversation_id = :conversationId
+            and mpc.type = :postingType and mpc.server_post_id is not null
+            and p.id = mpc.client_post_id
+    """)
+    suspend fun queryServerSidePostSnapshots(
+        host: String,
+        courseId: Long,
+        conversationId: Long,
+        postingType: BasePostingEntity.PostingType = BasePostingEntity.PostingType.STANDALONE
+    ): List<StandalonePostSnapshot>
+
+    @Query("""
+        delete from metis_post_context where metis_post_context.server_id = :host and metis_post_context.course_id = :courseId and metis_post_context.conversation_id = :conversationId
+            and metis_post_context.client_post_id = :clientPostId and metis_post_context.type = :postingType
+    """)
+    suspend fun deletePostInContext(
+        host: String,
+        courseId: Long,
+        conversationId: Long,
+        clientPostId: String,
         postingType: BasePostingEntity.PostingType = BasePostingEntity.PostingType.STANDALONE
     )
 

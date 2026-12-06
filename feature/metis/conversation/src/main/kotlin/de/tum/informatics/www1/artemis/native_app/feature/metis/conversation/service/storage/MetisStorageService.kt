@@ -7,6 +7,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.StandalonePost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.entities.BasePostingEntity
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.pojo.PostPojo
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.pojo.StandalonePostSnapshot
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -39,6 +40,31 @@ interface MetisStorageService {
         host: String,
         metisContext: MetisContext,
         posts: List<StandalonePost>,
+        removeAllOlderPosts: Boolean
+    )
+
+    /**
+     * Returns the standalone posts of the given context that are known to the server.
+     * Take this snapshot before requesting the first page and pass it to [insertOrUpdatePostsAndRemoveDeletedNewestPosts].
+     */
+    suspend fun getServerSidePostSnapshots(host: String, metisContext: MetisContext): List<StandalonePostSnapshot>
+
+    /**
+     * Inserts the posts into the db that do not exist yet, and updates the ones that already exist, matching by server id.
+     *
+     * Removes every post of [deletionCandidates] that is no longer returned by the server, judged by [firstPage] alone,
+     * the first page of the posts sorted by date in descending order: a candidate is removed if it is not contained in [firstPage]
+     * and it is newer than the oldest post in [firstPage]. If [firstPage] is empty, all candidates are removed.
+     * Posts that are not in [deletionCandidates], like posts that are not sent yet, are never removed by this check.
+     *
+     * If [removeAllOlderPosts] is set to true, all posts that are older than the oldest post in [posts] are also removed.
+     */
+    suspend fun insertOrUpdatePostsAndRemoveDeletedNewestPosts(
+        host: String,
+        metisContext: MetisContext,
+        posts: List<StandalonePost>,
+        firstPage: List<StandalonePost>,
+        deletionCandidates: List<StandalonePostSnapshot>,
         removeAllOlderPosts: Boolean
     )
 
