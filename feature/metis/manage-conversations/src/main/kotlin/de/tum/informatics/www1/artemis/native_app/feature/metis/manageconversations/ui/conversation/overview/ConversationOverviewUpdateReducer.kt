@@ -76,6 +76,8 @@ internal object ConversationOverviewUpdateReducer {
 
         val existingConversation = cachedConversations[conversationId]
             ?: return ConversationOverviewEffect.Ignore
+        // The server does not count unread messages for participants who muted the conversation.
+        if (existingConversation.isMuted) return ConversationOverviewEffect.Ignore
         return ConversationOverviewEffect.Put(
             existingConversation.withUnreadMessagesCount((existingConversation.unreadMessagesCount ?: 0) + 1)
         )

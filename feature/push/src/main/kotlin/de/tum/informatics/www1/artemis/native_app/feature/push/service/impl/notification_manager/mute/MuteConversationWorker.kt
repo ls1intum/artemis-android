@@ -3,11 +3,17 @@ package de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.not
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContext
+import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextImpl
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextProvider
-import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.authTokenOrEmptyString
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.toConversationActionWorkerResult
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.seconds
 
 class MuteConversationWorker(
     appContext: Context,
@@ -19,6 +25,8 @@ class MuteConversationWorker(
     companion object {
         const val KEY_COURSE_ID = "course_id"
         const val KEY_CONVERSATION_ID = "conversation_id"
+
+        private val LOGIN_TIMEOUT = 10.seconds
     }
 
     override suspend fun doWork(): Result {
@@ -30,16 +38,23 @@ class MuteConversationWorker(
                 return@withContext Result.failure()
             }
 
-            val artemisContext = artemisContextProvider.stateFlow.value
+            // In a process started for this work the login is restored asynchronously.
+            val artemisContext = withTimeoutOrNull(LOGIN_TIMEOUT) {
+                artemisContextProvider.stateFlow.filterIsInstance<ArtemisContext.LoggedIn>().first()
+            } ?: return@withContext if (artemisContextProvider.stateFlow.value is ArtemisContextImpl.Empty) {
+                Result.retry()
+            } else {
+                // The user is logged out, retrying would not help.
+                Result.failure()
+            }
+
             conversationService.markConversationMuted(
                 courseId = courseId,
                 conversationId = conversationId,
                 muted = true,
-                authToken = artemisContext.authTokenOrEmptyString,
+                authToken = artemisContext.authToken,
                 serverUrl = artemisContext.serverUrl
-            )
-
-            Result.success()
+            ).toConversationActionWorkerResult()
         }
     }
 }
