@@ -1,0 +1,187 @@
+package de.tum.informatics.www1.artemis.native_app.feature.push.notification_target
+
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.test.core.app.ApplicationProvider
+import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationParameters
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.GeneralArtemisNotification
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.GeneralNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationCategory
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationStatus
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationTargetGenerator
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.UnknownNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.CourseTarget
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.ExerciseTarget
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.LectureTarget
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.GeneralNotificationManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
+import org.junit.Test
+import org.junit.experimental.categories.Category
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import kotlin.test.assertEquals
+import kotlin.time.Clock
+
+/**
+ * A tap on a general notification opens the screen the notification is about, and unknown types are ignored.
+ */
+@Category(UnitTest::class)
+@RunWith(RobolectricTestRunner::class)
+class GeneralNotificationTargetTest {
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    private val courseId = 3L
+
+    private val tutorialGroupTypes = listOf(
+        GeneralNotificationType.TUTORIAL_GROUP_ASSIGNED_NOTIFICATION,
+        GeneralNotificationType.TUTORIAL_GROUP_UNASSIGNED_NOTIFICATION,
+        GeneralNotificationType.REGISTERED_TO_TUTORIAL_GROUP_NOTIFICATION,
+        GeneralNotificationType.DEREGISTERED_FROM_TUTORIAL_GROUP_NOTIFICATION,
+        GeneralNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION
+    )
+
+    private fun notification(
+        type: NotificationType,
+        parameters: CourseNotificationParameters = CourseNotificationParameters(),
+        category: NotificationCategory = NotificationCategory.GENERAL
+    ) = GeneralArtemisNotification(
+        version = 2,
+        courseNotificationDTO = CourseNotificationDTO(
+            notificationType = type,
+            notificationId = 1L,
+            courseId = courseId,
+            creationDate = Clock.System.now(),
+            category = category,
+            parameters = parameters,
+            status = NotificationStatus.UNSEEN
+        )
+    )
+
+    private fun assertOpens(expectedDeeplink: String, notification: GeneralArtemisNotification) {
+        val intent = shadowOf(NotificationTargetManager.buildOnClickIntent(context, notification)).savedIntent
+        assertEquals(Intent.ACTION_VIEW, intent.action)
+        assertEquals(Uri.parse(expectedDeeplink), intent.data)
+        assertEquals(context.packageName, intent.component?.packageName)
+        assertEquals(
+            "de.tum.informatics.www1.artemis.native_app.android.ui.MainActivity",
+            intent.component?.className
+        )
+    }
+
+    private fun postedNotificationCount(): Int {
+        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        return shadowOf(notificationManager).allNotifications.size
+    }
+
+    @Test
+    fun `attachment change of an exercise targets the exercise`() {
+        val target = NotificationTargetGenerator.generateTarget(
+            notification(
+                GeneralNotificationType.ATTACHMENT_CHANGED_NOTIFICATION,
+                CourseNotificationParameters(exerciseId = 7, lectureId = 9)
+            ).courseNotificationDTO
+        )
+
+        assertEquals(ExerciseTarget(exerciseId = 7, courseId = courseId), target)
+    }
+
+    @Test
+    fun `attachment change of a lecture targets the lecture`() {
+        val target = NotificationTargetGenerator.generateTarget(
+            notification(
+                GeneralNotificationType.ATTACHMENT_CHANGED_NOTIFICATION,
+                CourseNotificationParameters(lectureId = 9)
+            ).courseNotificationDTO
+        )
+
+        assertEquals(LectureTarget(courseId = courseId, lectureId = 9), target)
+    }
+
+    @Test
+    fun `attachment change without exercise and lecture targets the course`() {
+        val target = NotificationTargetGenerator.generateTarget(
+            notification(GeneralNotificationType.ATTACHMENT_CHANGED_NOTIFICATION).courseNotificationDTO
+        )
+
+        assertEquals(CourseTarget(courseId = courseId), target)
+    }
+
+    @Test
+    fun `tutorial group notifications target the course`() {
+        tutorialGroupTypes.forEach { type ->
+            val target = NotificationTargetGenerator.generateTarget(notification(type).courseNotificationDTO)
+
+            assertEquals(CourseTarget(courseId = courseId), target, type.name)
+        }
+    }
+
+    @Test
+    fun `tap on an exercise notification opens the exercise in the app`() {
+        assertOpens(
+            "artemis://courses/3/exercises/7",
+            notification(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION, CourseNotificationParameters(exerciseId = 7))
+        )
+    }
+
+    @Test
+    fun `tap on a quiz start notification opens the quiz participation in the app`() {
+        assertOpens(
+            "artemis://quiz_participation/3/7",
+            notification(GeneralNotificationType.QUIZ_EXERCISE_STARTED_NOTIFICATION, CourseNotificationParameters(exerciseId = 7))
+        )
+    }
+
+    @Test
+    fun `tap on an attachment change of a lecture opens the lecture in the app`() {
+        assertOpens(
+            "artemis://courses/3/lectures/9",
+            notification(GeneralNotificationType.ATTACHMENT_CHANGED_NOTIFICATION, CourseNotificationParameters(lectureId = 9))
+        )
+    }
+
+    @Test
+    fun `tap on a tutorial group notification opens the course in the app`() {
+        assertOpens(
+            "artemis://courses/3",
+            notification(GeneralNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION)
+        )
+    }
+
+    @Test
+    fun `tap on a communication notification opens the post in the app`() {
+        assertOpens(
+            "artemis://courses/3/463/51",
+            notification(
+                StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION,
+                CourseNotificationParameters(postId = 51, channelId = 463),
+                NotificationCategory.COMMUNICATION
+            )
+        )
+    }
+
+    @Test
+    fun `general notification of an unknown type is not shown`() {
+        GeneralNotificationManager(context).popGeneralNotification(
+            notification(UnknownNotificationType)
+        )
+
+        assertEquals(0, postedNotificationCount())
+    }
+
+    @Test
+    fun `general notification of a known type is shown`() {
+        GeneralNotificationManager(context).popGeneralNotification(
+            notification(GeneralNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION)
+        )
+
+        assertEquals(1, postedNotificationCount())
+    }
+}
