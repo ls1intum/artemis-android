@@ -21,8 +21,12 @@ internal class GeneralNotificationManager(private val context: Context) : BaseNo
     fun popGeneralNotification(
         artemisNotification: ArtemisNotification<GeneralNotificationType>
     ) {
+        // Types unknown to this app version (e.g. added on a newer server) cannot be shown
+        val notificationType = artemisNotification.courseNotificationDTO.notificationType as? GeneralNotificationType
+            ?: return
+
         // If the notification type is not displayable, we do not show it
-        if ((artemisNotification.courseNotificationDTO.notificationType as? GeneralNotificationType)?.isDisplayable() == false) {
+        if (!notificationType.isDisplayable()) {
             return
         }
 
@@ -30,7 +34,7 @@ internal class GeneralNotificationManager(private val context: Context) : BaseNo
 
         val notificationContent = ArtemisNotificationBuilder.generateNotificationContent(
             context,
-            artemisNotification.courseNotificationDTO.notificationType as GeneralNotificationType,
+            notificationType,
             placeholders
         )
 
