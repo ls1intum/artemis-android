@@ -17,8 +17,20 @@ interface PushNotificationJobService {
     suspend fun cancelPendingUploadPushNotificationDeviceConfigurationToServer()
 
     /**
-     * Schedule a task that will tell the server that the user with the specified auth token no longer wants to receive
-     * push notifications.
+     * Schedules a task that tells the server that the user with [authToken] no longer wants to receive push
+     * notifications on [firebaseToken]. Each operation is unique work of its own.
+     * Returns once the work has been enqueued.
      */
-    suspend fun scheduleUnsubscribeFromNotifications(firebaseToken: String)
+    suspend fun scheduleUnsubscribeFromNotifications(
+        serverUrl: String,
+        loginName: String,
+        authToken: String,
+        firebaseToken: String,
+        operationId: String
+    )
+
+    /**
+     * Cancels the pending work of notification actions (reply, mark as read, mute).
+     */
+    suspend fun cancelNotificationActionWork()
 }

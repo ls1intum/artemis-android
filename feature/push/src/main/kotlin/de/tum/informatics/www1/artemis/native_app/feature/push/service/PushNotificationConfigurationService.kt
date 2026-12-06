@@ -37,5 +37,10 @@ interface PushNotificationConfigurationService {
 
     suspend fun storeAESKey(key: SecretKey)
 
+    /**
+     * Deletes the AES key, notifications encrypted with it can no longer be read.
+     */
+    suspend fun deleteAESKey()
+
     suspend fun storeFirebaseToken(token: String?)
 }

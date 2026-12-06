@@ -32,6 +32,41 @@ interface MetisDao {
     )
     suspend fun clearAll(serverId: String)
 
+    @Query("delete from reactions")
+    suspend fun deleteAllReactions()
+
+    @Query("delete from post_tags")
+    suspend fun deleteAllTags()
+
+    @Query("delete from answer_postings")
+    suspend fun deleteAllAnswerPostings()
+
+    @Query("delete from standalone_postings")
+    suspend fun deleteAllStandalonePostings()
+
+    @Query("delete from metis_post_context")
+    suspend fun deleteAllPostContexts()
+
+    @Query("delete from postings")
+    suspend fun deleteAllPostings()
+
+    @Query("delete from users")
+    suspend fun deleteAllUsers()
+
+    /**
+     * Deletes all stored communication data of all servers, e.g. when the session ends.
+     */
+    @Transaction
+    suspend fun deleteAll() {
+        deleteAllReactions()
+        deleteAllTags()
+        deleteAllAnswerPostings()
+        deleteAllStandalonePostings()
+        deleteAllPostContexts()
+        deleteAllPostings()
+        deleteAllUsers()
+    }
+
     /**
      * Query the client side post id for the given server side post id.
      * Returns null if the given post is not yet stored.
