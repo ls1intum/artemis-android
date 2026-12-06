@@ -88,7 +88,11 @@ class FakeCleanup(
     private val credentialStore: () -> SessionCredentialStore? = { null }
 ) : SessionEndCleanup {
 
-    data class Call(val token: SessionToken, val authToken: String?, val credentialsAtCall: StoredCredentials?)
+    data class Call(
+        val token: SessionToken,
+        val authToken: String?,
+        val credentialsAtCall: StoredCredentials?
+    )
 
     val calls = mutableListOf<Call>()
     var purges = 0
