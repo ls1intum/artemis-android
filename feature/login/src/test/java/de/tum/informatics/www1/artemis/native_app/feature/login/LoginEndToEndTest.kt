@@ -21,7 +21,9 @@ import de.tum.informatics.www1.artemis.native_app.feature.login.test.adminPasswo
 import de.tum.informatics.www1.artemis.native_app.feature.login.test.adminUsername
 import de.tum.informatics.www1.artemis.native_app.feature.login.test.user1Password
 import de.tum.informatics.www1.artemis.native_app.feature.login.test.user1Username
+import de.tum.informatics.www1.artemis.native_app.feature.push.PushCommunicationDatabaseProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.pushModule
+import io.mockk.mockk
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Before
 import org.junit.Rule
@@ -29,6 +31,7 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.koin.android.ext.koin.androidContext
+import org.koin.dsl.module
 import org.koin.test.KoinTest
 import org.koin.test.KoinTestRule
 import org.koin.test.get
@@ -50,6 +53,9 @@ class LoginEndToEndTest : KoinTest {
         androidContext(InstrumentationRegistry.getInstrumentation().context)
         modules(coreTestModules)
         modules(loginModule, pushModule)
+        modules(module {
+            single<PushCommunicationDatabaseProvider> { mockk(relaxed = true) }
+        })
     }
 
     @Before

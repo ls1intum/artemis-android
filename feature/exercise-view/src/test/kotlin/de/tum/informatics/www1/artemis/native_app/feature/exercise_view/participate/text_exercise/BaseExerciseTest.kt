@@ -18,9 +18,12 @@ import de.tum.informatics.www1.artemis.native_app.feature.login.test.getAdminAcc
 import de.tum.informatics.www1.artemis.native_app.feature.login.test.performTestLogin
 import de.tum.informatics.www1.artemis.native_app.feature.login.test.testLoginModule
 import de.tum.informatics.www1.artemis.native_app.feature.metis.communicationModule
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.MetisDatabaseProvider
+import de.tum.informatics.www1.artemis.native_app.feature.metistest.MetisDatabaseProviderMock
 import org.junit.Before
 import org.junit.Rule
 import org.koin.android.ext.koin.androidContext
+import org.koin.dsl.module
 import org.koin.test.KoinTestRule
 import org.robolectric.shadows.ShadowLog
 
@@ -32,6 +35,9 @@ abstract class BaseExerciseTest : BaseComposeTest() {
 
         modules(coreTestModules)
         modules(loginModule, exerciseModule, communicationModule, testLoginModule, testWebsocketModule)
+        modules(module {
+            single<MetisDatabaseProvider> { MetisDatabaseProviderMock(androidContext()) }
+        })
     }
 
     protected lateinit var accessToken: String
