@@ -6,7 +6,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -124,9 +123,9 @@ class LectureMediaActivity : ComponentActivity() {
                 val browser = remember {
                     object : LinkOpener {
                         override fun openLink(url: String) {
-                            CustomTabsIntent.Builder()
-                                .build()
-                                .launchUrl(this@LectureMediaActivity, url.toUri())
+                            if (!ExternalLinkLauncher.open(this@LectureMediaActivity, url.toUri())) {
+                                ExternalLinkLauncher.showLinkCannotBeOpened(this@LectureMediaActivity)
+                            }
                         }
                     }
                 }

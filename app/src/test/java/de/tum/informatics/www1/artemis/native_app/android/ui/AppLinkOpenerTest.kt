@@ -91,6 +91,37 @@ class AppLinkOpenerTest {
         assertTrue(controller.currentDestination?.route.orEmpty().startsWith("media/"))
         assertEquals("2", controller.currentBackStackEntry?.arguments?.getString("courseId"))
     }
+
+    @Test
+    fun messageLinkWithUnsupportedSchemeShowsAToastInsteadOfCrashing() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val opener = AppLinkOpener(context, NavHostController(context))
+
+        val result = runCatching { opener.openLink("foo:bar") }
+
+        assertTrue(result.isSuccess)
+        assertNull(org.robolectric.Shadows.shadowOf(context as Application).nextStartedActivity)
+        assertEquals(
+            context.getString(de.tum.informatics.www1.artemis.native_app.core.ui.R.string.link_cannot_be_opened),
+            ShadowToast.getTextOfLatestToast()
+        )
+    }
+
+    @Test
+    fun artemisLinkResolvesToThisAppThroughTheRealManifest() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val shadowApplication = org.robolectric.Shadows.shadowOf(context as Application)
+        shadowApplication.checkActivities(true)
+        val opener = AppLinkOpener(context, NavHostController(context))
+
+        opener.openLink("artemis://courses/1/exercises/2")
+
+        val intent = shadowApplication.nextStartedActivity
+        assertNotNull(intent)
+        assertEquals(context.packageName, intent.`package`)
+        assertEquals("artemis://courses/1/exercises/2", intent.dataString)
+        assertNull(ShadowToast.getTextOfLatestToast())
+    }
 }
 
 // Robolectric instantiates manifest receivers before Application.onCreate. They are unrelated

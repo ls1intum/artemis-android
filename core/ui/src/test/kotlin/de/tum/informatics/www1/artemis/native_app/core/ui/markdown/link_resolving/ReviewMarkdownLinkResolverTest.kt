@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.provider.Browser
 import android.view.View
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.test.core.app.ApplicationProvider
 import com.sun.net.httpserver.HttpServer
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
@@ -45,9 +46,10 @@ class ReviewMarkdownLinkResolverTest {
         resolver.resolve(View(context), "/api/core/files/report.pdf")
         assertNull(shadowOf(context).nextStartedActivity)
         assertEquals("https://artemis.example/api/core/files/report.pdf", pending)
-        openReviewBrowser(context, pending!!)
+        assertTrue(openReviewBrowser(context, pending!!))
         val intent = shadowOf(context).nextStartedActivity
         assertEquals(pending, intent.dataString)
+        assertEquals(CustomTabsIntent.SHOW_PAGE_TITLE, intent.getIntExtra(CustomTabsIntent.EXTRA_TITLE_VISIBILITY_STATE, -1))
         assertFalse(intent.hasExtra(Browser.EXTRA_HEADERS))
         assertFalse(intent.extras.toString().contains("jwt="))
     }
@@ -59,5 +61,17 @@ class ReviewMarkdownLinkResolverTest {
         resolver.resolve(View(context), "https://user:password@foreign.example/file.pdf")
         assertEquals(2, unsupported)
         assertNull(shadowOf(context).nextStartedActivity)
+    }
+
+    @Test fun `the review browser opens only http and https links and reports a missing browser`() {
+        assertFalse(openReviewBrowser(context, "mailto:someone@example.com"))
+        assertFalse(openReviewBrowser(context, "artemis://courses/1"))
+        assertNull(shadowOf(context).nextStartedActivity)
+
+        shadowOf(context).checkActivities(true)
+        var unsupported = 0
+        val resolver = ReviewMarkdownLinkResolver("https://artemis.example", { fail("Foreign resources do not use protected handoff") }, { unsupported++ })
+        resolver.resolve(View(context), "https://foreign.example/feedback.pdf")
+        assertEquals(1, unsupported)
     }
 }
