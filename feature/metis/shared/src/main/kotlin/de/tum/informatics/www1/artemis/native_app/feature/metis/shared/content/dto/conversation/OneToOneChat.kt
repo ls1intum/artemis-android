@@ -24,8 +24,12 @@ data class OneToOneChat(
 ) : Conversation() {
     override val typeAsString: String = "oneToOneChat"
 
-    val partner: ConversationUser
-        get() = members.first { !it.isRequestingUser }
+    /**
+     * The other participant of this chat, or null if the members do not contain one (e.g. a
+     * conversation DTO sent without members). Never falls back to the requesting user.
+     */
+    val partner: ConversationUser?
+        get() = members.firstOrNull { !it.isRequestingUser }
 
     override fun withUnreadMessagesCount(unreadMessagesCount: Long): Conversation =
         copy(unreadMessagesCount = unreadMessagesCount)
