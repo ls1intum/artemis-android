@@ -168,6 +168,34 @@ class ConversationOverviewUpdateReducerTest {
     }
 
     @Test
+    fun `a new message in a hidden muted conversation does not change the unread count`() {
+        val mutedCache = mapOf(conversationId to cachedConversation.copy(isMuted = true))
+        for (update in listOf(membershipUpdate(MetisCrudAction.NEW_MESSAGE), postUpdate(MetisCrudAction.CREATE))) {
+            val effect = ConversationOverviewUpdateReducer.effectOf(
+                update = update,
+                cachedConversations = mutedCache,
+                isConversationVisible = notVisible
+            )
+
+            assertEquals(ConversationOverviewEffect.Ignore, effect)
+        }
+    }
+
+    @Test
+    fun `a new message in a visible muted conversation marks it as read`() {
+        val mutedCache = mapOf(conversationId to cachedConversation.copy(isMuted = true))
+        for (update in listOf(membershipUpdate(MetisCrudAction.NEW_MESSAGE), postUpdate(MetisCrudAction.CREATE))) {
+            val effect = ConversationOverviewUpdateReducer.effectOf(
+                update = update,
+                cachedConversations = mutedCache,
+                isConversationVisible = visible
+            )
+
+            assertEquals(ConversationOverviewEffect.MarkRead(conversationId), effect)
+        }
+    }
+
+    @Test
     fun `post updates other than CREATE are ignored, so a reply is not counted twice`() {
         for (action in listOf(MetisCrudAction.UPDATE, MetisCrudAction.DELETE, MetisCrudAction.NEW_MESSAGE)) {
             val effect = ConversationOverviewUpdateReducer.effectOf(
