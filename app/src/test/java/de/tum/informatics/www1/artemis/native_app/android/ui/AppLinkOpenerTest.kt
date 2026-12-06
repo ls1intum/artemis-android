@@ -106,6 +106,7 @@ class NavigationBoundaryTestApplication : Application() {
                         object :
                             de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager {
                             override suspend fun popNotification(
+                                token: de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken,
                                 artemisNotification:
                                     de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ArtemisNotification<
                                         de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
@@ -118,6 +119,7 @@ class NavigationBoundaryTestApplication : Application() {
                             ) = false
 
                             override suspend fun addSelfMessage(
+                                token: de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken,
                                 key: de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKey,
                                 notificationId: Int,
                                 authorId: String,
@@ -128,6 +130,7 @@ class NavigationBoundaryTestApplication : Application() {
                             ) = Unit
 
                             override suspend fun repopNotification(
+                                token: de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken,
                                 key: de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKey
                             ) = Unit
 
@@ -146,6 +149,7 @@ class NavigationBoundaryTestApplication : Application() {
                             override suspend fun deleteCourseCommunications(courseId: Long) = Unit
 
                             override fun onNotificationTapped(
+                                token: de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken,
                                 tap: de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap.Tap
                             ) = Unit
                         }

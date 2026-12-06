@@ -6,9 +6,11 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.WorkerParameters
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionSnapshot
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.data.onSuccess
-import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ArtemisNotificationManager
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.R
@@ -42,15 +44,21 @@ class SendConversationPostWorker(
     private val metisStorageService: MetisStorageService,
     private val metisService: MetisService,
     private val serverConfigurationService: ServerConfigurationService,
-    private val accountService: AccountService,
-    private val conversationService: ConversationService
-) : BaseCreatePostWorker(appContext, params) {
+    private val conversationService: ConversationService,
+    sessionGate: SessionGate
+) : BaseCreatePostWorker(appContext, params, sessionGate) {
 
     companion object {
         private const val TAG = "ReplyWorker"
     }
 
+    /**
+     * The session that scheduled the work ended, no further request may be sent with its credentials.
+     */
+    private class SessionEndedException : Exception()
+
     override suspend fun doWork(
+        session: SessionSnapshot,
         courseId: Long,
         conversationId: Long,
         clientSidePostId: String,
@@ -63,67 +71,110 @@ class SendConversationPostWorker(
 
         val getErrorReturnType: suspend () -> Result = if (runAttemptCount > 5) {
             {
-                popFailureNotification(postType, content)
+                popFailureNotification(session.token, postType, content)
                 Result.failure()
             }
         } else {
             { Result.retry() }
         }
 
-        return when (val authData = accountService.authenticationData.first()) {
-            is AccountService.AuthenticationData.LoggedIn -> {
-                val serverUrl = serverConfigurationService.serverUrl.first()
-                val host = serverConfigurationService.host.first()
-                val metisContext = MetisContext.Conversation(courseId, conversationId)
+        // The upload uses the credentials of the session that scheduled the work, the result is only stored for it.
+        val serverUrl = session.token.serverUrl
+        val host = serverConfigurationService.host.first()
+        val metisContext = MetisContext.Conversation(courseId, conversationId)
 
-                when (postType) {
-                    PostType.POST -> {
-                        uploadPost(
-                            courseId = courseId,
-                            conversationId = conversationId,
-                            content = content,
-                            forwardedSourcePostList = forwardedSourcePostList,
-                            serverUrl = serverUrl,
-                            authToken = authData.authToken
-                        ).onSuccess { post ->
-                            metisStorageService.upgradeClientSidePost(
-                                host = host,
-                                metisContext = metisContext,
-                                clientSidePostId = clientSidePostId,
-                                post = post
-                            )
-                        }
-                    }
-
-                    PostType.ANSWER_POST -> {
-                        // Must not be null!
-                        if (parentPostId == null) return Result.failure()
-
-                        uploadAnswerPost(
-                            courseId = courseId,
-                            conversationId = conversationId,
-                            postId = parentPostId,
-                            content = content,
-                            forwardedSourcePostList = forwardedSourcePostList,
-                            serverUrl = serverUrl,
-                            authToken = authData.authToken
-                        ).onSuccess { post ->
-                            metisStorageService.upgradeClientSideAnswerPost(
-                                host = host,
-                                metisContext = metisContext,
-                                clientSidePostId = clientSidePostId,
-                                post = post
-                            )
-                        }
-                    }
-                }.map(mapSuccess = { Result.success() }, mapFailure = { getErrorReturnType() })
-            }
-
-            AccountService.AuthenticationData.NotLoggedIn -> getErrorReturnType()
+        return try {
+            uploadAndStore(
+                session = session,
+                courseId = courseId,
+                conversationId = conversationId,
+                clientSidePostId = clientSidePostId,
+                content = content,
+                postType = postType,
+                forwardedSourcePostList = forwardedSourcePostList,
+                parentPostId = parentPostId,
+                serverUrl = serverUrl,
+                host = host,
+                metisContext = metisContext,
+                getErrorReturnType = getErrorReturnType
+            )
+        } catch (e: SessionEndedException) {
+            Log.d(TAG, "The session ended before the post was sent. ClientSidePostId=$clientSidePostId")
+            Result.failure()
         }
     }
 
+    private suspend fun uploadAndStore(
+        session: SessionSnapshot,
+        courseId: Long,
+        conversationId: Long,
+        clientSidePostId: String,
+        content: String,
+        postType: PostType,
+        forwardedSourcePostList: List<ForwardedSourcePostContent>,
+        parentPostId: Long?,
+        serverUrl: String,
+        host: String,
+        metisContext: MetisContext.Conversation,
+        getErrorReturnType: suspend () -> Result
+    ): Result {
+        return when (postType) {
+            PostType.POST -> {
+                uploadPost(
+                    token = session.token,
+                    courseId = courseId,
+                    conversationId = conversationId,
+                    content = content,
+                    forwardedSourcePostList = forwardedSourcePostList,
+                    serverUrl = serverUrl,
+                    authToken = session.authToken
+                ).onSuccess { post ->
+                    metisStorageService.upgradeClientSidePost(
+                        token = session.token,
+                        host = host,
+                        metisContext = metisContext,
+                        clientSidePostId = clientSidePostId,
+                        post = post
+                    )
+                }
+            }
+
+            PostType.ANSWER_POST -> {
+                // Must not be null!
+                if (parentPostId == null) return Result.failure()
+
+                uploadAnswerPost(
+                    token = session.token,
+                    courseId = courseId,
+                    conversationId = conversationId,
+                    postId = parentPostId,
+                    content = content,
+                    forwardedSourcePostList = forwardedSourcePostList,
+                    serverUrl = serverUrl,
+                    authToken = session.authToken
+                ).onSuccess { post ->
+                    metisStorageService.upgradeClientSideAnswerPost(
+                        token = session.token,
+                        host = host,
+                        metisContext = metisContext,
+                        clientSidePostId = clientSidePostId,
+                        post = post
+                    )
+                }
+            }
+        }.map(mapSuccess = { Result.success() }, mapFailure = { getErrorReturnType() })
+    }
+
+    /**
+     * Checked right before every request: the session may have ended since the work was validated.
+     * @throws SessionEndedException if the session of [token] is no longer current.
+     */
+    private fun ensureCurrent(token: SessionToken) {
+        if (!sessionGate.isCurrent(token)) throw SessionEndedException()
+    }
+
     private suspend fun uploadPost(
+        token: SessionToken,
         courseId: Long,
         conversationId: Long,
         content: String,
@@ -132,11 +183,13 @@ class SendConversationPostWorker(
         authToken: String
     ): NetworkResponse<StandalonePost> {
         return loadConversation(
+            token = token,
             courseId = courseId,
             conversationId = conversationId,
             authToken = authToken,
             serverUrl = serverUrl
         ).then { conversation ->
+            ensureCurrent(token)
             metisModificationService.createPost(
                 context = MetisContext.Conversation(courseId, conversationId),
                 post = StandalonePost(
@@ -154,6 +207,7 @@ class SendConversationPostWorker(
             ).onSuccess {
                 if (forwardedSourcePostList.isNotEmpty()) {
                     createForwardedMessages(
+                        token = token,
                         destinationPost = it,
                         forwardedSourcePostList = forwardedSourcePostList,
                         destinationType = PostingType.POST,
@@ -167,6 +221,7 @@ class SendConversationPostWorker(
     }
 
     private suspend fun uploadAnswerPost(
+        token: SessionToken,
         courseId: Long,
         conversationId: Long,
         postId: Long,
@@ -176,11 +231,13 @@ class SendConversationPostWorker(
         authToken: String
     ): NetworkResponse<AnswerPost> {
         return loadConversation(
+            token = token,
             courseId = courseId,
             conversationId = conversationId,
             authToken = authToken,
             serverUrl = serverUrl
         ).then { conversation ->
+            ensureCurrent(token)
             metisModificationService.createAnswerPost(
                 context = MetisContext.Conversation(courseId, conversationId),
                 post = AnswerPost(
@@ -197,6 +254,7 @@ class SendConversationPostWorker(
             ).onSuccess {
                 if (forwardedSourcePostList.isNotEmpty()) {
                     createForwardedMessages(
+                        token = token,
                         destinationPost = it,
                         forwardedSourcePostList = forwardedSourcePostList,
                         destinationType = PostingType.ANSWER,
@@ -210,20 +268,25 @@ class SendConversationPostWorker(
     }
 
     private suspend fun loadConversation(
+        token: SessionToken,
         courseId: Long,
         conversationId: Long,
         authToken: String,
         serverUrl: String
-    ): NetworkResponse<Conversation> =
-        conversationService.getConversation(
+    ): NetworkResponse<Conversation> {
+        ensureCurrent(token)
+        return conversationService.getConversation(
             courseId = courseId,
             conversationId = conversationId,
             authToken = authToken,
             serverUrl = serverUrl
         )
+    }
 
-    private suspend fun popFailureNotification(type: PostType, content: String) {
-        val id = ArtemisNotificationManager.getNextNotificationId(applicationContext)
+    /**
+     * The notification shows the content of the post, so it is only posted while the session of [token] is current.
+     */
+    private suspend fun popFailureNotification(token: SessionToken, type: PostType, content: String) {
 
         val title = when (type) {
             PostType.POST -> R.string.push_notification_send_post_failed_title
@@ -251,16 +314,20 @@ class SendConversationPostWorker(
                 .setAutoCancel(true)
                 .build()
 
-        try {
-            NotificationManagerCompat
-                .from(applicationContext)
-                .notify(id, notification)
-        } catch (e: SecurityException) {
-            Log.e(TAG, "Could not push reply notification due to missing permission")
+        sessionGate.commitIfCurrent(token) {
+            val id = ArtemisNotificationManager.getNextNotificationId(applicationContext)
+            try {
+                NotificationManagerCompat
+                    .from(applicationContext)
+                    .notify(id, notification)
+            } catch (e: SecurityException) {
+                Log.e(TAG, "Could not push reply notification due to missing permission")
+            }
         }
     }
 
     private suspend fun createForwardedMessages(
+        token: SessionToken,
         destinationPost: IBasePost,
         forwardedSourcePostList: List<ForwardedSourcePostContent>,
         destinationType: PostingType,
@@ -278,6 +345,7 @@ class SendConversationPostWorker(
                 content = destinationPost.content
             )
 
+            ensureCurrent(token)
             metisService.createForwardedMessage(
                 metisContext = metisContext,
                 forwardedMessage = forwardedMessage,

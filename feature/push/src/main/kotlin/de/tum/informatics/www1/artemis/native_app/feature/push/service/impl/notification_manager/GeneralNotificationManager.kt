@@ -3,6 +3,8 @@ package de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.not
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ArtemisNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.ArtemisNotificationBuilder
 import de.tum.informatics.www1.artemis.native_app.feature.push.R
@@ -11,14 +13,18 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.getNotificationPlaceholders
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.isDisplayable
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
-import kotlinx.coroutines.runBlocking
 
-internal class GeneralNotificationManager(private val context: Context) : BaseNotificationManager {
+internal class GeneralNotificationManager(
+    private val context: Context,
+    private val sessionGate: SessionGate
+) : BaseNotificationManager {
 
     /**
-     * Pop a notification based on the decrypted payload received from the server.
+     * Pop a notification based on the decrypted payload received from the server, only while the session of [token]
+     * is current.
      */
-    fun popGeneralNotification(
+    suspend fun popGeneralNotification(
+        token: SessionToken,
         artemisNotification: ArtemisNotification<GeneralNotificationType>
     ) {
         // If the notification type is not displayable, we do not show it
@@ -40,13 +46,13 @@ internal class GeneralNotificationManager(private val context: Context) : BaseNo
                 setContentText(notificationContent.body)
 
                 setSmallIcon(R.drawable.push_notification_icon)
-                setContentIntent(NotificationTargetManager.buildOnClickIntent(context, artemisNotification))
+                setContentIntent(NotificationTargetManager.buildOnClickIntent(context, token, artemisNotification))
                 setAutoCancel(true)
             }
             .build()
 
-        val notificationId = runBlocking { ArtemisNotificationManager.getNextNotificationId(context) }
-
-        popNotification(context, notification, notificationId)
+        sessionGate.commitIfCurrent(token) {
+            popNotification(context, notification, ArtemisNotificationManager.getNextNotificationId(context))
+        }
     }
 }

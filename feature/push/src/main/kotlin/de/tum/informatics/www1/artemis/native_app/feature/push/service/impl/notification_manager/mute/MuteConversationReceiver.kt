@@ -5,8 +5,11 @@ import android.content.Intent
 import androidx.work.Constraints
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.Data
 import androidx.work.WorkManager
-import androidx.work.workDataOf
+import androidx.work.await
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionWork.putSessionToken
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisContext
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationEntity
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.BaseCommunicationNotificationReceiver
@@ -14,6 +17,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 class MuteConversationReceiver : BaseCommunicationNotificationReceiver() {
 
     override suspend fun onReceive(
+        token: SessionToken,
         communicationEntity: PushCommunicationEntity,
         context: Context,
         intent: Intent
@@ -25,28 +29,31 @@ class MuteConversationReceiver : BaseCommunicationNotificationReceiver() {
         )
         if (isCurrent) {
             enqueueMuteConversationWorker(
+                token = token,
                 metisContext = communicationEntity.target.metisContext,
                 context = context
             )
         }
     }
 
-    private fun enqueueMuteConversationWorker(
+    private suspend fun enqueueMuteConversationWorker(
+        token: SessionToken,
         metisContext: MetisContext.Conversation,
         context: Context
     ) {
         val muteWorkRequest = OneTimeWorkRequestBuilder<MuteConversationWorker>()
             .setInputData(
-                workDataOf(
-                    MuteConversationWorker.KEY_COURSE_ID to metisContext.courseId,
-                    MuteConversationWorker.KEY_CONVERSATION_ID to metisContext.conversationId
-                )
+                Data.Builder()
+                    .putSessionToken(token)
+                    .putLong(MuteConversationWorker.KEY_COURSE_ID, metisContext.courseId)
+                    .putLong(MuteConversationWorker.KEY_CONVERSATION_ID, metisContext.conversationId)
+                    .build()
             )
             .setConstraints(
                 Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
             )
             .build()
 
-        WorkManager.getInstance(context).enqueue(muteWorkRequest)
+        WorkManager.getInstance(context).enqueue(muteWorkRequest).await()
     }
 }

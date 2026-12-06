@@ -17,6 +17,7 @@ class MetisStorageServiceTestLiveCreation : MetisStorageBaseTest() {
     fun testInsertLiveCreatedPostWithExistingPost() = runTest {
         // GIVEN: A base post already exists
         sut.insertOrUpdatePosts(
+            token = token,
             host = host,
             metisContext = metisContext,
             posts = listOf(basePost),
@@ -24,6 +25,7 @@ class MetisStorageServiceTestLiveCreation : MetisStorageBaseTest() {
 
         // WHEN: Inserting a live-created post with the same id into the same conversation
         sut.insertLiveCreatedPost(
+            token = token,
             host = host,
             metisContext = metisContext,
             post = basePost
@@ -44,6 +46,7 @@ class MetisStorageServiceTestLiveCreation : MetisStorageBaseTest() {
 
         // WHEN: Inserting a live-created post into a different conversation than the current
         sut.insertLiveCreatedPost(
+            token = token,
             host = host,
             metisContext = metisContext,
             post = basePostTwo

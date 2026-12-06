@@ -16,6 +16,8 @@ import coil3.request.ErrorResult
 import coil3.request.SuccessResult
 import coil3.toBitmap
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ArtemisNotificationManager
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
@@ -41,6 +43,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationText
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.toCircleShape
+import de.tum.informatics.www1.artemis.native_app.feature.push.session.NotificationSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,12 +64,17 @@ private const val MAX_SHOWN_MESSAGES = 25
 /**
  * Handles communication notifications and pops them as communication style push notifications.
  * Uses a database to store previously sent notification.
+ *
+ * The notifications belong to the session they were received for: storing a message and posting its notification are
+ * gated commits of that session (see [SessionGate.commitIfCurrent]), the notification is built in between, outside of
+ * the gate. A session that ends in between removes what was stored, and the notification is not posted.
  */
 internal class CommunicationNotificationManagerImpl(
     private val context: Context,
     private val dbProvider: PushCommunicationDatabaseProvider,
     private val artemisImageProvider: ArtemisImageProvider,
     private val accountDataService: AccountDataService,
+    private val sessionGate: SessionGate,
     /**
      * The notifications that are really shown, the stored communications can outlive them.
      */
@@ -81,7 +89,8 @@ internal class CommunicationNotificationManagerImpl(
 
     /**
      * Serializes all changes to the stored communications and their notifications, so that a notification is never
-     * posted for a communication that is being deleted at the same time.
+     * posted for a communication that is being deleted at the same time. It is only taken inside gated commits or
+     * without the gate, never the other way round.
      */
     private val mutex = Mutex()
 
@@ -91,35 +100,40 @@ internal class CommunicationNotificationManagerImpl(
         } else PendingIntent.FLAG_UPDATE_CURRENT
 
     override suspend fun popNotification(
+        token: SessionToken,
         artemisNotification: ArtemisNotification<CommunicationNotificationType>
     ) {
-        val stored = mutex.withLock {
-            dbProvider.database.withTransaction {
-                val key = dbProvider.pushCommunicationDao.insertNotification(
-                    artemisNotification = artemisNotification,
-                    generateNotificationId = {
-                        ArtemisNotificationManager.getNextNotificationId(context)
-                    },
-                    isPostFromAppUser = { content ->
-                        content.authorId == getClientId().toString()
-                    }
-                ) ?: return@withTransaction null
+        // Read before the commit, which must not wait for a flow.
+        val clientId = getClientId()
+        val stored = sessionGate.commitIfCurrent(token) {
+            mutex.withLock {
+                dbProvider.database.withTransaction {
+                    val key = dbProvider.pushCommunicationDao.insertNotification(
+                        artemisNotification = artemisNotification,
+                        generateNotificationId = {
+                            ArtemisNotificationManager.getNextNotificationId(context)
+                        },
+                        isPostFromAppUser = { content ->
+                            content.authorId == clientId.toString()
+                        }
+                    ) ?: return@withTransaction null
 
-                val communication = dbProvider.pushCommunicationDao.getCommunication(key.kind, key.id)
+                    val communication = dbProvider.pushCommunicationDao.getCommunication(key.kind, key.id)
 
-                val messages = dbProvider.pushCommunicationDao.getCommunicationMessages(key.kind, key.id)
+                    val messages = dbProvider.pushCommunicationDao.getCommunicationMessages(key.kind, key.id)
 
-                communication to messages
+                    communication to messages
+                }
             }
         }
 
-        // The notification was skipped, e.g. because it could not be parsed or was created by the app user.
-        // Skipping it also keeps an earlier notification from being popped again by the app user's own post.
+        // The notification was skipped, e.g. because it could not be parsed or was created by the app user, or the
+        // session ended. Skipping it also keeps an earlier notification from being popped again by the app user's own post.
         if (stored == null) return
         val (communication, messages) = stored
 
         if (messages.isEmpty()) return
-        popCommunicationNotification(communication, messages)
+        popCommunicationNotification(token, communication, messages)
     }
 
     private suspend fun getClientId(): Long? {
@@ -133,6 +147,7 @@ internal class CommunicationNotificationManagerImpl(
     }
 
     override suspend fun addSelfMessage(
+        token: SessionToken,
         key: PushCommunicationKey,
         notificationId: Int,
         authorId: String,
@@ -141,27 +156,29 @@ internal class CommunicationNotificationManagerImpl(
         body: String,
         date: Instant
     ) {
-        val stored = mutex.withLock {
-            val isAdded = dbProvider.pushCommunicationDao.insertSelfMessage(
-                key = key,
-                notificationId = notificationId,
-                authorId = authorId,
-                authorName = authorName,
-                authorImageUrl = authorImageUrl,
-                body = body,
-                date = date
-            )
-            if (isAdded) readCommunication(key) else null
+        val stored = sessionGate.commitIfCurrent(token) {
+            mutex.withLock {
+                val isAdded = dbProvider.pushCommunicationDao.insertSelfMessage(
+                    key = key,
+                    notificationId = notificationId,
+                    authorId = authorId,
+                    authorName = authorName,
+                    authorImageUrl = authorImageUrl,
+                    body = body,
+                    date = date
+                )
+                if (isAdded) readCommunication(key) else null
+            }
         }
 
         if (stored != null) {
-            popCommunicationNotification(stored.first, stored.second, silent = true)
+            popCommunicationNotification(token, stored.first, stored.second, silent = true)
         }
     }
 
-    override suspend fun repopNotification(key: PushCommunicationKey) {
+    override suspend fun repopNotification(token: SessionToken, key: PushCommunicationKey) {
         val stored = mutex.withLock { readCommunication(key) } ?: return
-        popCommunicationNotification(stored.first, stored.second, silent = true)
+        popCommunicationNotification(token, stored.first, stored.second, silent = true)
     }
 
     private suspend fun readCommunication(key: PushCommunicationKey): Pair<PushCommunicationEntity, List<CommunicationMessageEntity>>? =
@@ -177,31 +194,36 @@ internal class CommunicationNotificationManagerImpl(
     /**
      * The notification is built without holding the mutex, because loading the profile images can take long and
      * actions of other notifications must not wait for it. It is only posted if the communication still has exactly
-     * these messages: a deleted communication must not reappear, a newer message posts its own notification.
+     * these messages: a deleted communication must not reappear, a newer message posts its own notification. It is
+     * only posted while the session of [token] is current.
      */
     private suspend fun popCommunicationNotification(
+        token: SessionToken,
         communication: PushCommunicationEntity,
         messages: List<CommunicationMessageEntity>,
         silent: Boolean = false
     ) {
-        val notification = buildCommunicationNotification(communication, messages, silent)
+        val notification = buildCommunicationNotification(token, communication, messages, silent)
 
-        mutex.withLock {
-            val current = readCommunication(communication.key)
-            val isUnchanged = current != null &&
-                    current.first.notificationId == communication.notificationId &&
-                    current.second.lastOrNull()?.id == messages.lastOrNull()?.id
-            if (isUnchanged) {
-                popNotification(context, notification, communication.notificationId)
-                val courseId = communication.target.courseId
-                if (courseId > 0L) {
-                    CommunicationNotificationSummary.show(context, courseId, communication.courseTitle)
+        sessionGate.commitIfCurrent(token) {
+            mutex.withLock {
+                val current = readCommunication(communication.key)
+                val isUnchanged = current != null &&
+                        current.first.notificationId == communication.notificationId &&
+                        current.second.lastOrNull()?.id == messages.lastOrNull()?.id
+                if (isUnchanged) {
+                    popNotification(context, notification, communication.notificationId)
+                    val courseId = communication.target.courseId
+                    if (courseId > 0L) {
+                        CommunicationNotificationSummary.show(context, token, courseId, communication.courseTitle)
+                    }
                 }
             }
         }
     }
 
     private fun buildCommunicationNotification(
+        token: SessionToken,
         communication: PushCommunicationEntity,
         messages: List<CommunicationMessageEntity>,
         silent: Boolean
@@ -219,7 +241,12 @@ internal class CommunicationNotificationManagerImpl(
                     context = context,
                     notificationTarget = communication.target
                 ) {
-                    CommunicationNotificationTap.putCommunication(this, communication.key, communication.notificationId)
+                    CommunicationNotificationTap.putCommunication(
+                        this,
+                        token,
+                        communication.key,
+                        communication.notificationId
+                    )
                 }
             )
             .apply {
@@ -229,6 +256,7 @@ internal class CommunicationNotificationManagerImpl(
             .setDeleteIntent(
                 constructDeletionIntent(
                     context = context,
+                    token = token,
                     communication = communication
                 )
             )
@@ -240,6 +268,7 @@ internal class CommunicationNotificationManagerImpl(
                         addAction(
                             buildDirectReplyAction(
                                 context = context,
+                                token = token,
                                 communication = communication,
                                 notificationId = communication.notificationId
                             )
@@ -248,12 +277,14 @@ internal class CommunicationNotificationManagerImpl(
                     addAction(
                         buildMarkAsReadAction(
                             context = context,
+                            token = token,
                             communication = communication,
                         )
                     )
                     addAction(
                         buildMuteAction(
                             context = context,
+                            token = token,
                             communication = communication,
                         )
                     )
@@ -306,11 +337,13 @@ internal class CommunicationNotificationManagerImpl(
         cancelSummaryIfEmpty(courseId, cancelledIds = emptySet())
     }
 
-    override fun onNotificationTapped(tap: CommunicationNotificationTap.Tap) {
+    override fun onNotificationTapped(token: SessionToken, tap: CommunicationNotificationTap.Tap) {
         scope.launch {
-            when (tap) {
-                is CommunicationNotificationTap.Tap.Communication -> deleteCommunication(tap.key, tap.notificationId)
-                is CommunicationNotificationTap.Tap.Course -> deleteCourseCommunications(tap.courseId)
+            sessionGate.commitIfCurrent(token) {
+                when (tap) {
+                    is CommunicationNotificationTap.Tap.Communication -> deleteCommunication(tap.key, tap.notificationId)
+                    is CommunicationNotificationTap.Tap.Course -> deleteCourseCommunications(tap.courseId)
+                }
             }
         }
     }
@@ -455,16 +488,18 @@ internal class CommunicationNotificationManagerImpl(
 
     private fun constructDeletionIntent(
         context: Context,
+        token: SessionToken,
         communication: PushCommunicationEntity
     ): PendingIntent = PendingIntent.getBroadcast(
         context,
-        communication.parentId.asRequestCode(),
-        buildIntentFor<DeleteNotificationReceiver>(communication),
+        NotificationSession.requestCode(communication.notificationId, token),
+        buildIntentFor<DeleteNotificationReceiver>(token, communication),
         PendingIntent.FLAG_IMMUTABLE
     )
 
     private fun buildDirectReplyAction(
         context: Context,
+        token: SessionToken,
         communication: PushCommunicationEntity,
         notificationId: Int
     ): NotificationCompat.Action {
@@ -474,11 +509,11 @@ internal class CommunicationNotificationManagerImpl(
             .setLabel(replyText)
             .build()
 
-        val resultIntent = buildIntentFor<ReplyReceiver>(communication)
+        val resultIntent = buildIntentFor<ReplyReceiver>(token, communication)
         val pendingIntent: PendingIntent =
             PendingIntent.getBroadcast(
                 context,
-                notificationId, // Set request code to notification id.
+                NotificationSession.requestCode(notificationId, token),
                 resultIntent,
                 mutableFlags
             )
@@ -495,14 +530,14 @@ internal class CommunicationNotificationManagerImpl(
 
     private fun buildMarkAsReadAction(
         context: Context,
+        token: SessionToken,
         communication: PushCommunicationEntity,
     ): NotificationCompat.Action {
-        val parentId = communication.parentId
-        val resultIntent = buildIntentFor<MarkAsReadReceiver>(communication)
+        val resultIntent = buildIntentFor<MarkAsReadReceiver>(token, communication)
         val pendingIntent: PendingIntent =
             PendingIntent.getBroadcast(
                 context,
-                parentId.asRequestCode(),
+                NotificationSession.requestCode(communication.notificationId, token),
                 resultIntent,
                 mutableFlags
             )
@@ -518,14 +553,14 @@ internal class CommunicationNotificationManagerImpl(
 
     private fun buildMuteAction(
         context: Context,
+        token: SessionToken,
         communication: PushCommunicationEntity,
     ): NotificationCompat.Action {
-        val parentId = communication.parentId
-        val resultIntent = buildIntentFor<MuteConversationReceiver>(communication)
+        val resultIntent = buildIntentFor<MuteConversationReceiver>(token, communication)
         val pendingIntent: PendingIntent =
             PendingIntent.getBroadcast(
                 context,
-                parentId.asRequestCode(),
+                NotificationSession.requestCode(communication.notificationId, token),
                 resultIntent,
                 mutableFlags
             )
@@ -540,17 +575,20 @@ internal class CommunicationNotificationManagerImpl(
     }
 
     /**
-     * The identifier makes the intent, and therefore its PendingIntent, unique for this notification: extras are not
-     * part of the identity of a PendingIntent, and different communications can share the same id or request code.
+     * The identifier makes the intent, and therefore its PendingIntent, unique for this notification of this session:
+     * extras are not part of the identity of a PendingIntent, and different communications can share the same id or
+     * request code.
      */
     private inline fun <reified T: BaseCommunicationNotificationReceiver>buildIntentFor(
+        token: SessionToken,
         communication: PushCommunicationEntity
-    ) = Intent(context, T::class.java)
+    ) = NotificationSession.put(Intent(context, T::class.java), token)
         .putExtra(BaseCommunicationNotificationReceiver.KIND, communication.kind.name)
         .putExtra(BaseCommunicationNotificationReceiver.PARENT_ID, communication.parentId)
         .putExtra(BaseCommunicationNotificationReceiver.NOTIFICATION_ID, communication.notificationId)
-        .setIdentifier("${communication.kind.name}:${communication.parentId}:${communication.notificationId}")
-
-    private fun Long.asRequestCode() = (this % Int.MAX_VALUE).toInt()
+        .setIdentifier(
+            "${communication.kind.name}:${communication.parentId}:${communication.notificationId}:" +
+                    NotificationSession.identity(token)
+        )
 }
 
