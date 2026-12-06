@@ -44,6 +44,8 @@ import de.tum.informatics.www1.artemis.native_app.feature.login.test.getAdminAcc
 import de.tum.informatics.www1.artemis.native_app.feature.login.test.performTestLogin
 import de.tum.informatics.www1.artemis.native_app.feature.login.test.testLoginModule
 import de.tum.informatics.www1.artemis.native_app.feature.metis.communicationModule
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.MetisDatabaseProvider
+import de.tum.informatics.www1.artemis.native_app.feature.metistest.MetisDatabaseProviderMock
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
@@ -51,6 +53,7 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.koin.android.ext.koin.androidContext
+import org.koin.dsl.module
 import org.koin.test.KoinTestRule
 import org.koin.test.get
 import org.robolectric.RobolectricTestRunner
@@ -68,6 +71,9 @@ class LectureE2eTest : BaseComposeTest() {
 
         modules(coreTestModules)
         modules(loginModule, lectureModule, testLoginModule, testWebsocketModule, communicationModule)
+        modules(module {
+            single<MetisDatabaseProvider> { MetisDatabaseProviderMock(androidContext()) }
+        })
     }
 
     private lateinit var course: Course
