@@ -94,7 +94,13 @@ fun OneToOneChatIcon(
     showDialogOnClick: Boolean = false
 ) {
     val conversationPartner = oneToOneChat.partner
-    if (showDialogOnClick) {
+    if (conversationPartner == null) {
+        // Without a partner there is no user to show, so neither a picture nor a profile dialog
+        ProfilePicture(
+            modifier = modifier,
+            profilePictureData = ProfilePictureData.Unknown
+        )
+    } else if (showDialogOnClick) {
         ProfilePictureWithDialog(
             modifier = modifier,
             courseUser = conversationPartner
