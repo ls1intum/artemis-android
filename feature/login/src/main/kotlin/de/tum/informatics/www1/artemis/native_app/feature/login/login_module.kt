@@ -29,6 +29,7 @@ val loginModule = module {
             accountService = get(),
             loginService = get(),
             pushNotificationConfigurationService = get(),
+            pushRegistrationCoordinator = get(),
             serverConfigurationService = get(),
             serverProfileInfoService = get(),
             networkStatusProvider = get(),
@@ -47,7 +48,7 @@ val loginModule = module {
         )
     }
     viewModelOf(::CustomInstanceSelectionViewModel)
-    viewModel { params -> Saml2LoginViewModel(params.get(), get(), get(), get(), get()) }
+    viewModel { params -> Saml2LoginViewModel(params.get(), get(), get(), get(), get(), get(), get()) }
 
     single<ServerNotificationStorageService> {
         PersistentServerNotificationStorageService(androidContext())

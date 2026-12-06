@@ -18,6 +18,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.login.service.oidc.Oid
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.network.LoginService
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.network.PasskeyLoginService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
+import de.tum.informatics.www1.artemis.native_app.feature.push.session.PushRegistrationCoordinator
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +43,7 @@ class LoginViewModel(
     private val accountService: AccountService,
     private val loginService: LoginService,
     private val pushNotificationConfigurationService: PushNotificationConfigurationService,
+    private val pushRegistrationCoordinator: PushRegistrationCoordinator,
     private val serverConfigurationService: ServerConfigurationService,
     serverProfileInfoService: ServerProfileInfoService,
     networkStatusProvider: NetworkStatusProvider,
@@ -229,22 +231,15 @@ class LoginViewModel(
                 serverUrl
             )
                 .then {
-                    if (hasToRegisterForPushNotifications) {
-                        val wasSuccess =
-                            pushNotificationConfigurationService.updateArePushNotificationEnabled(
-                                true,
-                                serverUrl,
-                                it.idToken
-                            )
-
-                        if (wasSuccess) NetworkResponse.Response(it) else NetworkResponse.Failure(
-                            RuntimeException("Could not register for push notifications")
+                    // The login fails if the session cannot be started or the required push registration fails.
+                    val isStarted = if (hasToRegisterForPushNotifications) {
+                        pushRegistrationCoordinator.startSessionWithRegistration(
+                            serverUrl = serverUrl,
+                            jwt = it.idToken,
+                            persistent = rememberMe
                         )
-                    } else NetworkResponse.Response(it)
-                }
-                .then {
-                    // The login fails if the session cannot be started.
-                    if (accountService.storeAccessToken(it.idToken, rememberMe)) NetworkResponse.Response(it)
+                    } else accountService.storeAccessToken(it.idToken, rememberMe)
+                    if (isStarted) NetworkResponse.Response(it)
                     else NetworkResponse.Failure(RuntimeException("Could not start the session"))
                 }
                 .bind { true }
@@ -281,22 +276,15 @@ class LoginViewModel(
             passkeyLoginService
                 .loginWithPasskey(publicKeyCredentialResponseJson)
                 .then {
-                    if (hasToRegisterForPushNotifications) {
-                        val wasSuccess =
-                            pushNotificationConfigurationService.updateArePushNotificationEnabled(
-                                true,
-                                serverUrl,
-                                it.idToken
-                            )
-
-                        if (wasSuccess) NetworkResponse.Response(it) else NetworkResponse.Failure(
-                            RuntimeException("Could not register for push notifications")
+                    // The login fails if the session cannot be started or the required push registration fails.
+                    val isStarted = if (hasToRegisterForPushNotifications) {
+                        pushRegistrationCoordinator.startSessionWithRegistration(
+                            serverUrl = serverUrl,
+                            jwt = it.idToken,
+                            persistent = true
                         )
-                    } else NetworkResponse.Response(it)
-                }
-                .then {
-                    // The login fails if the session cannot be started.
-                    if (accountService.storeAccessToken(it.idToken, rememberMe = true)) NetworkResponse.Response(it)
+                    } else accountService.storeAccessToken(it.idToken, rememberMe = true)
+                    if (isStarted) NetworkResponse.Response(it)
                     else NetworkResponse.Failure(RuntimeException("Could not start the session"))
                 }
                 .bind { true }
@@ -326,20 +314,15 @@ class LoginViewModel(
 
             loginService.exchangeCodeForJwtToken(code, verifier, serverUrlVal)
                 .then {
-                    if (hasToRegisterForPushNotifications) {
-                        val wasSuccess =
-                            pushNotificationConfigurationService.updateArePushNotificationEnabled(
-                                true,
-                                serverUrlVal,
-                                it.idToken
-                            )
-                        if (wasSuccess) NetworkResponse.Response(it)
-                        else NetworkResponse.Failure(RuntimeException("Could not register for push notifications"))
-                    } else NetworkResponse.Response(it)
-                }
-                .then {
-                    // The login fails if the session cannot be started.
-                    if (accountService.storeAccessToken(it.idToken, rememberMeVal)) NetworkResponse.Response(it)
+                    // The login fails if the session cannot be started or the required push registration fails.
+                    val isStarted = if (hasToRegisterForPushNotifications) {
+                        pushRegistrationCoordinator.startSessionWithRegistration(
+                            serverUrl = serverUrlVal,
+                            jwt = it.idToken,
+                            persistent = rememberMeVal
+                        )
+                    } else accountService.storeAccessToken(it.idToken, rememberMeVal)
+                    if (isStarted) NetworkResponse.Response(it)
                     else NetworkResponse.Failure(RuntimeException("Could not start the session"))
                 }
                 .bind { true }

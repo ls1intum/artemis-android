@@ -11,18 +11,23 @@ import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvi
 import de.tum.informatics.www1.artemis.native_app.core.ui.ReloadableViewModel
 import de.tum.informatics.www1.artemis.native_app.core.ui.serverUrlStateFlow
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.network.LoginService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
+import de.tum.informatics.www1.artemis.native_app.feature.push.session.PushRegistrationCoordinator
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
 class Saml2LoginViewModel(
     private val rememberMe: Boolean,
-    serverConfigurationService: ServerConfigurationService,
+    private val serverConfigurationService: ServerConfigurationService,
     networkStatusProvider: NetworkStatusProvider,
     loginService: LoginService,
-    private val accountService: AccountService
+    private val accountService: AccountService,
+    private val pushNotificationConfigurationService: PushNotificationConfigurationService,
+    private val pushRegistrationCoordinator: PushRegistrationCoordinator
 ) : ReloadableViewModel() {
 
     val saml2LoginResponse: StateFlow<DataState<Saml2LoginResponse>> =
@@ -50,8 +55,19 @@ class Saml2LoginViewModel(
 
     fun saveAccessToken(token: String, onDone: () -> Unit) {
         viewModelScope.launch {
-            // Without a started session the user stays on the login screen.
-            if (accountService.storeAccessToken(token, rememberMe)) {
+            val serverUrl = serverConfigurationService.serverUrl.first()
+            val hasToRegisterForPushNotifications =
+                pushNotificationConfigurationService.getArePushNotificationsEnabledFlow(serverUrl).first()
+
+            // Without a started session (incl. a failed required push registration) the user stays on the login screen.
+            val isStarted = if (hasToRegisterForPushNotifications) {
+                pushRegistrationCoordinator.startSessionWithRegistration(
+                    serverUrl = serverUrl,
+                    jwt = token,
+                    persistent = rememberMe
+                )
+            } else accountService.storeAccessToken(token, rememberMe)
+            if (isStarted) {
                 onDone()
             }
         }

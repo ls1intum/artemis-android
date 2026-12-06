@@ -78,6 +78,7 @@ class LoginEndToEndTest : KoinTest {
             accountService = get(),
             loginService = get(),
             pushNotificationConfigurationService = get(),
+            pushRegistrationCoordinator = get(),
             serverConfigurationService = get(),
             serverProfileInfoService = get(),
             networkStatusProvider = get(),
