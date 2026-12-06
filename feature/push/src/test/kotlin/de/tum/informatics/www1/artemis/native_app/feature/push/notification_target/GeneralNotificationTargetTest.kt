@@ -30,7 +30,8 @@ import kotlin.test.assertEquals
 import kotlin.time.Clock
 
 /**
- * A tap on a general notification opens the screen the notification is about, and unknown types are ignored.
+ * A tap on a general notification opens the screen the notification is about, and unknown types show the
+ * outdated-app notification.
  */
 @Category(UnitTest::class)
 @RunWith(RobolectricTestRunner::class)
@@ -46,6 +47,15 @@ class GeneralNotificationTargetTest {
         GeneralNotificationType.REGISTERED_TO_TUTORIAL_GROUP_NOTIFICATION,
         GeneralNotificationType.DEREGISTERED_FROM_TUTORIAL_GROUP_NOTIFICATION,
         GeneralNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION
+    )
+
+    private val exerciseOrCourseTypes = listOf(
+        GeneralNotificationType.PLAGIARISM_CASE_VERDICT_NOTIFICATION,
+        GeneralNotificationType.NEW_PLAGIARISM_CASE_NOTIFICATION,
+        GeneralNotificationType.NEW_CPC_PLAGIARISM_CASE_NOTIFICATION,
+        GeneralNotificationType.PROGRAMMING_BUILD_RUN_UPDATE_NOTIFICATION,
+        GeneralNotificationType.PROGRAMMING_TEST_CASES_CHANGED_NOTIFICATION,
+        GeneralNotificationType.DUPLICATE_TEST_CASE_NOTIFICATION
     )
 
     private fun notification(
@@ -124,6 +134,39 @@ class GeneralNotificationTargetTest {
     }
 
     @Test
+    fun `plagiarism and programming exercise notifications target their exercise`() {
+        exerciseOrCourseTypes.forEach { type ->
+            val target = NotificationTargetGenerator.generateTarget(
+                notification(type, CourseNotificationParameters(exerciseId = 7)).courseNotificationDTO
+            )
+
+            assertEquals(ExerciseTarget(exerciseId = 7, courseId = courseId), target, type.name)
+        }
+    }
+
+    @Test
+    fun `plagiarism and programming exercise notifications of an exam or without exercise target the course`() {
+        exerciseOrCourseTypes.forEach { type ->
+            listOf(
+                CourseNotificationParameters(exerciseId = 7, examId = 5),
+                CourseNotificationParameters()
+            ).forEach { parameters ->
+                val target = NotificationTargetGenerator.generateTarget(notification(type, parameters).courseNotificationDTO)
+
+                assertEquals(CourseTarget(courseId = courseId), target, "${type.name} $parameters")
+            }
+        }
+    }
+
+    @Test
+    fun `tap on a plagiarism case verdict opens the exercise in the app`() {
+        assertOpens(
+            "artemis://courses/3/exercises/7",
+            notification(GeneralNotificationType.PLAGIARISM_CASE_VERDICT_NOTIFICATION, CourseNotificationParameters(exerciseId = 7))
+        )
+    }
+
+    @Test
     fun `tap on an exercise notification opens the exercise in the app`() {
         assertOpens(
             "artemis://courses/3/exercises/7",
@@ -168,12 +211,12 @@ class GeneralNotificationTargetTest {
     }
 
     @Test
-    fun `general notification of an unknown type is not shown`() {
+    fun `general notification of an unknown type shows the outdated app notification`() {
         GeneralNotificationManager(context).popGeneralNotification(
             notification(UnknownNotificationType)
         )
 
-        assertEquals(0, postedNotificationCount())
+        assertEquals(1, postedNotificationCount())
     }
 
     @Test

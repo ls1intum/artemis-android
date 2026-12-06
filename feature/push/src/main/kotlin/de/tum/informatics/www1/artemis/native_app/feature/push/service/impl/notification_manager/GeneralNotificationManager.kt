@@ -9,7 +9,6 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.R
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.GeneralNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.getNotificationPlaceholders
-import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.isDisplayable
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import kotlinx.coroutines.runBlocking
 
@@ -21,12 +20,11 @@ internal class GeneralNotificationManager(private val context: Context) : BaseNo
     fun popGeneralNotification(
         artemisNotification: ArtemisNotification<GeneralNotificationType>
     ) {
-        // Types unknown to this app version (e.g. added on a newer server) cannot be shown
         val notificationType = artemisNotification.courseNotificationDTO.notificationType as? GeneralNotificationType
-            ?: return
-
-        // If the notification type is not displayable, we do not show it
-        if (!notificationType.isDisplayable()) {
+        if (notificationType == null) {
+            // A general notification type this app version does not know, e.g. one introduced by a newer server.
+            val notificationId = runBlocking { ArtemisNotificationManager.getNextNotificationId(context) }
+            popNotification(context, buildUnknownNotification(context), notificationId)
             return
         }
 

@@ -80,6 +80,20 @@ object NotificationTargetGenerator {
     }
 
     /**
+     * Plagiarism and programming exercise notifications open their exercise. The app cannot open an exam, so for an
+     * exam exercise (or a notification without exercise) the course is opened instead.
+     */
+    fun generateExerciseOrCourseTarget(courseNotificationDTO: CourseNotificationDTO): NotificationTarget {
+        val params = courseNotificationDTO.parameters
+        val exerciseId = params.exerciseId
+        return if (exerciseId != null && params.examId == null) {
+            ExerciseTarget(exerciseId = exerciseId, courseId = courseNotificationDTO.courseId)
+        } else {
+            CourseTarget(courseId = courseNotificationDTO.courseId)
+        }
+    }
+
+    /**
      * Generates the appropriate NotificationTarget based on the notification type
      */
     fun generateTarget(courseNotificationDTO: CourseNotificationDTO): NotificationTarget {
@@ -113,6 +127,15 @@ object NotificationTargetGenerator {
             GeneralNotificationType.DEREGISTERED_FROM_TUTORIAL_GROUP_NOTIFICATION,
             GeneralNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION -> CourseTarget(
                 courseId = courseNotificationDTO.courseId
+            )
+
+            GeneralNotificationType.PLAGIARISM_CASE_VERDICT_NOTIFICATION,
+            GeneralNotificationType.NEW_PLAGIARISM_CASE_NOTIFICATION,
+            GeneralNotificationType.NEW_CPC_PLAGIARISM_CASE_NOTIFICATION,
+            GeneralNotificationType.PROGRAMMING_BUILD_RUN_UPDATE_NOTIFICATION,
+            GeneralNotificationType.PROGRAMMING_TEST_CASES_CHANGED_NOTIFICATION,
+            GeneralNotificationType.DUPLICATE_TEST_CASE_NOTIFICATION -> generateExerciseOrCourseTarget(
+                courseNotificationDTO
             )
          
             else -> UnknownNotificationTarget

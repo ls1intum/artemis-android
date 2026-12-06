@@ -63,11 +63,11 @@ enum class GeneralNotificationType(@StringRes val title: Int, @StringRes val bod
     @SerialName("duplicateTestCaseNotification")
     DUPLICATE_TEST_CASE_NOTIFICATION(R.string.push_notification_title_duplicateTestCase, R.string.push_notification_text_duplicateTestCase),
     @SerialName("newCpcPlagiarismCaseNotification")
-    NEW_CPC_PLAGIARISM_CASE_NOTIFICATION(R.string.push_notification_title_newCpcPlagiarismCheck, R.string.push_notification_title_newCpcPlagiarismCheck), // Not displayable
+    NEW_CPC_PLAGIARISM_CASE_NOTIFICATION(R.string.push_notification_title_newCpcPlagiarismCheck, R.string.push_notification_text_newCpcPlagiarismCase),
     @SerialName("newPlagiarismCaseNotification")
     NEW_PLAGIARISM_CASE_NOTIFICATION(R.string.push_notification_title_newPlagiarismCaseStudent, R.string.push_notification_text_newPlagiarismCaseStudent),
     @SerialName("programmingBuildRunUpdateNotification")
-    PROGRAMMING_BUILD_RUN_UPDATE_NOTIFICATION(R.string.push_notification_title_programmingBuildUpdate, R.string.push_notification_title_programmingBuildUpdate),// Not displayable
+    PROGRAMMING_BUILD_RUN_UPDATE_NOTIFICATION(R.string.push_notification_title_programmingBuildUpdate, R.string.push_notification_text_programmingBuildUpdate),
     @SerialName("programmingTestCasesChangedNotification")
     PROGRAMMING_TEST_CASES_CHANGED_NOTIFICATION(R.string.push_notification_title_programmingTestCasesChanged, R.string.push_notification_text_programmingTestCasesChanged),
     @SerialName("plagiarismCaseVerdictNotification")
@@ -82,25 +82,6 @@ enum class GeneralNotificationType(@StringRes val title: Int, @StringRes val bod
     DEREGISTERED_FROM_TUTORIAL_GROUP_NOTIFICATION(R.string.push_notification_title_tutorialGroupDeregistrationStudent, R.string.push_notification_text_tutorialGroupDeregistrationStudent),
     @SerialName("tutorialGroupDeletedNotification")
     TUTORIAL_GROUP_DELETED_NOTIFICATION(R.string.push_notification_title_tutorialGroupDeleted, R.string.push_notification_text_tutorialGroupDeleted)
-}
-
-fun GeneralNotificationType.isDisplayable(): Boolean {
-    return when (this) {
-        GeneralNotificationType.NEW_EXERCISE_NOTIFICATION,
-        GeneralNotificationType.EXERCISE_OPEN_FOR_PRACTICE_NOTIFICATION,
-        GeneralNotificationType.EXERCISE_ASSESSED_NOTIFICATION,
-        GeneralNotificationType.EXERCISE_UPDATED_NOTIFICATION,
-        GeneralNotificationType.QUIZ_EXERCISE_STARTED_NOTIFICATION,
-        GeneralNotificationType.ATTACHMENT_CHANGED_NOTIFICATION,
-        GeneralNotificationType.NEW_MANUAL_FEEDBACK_REQUEST_NOTIFICATION,
-        GeneralNotificationType.TUTORIAL_GROUP_ASSIGNED_NOTIFICATION,
-        GeneralNotificationType.TUTORIAL_GROUP_UNASSIGNED_NOTIFICATION,
-        GeneralNotificationType.REGISTERED_TO_TUTORIAL_GROUP_NOTIFICATION,
-        GeneralNotificationType.DEREGISTERED_FROM_TUTORIAL_GROUP_NOTIFICATION,
-        GeneralNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION -> true
-
-        else -> false
-    }
 }
 
 @Serializable
