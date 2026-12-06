@@ -22,6 +22,7 @@ import de.tum.informatics.www1.artemis.native_app.core.model.lecture.lecture_uni
 import de.tum.informatics.www1.artemis.native_app.core.model.lecture.lecture_units.LectureUnitExercise
 import de.tum.informatics.www1.artemis.native_app.core.test.BaseComposeTest
 import de.tum.informatics.www1.artemis.native_app.core.test.coreTestModules
+import de.tum.informatics.www1.artemis.native_app.core.test.initializeTestWorkManager
 import de.tum.informatics.www1.artemis.native_app.core.test.testWebsocketModule
 import de.tum.informatics.www1.artemis.native_app.core.test.test_setup.DefaultTimeoutMillis
 import de.tum.informatics.www1.artemis.native_app.core.test.test_setup.course_creation.addStudentToCourse
@@ -68,6 +69,7 @@ class LectureE2eTest : BaseComposeTest() {
     @get:Rule
     val koinTestRule = KoinTestRule.create {
         androidContext(InstrumentationRegistry.getInstrumentation().context)
+        initializeTestWorkManager(InstrumentationRegistry.getInstrumentation().context)
 
         modules(coreTestModules)
         modules(loginModule, lectureModule, testLoginModule, testWebsocketModule, communicationModule)
