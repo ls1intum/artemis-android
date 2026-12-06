@@ -5,7 +5,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.session.NotificationSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,26 +30,33 @@ class DeleteCourseNotificationsReceiver : BroadcastReceiver(), KoinComponent {
          */
         private val receiverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-        internal fun buildPendingIntent(context: Context, courseId: Long): PendingIntent = PendingIntent.getBroadcast(
-            context,
-            0,
-            Intent(context, DeleteCourseNotificationsReceiver::class.java)
-                .putExtra(COURSE_ID, courseId)
-                // Extras are not part of the identity of a PendingIntent.
-                .setIdentifier("course:$courseId"),
-            PendingIntent.FLAG_IMMUTABLE
-        )
+        internal fun buildPendingIntent(context: Context, token: SessionToken, courseId: Long): PendingIntent =
+            PendingIntent.getBroadcast(
+                context,
+                NotificationSession.requestCode(courseId.hashCode(), token),
+                NotificationSession.put(Intent(context, DeleteCourseNotificationsReceiver::class.java), token)
+                    .putExtra(COURSE_ID, courseId)
+                    // Extras are not part of the identity of a PendingIntent.
+                    .setIdentifier("course:$courseId:${NotificationSession.identity(token)}"),
+                PendingIntent.FLAG_IMMUTABLE
+            )
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         val courseId = intent.getLongExtra(COURSE_ID, 0)
         if (courseId <= 0L) return
+        // The dismissed summary is already gone. A summary of an ended session or of an older app version must not
+        // delete the communications of the current session.
+        val token = NotificationSession.read(intent) ?: return
 
+        val sessionGate: SessionGate = get()
         val communicationNotificationManager: CommunicationNotificationManager = get()
         val pendingResult = goAsync()
         receiverScope.launch {
             try {
-                communicationNotificationManager.deleteCourseCommunications(courseId)
+                sessionGate.commitIfCurrent(token) {
+                    communicationNotificationManager.deleteCourseCommunications(courseId)
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "Could not delete the notifications of the course", e)
             } finally {

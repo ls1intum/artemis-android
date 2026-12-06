@@ -30,10 +30,10 @@ val conversationModule = module {
     single<MetisService> { MetisServiceImpl(get()) }
     single<MetisModificationService> { MetisModificationServiceImpl(get()) }
 
-    single<MetisStorageService> { MetisStorageServiceImpl(get()) }
-    single<ReplyTextStorageService> { ReplyTextStorageServiceImpl(androidContext()) }
+    single<MetisStorageService> { MetisStorageServiceImpl(get(), get()) }
+    single<ReplyTextStorageService> { ReplyTextStorageServiceImpl(androidContext(), get()) }
 
-    single<CreatePostService> { CreatePostServiceImpl(androidContext()) }
+    single<CreatePostService> { CreatePostServiceImpl(androidContext(), get()) }
 
     workerOf(::SendConversationPostWorker)
     workerOf(::CreateClientSidePostWorker)
@@ -47,6 +47,7 @@ val conversationModule = module {
             params[0],
             params[1],
             params[2],
+            get(),
             get(),
             get(),
             get(),
