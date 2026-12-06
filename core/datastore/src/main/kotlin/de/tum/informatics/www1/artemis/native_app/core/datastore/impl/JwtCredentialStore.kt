@@ -64,8 +64,10 @@ internal class JwtCredentialStore(private val context: Context) : SessionCredent
         } catch (_: DecodeException) {
             return null
         }
+        // Without a login name the session cannot be identified, such credentials are invalid.
+        val loginName = decoded.subject?.takeIf { it.isNotBlank() } ?: return null
         return DecodedCredentials(
-            loginName = decoded.subject.orEmpty(),
+            loginName = loginName,
             expiresAt = decoded.expiresAt?.toInstant()?.toKotlinInstant()
         )
     }

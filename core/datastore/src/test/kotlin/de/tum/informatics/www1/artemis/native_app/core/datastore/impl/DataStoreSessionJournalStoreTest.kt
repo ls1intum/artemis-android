@@ -35,7 +35,8 @@ class DataStoreSessionJournalStoreTest {
             SessionPhase.LoggedOut
         )
 
-        for ((index, phase) in phases.withIndex()) {
+        for (index in phases.indices) {
+            val phase = phases[index]
             val journal = SessionJournal(
                 generation = 3L + index,
                 credentialRevision = 5L + index,

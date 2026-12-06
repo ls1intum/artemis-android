@@ -490,9 +490,14 @@ class SessionGate(
             return if (phase.token == expected) finishRetirementLocked(phase, null) else RetireResult.NOT_CURRENT
         }
 
-        val (token, revision) = when (phase) {
-            is SessionPhase.Ready -> phase.token to phase.revision
-            is SessionPhase.Starting -> phase.token to phase.revision
+        val token = when (phase) {
+            is SessionPhase.Ready -> phase.token
+            is SessionPhase.Starting -> phase.token
+            else -> return RetireResult.NOT_CURRENT
+        }
+        val revision = when (phase) {
+            is SessionPhase.Ready -> phase.revision
+            is SessionPhase.Starting -> phase.revision
             else -> return RetireResult.NOT_CURRENT
         }
         if (token != expected || (expectedRevision != null && expectedRevision != revision)) {
