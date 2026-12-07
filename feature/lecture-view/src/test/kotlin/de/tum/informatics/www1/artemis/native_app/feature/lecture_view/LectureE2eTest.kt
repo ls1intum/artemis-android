@@ -22,6 +22,7 @@ import de.tum.informatics.www1.artemis.native_app.core.model.lecture.lecture_uni
 import de.tum.informatics.www1.artemis.native_app.core.model.lecture.lecture_units.LectureUnitExercise
 import de.tum.informatics.www1.artemis.native_app.core.test.BaseComposeTest
 import de.tum.informatics.www1.artemis.native_app.core.test.coreTestModules
+import de.tum.informatics.www1.artemis.native_app.core.test.initializeTestWorkManager
 import de.tum.informatics.www1.artemis.native_app.core.test.testWebsocketModule
 import de.tum.informatics.www1.artemis.native_app.core.test.test_setup.DefaultTimeoutMillis
 import de.tum.informatics.www1.artemis.native_app.core.test.test_setup.course_creation.addStudentToCourse
@@ -44,6 +45,8 @@ import de.tum.informatics.www1.artemis.native_app.feature.login.test.getAdminAcc
 import de.tum.informatics.www1.artemis.native_app.feature.login.test.performTestLogin
 import de.tum.informatics.www1.artemis.native_app.feature.login.test.testLoginModule
 import de.tum.informatics.www1.artemis.native_app.feature.metis.communicationModule
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.MetisDatabaseProvider
+import de.tum.informatics.www1.artemis.native_app.feature.metistest.MetisDatabaseProviderMock
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
@@ -51,6 +54,7 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.koin.android.ext.koin.androidContext
+import org.koin.dsl.module
 import org.koin.test.KoinTestRule
 import org.koin.test.get
 import org.robolectric.RobolectricTestRunner
@@ -65,9 +69,13 @@ class LectureE2eTest : BaseComposeTest() {
     @get:Rule
     val koinTestRule = KoinTestRule.create {
         androidContext(InstrumentationRegistry.getInstrumentation().context)
+        initializeTestWorkManager(InstrumentationRegistry.getInstrumentation().context)
 
         modules(coreTestModules)
         modules(loginModule, lectureModule, testLoginModule, testWebsocketModule, communicationModule)
+        modules(module {
+            single<MetisDatabaseProvider> { MetisDatabaseProviderMock(androidContext()) }
+        })
     }
 
     private lateinit var course: Course

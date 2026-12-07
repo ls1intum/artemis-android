@@ -7,12 +7,19 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import java.io.IOException
 
-fun NetworkResponse<HttpStatusCode>.toWorkerResult(): ListenableWorker.Result {
+/**
+ * Maps the response of an unsubscribe request: network errors, timeouts, rate limits and server errors are retried,
+ * every other rejection (e.g. 401, 403, 404) would fail again and is not.
+ */
+fun NetworkResponse<HttpStatusCode>.toUnsubscribeWorkerResult(): ListenableWorker.Result {
     return when (this) {
-        is NetworkResponse.Failure -> ListenableWorker.Result.retry()
-        is NetworkResponse.Response -> if (data.isSuccess()) {
-            ListenableWorker.Result.success()
-        } else ListenableWorker.Result.failure()
+        is NetworkResponse.Response -> when {
+            data.isSuccess() -> ListenableWorker.Result.success()
+            data.isRetryable() -> ListenableWorker.Result.retry()
+            else -> ListenableWorker.Result.failure()
+        }
+
+        is NetworkResponse.Failure -> exception.toWorkerResult()
     }
 }
 
@@ -26,15 +33,17 @@ fun NetworkResponse<Boolean>.toConversationActionWorkerResult(): ListenableWorke
             ListenableWorker.Result.success()
         } else ListenableWorker.Result.failure()
 
-        is NetworkResponse.Failure -> when (val e = exception) {
-            is ResponseException -> if (e.response.status.isRetryable()) {
-                ListenableWorker.Result.retry()
-            } else ListenableWorker.Result.failure()
-
-            is IOException -> ListenableWorker.Result.retry()
-            else -> ListenableWorker.Result.failure()
-        }
+        is NetworkResponse.Failure -> exception.toWorkerResult()
     }
+}
+
+private fun Exception.toWorkerResult(): ListenableWorker.Result = when (this) {
+    is ResponseException -> if (response.status.isRetryable()) {
+        ListenableWorker.Result.retry()
+    } else ListenableWorker.Result.failure()
+
+    is IOException -> ListenableWorker.Result.retry()
+    else -> ListenableWorker.Result.failure()
 }
 
 private fun HttpStatusCode.isRetryable(): Boolean =

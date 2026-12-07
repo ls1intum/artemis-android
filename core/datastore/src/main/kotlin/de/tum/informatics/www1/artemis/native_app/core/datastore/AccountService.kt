@@ -30,14 +30,15 @@ interface AccountService {
     }
 
     /**
-     * Stores the given access token permanently
+     * Starts the session of the given access token, stored permanently if [rememberMe] is set.
+     * @return false if the session could not be started, e.g. because the previous session could not be cleaned up.
      */
-    suspend fun storeAccessToken(jwt: String, rememberMe: Boolean)
+    suspend fun storeAccessToken(jwt: String, rememberMe: Boolean): Boolean
 
     data class LoginResponse(val isSuccessful: Boolean)
 
     /**
-     * Deletes the JWT.
+     * Ends the session: deletes the JWT and all local state of the account.
      */
     suspend fun logout()
 }

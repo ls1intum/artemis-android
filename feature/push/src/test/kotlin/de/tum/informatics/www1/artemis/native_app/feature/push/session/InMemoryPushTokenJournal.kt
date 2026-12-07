@@ -1,0 +1,25 @@
+package de.tum.informatics.www1.artemis.native_app.feature.push.session
+
+class InMemoryPushTokenJournal(private val events: MutableList<String> = mutableListOf()) : PushTokenJournal {
+    val outstanding = mutableMapOf<String, MutableSet<String>>()
+    val tainted = mutableSetOf<String>()
+
+    override suspend fun recordOutstandingUnsubscribe(tokenHash: String, operationId: String) {
+        events += "record:$operationId"
+        outstanding.getOrPut(tokenHash) { mutableSetOf() } += operationId
+    }
+
+    override suspend fun acknowledgeUnsubscribe(tokenHash: String, operationId: String) {
+        outstanding[tokenHash]?.remove(operationId)
+        if (outstanding[tokenHash].isNullOrEmpty()) outstanding.remove(tokenHash)
+    }
+
+    override suspend fun markTainted(tokenHash: String) {
+        events += "tainted:$tokenHash"
+        tainted += tokenHash
+    }
+
+    override suspend fun outstandingUnsubscribes(): Map<String, Set<String>> = outstanding.mapValues { it.value.toSet() }
+
+    override suspend fun taintedTokenHashes(): Set<String> = tainted.toSet()
+}

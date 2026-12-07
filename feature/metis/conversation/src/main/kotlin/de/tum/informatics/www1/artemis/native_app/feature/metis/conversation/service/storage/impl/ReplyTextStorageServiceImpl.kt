@@ -16,6 +16,13 @@ import java.util.UUID
 // All service instances share DataStore's single owner for this file.
 private val Context.replyTextDataStore by preferencesDataStore("ReplyTextStorage")
 
+/**
+ * Deletes the drafts of all conversations, e.g. when the session ends.
+ */
+internal suspend fun clearAllReplyDrafts(context: Context) {
+    context.replyTextDataStore.edit { data -> data.clear() }
+}
+
 internal class ReplyTextStorageServiceImpl(private val context: Context) : ReplyTextStorageService {
     override suspend fun getStoredReplyText(serverHost: String, courseId: Long, conversationId: Long, postId: Long?): String =
         observeStoredReplyDraft(serverHost, courseId, conversationId, postId).first().text

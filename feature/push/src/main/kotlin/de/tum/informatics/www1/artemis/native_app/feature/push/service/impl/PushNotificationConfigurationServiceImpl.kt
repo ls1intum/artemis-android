@@ -178,6 +178,12 @@ class PushNotificationConfigurationServiceImpl internal constructor(
         }
     }
 
+    override suspend fun deleteAESKey() {
+        withContext(Dispatchers.IO) {
+            getAndroidKeystore().deleteEntry(KEY_ALIAS)
+        }
+    }
+
     private fun getAndroidKeystore() = KeyStore.getInstance(ANDROID_KEY_STORE).apply {
         load(null)
     }
