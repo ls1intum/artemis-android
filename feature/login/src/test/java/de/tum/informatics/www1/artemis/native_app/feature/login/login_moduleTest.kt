@@ -8,6 +8,7 @@ import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerProfileIn
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
 import de.tum.informatics.www1.artemis.native_app.feature.login.saml2_login.Saml2LoginViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
+import de.tum.informatics.www1.artemis.native_app.feature.push.session.PushRegistrationCoordinator
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
@@ -34,6 +35,7 @@ internal class login_moduleTest {
                 NetworkStatusProvider::class,
                 SavedStateHandle::class,
                 PushNotificationConfigurationService::class,
+                PushRegistrationCoordinator::class,
                 ServerProfileInfoService::class,
                 AccountService::class,
                 CoroutineContext::class,

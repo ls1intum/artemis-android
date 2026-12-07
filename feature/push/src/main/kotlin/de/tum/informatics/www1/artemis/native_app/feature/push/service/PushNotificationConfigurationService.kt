@@ -1,7 +1,5 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.service
 
-import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
-import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.flow.Flow
 import javax.crypto.SecretKey
 
@@ -19,16 +17,10 @@ interface PushNotificationConfigurationService {
     fun getArePushNotificationsEnabledFlow(serverUrl: String): Flow<Boolean>
 
     /**
-     * Updates if push notifications have been enabled successfully.
-     * If they are enabled, generated the necessary firebase token and uploads the configuration to the server.
-     * If disabled, deletes the firebase token and the firebase installation and uploads these changes to the server.
-     * @return if the synchronization was successful.
+     * Only stores the preference. Registering and unregistering the device is done by the
+     * [de.tum.informatics.www1.artemis.native_app.feature.push.session.PushRegistrationCoordinator].
      */
-    suspend fun updateArePushNotificationEnabled(
-        newIsEnabled: Boolean,
-        serverUrl: String,
-        authToken: String
-    ): Boolean
+    suspend fun setArePushNotificationsEnabled(serverUrl: String, isEnabled: Boolean)
 
     /**
      * @return the current aes key or null if no key has been set yet.

@@ -4,12 +4,9 @@ import android.util.Log
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
-import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationCipher
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationHandler
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationJobService
-import kotlinx.coroutines.flow.first
+import de.tum.informatics.www1.artemis.native_app.feature.push.session.PushRegistrationCoordinator
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.android.ext.android.get
@@ -41,32 +38,15 @@ class ArtemisFirebaseMessagingService : FirebaseMessagingService() {
 
     private val pushNotificationCipher: PushNotificationCipher = get()
     private val pushNotificationHandler: PushNotificationHandler = get()
-    private val pushNotificationJobService: PushNotificationJobService = get()
-    private val pushNotificationConfigurationService: PushNotificationConfigurationService = get()
-    private val serverConfigurationService: ServerConfigurationService = get()
     private val sessionGate: SessionGate = get()
+    private val pushRegistrationCoordinator: PushRegistrationCoordinator = get()
 
     /**
      * Whenever this functions is called we need to synchronize the new token with the server.
      */
     override fun onNewToken(token: String) {
-        // Sent this new token to the server if push is enabled
-        runBlocking {
-            val currentToken = pushNotificationConfigurationService.firebaseToken.first()
-            val serverUrl = serverConfigurationService.serverUrl.first()
-
-            val arePushNotificationsEnabled = pushNotificationConfigurationService
-                .getArePushNotificationsEnabledFlow(serverUrl)
-                .first()
-
-            // Only upload when push notifications are already enabled
-            if (arePushNotificationsEnabled && currentToken != token) {
-                pushNotificationConfigurationService.storeFirebaseToken(token)
-
-                // Schedule a task
-                pushNotificationJobService.scheduleUploadPushNotificationDeviceConfigurationToServer()
-            }
-        }
+        // The coordinator registers the new token if push notifications are enabled for the session.
+        pushRegistrationCoordinator.onNewToken()
     }
 
     // In this method we only have 10 seconds to handle the notification

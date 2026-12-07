@@ -4,64 +4,47 @@ import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.google.firebase.messaging.FirebaseMessaging
-import de.tum.informatics.www1.artemis.native_app.core.common.app_version.AppVersionProvider
-import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
-import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
-import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.network.NotificationSettingsService
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.tasks.await
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.feature.push.session.PushRegistrationCoordinator
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.seconds
 
 internal class UploadPushNotificationDeviceConfigurationWorker(
     appContext: Context,
     params: WorkerParameters,
-    private val notificationConfigurationService: PushNotificationConfigurationService,
-    private val notificationSettingsService: NotificationSettingsService,
-    private val serverConfigurationService: ServerConfigurationService,
-    private val accountService: AccountService,
-    private val appVersionProvider: AppVersionProvider,
+    private val sessionGate: SessionGate,
+    private val pushRegistrationCoordinator: PushRegistrationCoordinator
 ) : CoroutineWorker(appContext, params) {
 
     companion object {
         private const val TAG = "UploadPushNotificationDeviceConfigurationWorker"
+
+        private val SESSION_TIMEOUT = 10.seconds
     }
 
     override suspend fun doWork(): Result {
-        val token = try {
-            FirebaseMessaging
-                .getInstance()
-                .token
-                .await()
-        } catch (e: Exception) {
-            Log.e(TAG, "Could not get firebase token", e)
-            return Result.failure()
+        var isLoggedOut = false
+        // In a process started for this work the session is restored asynchronously.
+        val snapshot = withTimeoutOrNull(SESSION_TIMEOUT) {
+            sessionGate.awaitSnapshot().also { isLoggedOut = it == null }
         }
-
-        val authToken = when (val authData = accountService.authenticationData.first()) {
-            is AccountService.AuthenticationData.LoggedIn -> authData.authToken
-            AccountService.AuthenticationData.NotLoggedIn -> {
+        if (snapshot == null) {
+            if (isLoggedOut) {
                 Log.e(TAG, "User is not logged in. Cannot upload token.")
                 return Result.failure()
             }
+            return Result.retry()
         }
 
-        val secretKeyResponse = notificationSettingsService
-            .uploadPushNotificationDeviceConfigurationsToServer(
-                serverUrl = serverConfigurationService.serverUrl.first(),
-                authToken = authToken,
-                firebaseToken = token,
-                appVersion = appVersionProvider.appVersion.normalized
-            )
+        return when (pushRegistrationCoordinator.registerIfEnabled(snapshot)) {
+            PushRegistrationCoordinator.Result.REGISTERED,
+            PushRegistrationCoordinator.Result.NOT_ENABLED -> Result.success()
 
-        return when (secretKeyResponse) {
             // Network request failed, try again!
-            is NetworkResponse.Failure -> Result.retry()
-            is NetworkResponse.Response -> {
-                notificationConfigurationService.storeAESKey(secretKeyResponse.data)
-                Result.success()
-            }
+            PushRegistrationCoordinator.Result.NETWORK_FAILED -> Result.retry()
+
+            PushRegistrationCoordinator.Result.STALE,
+            PushRegistrationCoordinator.Result.FIREBASE_FAILED -> Result.failure()
         }
     }
 }

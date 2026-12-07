@@ -3,6 +3,7 @@ package de.tum.informatics.www1.artemis.native_app.feature.push.session
 class InMemoryPushTokenJournal(private val events: MutableList<String> = mutableListOf()) : PushTokenJournal {
     val outstanding = mutableMapOf<String, MutableSet<String>>()
     val tainted = mutableSetOf<String>()
+    var mutation: TokenMutation? = null
 
     override suspend fun recordOutstandingUnsubscribe(tokenHash: String, operationId: String) {
         events += "record:$operationId"
@@ -22,4 +23,16 @@ class InMemoryPushTokenJournal(private val events: MutableList<String> = mutable
     override suspend fun outstandingUnsubscribes(): Map<String, Set<String>> = outstanding.mapValues { it.value.toSet() }
 
     override suspend fun taintedTokenHashes(): Set<String> = tainted.toSet()
+
+    override suspend fun writeTokenMutation(mutation: TokenMutation) {
+        events += "mutation:${mutation.type}"
+        this.mutation = mutation
+    }
+
+    override suspend fun clearTokenMutation() {
+        events += "mutationDone"
+        mutation = null
+    }
+
+    override suspend fun tokenMutation(): TokenMutation? = mutation
 }

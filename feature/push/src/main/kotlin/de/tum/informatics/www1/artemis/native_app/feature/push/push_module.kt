@@ -23,7 +23,9 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.network.NotificationSettingsService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.network.impl.NotificationSettingsServiceImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.session.DataStorePushTokenJournal
-import de.tum.informatics.www1.artemis.native_app.feature.push.session.PushRestoreRegistration
+import de.tum.informatics.www1.artemis.native_app.feature.push.session.FirebaseMessagingTokenOperations
+import de.tum.informatics.www1.artemis.native_app.feature.push.session.FirebaseTokenOperations
+import de.tum.informatics.www1.artemis.native_app.feature.push.session.PushRegistrationCoordinator
 import de.tum.informatics.www1.artemis.native_app.feature.push.session.PushSessionEndCleanup
 import de.tum.informatics.www1.artemis.native_app.feature.push.session.PushTokenJournal
 import de.tum.informatics.www1.artemis.native_app.feature.push.ui.PushNotificationSettingsViewModel
@@ -45,12 +47,13 @@ val pushModule = module {
     single(named("pushSessionEndCleanup")) {
         PushSessionEndCleanup(androidContext(), get(), get(), get(), get())
     } bind SessionEndCleanup::class
-    single(named("pushRestoreRegistration")) {
-        PushRestoreRegistration(get(), get())
+    single<FirebaseTokenOperations> { FirebaseMessagingTokenOperations() }
+    single {
+        PushRegistrationCoordinator(get(), get(), get(), get(), get(), get(), get())
     } bind SessionRestoreHook::class
 
     single<PushNotificationConfigurationService> {
-        PushNotificationConfigurationServiceImpl(androidContext(), get(), get())
+        PushNotificationConfigurationServiceImpl(androidContext())
     }
 
     single<NotificationManager> { NotificationManagerImpl(get(), get(), get()) }
@@ -78,4 +81,5 @@ val pushModule = module {
             get()
         )
     }
-    viewModel { PushNotificationSettingsViewModel(get(), get(), get()) }}
+    viewModel { PushNotificationSettingsViewModel(get(), get(), get(), get()) }
+}

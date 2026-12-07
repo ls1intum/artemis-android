@@ -6,7 +6,6 @@ import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.test.core.app.ApplicationProvider
-import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionSnapshot
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationEntity
@@ -125,21 +124,6 @@ class PushSessionEndCleanupTest {
         )
 
         assertEquals("unsubscribe_from_notifications|${ENDED.serverUrl}|alice|$TOKEN_HASH|op-1", name)
-    }
-
-    @Test
-    fun `a session restored by the upgrade registers again only if push is enabled for its server`() = runBlocking {
-        for (isEnabled in listOf(true, false)) {
-            events.clear()
-            val configurationService: PushNotificationConfigurationService = mockk {
-                every { getArePushNotificationsEnabledFlow(ENDED.serverUrl) } returns flowOf(isEnabled)
-            }
-
-            PushRestoreRegistration(configurationService, jobService)
-                .onRestoredAfterBootstrap(SessionSnapshot(ENDED, 1, "jwt"))
-
-            assertEquals(if (isEnabled) listOf("scheduleUpload") else emptyList(), events)
-        }
     }
 
     private suspend fun givenLocalState() {
