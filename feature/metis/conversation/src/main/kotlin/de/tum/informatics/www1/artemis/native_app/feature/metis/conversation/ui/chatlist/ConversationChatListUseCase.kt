@@ -8,11 +8,11 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import androidx.paging.insertSeparators
 import androidx.paging.map
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionSnapshot
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
-import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
-import de.tum.informatics.www1.artemis.native_app.core.datastore.authToken
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.MetisStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.service.network.MetisService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.service.network.MetisService.StandalonePostsContext
@@ -60,7 +60,7 @@ class ConversationChatListUseCase(
     private val metisContext: MetisContext.Conversation,
     onRequestSoftReload: Flow<Unit>,
     private val serverConfigurationService: ServerConfigurationService,
-    private val accountService: AccountService,
+    private val sessionGate: SessionGate,
     conversation: StateFlow<DataState<Conversation>>,
     private val coroutineContext: CoroutineContext = EmptyCoroutineContext,
     private val courseId: Long
@@ -95,8 +95,9 @@ class ConversationChatListUseCase(
     }
         .shareIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, replay = 1)
 
+    // The pages are loaded with the credentials of a session and stored for that same session.
     private val pagingDataInput: Flow<PagingDataInput> = combine(
-        accountService.authenticationData,
+        sessionGate.sessions,
         serverConfigurationService.serverUrl,
         serverConfigurationService.host,
         standaloneMetisContext,
@@ -105,7 +106,7 @@ class ConversationChatListUseCase(
         .shareIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, replay = 1)
 
     private data class PagingDataInput(
-        val authenticationData: AccountService.AuthenticationData,
+        val session: SessionSnapshot?,
         val serverUrl: String,
         val host: String,
         val standalonePostsContext: StandalonePostsContext
@@ -137,7 +138,7 @@ class ConversationChatListUseCase(
             val forwardedMessagesHandler = ForwardedMessagesHandler(
                 metisService = metisService,
                 metisContext = metisContext,
-                authToken = pagingDataInput.authenticationData.authToken,
+                authToken = pagingDataInput.session?.authToken.orEmpty(),
                 serverUrl = pagingDataInput.serverUrl
             )
 
@@ -150,7 +151,7 @@ class ConversationChatListUseCase(
                         context = metisContext,
                         metisService = metisService,
                         metisStorageService = metisStorageService,
-                        authToken = pagingDataInput.authenticationData.authToken,
+                        session = pagingDataInput.session,
                         serverUrl = pagingDataInput.serverUrl,
                         host = pagingDataInput.host
                     ),
@@ -184,7 +185,7 @@ class ConversationChatListUseCase(
                         MetisSearchPagingSource(
                             metisService = metisService,
                             context = pagingDataInput.standalonePostsContext,
-                            authToken = pagingDataInput.authenticationData.authToken,
+                            authToken = pagingDataInput.session?.authToken.orEmpty(),
                             serverUrl = pagingDataInput.serverUrl,
                             forwardedMessagesHandler = forwardedMessagesHandler
                         )
@@ -391,9 +392,11 @@ class ConversationChatListUseCase(
      * Tries to load all posts that have been added in the meantime.
      */
     private suspend fun loadNewlyCreatedPosts(pageSize: Int): NetworkResponse<Unit> {
+        // The posts are loaded with the credentials of this session and only stored while it is current.
+        val session = sessionGate.awaitSnapshot() ?: return NetworkResponse.Failure(SessionEndedException())
         val serverUrl = serverConfigurationService.serverUrl.first()
         val host = serverConfigurationService.host.first()
-        val authToken = accountService.authToken.first()
+        val authToken = session.authToken
 
         Log.d(TAG, "Loading newly created posts")
         val latestKnownPost =
@@ -404,9 +407,9 @@ class ConversationChatListUseCase(
 
             // We have no posts, just load the first page.
             loadAndStorePosts(
+                session = session,
                 host = host,
                 serverUrl = serverUrl,
-                authToken = authToken,
                 pageSize = pageSize,
                 pageNum = 0,
                 clearPreviousPosts = false
@@ -427,9 +430,9 @@ class ConversationChatListUseCase(
 
                     // This did not work. Perform hard reset.
                     return loadAndStorePosts(
+                        session = session,
                         host = host,
                         serverUrl = serverUrl,
-                        authToken = authToken,
                         pageNum = 0, pageSize = pageSize,
                         clearPreviousPosts = true
                     ).bind { }
@@ -458,14 +461,17 @@ class ConversationChatListUseCase(
                             )
 
                             // We have loaded all missing posts. Insert into db.
-                            metisStorageService.insertOrUpdatePostsAndRemoveDeletedPosts(
+                            val isStored = metisStorageService.insertOrUpdatePostsAndRemoveDeletedPosts(
+                                token = session.token,
                                 host = host,
                                 metisContext = metisContext,
                                 posts = loadedPosts,
                                 removeAllOlderPosts = true
                             )
 
-                            return NetworkResponse.Response(Unit)
+                            return if (isStored) {
+                                NetworkResponse.Response(Unit)
+                            } else NetworkResponse.Failure(SessionEndedException())
                         }
                     }
 
@@ -497,8 +503,10 @@ class ConversationChatListUseCase(
         val startPageNum = (startVisibleIndex - (startVisibleIndex % pageSize)) / pageSize
         val endPageNum = (highestVisibleIndex - (highestVisibleIndex % pageSize)) / pageSize
 
+        // The posts are loaded with the credentials of this session and only stored while it is current.
+        val session = sessionGate.awaitSnapshot() ?: return false
         val serverUrl = serverConfigurationService.serverUrl.first()
-        val authToken = accountService.authToken.first()
+        val authToken = session.authToken
 
         // Start a coroutine for each page we have to request
         return coroutineScope {
@@ -531,13 +539,12 @@ class ConversationChatListUseCase(
                     .any { it.data.size < pageSize }
 
                 metisStorageService.insertOrUpdatePostsAndRemoveDeletedPosts(
+                    token = session.token,
                     host = host,
                     metisContext = metisContext,
                     posts = newPosts,
                     removeAllOlderPosts = reachedEndOfPagination
                 )
-
-                true
             } else {
                 // At least one page was not loaded successfully
                 false
@@ -546,9 +553,9 @@ class ConversationChatListUseCase(
     }
 
     private suspend fun loadAndStorePosts(
+        session: SessionSnapshot,
         host: String,
         serverUrl: String,
-        authToken: String,
         pageSize: Int,
         pageNum: Int,
         clearPreviousPosts: Boolean
@@ -558,7 +565,7 @@ class ConversationChatListUseCase(
                 metisService = metisService,
                 context = metisContext,
                 serverUrl = serverUrl,
-                authToken = authToken,
+                authToken = session.authToken,
                 pageSize = pageSize,
                 pageNum = pageNum
             )
@@ -567,8 +574,9 @@ class ConversationChatListUseCase(
             is NetworkResponse.Response -> networkResponse.data
         }
 
-        if (clearPreviousPosts) {
+        val isStored = if (clearPreviousPosts) {
             metisStorageService.insertOrUpdatePostsAndRemoveDeletedPosts(
+                token = session.token,
                 host = host,
                 metisContext = metisContext,
                 posts = loadedPosts,
@@ -576,18 +584,26 @@ class ConversationChatListUseCase(
             )
         } else {
             metisStorageService.insertOrUpdatePosts(
+                token = session.token,
                 host = host,
                 metisContext = metisContext,
                 posts = loadedPosts
             )
         }
 
-        return NetworkResponse.Response(loadedPosts.size)
+        return if (isStored) {
+            NetworkResponse.Response(loadedPosts.size)
+        } else NetworkResponse.Failure(SessionEndedException())
     }
 
     private val IStandalonePost.creationLocalDate: LocalDate
         get() = (creationDate ?: Instant.fromEpochMilliseconds(0))
             .toLocalDateTime(TimeZone.currentSystemDefault()).date
+
+    /**
+     * The session the data was loaded for ended, nothing was stored.
+     */
+    private class SessionEndedException : IllegalStateException("The session has ended")
 
     private data class SoftReloadOnRequestResult(
         val dataStatus: DataStatus,

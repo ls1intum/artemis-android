@@ -14,10 +14,13 @@ import androidx.work.WorkContinuation
 import androidx.work.WorkManager
 import androidx.work.WorkRequest
 import androidx.work.WorkerParameters
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.CreatePostConfigurationBlock
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.CreatePostService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work.BaseCreatePostWorker
@@ -30,13 +33,18 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mute.MuteConversationReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.ReplyReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.UpdateReplyNotificationWorker
+import de.tum.informatics.www1.artemis.native_app.feature.push.session.NotificationSession
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
-import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -51,6 +59,7 @@ import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 /**
  * The actions of a notification address the notification by its key and its notification id.
@@ -66,6 +75,13 @@ class NotificationActionTest {
     private val manager: CommunicationNotificationManager = mockk(relaxed = true)
     private val createPostService: CreatePostService = mockk(relaxed = true)
 
+    private val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+
+    /**
+     * The session the notifications were posted for.
+     */
+    private val token: SessionToken = runBlocking { sessions.login() }.token
+
     private val conversation = PushCommunicationKey(PushCommunicationKind.CONVERSATION, 11)
     private val thread = PushCommunicationKey(PushCommunicationKind.THREAD, 51)
 
@@ -77,6 +93,7 @@ class NotificationActionTest {
                     single<PushCommunicationDatabaseProvider> { databaseProvider }
                     single { manager }
                     single { createPostService }
+                    single<SessionGate> { sessions.gate }
                 }
             )
         }
@@ -93,7 +110,7 @@ class NotificationActionTest {
         store(conversation, notificationId = 7, postId = -1)
         val configure = slot<CreatePostConfigurationBlock>()
         ReplyReceiver().handle(context, replyIntent(conversation, notificationId = 7, text = "hello"))
-        verify { createPostService.createPost(3, 11, "hello", any(), capture(configure)) }
+        coVerify { createPostService.enqueueCreatePostInCommit(token, 3, 11, "hello", capture(configure)) }
 
         val input = chainedWorkInput(configure.captured)
         assertEquals(BaseCreatePostWorker.PostType.POST.name, input.getString(BaseCreatePostWorker.KEY_POST_TYPE))
@@ -109,7 +126,7 @@ class NotificationActionTest {
         val configure = slot<CreatePostConfigurationBlock>()
 
         ReplyReceiver().handle(context, replyIntent(thread, notificationId = 8, text = "hello"))
-        verify { createPostService.createAnswerPost(3, 11, 51, "hello", any(), capture(configure)) }
+        coVerify { createPostService.enqueueCreateAnswerPostInCommit(token, 3, 11, 51, "hello", capture(configure)) }
 
         val input = chainedWorkInput(configure.captured)
         assertEquals(BaseCreatePostWorker.PostType.ANSWER_POST.name, input.getString(BaseCreatePostWorker.KEY_POST_TYPE))
@@ -126,8 +143,8 @@ class NotificationActionTest {
         // The reply action was offered by earlier versions, the server rejects top-level posts in announcement channels.
         ReplyReceiver().handle(context, replyIntent(conversation, notificationId = 7, text = "hello"))
 
-        coVerify(exactly = 0) { createPostService.createPost(any(), any(), any(), any(), any()) }
-        coVerify(exactly = 0) { createPostService.createAnswerPost(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { createPostService.enqueueCreatePostInCommit(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { createPostService.enqueueCreateAnswerPostInCommit(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -138,7 +155,7 @@ class NotificationActionTest {
         DeleteNotificationReceiver().handle(context, actionIntent(conversation, notificationId = 7))
         MarkAsReadReceiver().handle(context, actionIntent(thread, notificationId = 9))
 
-        coVerify(exactly = 0) { createPostService.createPost(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { createPostService.enqueueCreatePostInCommit(any(), any(), any(), any(), any()) }
         coVerify(exactly = 0) { manager.deleteCommunication(any(), any()) }
         coVerify(exactly = 0) { manager.deleteConversationCommunicationsOf(any(), any()) }
     }
@@ -168,7 +185,8 @@ class NotificationActionTest {
             context = context,
             dbProvider = databaseProvider,
             artemisImageProvider = mockk(relaxed = true),
-            accountDataService = mockk { coEvery { getCachedAccountData() } returns null }
+            accountDataService = mockk { coEvery { getCachedAccountData() } returns null },
+            sessionGate = sessions.gate
         )
         stopKoin()
         startKoin {
@@ -176,6 +194,7 @@ class NotificationActionTest {
                 module {
                     single<PushCommunicationDatabaseProvider> { databaseProvider }
                     single<CommunicationNotificationManager> { realManager }
+                    single<SessionGate> { sessions.gate }
                 }
             )
         }
@@ -185,8 +204,8 @@ class NotificationActionTest {
         realManager.deleteConversationCommunications(courseId = 3, conversationId = 11)
         store(conversation, notificationId = 9, postId = -1)
 
-        MarkAsReadReceiver().onReceive(outdated, context, actionIntent(conversation, notificationId = 7))
-        MuteConversationReceiver().onReceive(outdated, context, actionIntent(conversation, notificationId = 7))
+        MarkAsReadReceiver().onReceive(token, outdated, context, actionIntent(conversation, notificationId = 7))
+        MuteConversationReceiver().onReceive(token, outdated, context, actionIntent(conversation, notificationId = 7))
 
         // No work was enqueued either, WorkManager is not initialized in this test.
         assertEquals(9, dao.findCommunication(conversation.kind, conversation.id)?.notificationId)
@@ -226,7 +245,7 @@ class NotificationActionTest {
         coEvery { manager.hasCommunication(conversation, 9) } returns false
 
         val sent = worker(conversationWorkInput(notificationId = 7), accountDataService).doWork()
-        coVerify { manager.addSelfMessage(conversation, 7, "5", "Markus Paulsen", null, "hello", any()) }
+        coVerify { manager.addSelfMessage(token, conversation, 7, "5", "Markus Paulsen", null, "hello", any()) }
         assertEquals(androidx.work.ListenableWorker.Result.success(), sent)
 
         // The notification was cleared in the meantime: nothing to do, even without network.
@@ -235,10 +254,60 @@ class NotificationActionTest {
         assertEquals(androidx.work.ListenableWorker.Result.success(), cleared)
         coVerify(exactly = 0) { failingAccountDataService.getAccountData() }
 
-        // Work of an older app version has no key, its notification was removed by the database migration.
-        val legacy = worker(postWorkInput(), failingAccountDataService).doWork()
-        assertEquals(androidx.work.ListenableWorker.Result.success(), legacy)
-        coVerify(exactly = 1) { manager.addSelfMessage(any(), any(), any(), any(), any(), any(), any()) }
+        // Work of an older app version has no session, it belongs to no session that is current.
+        val legacy = worker(legacyWorkInput(), failingAccountDataService).doWork()
+        assertEquals(androidx.work.ListenableWorker.Result.failure(), legacy)
+        coVerify(exactly = 1) { manager.addSelfMessage(any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `actions of a notification of an ended session only cancel the notification`() = runTest {
+        store(conversation, notificationId = 7, postId = -1)
+        val tokenA = token
+        sessions.logout()
+        sessions.login("other")
+
+        ReplyReceiver().handle(context, replyIntent(conversation, notificationId = 7, text = "hello", session = tokenA))
+        MarkAsReadReceiver().handle(context, actionIntent(conversation, notificationId = 7, session = tokenA))
+        MuteConversationReceiver().handle(context, actionIntent(conversation, notificationId = 7, session = tokenA))
+        DeleteNotificationReceiver().handle(context, actionIntent(conversation, notificationId = 7, session = tokenA))
+        // Notifications of older app versions name no session.
+        MarkAsReadReceiver().handle(context, actionIntent(conversation, notificationId = 7, session = null))
+
+        coVerify(exactly = 0) { createPostService.enqueueCreatePostInCommit(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { manager.deleteConversationCommunicationsOf(any(), any()) }
+        coVerify(exactly = 0) { manager.deleteCommunication(any(), any()) }
+    }
+
+    @Test
+    fun `a receiver paused after loading the communication finishes before the session can end`() = runBlocking {
+        store(conversation, notificationId = 7, postId = -1)
+        val loaded = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        coEvery { manager.deleteCommunication(conversation, 7) } coAnswers {
+            loaded.complete(Unit)
+            release.await()
+        }
+
+        val action = async(Dispatchers.Default) {
+            DeleteNotificationReceiver().handle(context, actionIntent(conversation, notificationId = 7))
+        }
+        withTimeout(5_000) { loaded.await() }
+
+        // The session cannot end while the action of its notification commits.
+        val logout = async(Dispatchers.Default) { sessions.logout() }
+        delay(200)
+        assertFalse(logout.isCompleted)
+        assertEquals(token, sessions.gate.currentSnapshot()?.token)
+
+        release.complete(Unit)
+        withTimeout(5_000) { action.await() }
+        withTimeout(5_000) { logout.await() }
+        assertEquals(null, sessions.gate.currentSnapshot())
+
+        // A late action of the ended session finds nothing to do.
+        DeleteNotificationReceiver().handle(context, actionIntent(conversation, notificationId = 7))
+        coVerify(exactly = 1) { manager.deleteCommunication(conversation, 7) }
     }
 
     private fun store(
@@ -261,13 +330,23 @@ class NotificationActionTest {
         )
     }
 
-    private fun actionIntent(key: PushCommunicationKey, notificationId: Int) = Intent()
+    private fun actionIntent(
+        key: PushCommunicationKey,
+        notificationId: Int,
+        session: SessionToken? = token
+    ) = Intent()
+        .apply { if (session != null) NotificationSession.put(this, session) }
         .putExtra(BaseCommunicationNotificationReceiver.KIND, key.kind.name)
         .putExtra(BaseCommunicationNotificationReceiver.PARENT_ID, key.id)
         .putExtra(BaseCommunicationNotificationReceiver.NOTIFICATION_ID, notificationId)
 
-    private fun replyIntent(key: PushCommunicationKey, notificationId: Int, text: String): Intent {
-        val intent = actionIntent(key, notificationId)
+    private fun replyIntent(
+        key: PushCommunicationKey,
+        notificationId: Int,
+        text: String,
+        session: SessionToken? = token
+    ): Intent {
+        val intent = actionIntent(key, notificationId, session)
         val remoteInput = RemoteInput.Builder(ReplyReceiver.REPLY_INTENT_KEY).build()
         RemoteInput.addResultsToIntent(
             arrayOf(remoteInput),
@@ -291,6 +370,7 @@ class NotificationActionTest {
     }
 
     private fun postWorkInput() = BaseCreatePostWorker.createWorkInput(
+        token = token,
         courseId = 3,
         conversationId = 11,
         clientSidePostId = "client-side-id",
@@ -299,6 +379,10 @@ class NotificationActionTest {
         parentPostId = null
     )
 
+    private fun legacyWorkInput() = Data.Builder()
+        .putAll(postWorkInput().keyValueMap.filterKeys { key -> !key.startsWith("session_") })
+        .build()
+
     private fun conversationWorkInput(notificationId: Int) =
         UpdateReplyNotificationWorker.createWorkInput(postWorkInput(), conversation, notificationId)
 
@@ -306,6 +390,6 @@ class NotificationActionTest {
         val parameters: WorkerParameters = mockk(relaxed = true) {
             every { inputData } returns input
         }
-        return UpdateReplyNotificationWorker(context, parameters, accountDataService, manager)
+        return UpdateReplyNotificationWorker(context, parameters, accountDataService, manager, sessions.gate)
     }
 }

@@ -2,31 +2,37 @@ package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui
 
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.viewModelScope
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.CreatePostService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.MetisStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.ReplyTextStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.StoredReplyDraft
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.service.MetisModificationFailure
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.StandalonePostId
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.OneToOneChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.verify
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -68,7 +74,7 @@ class ConversationDraftLifecycleTest {
             runCurrent()
             fixture.viewModel.updateOpenedThread(StandalonePostId.ServerSideId(42))
             runCurrent()
-            fixture.storage.updateStoredReplyText("artemis.example", 1, 2, null, "Updated elsewhere")
+            fixture.storage.updateStoredReplyText(fixture.token, "artemis.example", 1, 2, null, "Updated elsewhere")
             fixture.viewModel.updateOpenedThread(null)
             runCurrent()
             assertEquals("Updated elsewhere", fixture.viewModel.newMessageText.value.text)
@@ -82,7 +88,7 @@ class ConversationDraftLifecycleTest {
             fixture.viewModel.updateInitialReplyText(TextFieldValue("Old draft"))
             advanceTimeBy(600)
             runCurrent()
-            fixture.storage.updateStoredReplyText("artemis.example", 1, 2, null, "Updated elsewhere")
+            fixture.storage.updateStoredReplyText(fixture.token, "artemis.example", 1, 2, null, "Updated elsewhere")
             runCurrent()
             assertEquals("Updated elsewhere", fixture.viewModel.newMessageText.value.text)
         } finally { fixture.close() }
@@ -95,7 +101,7 @@ class ConversationDraftLifecycleTest {
             fixture.viewModel.updateInitialReplyText(TextFieldValue("Old draft"))
             advanceTimeBy(600)
             runCurrent()
-            fixture.storage.updateStoredReplyText("artemis.example", 1, 2, null, "")
+            fixture.storage.updateStoredReplyText(fixture.token, "artemis.example", 1, 2, null, "")
             fixture.viewModel.updateOpenedThread(StandalonePostId.ServerSideId(42))
             runCurrent()
             assertEquals("", fixture.storage.text(null))
@@ -112,7 +118,7 @@ class ConversationDraftLifecycleTest {
             fixture.viewModel.updateInitialReplyText(TextFieldValue("Other thread draft"))
             runCurrent()
             assertNull(send.await())
-            verify(exactly = 1) { fixture.createPost.createAnswerPost(1, 2, 42, "Original reply", any(), any()) }
+            coVerify(exactly = 1) { fixture.createPost.createAnswerPost(fixture.token, 1, 2, 42, "Original reply", any(), any()) }
             assertEquals("Other thread draft", fixture.viewModel.newMessageText.value.text)
         } finally { fixture.close() }
     }
@@ -137,15 +143,45 @@ class ConversationDraftLifecycleTest {
             try {
                 fixture.viewModel.updateInitialReplyText(TextFieldValue("Original reply"))
                 val send = fixture.viewModel.createAnswerPost()
-                fixture.storage.updateStoredReplyText("artemis.example", 1, 2, 42, "Interim change")
-                fixture.storage.updateStoredReplyText("artemis.example", 1, 2, 42, replacement)
+                fixture.storage.updateStoredReplyText(fixture.token, "artemis.example", 1, 2, 42, "Interim change")
+                fixture.storage.updateStoredReplyText(fixture.token, "artemis.example", 1, 2, 42, replacement)
                 runCurrent()
                 assertNull(send.await())
                 assertEquals(replacement, fixture.storage.text(42))
                 assertEquals(replacement, fixture.viewModel.newMessageText.value.text)
-                verify(exactly = 1) { fixture.createPost.createAnswerPost(1, 2, 42, "Original reply", any(), any()) }
+                coVerify(exactly = 1) { fixture.createPost.createAnswerPost(fixture.token, 1, 2, 42, "Original reply", any(), any()) }
             } finally { fixture.close() }
         }
+    }
+
+    @Test
+    fun `rejected send keeps the composer and the stored draft`() = runTest {
+        val fixture = Fixture(this)
+        try {
+            fixture.isAccepting = false
+            fixture.viewModel.updateInitialReplyText(TextFieldValue("Rejected message"))
+            runCurrent()
+            val send = fixture.viewModel.createPost()
+            runCurrent()
+            assertEquals(MetisModificationFailure.CREATE_POST, send.await())
+            assertEquals("Rejected message", fixture.storage.text(null))
+            assertEquals("Rejected message", fixture.viewModel.newMessageText.value.text)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `send after the session of the conversation ended is rejected and keeps the composer`() = runTest {
+        val fixture = Fixture(this)
+        try {
+            fixture.viewModel.updateInitialReplyText(TextFieldValue("Draft of A"))
+            runCurrent()
+            launch { fixture.sessions.logout() }
+            runCurrent()
+            val send = fixture.viewModel.createPost()
+            runCurrent()
+            assertEquals(MetisModificationFailure.CREATE_POST, send.await())
+            assertEquals("Draft of A", fixture.viewModel.newMessageText.value.text)
+        } finally { fixture.close() }
     }
 
     private class DraftStorage : ReplyTextStorageService {
@@ -157,27 +193,44 @@ class ConversationDraftLifecycleTest {
         override suspend fun getStoredReplyText(serverHost: String, courseId: Long, conversationId: Long, postId: Long?) = text(postId)
         override fun observeStoredReplyDraft(serverHost: String, courseId: Long, conversationId: Long, postId: Long?) =
             values.map { it[postId] ?: StoredReplyDraft("") }
-        override suspend fun updateStoredReplyText(serverHost: String, courseId: Long, conversationId: Long, postId: Long?, text: String) {
-            updateStoredReplyDraft(serverHost, courseId, conversationId, postId, StoredReplyDraft(text, UUID.randomUUID().toString()))
-        }
-        override suspend fun updateStoredReplyDraft(serverHost: String, courseId: Long, conversationId: Long, postId: Long?, draft: StoredReplyDraft) {
+        override suspend fun updateStoredReplyText(token: SessionToken, serverHost: String, courseId: Long, conversationId: Long, postId: Long?, text: String): Boolean =
+            updateStoredReplyDraft(token, serverHost, courseId, conversationId, postId, StoredReplyDraft(text, UUID.randomUUID().toString()))
+        override suspend fun updateStoredReplyDraft(token: SessionToken, serverHost: String, courseId: Long, conversationId: Long, postId: Long?, draft: StoredReplyDraft): Boolean {
             writeGate?.await()
             values.value = values.value + (postId to draft)
+            return true
         }
-        override suspend fun clearStoredReplyDraftAfterSend(serverHost: String, courseId: Long, conversationId: Long, postId: Long?, sentDraft: StoredReplyDraft): StoredReplyDraft {
+        override suspend fun clearStoredReplyDraftAfterSend(token: SessionToken, serverHost: String, courseId: Long, conversationId: Long, postId: Long?, sentDraft: StoredReplyDraft): StoredReplyDraft {
             val current = values.value[postId] ?: StoredReplyDraft("")
-            if (current == sentDraft) updateStoredReplyText(serverHost, courseId, conversationId, postId, "")
+            if (current == sentDraft) updateStoredReplyText(token, serverHost, courseId, conversationId, postId, "")
             return values.value[postId] ?: StoredReplyDraft("")
         }
     }
 
     private class Fixture(private val scope: TestScope, initialPostId: StandalonePostId? = null) {
         val storage = DraftStorage()
-        val createPost = mockk<CreatePostService>(relaxed = true)
+        var isAccepting = true
+
+        // Like CreatePostServiceImpl, posts are only accepted for the current session.
+        val createPost = mockk<CreatePostService>(relaxed = true) {
+            coEvery { createPost(any(), any(), any(), any(), any(), any()) } answers {
+                isAccepting && sessions.gate.isCurrent(firstArg())
+            }
+            coEvery { createAnswerPost(any(), any(), any(), any(), any(), any(), any()) } answers {
+                isAccepting && sessions.gate.isCurrent(firstArg())
+            }
+        }
+        val sessions: TestSessionGate
+        val token: SessionToken
         val viewModel: ConversationViewModel
         init {
             val dispatcher = StandardTestDispatcher(scope.testScheduler)
             Dispatchers.setMain(dispatcher)
+            sessions = TestSessionGate(CoroutineScope(SupervisorJob() + dispatcher))
+            val login = scope.launch { sessions.login() }
+            scope.runCurrent()
+            check(login.isCompleted)
+            token = sessions.gate.currentSnapshot()!!.token
             viewModel = ConversationViewModel(
                 courseId = 1,
                 conversationId = 2,
@@ -210,6 +263,7 @@ class ConversationDraftLifecycleTest {
                 metisService = mockk(relaxed = true) {
                     coEvery { getPosts(any(), any(), any(), any(), any()) } returns NetworkResponse.Response(emptyList())
                 },
+                sessionGate = sessions.gate,
                 coroutineContext = dispatcher
             )
             scope.runCurrent()

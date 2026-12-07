@@ -5,15 +5,22 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextProvider
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
+import de.tum.informatics.www1.artemis.native_app.core.data.cookieAuth
 import de.tum.informatics.www1.artemis.native_app.core.data.onSuccess
+import de.tum.informatics.www1.artemis.native_app.core.data.performNetworkCall
 import de.tum.informatics.www1.artemis.native_app.core.data.service.Api
 import de.tum.informatics.www1.artemis.native_app.core.data.service.KtorProvider
 import de.tum.informatics.www1.artemis.native_app.core.data.service.artemis_context.LoggedInBasedServiceImpl
 import de.tum.informatics.www1.artemis.native_app.core.data.service.impl.JsonProvider
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
+import io.ktor.client.call.body
+import io.ktor.client.request.get
+import io.ktor.http.ContentType
 import io.ktor.http.appendPathSegments
+import io.ktor.http.contentType
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.SerializationException
 
@@ -31,16 +38,31 @@ internal class AccountDataServiceImpl(
     ktorProvider: KtorProvider,
     artemisContextProvider: ArtemisContextProvider,
     private val jsonProvider: JsonProvider,
+    private val sessionGate: SessionGate,
 ) : AccountDataService, LoggedInBasedServiceImpl(ktorProvider, artemisContextProvider) {
 
+    /**
+     * The request uses the credentials of one session snapshot. Its result is cached under the JWT of that request and
+     * only while that session is current, so a late response never ends up in the cache of another session.
+     */
     override suspend fun getAccountData(): NetworkResponse<Account> {
-        return getRequest<Account> {
-            url {
-                appendPathSegments(*Api.Core.Public.path, "account")
-            }
+        val session = sessionGate.awaitSnapshot()
+            ?: return NetworkResponse.Failure(IllegalStateException("Not logged in"))
+
+        return performNetworkCall {
+            ktorProvider.ktorClient.get(session.token.serverUrl) {
+                url {
+                    appendPathSegments(*Api.Core.Public.path, "account")
+                }
+                contentType(ContentType.Application.Json)
+                cookieAuth(session.authToken)
+            }.body<Account>()
         }.onSuccess { account ->
-            context.accountDataCache.edit { data ->
-                data[getAccountDataCacheKey(authToken())] = jsonProvider.applicationJsonConfiguration.encodeToString(account)
+            sessionGate.commitIfCurrent(session.token) {
+                context.accountDataCache.edit { data ->
+                    data[getAccountDataCacheKey(session.authToken)] =
+                        jsonProvider.applicationJsonConfiguration.encodeToString(account)
+                }
             }
         }
     }

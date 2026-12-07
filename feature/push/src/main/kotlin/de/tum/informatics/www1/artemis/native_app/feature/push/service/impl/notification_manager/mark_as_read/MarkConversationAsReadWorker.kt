@@ -3,30 +3,24 @@ package de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.not
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContext
-import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextImpl
-import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextProvider
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionWork
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionWork.awaitOwner
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.toConversationActionWorkerResult
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.filterIsInstance
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration.Companion.seconds
 
 class MarkConversationAsReadWorker(
     appContext: Context,
     params: WorkerParameters,
-    private val artemisContextProvider: ArtemisContextProvider,
+    private val sessionGate: SessionGate,
     private val conversationService: ConversationService,
 ) : CoroutineWorker(appContext, params) {
 
     companion object {
         const val KEY_COURSE_ID = "course_id"
         const val KEY_CONVERSATION_ID = "conversation_id"
-
-        private val LOGIN_TIMEOUT = 10.seconds
     }
 
     override suspend fun doWork(): Result {
@@ -38,21 +32,23 @@ class MarkConversationAsReadWorker(
                 return@withContext Result.failure()
             }
 
-            // In a process started for this work the login is restored asynchronously.
-            val artemisContext = withTimeoutOrNull(LOGIN_TIMEOUT) {
-                artemisContextProvider.stateFlow.filterIsInstance<ArtemisContext.LoggedIn>().first()
-            } ?: return@withContext if (artemisContextProvider.stateFlow.value is ArtemisContextImpl.Empty) {
-                Result.retry()
-            } else {
-                // The user is logged out, retrying would not help.
-                Result.failure()
+            // In a process started for this work the session is restored asynchronously. The work only runs for the
+            // session that scheduled it, with that session's credentials.
+            val session = when (val owner = sessionGate.awaitOwner(inputData)) {
+                is SessionWork.Owner.Current -> owner.snapshot
+                SessionWork.Owner.NotReady -> return@withContext Result.retry()
+                // Work of an older app version or of an ended session, retrying would not help.
+                SessionWork.Owner.Foreign -> return@withContext Result.failure()
             }
+
+            // The session may have ended since the work was validated, its credentials must not be used anymore.
+            if (!sessionGate.isCurrent(session.token)) return@withContext Result.failure()
 
             conversationService.markConversationAsRead(
                 courseId = courseId,
                 conversationId = conversationId,
-                authToken = artemisContext.authToken,
-                serverUrl = artemisContext.serverUrl
+                authToken = session.authToken,
+                serverUrl = session.token.serverUrl
             ).toConversationActionWorkerResult()
         }
     }

@@ -2,6 +2,8 @@ package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui
 
 import android.util.Log
 import de.tum.informatics.www1.artemis.native_app.core.common.flatMapLatest
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionSnapshot
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.retryOnInternet
 import de.tum.informatics.www1.artemis.native_app.core.data.stateIn
@@ -20,7 +22,6 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IStandalonePost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.PostingType
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.StandalonePost
-import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.entities.BasePostingEntity
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.pojo.PostPojo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -54,6 +55,7 @@ internal class ConversationThreadUseCase(
     private val networkStatusProvider: NetworkStatusProvider,
     private val serverConfigurationService: ServerConfigurationService,
     private val accountService: AccountService,
+    private val sessionGate: SessionGate,
     coroutineContext: CoroutineContext = EmptyCoroutineContext,
     private val courseId: Long
 ) {
@@ -90,23 +92,24 @@ internal class ConversationThreadUseCase(
                 .getStandalonePost(postId.clientSideId)
                 .asDataStateFlow()
 
+            // The post is loaded with the credentials of a session and stored for that same session.
             is StandalonePostId.ServerSideId -> flatMapLatest(
                 serverConfigurationService.serverUrl,
-                accountService.authToken,
+                sessionGate.sessions,
                 onRequestSoftReload.onStart { emit(Unit) }
-            ) { serverUrl, authToken, _ ->
+            ) { serverUrl, session, _ ->
                 retryOnInternet(networkStatusProvider.currentNetworkStatus) {
                     metisService.getPost(
                         metisContext,
                         serverSidePostId = postId.serverSidePostId,
                         serverUrl = serverUrl,
-                        authToken = authToken
+                        authToken = session?.authToken.orEmpty()
                     )
-                }
+                }.map { postDataState -> session to postDataState }
             }
                 // Also listens to the database in the end.
-                .flatMapLatest { standalonePostDataState ->
-                    handleServerLoadedStandalonePost(metisContext, standalonePostDataState)
+                .flatMapLatest { (session, standalonePostDataState) ->
+                    handleServerLoadedStandalonePost(session, metisContext, standalonePostDataState)
                 }
                 .onStart { emit(DataState.Loading()) }
         }
@@ -173,6 +176,7 @@ internal class ConversationThreadUseCase(
      * Handles when the post has been directly loaded from the server. Stores the resulting post in the db.
      */
     private suspend fun handleServerLoadedStandalonePost(
+        session: SessionSnapshot?,
         metisContext: MetisContext,
         standalonePostDataState: DataState<StandalonePost>
     ): Flow<DataState<out IStandalonePost>> {
@@ -181,32 +185,17 @@ internal class ConversationThreadUseCase(
 
         return when (standalonePostDataState) {
             is DataState.Success -> {
-                // The transaction is needed to ensure that storing the post in the db and re-fetching it
-                // does not interfere with other transactions. Eg, when reloading, the ConversationChatListUseCase
-                // might delete older updated posts.
-                metisStorageService.withTransaction {
-                    val post = standalonePostDataState.data
+                // A late response of an ended session is not stored.
+                if (session == null) return failureFlow
 
-                    val host = serverConfigurationService.host.first()
-                    metisStorageService.insertOrUpdatePosts(
-                        host = host,
-                        metisContext = metisContext,
-                        posts = listOf(post)
-                    )
+                val storedPost = metisStorageService.insertOrUpdatePostAndLoad(
+                    token = session.token,
+                    host = serverConfigurationService.host.first(),
+                    metisContext = metisContext,
+                    post = standalonePostDataState.data
+                )
 
-                    val clientSidePostId = metisStorageService.getClientSidePostId(
-                        host = host,
-                        serverSidePostId = post.id ?: 0L,
-                        postingType = BasePostingEntity.PostingType.STANDALONE
-                    )
-
-                    if (clientSidePostId != null) {
-                        val storedPost = metisStorageService
-                            .getStandalonePost(clientSidePostId).first()
-
-                        flowOf(storedPost).asDataStateFlow()
-                    } else failureFlow
-                }
+                if (storedPost != null) flowOf(storedPost).asDataStateFlow() else failureFlow
             }
 
             is DataState.Failure -> flowOf(DataState.Failure(standalonePostDataState.throwable))

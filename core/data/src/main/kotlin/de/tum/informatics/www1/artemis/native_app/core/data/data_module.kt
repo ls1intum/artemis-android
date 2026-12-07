@@ -29,7 +29,7 @@ val dataModule = module {
 
     single<CourseService> { CourseServiceImpl(get(), get()) }
     single<ExerciseService> { ExerciseServiceImpl(get(), get()) }
-    single<AccountDataService> { AccountDataServiceImpl(androidContext(), get(), get(), get()) }
+    single<AccountDataService> { AccountDataServiceImpl(androidContext(), get(), get(), get(), get()) }
     single(named("accountDataCacheCleanup")) { AccountDataCacheCleanup(androidContext()) } bind SessionEndCleanup::class
     single<CourseExerciseService> { CourseExerciseServiceImpl(get(), get()) }
     single<ParticipationService> { ParticipationServiceImpl(get(), get()) }

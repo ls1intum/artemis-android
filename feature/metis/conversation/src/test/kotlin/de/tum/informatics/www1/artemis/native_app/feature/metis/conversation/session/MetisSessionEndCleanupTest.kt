@@ -7,6 +7,7 @@ import androidx.work.WorkManager
 import com.google.common.util.concurrent.ListenableFuture
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.impl.ReplyTextStorageServiceImpl
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work.CreateClientSidePostWorker
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work.SendConversationPostWorker
@@ -18,6 +19,9 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.experimental.categories.Category
@@ -33,7 +37,9 @@ class MetisSessionEndCleanupTest {
 
     @Test
     fun `the cleanup and the hard purge cancel post work and delete conversations and drafts`() = runBlocking {
-        val drafts = ReplyTextStorageServiceImpl(context)
+        val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val token = sessions.login().token
+        val drafts = ReplyTextStorageServiceImpl(context, sessions.gate)
         val databaseProvider: MetisDatabaseProvider = mockk {
             coEvery { metisDao.deleteAll() } just Runs
         }
@@ -41,7 +47,7 @@ class MetisSessionEndCleanupTest {
         val cleanup = MetisSessionEndCleanup(context, databaseProvider) { workManager }
 
         for (run in 1..2) {
-            drafts.updateStoredReplyText("artemis.example", 1, 2, null, "secret draft")
+            drafts.updateStoredReplyText(token, "artemis.example", 1, 2, null, "secret draft")
 
             if (run == 1) {
                 cleanup.onSessionEnded(SessionToken("https://artemis.example/", "alice", 1), "jwt")

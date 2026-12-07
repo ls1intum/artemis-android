@@ -53,11 +53,12 @@ val pushModule = module {
         PushNotificationConfigurationServiceImpl(androidContext(), get(), get())
     }
 
-    single<NotificationManager> { NotificationManagerImpl(get(), get()) }
-    single { GeneralNotificationManager(androidContext()) }
+    single<NotificationManager> { NotificationManagerImpl(get(), get(), get()) }
+    single { GeneralNotificationManager(androidContext(), get()) }
     single<CommunicationNotificationManager> {
         CommunicationNotificationManagerImpl(
             androidContext(),
+            get(),
             get(),
             get(),
             get()

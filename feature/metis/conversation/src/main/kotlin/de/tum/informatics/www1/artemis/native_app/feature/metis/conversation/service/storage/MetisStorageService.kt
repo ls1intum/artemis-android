@@ -1,6 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage
 
 import androidx.paging.PagingSource
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisContext
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.AnswerPost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.BasePost
@@ -12,74 +13,108 @@ import kotlinx.coroutines.flow.Flow
 /**
  * Permanently store metis communication entities. Also allows reading from the metis storage service.
  * This class does not perform any networking.
+ *
+ * Every write belongs to the session of the given [SessionToken] and is only committed while that session is current
+ * (see SessionGate.commitIfCurrent). Each write is one gated call that contains its whole database transaction, so it
+ * must not be called inside another gated commit or database transaction.
  */
 interface MetisStorageService {
-
-    suspend fun <T> withTransaction(
-        block: suspend () -> T
-    ): T
 
     /**
      * Permanently store the given posts. If a post with an identical id already exists, the existing post is updated.
      * The answer posts are also updated by either being inserted or updated.
+     * @return false if the session of [token] is no longer current, then nothing is stored.
      */
     suspend fun insertOrUpdatePosts(
+        token: SessionToken,
         host: String,
         metisContext: MetisContext,
         posts: List<StandalonePost>
-    )
+    ): Boolean
+
+    /**
+     * Stores the post loaded from the server like [insertOrUpdatePosts] and reads it back in the same transaction.
+     * @return the stored post, or null if the session of [token] is no longer current or the post could not be stored.
+     */
+    suspend fun insertOrUpdatePostAndLoad(
+        token: SessionToken,
+        host: String,
+        metisContext: MetisContext,
+        post: StandalonePost
+    ): PostPojo?
 
     /**
      * Inserts the posts into the db that do not exist yet, and updates the ones that already exist, matching by server id.
      *
      * However, all posts between the oldest and newest post in [posts] that are not present in the list but exist in the db are removed.
      * If [removeAllOlderPosts] is set to true, all posts that are older than the oldest post in [posts] are also removed.
+     * @return false if the session of [token] is no longer current, then nothing is changed.
      */
     suspend fun insertOrUpdatePostsAndRemoveDeletedPosts(
+        token: SessionToken,
         host: String,
         metisContext: MetisContext,
         posts: List<StandalonePost>,
         removeAllOlderPosts: Boolean
-    )
+    ): Boolean
 
     /**
      * Insert a post which has not been sent to the server yet and, thus, does nto have a server side post id yet.
-     * @return the client side post id for future referencing or null if inserting the post failed.
+     * @return false if the session of [token] is no longer current, then nothing is stored.
      */
     suspend fun insertClientSidePost(
+        token: SessionToken,
         host: String,
         metisContext: MetisContext,
         post: BasePost,
         clientSidePostId: String
-    )
+    ): Boolean
 
     /**
      * Assigns a post previously created using [insertClientSidePost] a server side post. Therefore, the post will be transformed to a regular
      * post. Also updates all fields of the post in the db with the values of [post].
      */
-    suspend fun upgradeClientSidePost(host: String, metisContext: MetisContext, clientSidePostId: String, post: StandalonePost)
+    suspend fun upgradeClientSidePost(
+        token: SessionToken,
+        host: String,
+        metisContext: MetisContext,
+        clientSidePostId: String,
+        post: StandalonePost
+    ): Boolean
 
     /**
      * Assigns a post previously created using [insertClientSidePost] a server side post. Therefore, the post will be transformed to a regular
      * post. Also updates all fields of the post in the db with the values of [post].
      */
-    suspend fun upgradeClientSideAnswerPost(host: String, metisContext: MetisContext, clientSidePostId: String, post: AnswerPost)
+    suspend fun upgradeClientSideAnswerPost(
+        token: SessionToken,
+        host: String,
+        metisContext: MetisContext,
+        clientSidePostId: String,
+        post: AnswerPost
+    ): Boolean
 
     /**
      * Update the post with the same id in the database. If this post does not exist, no action is taken.
      */
-    suspend fun updatePost(host: String, metisContext: MetisContext, post: StandalonePost)
+    suspend fun updatePost(token: SessionToken, host: String, metisContext: MetisContext, post: StandalonePost): Boolean
 
     /**
      * Insert a post that has been created live and are thus not sent by a regular rest request.
-     * @return the client side post id of the created post or null, if the creation of the post failed
+     * @return the client side post id of the created post or null, if the creation of the post failed or the session of
+     * [token] is no longer current.
      */
-    suspend fun insertLiveCreatedPost(host: String, metisContext: MetisContext, post: StandalonePost): String?
+    suspend fun insertLiveCreatedPost(
+        token: SessionToken,
+        host: String,
+        metisContext: MetisContext,
+        post: StandalonePost
+    ): String?
 
     /**
      * Deletes the posts with the given post ids. Can delete both answer and standalone posts.
      */
-    suspend fun deletePosts(host: String, postIds: List<Long>)
+    suspend fun deletePosts(token: SessionToken, host: String, postIds: List<Long>): Boolean
 
     fun getStoredPosts(
         serverId: String,

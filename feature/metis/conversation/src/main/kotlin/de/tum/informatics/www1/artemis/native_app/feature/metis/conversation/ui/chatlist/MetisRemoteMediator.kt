@@ -8,6 +8,7 @@ import androidx.paging.LoadType.PREPEND
 import androidx.paging.LoadType.REFRESH
 import androidx.paging.PagingState
 import androidx.paging.RemoteMediator
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionSnapshot
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.MetisStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.service.network.MetisService
@@ -18,12 +19,16 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.M
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.StandalonePost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.pojo.PostPojo
 
+/**
+ * @param session the session whose credentials load the pages and that the loaded pages are stored for, or null if
+ * logged out.
+ */
 @OptIn(ExperimentalPagingApi::class)
 internal class MetisRemoteMediator(
     private val context: MetisContext,
     private val metisService: MetisService,
     private val metisStorageService: MetisStorageService,
-    private val authToken: String,
+    private val session: SessionSnapshot?,
     private val serverUrl: String,
     private val host: String
 ) : RemoteMediator<Int, PostPojo>() {
@@ -39,6 +44,8 @@ internal class MetisRemoteMediator(
         state: PagingState<Int, PostPojo>
     ): MediatorResult {
         val pageSize = state.config.pageSize
+        // Without a session nothing can be loaded or stored.
+        val session = session ?: return MediatorResult.Success(endOfPaginationReached = true)
 
         val nextPageIndex = when (loadType) {
             REFRESH -> {
@@ -59,7 +66,7 @@ internal class MetisRemoteMediator(
         val loadedPosts =
             when (val networkResponse = loadPosts(
                 serverUrl = serverUrl,
-                authToken = authToken,
+                authToken = session.authToken,
                 metisService = metisService,
                 context = context,
                 pageSize = pageSize, pageNum = nextPageIndex
@@ -68,11 +75,14 @@ internal class MetisRemoteMediator(
                 is NetworkResponse.Response -> networkResponse.data
             }
 
-        metisStorageService.insertOrUpdatePosts(
+        val isStored = metisStorageService.insertOrUpdatePosts(
+            token = session.token,
             host = host,
             metisContext = context,
             posts = loadedPosts
         )
+        // A late response of an ended session is discarded, there is nothing more to load for it.
+        if (!isStored) return MediatorResult.Success(endOfPaginationReached = true)
 
         return MediatorResult.Success(
             endOfPaginationReached = loadedPosts.size < pageSize
