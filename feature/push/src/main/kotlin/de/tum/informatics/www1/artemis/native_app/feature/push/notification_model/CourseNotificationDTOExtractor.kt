@@ -210,13 +210,15 @@ object CourseNotificationDTOExtractor {
 
     private fun extractDuplicateTestCasePlaceholders(params: CourseNotificationParameters): List<String> {
         return listOf(
-            params.courseTitle ?: ""
+            params.courseTitle ?: "",
+            params.exerciseTitle ?: ""
         )
     }
     
     private fun extractNewPlagiarismCasePlaceholders(params: CourseNotificationParameters): List<String> {
         return listOf(
             params.courseTitle ?: "",
+            params.exerciseType ?: "",
             params.exerciseTitle ?: ""
         )
     }
@@ -224,6 +226,7 @@ object CourseNotificationDTOExtractor {
     private fun extractPlagiarismCaseVerdictPlaceholders(params: CourseNotificationParameters): List<String> {
         return listOf(
             params.courseTitle ?: "",
+            params.exerciseType ?: "",
             params.exerciseTitle ?: ""
         )
     }

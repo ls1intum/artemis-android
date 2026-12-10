@@ -2,7 +2,9 @@ package de.tum.informatics.www1.artemis.native_app.feature.push.notification_mod
 
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.CommunicationPostTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.CommunicationPostTarget.Companion.MESSAGE_NEW_REPLY
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.CourseTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.ExerciseTarget
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.LectureTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.NotificationTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.UnknownNotificationTarget
 
@@ -62,6 +64,36 @@ object NotificationTargetGenerator {
     }
 
     /**
+     * Generates the target of an attachment change with the precedence of the server: exercise, lecture, course.
+     */
+    fun generateAttachmentChangedTarget(courseNotificationDTO: CourseNotificationDTO): NotificationTarget {
+        val params = courseNotificationDTO.parameters
+        val exerciseId = params.exerciseId
+        val lectureId = params.lectureId
+        return if (exerciseId != null) {
+            ExerciseTarget(exerciseId = exerciseId, courseId = courseNotificationDTO.courseId)
+        } else if (lectureId != null) {
+            LectureTarget(courseId = courseNotificationDTO.courseId, lectureId = lectureId)
+        } else {
+            CourseTarget(courseId = courseNotificationDTO.courseId)
+        }
+    }
+
+    /**
+     * Plagiarism and programming exercise notifications open their exercise. The app cannot open an exam, so for an
+     * exam exercise (or a notification without exercise) the course is opened instead.
+     */
+    fun generateExerciseOrCourseTarget(courseNotificationDTO: CourseNotificationDTO): NotificationTarget {
+        val params = courseNotificationDTO.parameters
+        val exerciseId = params.exerciseId
+        return if (exerciseId != null && params.examId == null) {
+            ExerciseTarget(exerciseId = exerciseId, courseId = courseNotificationDTO.courseId)
+        } else {
+            CourseTarget(courseId = courseNotificationDTO.courseId)
+        }
+    }
+
+    /**
      * Generates the appropriate NotificationTarget based on the notification type
      */
     fun generateTarget(courseNotificationDTO: CourseNotificationDTO): NotificationTarget {
@@ -82,6 +114,27 @@ object NotificationTargetGenerator {
             GeneralNotificationType.EXERCISE_UPDATED_NOTIFICATION,
             GeneralNotificationType.EXERCISE_OPEN_FOR_PRACTICE_NOTIFICATION,
             GeneralNotificationType.EXERCISE_ASSESSED_NOTIFICATION -> generateExerciseTarget(
+                courseNotificationDTO
+            )
+
+            GeneralNotificationType.ATTACHMENT_CHANGED_NOTIFICATION -> generateAttachmentChangedTarget(
+                courseNotificationDTO
+            )
+
+            GeneralNotificationType.TUTORIAL_GROUP_ASSIGNED_NOTIFICATION,
+            GeneralNotificationType.TUTORIAL_GROUP_UNASSIGNED_NOTIFICATION,
+            GeneralNotificationType.REGISTERED_TO_TUTORIAL_GROUP_NOTIFICATION,
+            GeneralNotificationType.DEREGISTERED_FROM_TUTORIAL_GROUP_NOTIFICATION,
+            GeneralNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION -> CourseTarget(
+                courseId = courseNotificationDTO.courseId
+            )
+
+            GeneralNotificationType.PLAGIARISM_CASE_VERDICT_NOTIFICATION,
+            GeneralNotificationType.NEW_PLAGIARISM_CASE_NOTIFICATION,
+            GeneralNotificationType.NEW_CPC_PLAGIARISM_CASE_NOTIFICATION,
+            GeneralNotificationType.PROGRAMMING_BUILD_RUN_UPDATE_NOTIFICATION,
+            GeneralNotificationType.PROGRAMMING_TEST_CASES_CHANGED_NOTIFICATION,
+            GeneralNotificationType.DUPLICATE_TEST_CASE_NOTIFICATION -> generateExerciseOrCourseTarget(
                 courseNotificationDTO
             )
          
