@@ -7,14 +7,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Numbers
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.member_selection.util.MemberSelectionItem
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.CreatePostService
-import io.mockk.verify
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.viewModelScope
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.model.FileUploadResponse
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.network.MetisModificationService
@@ -29,11 +30,14 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.pojo.AnswerPostPojo
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
@@ -42,6 +46,7 @@ import java.util.UUID
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -241,7 +246,7 @@ class ConversationAttachmentRoutingTest {
             useCase.forwardPost(StandalonePost(id = 10, content = "Source")) {}
             useCase.updateInitialReplyText(TextFieldValue("Another draft"))
             runCurrent()
-            verify(exactly = 1) { fixture.createPostService.createPost(1, 2, "Original comment", any(), any()) }
+            coVerify(exactly = 1) { fixture.createPostService.createPost(any(), 1, 2, "Original comment", any(), any()) }
         } finally {
             fixture.close()
         }
@@ -365,7 +370,10 @@ class ConversationAttachmentRoutingTest {
         val updatedPosts = mutableListOf<StandalonePost>()
         private val storage = mockk<MetisStorageService>(relaxed = true) {
             every { getLatestKnownPost(any(), any(), any()) } returns flowOf(null)
-            coEvery { updatePost(any(), any(), any()) } coAnswers { updatedPosts += arg<StandalonePost>(2) }
+            coEvery { updatePost(any(), any(), any(), any()) } coAnswers {
+                updatedPosts += arg<StandalonePost>(3)
+                true
+            }
         }
         private val storedDrafts = mutableMapOf<Pair<String, Long?>, String>(
             ("artemis.example" to (initialPostId as? StandalonePostId.ServerSideId)?.serverSidePostId) to initialDraft
@@ -384,15 +392,16 @@ class ConversationAttachmentRoutingTest {
                 })
             }
 
-            override suspend fun updateStoredReplyDraft(serverHost: String, courseId: Long, conversationId: Long, postId: Long?, draft: StoredReplyDraft) {
+            override suspend fun updateStoredReplyDraft(token: SessionToken, serverHost: String, courseId: Long, conversationId: Long, postId: Long?, draft: StoredReplyDraft): Boolean {
                 storedDrafts[serverHost to postId] = draft.text
                 storedDraftRevisions[serverHost to postId] = draft.revision
                 draftChanges.value++
+                return true
             }
 
-            override suspend fun clearStoredReplyDraftAfterSend(serverHost: String, courseId: Long, conversationId: Long, postId: Long?, sentDraft: StoredReplyDraft): StoredReplyDraft {
+            override suspend fun clearStoredReplyDraftAfterSend(token: SessionToken, serverHost: String, courseId: Long, conversationId: Long, postId: Long?, sentDraft: StoredReplyDraft): StoredReplyDraft {
                 val current = StoredReplyDraft(storedDrafts[serverHost to postId].orEmpty(), storedDraftRevisions[serverHost to postId])
-                if (current == sentDraft) updateStoredReplyText(serverHost, courseId, conversationId, postId, "")
+                if (current == sentDraft) updateStoredReplyText(token, serverHost, courseId, conversationId, postId, "")
                 return StoredReplyDraft(storedDrafts[serverHost to postId].orEmpty(), storedDraftRevisions[serverHost to postId])
             }
 
@@ -408,14 +417,14 @@ class ConversationAttachmentRoutingTest {
             }
 
             override suspend fun updateStoredReplyText(
+                token: SessionToken,
                 serverHost: String,
                 courseId: Long,
                 conversationId: Long,
                 postId: Long?,
                 text: String
-            ) {
-                updateStoredReplyDraft(serverHost, courseId, conversationId, postId, StoredReplyDraft(text, UUID.randomUUID().toString()))
-            }
+            ): Boolean =
+                updateStoredReplyDraft(token, serverHost, courseId, conversationId, postId, StoredReplyDraft(text, UUID.randomUUID().toString()))
         }
         private val conversationService = mockk<ConversationService>(relaxed = true) {
             coEvery { getConversations(any(), any(), any()) } returns
@@ -430,12 +439,18 @@ class ConversationAttachmentRoutingTest {
             }
         }
 
-        val createPostService = mockk<CreatePostService>(relaxed = true)
+        val createPostService = mockk<CreatePostService>(relaxed = true) {
+            coEvery { createPost(any(), any(), any(), any(), any(), any()) } returns true
+            coEvery { createAnswerPost(any(), any(), any(), any(), any(), any(), any()) } returns true
+        }
         val viewModel: ConversationViewModel
 
         init {
             val dispatcher = StandardTestDispatcher(scope.testScheduler)
             Dispatchers.setMain(dispatcher)
+            val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + dispatcher))
+            scope.launch { sessions.login() }
+            scope.runCurrent()
             viewModel = ConversationViewModel(
                 courseId = 1,
                 conversationId = 2,
@@ -458,6 +473,7 @@ class ConversationAttachmentRoutingTest {
                     every { onArtemisContextChanged } returns emptyFlow()
                 },
                 metisService = metisService,
+                sessionGate = sessions.gate,
                 coroutineContext = dispatcher
             )
             scope.runCurrent()

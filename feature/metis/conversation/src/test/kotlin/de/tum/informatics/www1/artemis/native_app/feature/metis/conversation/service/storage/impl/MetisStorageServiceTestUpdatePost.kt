@@ -17,6 +17,7 @@ class MetisStorageServiceTestUpdatePost : MetisStorageBaseTest() {
         val post1 = basePost
         val post2 = basePostTwo
         sut.insertOrUpdatePosts(
+            token = token,
             host = host,
             metisContext = metisContext,
             posts = listOf(post1, post2),
@@ -24,6 +25,7 @@ class MetisStorageServiceTestUpdatePost : MetisStorageBaseTest() {
 
         // WHEN: Updating post1 while the MetisContext of post2 is active
         sut.updatePost(
+            token = token,
             host = host,
             metisContext = metisContextTwo,
             post = post1

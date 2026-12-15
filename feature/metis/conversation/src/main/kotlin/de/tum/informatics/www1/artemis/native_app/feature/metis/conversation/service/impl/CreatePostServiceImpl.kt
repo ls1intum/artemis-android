@@ -2,11 +2,15 @@ package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.se
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.util.Log
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.await
 import de.tum.informatics.www1.artemis.native_app.core.common.defaultInternetWorkRequest
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.CreatePostConfigurationBlock
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.CreatePostService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.service.CreatePostStatus
@@ -14,20 +18,30 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.sha
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work.BaseCreatePostWorker
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work.CreateClientSidePostWorker
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work.SendConversationPostWorker
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 
-internal class CreatePostServiceImpl(private val context: Context) : CreatePostService {
+internal class CreatePostServiceImpl(
+    private val context: Context,
+    private val sessionGate: SessionGate
+) : CreatePostService {
 
-    override fun createPost(
+    private companion object {
+        private const val TAG = "CreatePostServiceImpl"
+    }
+
+    override suspend fun createPost(
+        token: SessionToken,
         courseId: Long,
         conversationId: Long,
         content: String,
         forwardedSourcePostList: List<ForwardedSourcePostContent>,
         configure: CreatePostConfigurationBlock
-    ) {
+    ): Boolean = sessionGate.commitIfCurrent(token) {
         scheduleCreatePostWork(
+            token = token,
             courseId = courseId,
             conversationId = conversationId,
             content = content,
@@ -37,17 +51,19 @@ internal class CreatePostServiceImpl(private val context: Context) : CreatePostS
             clientSidePostId = null,
             configure = configure
         )
-    }
+    } ?: false
 
-    override fun createAnswerPost(
+    override suspend fun createAnswerPost(
+        token: SessionToken,
         courseId: Long,
         conversationId: Long,
         parentPostId: Long,
         content: String,
         forwardedSourcePostList: List<ForwardedSourcePostContent>,
         configure: CreatePostConfigurationBlock
-    ) {
+    ): Boolean = sessionGate.commitIfCurrent(token) {
         scheduleCreatePostWork(
+            token = token,
             courseId = courseId,
             conversationId = conversationId,
             content = content,
@@ -57,17 +73,19 @@ internal class CreatePostServiceImpl(private val context: Context) : CreatePostS
             clientSidePostId = null,
             configure = configure
         )
-    }
+    } ?: false
 
-    override fun retryCreatePost(
+    override suspend fun retryCreatePost(
+        token: SessionToken,
         courseId: Long,
         conversationId: Long,
         clientSidePostId: String,
         content: String,
         forwardedSourcePostList: List<ForwardedSourcePostContent>,
         configure: CreatePostConfigurationBlock
-    ) {
+    ): Boolean = sessionGate.commitIfCurrent(token) {
         scheduleCreatePostWork(
+            token = token,
             courseId = courseId,
             conversationId = conversationId,
             content = content,
@@ -77,9 +95,10 @@ internal class CreatePostServiceImpl(private val context: Context) : CreatePostS
             clientSidePostId = clientSidePostId,
             configure = configure
         )
-    }
+    } ?: false
 
-    override fun retryCreateAnswerPost(
+    override suspend fun retryCreateAnswerPost(
+        token: SessionToken,
         courseId: Long,
         conversationId: Long,
         parentPostId: Long,
@@ -87,8 +106,9 @@ internal class CreatePostServiceImpl(private val context: Context) : CreatePostS
         content: String,
         forwardedSourcePostList: List<ForwardedSourcePostContent>,
         configure: CreatePostConfigurationBlock
-    ) {
+    ): Boolean = sessionGate.commitIfCurrent(token) {
         scheduleCreatePostWork(
+            token = token,
             courseId = courseId,
             conversationId = conversationId,
             content = content,
@@ -98,7 +118,44 @@ internal class CreatePostServiceImpl(private val context: Context) : CreatePostS
             forwardedSourcePostList = forwardedSourcePostList,
             configure = configure
         )
-    }
+    } ?: false
+
+    override suspend fun enqueueCreatePostInCommit(
+        token: SessionToken,
+        courseId: Long,
+        conversationId: Long,
+        content: String,
+        configure: CreatePostConfigurationBlock
+    ): Boolean = scheduleCreatePostWork(
+        token = token,
+        courseId = courseId,
+        conversationId = conversationId,
+        content = content,
+        postType = BaseCreatePostWorker.PostType.POST,
+        parentPostId = null,
+        forwardedSourcePostList = emptyList(),
+        clientSidePostId = null,
+        configure = configure
+    )
+
+    override suspend fun enqueueCreateAnswerPostInCommit(
+        token: SessionToken,
+        courseId: Long,
+        conversationId: Long,
+        parentPostId: Long,
+        content: String,
+        configure: CreatePostConfigurationBlock
+    ): Boolean = scheduleCreatePostWork(
+        token = token,
+        courseId = courseId,
+        conversationId = conversationId,
+        content = content,
+        postType = BaseCreatePostWorker.PostType.ANSWER_POST,
+        parentPostId = parentPostId,
+        forwardedSourcePostList = emptyList(),
+        clientSidePostId = null,
+        configure = configure
+    )
 
     override fun observeCreatePostWorkStatus(clientSidePostId: String): Flow<CreatePostStatus> {
         return WorkManager.getInstance(context)
@@ -116,8 +173,12 @@ internal class CreatePostServiceImpl(private val context: Context) : CreatePostS
             }
     }
 
+    /**
+     * @return true once the enqueue operation succeeded, the post is only accepted then.
+     */
     @SuppressLint("EnqueueWork")
-    private fun scheduleCreatePostWork(
+    private suspend fun scheduleCreatePostWork(
+        token: SessionToken,
         courseId: Long,
         conversationId: Long,
         content: String,
@@ -126,10 +187,11 @@ internal class CreatePostServiceImpl(private val context: Context) : CreatePostS
         forwardedSourcePostList: List<ForwardedSourcePostContent>,
         clientSidePostId: String?,
         configure: CreatePostConfigurationBlock
-    ) {
+    ): Boolean {
         val postId = clientSidePostId ?: UUID.randomUUID().toString()
 
         val inputData = BaseCreatePostWorker.createWorkInput(
+            token = token,
             courseId = courseId,
             conversationId = conversationId,
             clientSidePostId = postId,
@@ -146,7 +208,7 @@ internal class CreatePostServiceImpl(private val context: Context) : CreatePostS
         val sendPostRequest =
             defaultInternetWorkRequest<SendConversationPostWorker>(inputData = inputData)
 
-        if (clientSidePostId == null) {
+        val continuation = if (clientSidePostId == null) {
             WorkManager
                 .getInstance(context)
                 .beginUniqueWork(
@@ -157,7 +219,6 @@ internal class CreatePostServiceImpl(private val context: Context) : CreatePostS
                 )
                 .then(sendPostRequest)
                 .let { configure(it, postId) }
-                .enqueue()
         } else {
             WorkManager
                 .getInstance(context)
@@ -167,7 +228,16 @@ internal class CreatePostServiceImpl(private val context: Context) : CreatePostS
                     sendPostRequest
                 )
                 .let { configure(it, postId) }
-                .enqueue()
+        }
+
+        return try {
+            continuation.enqueue().await()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not enqueue the post", e)
+            false
         }
     }
 
