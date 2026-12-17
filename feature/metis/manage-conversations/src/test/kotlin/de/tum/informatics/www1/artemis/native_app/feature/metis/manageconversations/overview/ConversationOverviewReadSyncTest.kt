@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.overview
 
+import androidx.lifecycle.ViewModelStore
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.data.filterSuccess
@@ -15,13 +16,17 @@ import de.tum.informatics.www1.artemis.native_app.core.websocket.impl.WebsocketT
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.service.network.impl.ChannelServiceStub
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.service.storage.ConversationPreferenceService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.overview.ConversationOverviewViewModel
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisCrudAction
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisPostDTO
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.ConversationReadDto
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.StandalonePost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.OneToOneChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.ConversationNotificationRemover
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -57,6 +62,11 @@ class ConversationOverviewReadSyncTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val websocketProvider = ReadTopicWebsocketProvider()
     private val removedNotifications = mutableListOf<Pair<Long, Long>>()
+
+    /**
+     * While set, the conversation list request is suspended until it is completed.
+     */
+    private var conversationsRequestGate: CompletableDeferred<Unit>? = null
 
     private val conversations = listOf(
         OneToOneChat(id = 1, unreadMessagesCount = 4),
@@ -104,11 +114,58 @@ class ConversationOverviewReadSyncTest {
         assertEquals(1, websocketProvider.readSubscriptionCount)
     }
 
+    @Test
+    fun `read event during the list request is applied to a response with the earlier count`() = runTest(dispatcher) {
+        conversationsRequestGate = CompletableDeferred()
+        val viewModel = createViewModel()
+
+        websocketProvider.readEvents.emit(ConversationReadDto(conversationIds = listOf(1)))
+        conversationsRequestGate?.complete(Unit)
+
+        assertEquals(mapOf(1L to 0L, 2L to 5L, 3L to 6L), viewModel.awaitUnreadCounts())
+    }
+
+    @Test
+    fun `message after a read event during the list request still counts as unread`() = runTest(dispatcher) {
+        conversationsRequestGate = CompletableDeferred()
+        val viewModel = createViewModel()
+
+        websocketProvider.readEvents.emit(ConversationReadDto(conversationIds = listOf(1)))
+        websocketProvider.postEvents.emit(newMessage(conversationId = 1))
+        conversationsRequestGate?.complete(Unit)
+
+        assertEquals(mapOf(1L to 1L, 2L to 5L, 3L to 6L), viewModel.awaitUnreadCounts())
+    }
+
+    @Test
+    fun `read topic subscription ends when the view model is cleared`() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        viewModel.conversations.filterSuccess().first()
+        assertEquals(1, websocketProvider.readEvents.subscriptionCount.value)
+
+        val viewModelStore = ViewModelStore()
+        viewModelStore.put("overview", viewModel)
+        viewModelStore.clear()
+
+        assertEquals(0, websocketProvider.readEvents.subscriptionCount.value)
+    }
+
+    private suspend fun ConversationOverviewViewModel.awaitUnreadCounts(): Map<Long, Long?> =
+        conversations.filterSuccess().first().conversations.associate { it.id to it.unreadMessagesCount }
+
+    private fun newMessage(conversationId: Long) = MetisPostDTO(
+        post = StandalonePost(id = 100, conversation = OneToOneChat(id = conversationId)),
+        action = MetisCrudAction.CREATE
+    )
+
     private fun createViewModel() = ConversationOverviewViewModel(
         currentActivityListener = null,
         courseId = courseId,
         conversationService = mockk<ConversationService>(relaxed = true) {
-            coEvery { getConversations(any(), any(), any()) } returns NetworkResponse.Response(conversations)
+            coEvery { getConversations(any(), any(), any()) } coAnswers {
+                conversationsRequestGate?.await()
+                NetworkResponse.Response(conversations)
+            }
         },
         channelService = ChannelServiceStub,
         serverConfigurationService = mockk<ServerConfigurationService> {
@@ -149,6 +206,7 @@ class ConversationOverviewReadSyncTest {
 
     private inner class ReadTopicWebsocketProvider : WebsocketProvider {
         val readEvents = MutableSharedFlow<ConversationReadDto>()
+        val postEvents = MutableSharedFlow<MetisPostDTO>()
         var readSubscriptionCount = 0
 
         override val connectionState: Flow<WebsocketProvider.WebsocketConnectionState> =
@@ -165,9 +223,15 @@ class ConversationOverviewReadSyncTest {
             topic: String,
             deserializer: DeserializationStrategy<T>
         ): Flow<T> {
-            if (topic != readTopic) return emptyFlow()
-            readSubscriptionCount++
-            return readEvents as Flow<T>
+            return when (topic) {
+                readTopic -> {
+                    readSubscriptionCount++
+                    readEvents as Flow<T>
+                }
+
+                WebsocketTopic.getCourseWideConversationUpdateTopic(courseId) -> postEvents as Flow<T>
+                else -> emptyFlow()
+            }
         }
 
         override suspend fun <T> convertAndSend(
