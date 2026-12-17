@@ -21,6 +21,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.getTestTagForReactionAuthor
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.InitialReplyTextProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.TEST_TAG_MARKDOWN_TEXTFIELD
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IStandalonePost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.StandalonePost
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,29 +62,20 @@ class ConversationBottomSheetUiTest : BaseChatUITest() {
 
     @Test
     fun `test GIVEN a focused composer with a draft WHEN long pressing a post THEN the composer loses focus and keeps the draft`() {
-        val draftStore = MutableStateFlow(TextFieldValue(""))
-        setupChatUi(
+        assertLongPressReleasesComposer(
             posts = listOf(simplePost(currentUser)),
-            initialReplyTextProvider = object : InitialReplyTextProvider {
-                override val newMessageText: Flow<TextFieldValue> = draftStore
-                override fun updateInitialReplyText(text: TextFieldValue) {
-                    draftStore.value = text
-                }
-            }
+            longPressTestTag = getTestTagForPost(simplePostId),
+            sheetTestTag = TEST_TAG_POST_CONTEXT_BOTTOM_SHEET
         )
-        val draft = "Unsent draft"
-        val composer = composeTestRule.onNodeWithTag(TEST_TAG_MARKDOWN_TEXTFIELD)
-        composer.performClick()
-        composer.performTextInput(draft)
-        composer.assertIsFocused()
+    }
 
-        composeTestRule.onNodeWithTag(getTestTagForPost(simplePostId))
-            .performSemanticsAction(SemanticsActions.OnLongClick)
-
-        composeTestRule.onNodeWithTag(TEST_TAG_POST_CONTEXT_BOTTOM_SHEET)
-            .assertIsDisplayed()
-        composer.assertIsNotFocused()
-        composer.assertTextContains(draft)
+    @Test
+    fun `test GIVEN a focused composer with a draft WHEN long pressing a reaction THEN the composer loses focus and keeps the draft`() {
+        assertLongPressReleasesComposer(
+            posts = posts,
+            longPressTestTag = getTestTagForEmojiId(posts[0].reactions.first().emojiId, "POST_ITEM"),
+            sheetTestTag = TEST_TAG_POST_REACTIONS_BOTTOM_SHEET
+        )
     }
 
     // ###################################### DELETE ###########################################
@@ -315,6 +307,36 @@ class ConversationBottomSheetUiTest : BaseChatUITest() {
         )
     }
 
+
+    private fun assertLongPressReleasesComposer(
+        posts: List<IStandalonePost>,
+        longPressTestTag: String,
+        sheetTestTag: String,
+    ) {
+        val draftStore = MutableStateFlow(TextFieldValue(""))
+        setupChatUi(
+            posts = posts,
+            initialReplyTextProvider = object : InitialReplyTextProvider {
+                override val newMessageText: Flow<TextFieldValue> = draftStore
+                override fun updateInitialReplyText(text: TextFieldValue) {
+                    draftStore.value = text
+                }
+            }
+        )
+        val draft = "Unsent draft"
+        val composer = composeTestRule.onNodeWithTag(TEST_TAG_MARKDOWN_TEXTFIELD)
+        composer.performClick()
+        composer.performTextInput(draft)
+        composer.assertIsFocused()
+
+        composeTestRule.onNodeWithTag(longPressTestTag)
+            .performSemanticsAction(SemanticsActions.OnLongClick)
+
+        composeTestRule.onNodeWithTag(sheetTestTag)
+            .assertIsDisplayed()
+        composer.assertIsNotFocused()
+        composer.assertTextContains(draft)
+    }
 
     private fun ComposeTestRule.assertPostActionVisibility(
         stringResId: Int,

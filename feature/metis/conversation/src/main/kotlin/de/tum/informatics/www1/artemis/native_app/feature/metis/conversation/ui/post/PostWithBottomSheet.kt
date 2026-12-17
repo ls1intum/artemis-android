@@ -132,6 +132,8 @@ internal fun PostWithBottomSheet(
             onRequestRetrySend = postActions.onRequestRetrySend,
             onShowReactionsBottomSheet = {
                 emojiSelection = it
+                // Release the composer first to request the keyboard to close before the reactions sheet opens.
+                focusManager.clearFocus()
                 displayReactionBottomSheet = true
             }
         )
