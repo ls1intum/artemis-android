@@ -2,10 +2,16 @@ package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.input.TextFieldValue
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.BaseChatUITest
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.R
@@ -13,7 +19,11 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.TEST_TAG_POST_REACTIONS_BOTTOM_SHEET
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.getTestTagForEmojiId
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.getTestTagForReactionAuthor
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.InitialReplyTextProvider
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.TEST_TAG_MARKDOWN_TEXTFIELD
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.StandalonePost
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
@@ -46,6 +56,35 @@ class ConversationBottomSheetUiTest : BaseChatUITest() {
         composeTestRule.assertPostActionVisibility(R.string.post_edit, isVisible = false)
     }
 
+
+    // ###################################### KEYBOARD ###########################################
+
+    @Test
+    fun `test GIVEN a focused composer with a draft WHEN long pressing a post THEN the composer loses focus and keeps the draft`() {
+        val draftStore = MutableStateFlow(TextFieldValue(""))
+        setupChatUi(
+            posts = listOf(simplePost(currentUser)),
+            initialReplyTextProvider = object : InitialReplyTextProvider {
+                override val newMessageText: Flow<TextFieldValue> = draftStore
+                override fun updateInitialReplyText(text: TextFieldValue) {
+                    draftStore.value = text
+                }
+            }
+        )
+        val draft = "Unsent draft"
+        val composer = composeTestRule.onNodeWithTag(TEST_TAG_MARKDOWN_TEXTFIELD)
+        composer.performClick()
+        composer.performTextInput(draft)
+        composer.assertIsFocused()
+
+        composeTestRule.onNodeWithTag(getTestTagForPost(simplePostId))
+            .performSemanticsAction(SemanticsActions.OnLongClick)
+
+        composeTestRule.onNodeWithTag(TEST_TAG_POST_CONTEXT_BOTTOM_SHEET)
+            .assertIsDisplayed()
+        composer.assertIsNotFocused()
+        composer.assertTextContains(draft)
+    }
 
     // ###################################### DELETE ###########################################
 

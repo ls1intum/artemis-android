@@ -15,6 +15,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -57,6 +58,7 @@ internal fun PostWithBottomSheet(
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
 
     var displayBottomSheet by remember(post, chatListItem) { mutableStateOf(false) }
     var displayReactionBottomSheet by remember(post, chatListItem) { mutableStateOf(false) }
@@ -123,6 +125,8 @@ internal fun PostWithBottomSheet(
             onRemoveLinkPreview = onRemoveLinkPreview,
             onClick = onClick,
             onLongClick = {
+                // Release the composer first to request the keyboard to close before the sheet opens.
+                focusManager.clearFocus()
                 displayBottomSheet = true
             },
             onRequestRetrySend = postActions.onRequestRetrySend,
