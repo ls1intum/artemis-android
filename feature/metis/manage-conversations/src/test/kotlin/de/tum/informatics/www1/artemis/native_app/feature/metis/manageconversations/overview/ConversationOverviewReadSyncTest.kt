@@ -1,6 +1,8 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.overview
 
+import android.app.Activity
 import androidx.lifecycle.ViewModelStore
+import de.tum.informatics.www1.artemis.native_app.core.common.CurrentActivityListener
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.data.filterSuccess
@@ -16,6 +18,7 @@ import de.tum.informatics.www1.artemis.native_app.core.websocket.impl.WebsocketT
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.service.network.impl.ChannelServiceStub
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.service.storage.ConversationPreferenceService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.overview.ConversationOverviewViewModel
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisContext
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisCrudAction
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisPostDTO
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.ConversationReadDto
@@ -23,6 +26,9 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.OneToOneChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.ConversationNotificationRemover
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContext
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContextReporter
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisiblePostList
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -31,6 +37,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -74,11 +82,21 @@ class ConversationOverviewReadSyncTest {
      */
     private var notificationRemovalGate: CompletableDeferred<Unit>? = null
 
+    /**
+     * While set, marking a conversation as read on the server is suspended until it is completed.
+     */
+    private var markAsReadGate: CompletableDeferred<Unit>? = null
+
+
+    private val visibleMetisContexts = MutableStateFlow<List<VisibleMetisContext>>(emptyList())
+
     private val conversations = listOf(
         OneToOneChat(id = 1, unreadMessagesCount = 4),
         OneToOneChat(id = 2, unreadMessagesCount = 5),
         OneToOneChat(id = 3, unreadMessagesCount = 6)
     )
+
+    private val markedAsRead = mutableListOf<Long>()
 
     @Before
     fun setUp() {
@@ -159,6 +177,27 @@ class ConversationOverviewReadSyncTest {
     }
 
     @Test
+    fun `updates waiting to be reduced are not lost when a reload starts`() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        viewModel.conversations.filterSuccess().first()
+
+        // The first message in the visible conversation 3 holds up the updates while it is marked as read.
+        visibleMetisContexts.value = listOf(VisiblePostList(MetisContext.Conversation(courseId, 3)))
+        markAsReadGate = CompletableDeferred()
+        launch { websocketProvider.postEvents.emit(newMessage(conversationId = 3)) }
+        launch { websocketProvider.postEvents.emit(newMessage(conversationId = 3)) }
+
+        conversationsRequestGate = CompletableDeferred()
+        viewModel.onRequestReload()
+        markAsReadGate?.complete(Unit)
+        conversationsRequestGate?.complete(Unit)
+        viewModel.conversations.filterSuccess().first()
+
+        // Both messages were seen in the open conversation, so both mark it as read.
+        assertEquals(listOf(3L, 3L), markedAsRead)
+    }
+
+    @Test
     fun `read topic subscription ends when the view model is cleared`() = runTest(dispatcher) {
         val viewModel = createViewModel()
         viewModel.conversations.filterSuccess().first()
@@ -180,12 +219,19 @@ class ConversationOverviewReadSyncTest {
     )
 
     private fun createViewModel() = ConversationOverviewViewModel(
-        currentActivityListener = null,
+        currentActivityListener = mockk<CurrentActivityListener> {
+            every { currentActivity } returns MutableStateFlow(ReportingActivity(visibleMetisContexts))
+        },
         courseId = courseId,
         conversationService = mockk<ConversationService>(relaxed = true) {
             coEvery { getConversations(any(), any(), any()) } coAnswers {
                 conversationsRequestGate?.await()
                 NetworkResponse.Response(conversations)
+            }
+            coEvery { markConversationAsRead(any(), any(), any(), any()) } coAnswers {
+                markAsReadGate?.await()
+                markedAsRead += secondArg<Long>()
+                NetworkResponse.Response(true)
             }
         },
         channelService = ChannelServiceStub,
@@ -264,4 +310,8 @@ class ConversationOverviewReadSyncTest {
 
         override fun requestTryReconnect() = Unit
     }
+
+    private class ReportingActivity(
+        override val visibleMetisContexts: StateFlow<List<VisibleMetisContext>>
+    ) : Activity(), VisibleMetisContextReporter
 }
