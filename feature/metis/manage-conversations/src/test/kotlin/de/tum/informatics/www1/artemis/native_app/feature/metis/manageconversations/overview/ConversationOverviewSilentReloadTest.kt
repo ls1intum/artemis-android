@@ -295,8 +295,57 @@ class ConversationOverviewSilentReloadTest {
         assertEquals(2, fixture.conversationService.loads)
     }
 
-    private fun createFixture(scope: TestScope): Fixture {
+    @Test
+    fun `a reconnect during the first load keeps its loading and error states`() = runTest {
+        val fixture = createFixture(this, holdFirstLoad = true)
+        fixture.connect()
+
+        fixture.reconnect()
+
+        assertEquals(1, fixture.conversationService.cancelledCalls)
+        assertTrue(fixture.viewModel.conversations.value is DataState.Loading)
+
+        fixture.conversationService.holdCalls = false
+        fixture.conversationService.response = NetworkResponse.Failure(RuntimeException("offline"))
+        fixture.conversationService.heldCalls[1].complete(NetworkResponse.Failure(RuntimeException("offline")))
+        advanceUntilIdle()
+
+        assertTrue(fixture.viewModel.conversations.value is DataState.Failure)
+
+        fixture.conversationService.response = NetworkResponse.Response(listOf(general, random))
+        fixture.reconnect()
+
+        assertEquals(listOf("general", "random"), fixture.shownNames())
+    }
+
+    @Test
+    fun `returning to the foreground after a failed first load shows loading and the error again`() = runTest {
+        val fixture = createFixture(this, firstResponse = NetworkResponse.Failure(RuntimeException("offline")))
+        assertTrue(fixture.viewModel.conversations.value is DataState.Failure)
+
+        val gate = CompletableDeferred<Unit>()
+        fixture.conversationService.gate = gate
+        fixture.foreground.value = false
+        advanceUntilIdle()
+        fixture.foreground.value = true
+        advanceUntilIdle()
+
+        assertTrue(fixture.viewModel.conversations.value is DataState.Loading)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertTrue(fixture.viewModel.conversations.value is DataState.Failure)
+    }
+
+    private fun createFixture(
+        scope: TestScope,
+        holdFirstLoad: Boolean = false,
+        firstResponse: NetworkResponse<List<Conversation>> = NetworkResponse.Response(listOf(general))
+    ): Fixture {
         val created = Fixture(scope, initialConversations = listOf(general))
+        created.conversationService.holdCalls = holdFirstLoad
+        created.conversationService.response = firstResponse
         fixture = created
         scope.advanceUntilIdle()
         return created
