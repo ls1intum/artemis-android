@@ -25,6 +25,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.n
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -72,7 +73,7 @@ class ConversationOverviewSilentReloadTest {
     fun `the first connect does not reload the conversations`() = runTest {
         val fixture = createFixture(this)
 
-        fixture.websocket.state.value = WebsocketConnectionState.WithSession(true)
+        fixture.websocket.emit(WebsocketConnectionState.WithSession(true))
         advanceUntilIdle()
 
         assertEquals(1, fixture.conversationService.loads)
@@ -198,6 +199,102 @@ class ConversationOverviewSilentReloadTest {
         assertEquals(listOf("general"), fixture.shownNames())
     }
 
+    @Test
+    fun `a session that ends at once still counts as one reconnect`() = runTest {
+        val fixture = createFixture(this)
+
+        fixture.websocket.emit(WebsocketConnectionState.WithSession(true))
+        fixture.websocket.emit(WebsocketConnectionState.WithSession(false))
+        fixture.websocket.emit(WebsocketConnectionState.WithSession(true))
+        advanceUntilIdle()
+
+        assertEquals(2, fixture.conversationService.loads)
+    }
+
+    @Test
+    fun `an unchanged response still reloads the unresolved channels`() = runTest {
+        val fixture = createFixture(this)
+        fixture.connect()
+        fixture.showUnresolved()
+
+        fixture.unresolvedChannels.response = NetworkResponse.Response(emptyList())
+        fixture.reconnect()
+
+        assertEquals(2, fixture.unresolvedChannels.loads)
+        assertEquals(emptyList(), fixture.shownNames())
+    }
+
+    @Test
+    fun `a fast explicit reload whose loading is never observed is still treated as explicit`() = runTest {
+        val fixture = createFixture(this)
+        fixture.connect()
+        fixture.showUnresolved()
+
+        val gate = CompletableDeferred<Unit>()
+        fixture.unresolvedChannels.gate = gate
+        fixture.conversationService.response = NetworkResponse.Response(listOf(general, random))
+        fixture.viewModel.onRequestReload()
+        advanceUntilIdle()
+
+        assertEquals(2, fixture.unresolvedChannels.loads)
+        assertEquals(emptyList(), fixture.shownNames())
+    }
+
+    @Test
+    fun `an older request does not overwrite the result of a newer reload`() = runTest {
+        val fixture = createFixture(this)
+        fixture.connect()
+
+        fixture.conversationService.holdCalls = true
+        fixture.viewModel.onRequestReload()
+        advanceUntilIdle()
+        fixture.reconnect()
+        assertEquals(2, fixture.conversationService.heldCalls.size)
+
+        fixture.conversationService.heldCalls[1].complete(NetworkResponse.Response(listOf(general, random)))
+        advanceUntilIdle()
+        fixture.conversationService.heldCalls[0].complete(NetworkResponse.Response(listOf(general)))
+        advanceUntilIdle()
+
+        assertEquals(listOf("general", "random"), fixture.shownNames())
+    }
+
+    @Test
+    fun `a failed load of the unresolved channels during a silent reload keeps the channels`() = runTest {
+        val fixture = createFixture(this)
+        fixture.connect()
+        fixture.showUnresolved()
+
+        fixture.unresolvedChannels.response = NetworkResponse.Failure(RuntimeException("offline"))
+        fixture.conversationService.response = NetworkResponse.Response(listOf(general, random))
+        fixture.reconnect()
+
+        assertTrue(fixture.unresolvedChannels.loads > 1)
+        assertEquals(listOf("general"), fixture.shownNames())
+    }
+
+    @Test
+    fun `clearing the view model cancels a running reload and stops reloading`() = runTest {
+        val fixture = createFixture(this)
+        fixture.connect()
+
+        fixture.conversationService.holdCalls = true
+        fixture.reconnect()
+        assertEquals(2, fixture.conversationService.loads)
+
+        fixture.viewModel.viewModelScope.cancel()
+        runCurrent()
+        assertEquals(1, fixture.conversationService.cancelledCalls)
+
+        fixture.reconnect()
+        fixture.foreground.value = false
+        advanceUntilIdle()
+        fixture.foreground.value = true
+        advanceUntilIdle()
+
+        assertEquals(2, fixture.conversationService.loads)
+    }
+
     private fun createFixture(scope: TestScope): Fixture {
         val created = Fixture(scope, initialConversations = listOf(general))
         fixture = created
@@ -258,14 +355,14 @@ class ConversationOverviewSilentReloadTest {
         }
 
         fun connect() {
-            websocket.state.value = WebsocketConnectionState.WithSession(true)
+            websocket.emit(WebsocketConnectionState.WithSession(true))
             scope.advanceUntilIdle()
         }
 
         fun reconnect() {
-            websocket.state.value = WebsocketConnectionState.WithSession(false)
+            websocket.emit(WebsocketConnectionState.WithSession(false))
             scope.advanceUntilIdle()
-            websocket.state.value = WebsocketConnectionState.WithSession(true)
+            websocket.emit(WebsocketConnectionState.WithSession(true))
             scope.advanceUntilIdle()
         }
 
@@ -284,11 +381,24 @@ class ConversationOverviewSilentReloadTest {
     private class FakeConversationLoads(var response: NetworkResponse<List<Conversation>>) {
         var loads = 0
         var gate: CompletableDeferred<Unit>? = null
+        var holdCalls = false
+        val heldCalls = mutableListOf<CompletableDeferred<NetworkResponse<List<Conversation>>>>()
+        var cancelledCalls = 0
 
         suspend fun load(): NetworkResponse<List<Conversation>> {
             loads++
-            gate?.await()
-            return response
+            try {
+                if (holdCalls) {
+                    val call = CompletableDeferred<NetworkResponse<List<Conversation>>>()
+                    heldCalls += call
+                    return call.await()
+                }
+                gate?.await()
+                return response
+            } catch (e: CancellationException) {
+                cancelledCalls++
+                throw e
+            }
         }
     }
 
@@ -304,11 +414,19 @@ class ConversationOverviewSilentReloadTest {
     }
 
     private class FakeWebsocketProvider : WebsocketProvider {
-        val state = MutableStateFlow<WebsocketConnectionState>(WebsocketConnectionState.Empty)
+        private val state = MutableSharedFlow<WebsocketConnectionState>(replay = 1, extraBufferCapacity = 16)
         val conversationUpdates = MutableSharedFlow<ConversationWebsocketDto>()
 
         override val connectionState: Flow<WebsocketConnectionState> = state
         override val isConnected: Flow<Boolean> = state.map { it.isConnected }
+
+        init {
+            emit(WebsocketConnectionState.Empty)
+        }
+
+        fun emit(connectionState: WebsocketConnectionState) {
+            check(state.tryEmit(connectionState))
+        }
 
         override fun <T : Any> subscribe(
             topic: String,

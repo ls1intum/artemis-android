@@ -6,7 +6,6 @@ import android.util.Log
 import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.common.CurrentActivityListener
 import de.tum.informatics.www1.artemis.native_app.core.common.flatMapLatest
-import de.tum.informatics.www1.artemis.native_app.core.common.withPrevious
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState.Success
 import de.tum.informatics.www1.artemis.native_app.core.data.filterSuccess
@@ -69,6 +68,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration.Companion.seconds
@@ -187,37 +188,52 @@ class ConversationOverviewViewModel(
         appForegroundProvider.returnsToForeground()
     )
 
+    private val loadRequestIds = AtomicLong()
+
     /**
-     * Conversations as loaded from the server.
+     * Conversations as loaded from the server. The first load, explicit reloads, server or account changes and
+     * silent reloads share one cancellation boundary, so a newer request always cancels an older one.
      */
-    private val loadedConversations: StateFlow<DataState<List<Conversation>>> =
+    private val loadedConversations: StateFlow<ConversationsLoad> =
         flatMapLatest(
             serverConfigurationService.serverUrl,
-            accountService.authToken,
-            requestReload.onStart { emit(Unit) }
-        ) { serverUrl, authToken, _ ->
-            val loadConversations = {
-                retryOnInternet(networkStatusProvider.currentNetworkStatus) {
-                    conversationService.getConversations(courseId, authToken, serverUrl)
-                }
-            }
+            accountService.authToken
+        ) { serverUrl, authToken ->
+            val hasLoaded = AtomicBoolean(false)
 
             merge(
-                loadConversations(),
-                // A silent reload emits only its success. Until then, the live updates keep applying
-                // to the last loaded conversations, and a failure keeps them.
-                silentReloadRequests.flatMapLatest { loadConversations().keepSuccess() }
+                requestReload.map { LoadMode.EXPLICIT },
+                silentReloadRequests.map { LoadMode.SILENT }
             )
+                .onStart { emit(LoadMode.EXPLICIT) }
+                .flatMapLatest { requestedMode ->
+                    // Without loaded conversations there is nothing to keep, so the load shows its states.
+                    val mode = if (hasLoaded.get()) requestedMode else LoadMode.EXPLICIT
+                    val requestId = loadRequestIds.incrementAndGet()
+                    val load = retryOnInternet(networkStatusProvider.currentNetworkStatus) {
+                        conversationService.getConversations(courseId, authToken, serverUrl)
+                    }
+
+                    // A silent reload emits only its success. Until then, the live updates keep applying
+                    // to the last loaded conversations, and a failure keeps them.
+                    (if (mode == LoadMode.SILENT) load.keepSuccess() else load)
+                        .map { state -> ConversationsLoad(requestId, mode, state) }
+                }
+                .onEach { load -> hasLoaded.set(load.state is Success) }
         }
-            .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly)
+            .stateIn(
+                viewModelScope + coroutineContext,
+                SharingStarted.Eagerly,
+                ConversationsLoad(requestId = 0, mode = LoadMode.EXPLICIT, state = DataState.Loading())
+            )
 
     /**
      * Conversations of the server updates by the websocket.
      */
     private val updatedConversations: StateFlow<DataState<List<Conversation>>> =
         loadedConversations
-            .flatMapLatest { loadedConversationsDataState ->
-                when (loadedConversationsDataState) {
+            .flatMapLatest { load ->
+                when (val loadedConversationsDataState = load.state) {
                     is Success -> getUpdateConversationsFlow(loadedConversationsDataState.data)
 
                     is DataState.Loading -> flowOf(DataState.Loading())
@@ -227,8 +243,8 @@ class ConversationOverviewViewModel(
             .stateIn(viewModelScope + coroutineContext, SharingStarted.WhileSubscribed())
 
     private val unresolvedChannels: StateFlow<DataState<List<Conversation>>> =
-        loadedConversations.withPrevious().flatMapLatest { (previousConversations, conversations) ->
-            when (conversations) {
+        loadedConversations.flatMapLatest { load ->
+            when (val conversations = load.state) {
                 is Success -> {
                     val channelIds = conversations.data.filterIsInstance<ChannelChat>()
                         .filter { channel -> !channel.isAnnouncementChannel && channel.isCourseWide }
@@ -239,9 +255,8 @@ class ConversationOverviewViewModel(
                             channelIds
                         )
                     }
-                    // A success that directly follows a success comes from a silent reload: keep showing
-                    // the last unresolved channels until the new ones are loaded.
-                    if (previousConversations is Success) unresolvedChannels.keepSuccess() else unresolvedChannels
+                    // During a silent reload, keep showing the last unresolved channels until the new ones are loaded.
+                    if (load.mode == LoadMode.SILENT) unresolvedChannels.keepSuccess() else unresolvedChannels
                 }
                 is DataState.Loading -> flowOf(DataState.Loading())
                 is DataState.Failure -> flowOf(DataState.Failure(conversations.throwable))
@@ -636,3 +651,18 @@ private fun Flow<WebsocketProvider.WebsocketConnectionState>.reconnects(): Flow<
         }
     }
 }
+
+private enum class LoadMode {
+    EXPLICIT,
+    SILENT
+}
+
+/**
+ * One state of one load of the conversations. The request id makes every load a distinct value,
+ * even when the server returns the same conversations again.
+ */
+private data class ConversationsLoad(
+    val requestId: Long,
+    val mode: LoadMode,
+    val state: DataState<List<Conversation>>
+)
