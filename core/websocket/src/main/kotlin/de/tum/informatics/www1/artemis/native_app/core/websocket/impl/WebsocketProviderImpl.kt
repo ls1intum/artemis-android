@@ -15,7 +15,6 @@ import de.tum.informatics.www1.artemis.native_app.core.websocket.util.WebsocketC
 import io.ktor.http.URLBuilder
 import io.ktor.http.URLProtocol
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.awaitCancellation
@@ -91,14 +90,15 @@ class WebsocketProviderImpl(
     private class ConnectionLostException : Exception("The websocket connection was lost")
 
     private val onRequestReconnect = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    private val onWebsocketError = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val onReconnected = MutableSharedFlow<Unit>()
 
+    /**
+     * The client's error callback is not tied to a connection, so it only logs. The end of each connection is observed
+     * by [endObservingWebSocketClient] instead, so a late error of an old socket never ends a newer session.
+     */
     private val webSocketClient =
         createWebSocketClient {
-            Log.d(TAG, "Websocket on error. Emitting to try reconnect")
-            val hasEmitted = onWebsocketError.tryEmit(Unit)
-            Log.d(TAG, "Websocket closed. Emitted try reconnect=$hasEmitted")
+            Log.d(TAG, "Websocket on error")
         }
 
     /**
@@ -108,8 +108,9 @@ class WebsocketProviderImpl(
     private var nextConnectionEnded: CompletableDeferred<Unit>? = null
 
     /**
-     * Reports the end of every connection, whatever ends it: an error of the socket, a close frame of the server,
-     * a STOMP ERROR frame or a frame that cannot be decoded. Each connection completes the deferred that was current
+     * Reports the end of every connection, whatever ends it: an error of the socket (which fails the incoming frames),
+     * a missing heart-beat (which closes the connection), a close frame of the server, a STOMP ERROR frame or a frame
+     * that cannot be decoded. Each connection completes the deferred that was current
      * when it was opened, so a late end of an old connection never ends a newer session.
      */
     private val endObservingWebSocketClient = object : WebSocketClient by webSocketClient {
@@ -204,12 +205,8 @@ class WebsocketProviderImpl(
                     channelFlow {
                         Log.d(TAG, "Websocket: Init")
 
-                        // Listen before connecting, so an end right after the connect is not missed.
+                        // Handed to the connection before connecting, so an end right after the connect is not missed.
                         val connectionEnded = CompletableDeferred<Unit>()
-                        launch(start = CoroutineStart.UNDISPATCHED) {
-                            onWebsocketError.first()
-                            connectionEnded.complete(Unit)
-                        }
                         nextConnectionEnded = connectionEnded
 
                         val uri = Uri.parse(serverUrl)

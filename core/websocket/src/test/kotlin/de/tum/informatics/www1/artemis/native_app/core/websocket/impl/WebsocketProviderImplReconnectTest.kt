@@ -33,6 +33,7 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.IOException
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -82,8 +83,8 @@ class WebsocketProviderImplReconnectTest {
     }
 
     /**
-     * How a fake connection breaks: through the client's error callback, a close frame of the server or a STOMP ERROR
-     * frame.
+     * How a fake connection breaks: a socket failure (which, like OkHttp, fails the frames and calls the client's
+     * error callback), a close frame of the server or a STOMP ERROR frame.
      */
     private enum class BreakMode { ERROR_CALLBACK, SERVER_CLOSE, STOMP_ERROR }
 
@@ -98,6 +99,7 @@ class WebsocketProviderImplReconnectTest {
         override val supportsCustomHeaders: Boolean = false
 
         val connectTimes = mutableListOf<Long>()
+        val connections = mutableListOf<FakeConnection>()
         var failConnects = false
         var sessionLifetimes: List<Duration?> = listOf(null)
         var breakMode = BreakMode.ERROR_CALLBACK
@@ -112,10 +114,10 @@ class WebsocketProviderImplReconnectTest {
                 throw WebSocketConnectionException(url = url, cause = IllegalStateException("offline"))
             }
             val lifetime = sessionLifetimes[minOf(connectTimes.size, sessionLifetimes.size) - 1]
-            return FakeConnection(url, lifetime)
+            return FakeConnection(url, lifetime).also { connections += it }
         }
 
-        private inner class FakeConnection(
+        inner class FakeConnection(
             override val url: String,
             private val lifetime: Duration?
         ) : WebSocketConnection {
@@ -133,7 +135,7 @@ class WebsocketProviderImplReconnectTest {
                         breakJob = scope.backgroundScope.launch {
                             delay(lifetime)
                             when (breakMode) {
-                                BreakMode.ERROR_CALLBACK -> onError()
+                                BreakMode.ERROR_CALLBACK -> fail()
                                 BreakMode.SERVER_CLOSE -> {
                                     frames.trySend(WebSocketFrame.Close(1000, "bye"))
                                     frames.close()
@@ -145,6 +147,14 @@ class WebsocketProviderImplReconnectTest {
                         }
                     }
                 }
+            }
+
+            /**
+             * A socket failure as OkHttp reports it, also when it arrives after the connection was closed.
+             */
+            fun fail() {
+                frames.close(IOException("socket failure"))
+                onError()
             }
 
             override suspend fun sendBinary(frameData: ByteString) = Unit
@@ -241,6 +251,23 @@ class WebsocketProviderImplReconnectTest {
 
         // A new collection connects at once, but the next failure still waits 4 s.
         assertEquals(listOf(0L, 3_000L, 7_000L, 10_000L, 16_000L), client.connectTimes)
+    }
+
+    @Test
+    fun `a late failure of a replaced socket does not end the new session`() = runTest {
+        val (provider, client) = setUp().let { it.provider to it.client }
+        backgroundScope.collect(provider)
+
+        advanceTimeBy(5_000)
+        provider.requestTryReconnect()
+        advanceTimeBy(1_000)
+        assertEquals(listOf(0L, 5_000L), client.connectTimes)
+
+        client.connections.first().fail()
+        advanceTimeBy(60_000)
+
+        assertEquals(listOf(0L, 5_000L), client.connectTimes)
+        assertEquals(WebsocketProvider.WebsocketConnectionState.WithSession(true), connectionStates.last())
     }
 
     @Test
