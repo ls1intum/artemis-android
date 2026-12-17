@@ -51,10 +51,40 @@ class PdfShareFilesTest {
 
     @Test fun overlongNamesAreTruncatedWithoutSplittingSurrogates() {
         val long = PdfShareFiles.sanitizeFileName("x".repeat(500) + ".pdf")
-        assertEquals(100 + ".pdf".length, long.length)
-        val emoji = PdfShareFiles.sanitizeFileName("😀".repeat(80))
-        assertTrue(emoji.removeSuffix(".pdf").length <= 100)
-        assertFalse(emoji.removeSuffix(".pdf").last().isHighSurrogate())
+        assertEquals("x".repeat(200) + ".pdf", long)
+        val emoji = PdfShareFiles.sanitizeFileName("😀".repeat(200))
+        assertEquals("😀".repeat(50) + ".pdf", emoji)
+        assertWellFormedAndShort(emoji)
+    }
+
+    @Test fun overlongNamesAreTruncatedByUtf8Bytes() {
+        // A CJK character takes 3 bytes, so 100 of them already exceed the 255 byte limit of a file name.
+        for (count in listOf(100, 300)) {
+            val cjk = PdfShareFiles.sanitizeFileName("講".repeat(count))
+            assertEquals("講".repeat(66) + ".pdf", cjk)
+            assertWellFormedAndShort(cjk)
+        }
+        val combining = PdfShareFiles.sanitizeFileName("e\u0301".repeat(100))
+        assertWellFormedAndShort(combining)
+        assertTrue(combining.removeSuffix(".pdf").utf8Size() <= 200)
+    }
+
+    @Test fun truncationDoesNotLeaveATrailingDotOrBlank() {
+        assertEquals("a".repeat(199) + ".pdf", PdfShareFiles.sanitizeFileName("a".repeat(199) + ". " + "講".repeat(10)))
+        assertEquals("a".repeat(199) + ".pdf", PdfShareFiles.sanitizeFileName("a".repeat(199) + " " + "講".repeat(10)))
+        // 200 chars but 204 bytes, so only the byte limit cuts it.
+        assertEquals("a".repeat(197) + ".pdf", PdfShareFiles.sanitizeFileName("a".repeat(197) + "." + "講".repeat(2)))
+    }
+
+    @Test fun unpairedSurrogatesAreReplaced() {
+        // An unpaired surrogate cannot be encoded as UTF-8 and would be written to disk with a different byte length.
+        assertEquals("a_b_c.pdf", PdfShareFiles.sanitizeFileName("a\uD800b\uDC00c"))
+        assertEquals("a_.pdf", PdfShareFiles.sanitizeFileName("a\uD83D"))
+        assertEquals("a_b.pdf", PdfShareFiles.sanitizeFileName("a\uDC00b"))
+        assertEquals("__.pdf", PdfShareFiles.sanitizeFileName("\uDC00\uD800"))
+        val many = PdfShareFiles.sanitizeFileName("\uD800".repeat(300))
+        assertEquals("_".repeat(200) + ".pdf", many)
+        assertWellFormedAndShort(many)
     }
 
     @Test fun preparedCopyIsNamedAfterDocumentInsideShareDirectoryAndStaleCopiesAreRemoved() {
@@ -80,6 +110,16 @@ class PdfShareFilesTest {
         } finally { cache.deleteRecursively() }
     }
 
+    @Test fun preparedCopyOfALongNonLatinNameFitsTheFileNameLimit() {
+        val cache = Files.createTempDirectory("pdf-share-test").toFile()
+        try {
+            val source = File(cache, "d".repeat(64) + ".pdf").apply { writeText("PDF-D") }
+            val copy = PdfShareFiles.prepare(cache, source, "講".repeat(120))
+            assertWellFormedAndShort(copy.name)
+            assertEquals("PDF-D", copy.readText())
+        } finally { cache.deleteRecursively() }
+    }
+
     @Test fun preparedCopyIsCoveredByTheFileProviderPaths() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val source = File(context.cacheDir, "c".repeat(64) + ".pdf").apply { writeText("PDF") }
@@ -91,5 +131,14 @@ class PdfShareFilesTest {
             source.delete()
             File(context.cacheDir, PdfShareFiles.SHARE_DIRECTORY).deleteRecursively()
         }
+    }
+
+    private fun String.utf8Size(): Int = toByteArray(Charsets.UTF_8).size
+
+    /** Asserts that [name] has no unpaired surrogate, ends with `.pdf` and fits the 255 byte limit of a file name. */
+    private fun assertWellFormedAndShort(name: String) {
+        assertEquals(name, String(name.toByteArray(Charsets.UTF_8), Charsets.UTF_8))
+        assertTrue(name, name.endsWith(".pdf"))
+        assertTrue(name, name.utf8Size() <= 255)
     }
 }
