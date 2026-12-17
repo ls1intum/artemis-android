@@ -40,7 +40,13 @@ class CourseNotificationListViewModelTest {
 
     private val serverUrl = MutableStateFlow("https://artemis.example")
     private val enabledServers = MutableStateFlow(emptySet<String>())
-    private val skippedServers = MutableStateFlow(setOf("https://artemis.example"))
+    /**
+     * Server and user of every stored skip; a user without one counts as skipped, like on iOS.
+     */
+    private val storedSkips = MutableStateFlow(emptyMap<Pair<String, String>, Boolean>())
+    private val authenticationData = MutableStateFlow<AccountService.AuthenticationData>(
+        AccountService.AuthenticationData.LoggedIn("token", "ada")
+    )
 
     private fun TestScope.createViewModel(
         response: NetworkResponse<List<CourseNotificationDTO>>
@@ -55,12 +61,19 @@ class CourseNotificationListViewModelTest {
             override val serverUrl: Flow<String> = this@CourseNotificationListViewModelTest.serverUrl
             override suspend fun updateServerUrl(serverUrl: String) = Unit
         },
-        accountService = FakeAccountService,
+        accountService = object : AccountService {
+            override val authenticationData: Flow<AccountService.AuthenticationData> =
+                this@CourseNotificationListViewModelTest.authenticationData
+
+            override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean) = Unit
+
+            override suspend fun logout() = Unit
+        },
         pushNotificationConfigurationService = pushConfiguration,
         coroutineContext = UnconfinedTestDispatcher(testScheduler)
     )
 
-    private val pushConfiguration = FakePushConfiguration(enabledServers, skippedServers)
+    private val pushConfiguration = FakePushConfiguration(enabledServers, storedSkips)
 
     private val page = CourseNotificationFixtures.decode(CourseNotificationFixtures.artemis10Page)
 
@@ -110,19 +123,47 @@ class CourseNotificationListViewModelTest {
     }
 
     @Test
-    fun `the push setup is offered while it is skipped for the server`() = runTest {
+    fun `the push setup is offered per server and user`() = runTest {
+        storedSkips.value = mapOf(("https://artemis.example" to "ada") to false)
         val viewModel = createViewModel(NetworkResponse.Response(page))
+        advanceUntilIdle()
+        assertFalse(viewModel.showPushNotificationSetup.value)
+
+        // A second user on the same server has no stored value and sees the setup again.
+        authenticationData.value = AccountService.AuthenticationData.LoggedIn("token", "alan")
         advanceUntilIdle()
         assertTrue(viewModel.showPushNotificationSetup.value)
 
-        serverUrl.value = "https://other.example"
+        viewModel.skipPushNotificationSetup(onDone = {})
+        advanceUntilIdle()
+
+        assertEquals(
+            mapOf(("https://artemis.example" to "ada") to false, ("https://artemis.example" to "alan") to true),
+            storedSkips.value
+        )
+        authenticationData.value = AccountService.AuthenticationData.LoggedIn("token", "ada")
         advanceUntilIdle()
         assertFalse(viewModel.showPushNotificationSetup.value)
     }
 
     @Test
-    fun `skipping stores the skip for the current server and then closes`() = runTest {
-        serverUrl.value = "https://other.example"
+    fun `skipping stores the skip for the current user and then closes`() = runTest {
+        storedSkips.value = mapOf(("https://artemis.example" to "ada") to false)
+        val viewModel = createViewModel(NetworkResponse.Response(page))
+        advanceUntilIdle()
+
+        var closed = false
+        viewModel.skipPushNotificationSetup(onDone = { closed = true })
+        advanceUntilIdle()
+
+        assertEquals(mapOf(("https://artemis.example" to "ada") to true), storedSkips.value)
+        assertTrue(viewModel.showPushNotificationSetup.value)
+        assertTrue(closed)
+    }
+
+    @Test
+    fun `without a logged in user the setup is not offered and skipping stores nothing`() = runTest {
+        authenticationData.value = AccountService.AuthenticationData.NotLoggedIn
         val viewModel = createViewModel(NetworkResponse.Response(page))
         advanceUntilIdle()
         assertFalse(viewModel.showPushNotificationSetup.value)
@@ -131,8 +172,7 @@ class CourseNotificationListViewModelTest {
         viewModel.skipPushNotificationSetup(onDone = { closed = true })
         advanceUntilIdle()
 
-        assertEquals(setOf("https://artemis.example", "https://other.example"), skippedServers.value)
-        assertTrue(viewModel.showPushNotificationSetup.value)
+        assertEquals(emptyMap<Pair<String, String>, Boolean>(), storedSkips.value)
         assertTrue(closed)
     }
 
@@ -206,18 +246,9 @@ class CourseNotificationListViewModelTest {
         override suspend fun getCourseNotifications(courseId: Long) = response
     }
 
-    private object FakeAccountService : AccountService {
-        override val authenticationData: Flow<AccountService.AuthenticationData> =
-            flowOf(AccountService.AuthenticationData.LoggedIn("token", "student"))
-
-        override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean) = Unit
-
-        override suspend fun logout() = Unit
-    }
-
     private class FakePushConfiguration(
         private val enabledServers: MutableStateFlow<Set<String>>,
-        private val skippedServers: MutableStateFlow<Set<String>>
+        private val storedSkips: MutableStateFlow<Map<Pair<String, String>, Boolean>>
     ) : PushNotificationConfigurationService {
 
         val registrations = mutableListOf<Pair<String, String>>()
@@ -232,11 +263,11 @@ class CourseNotificationListViewModelTest {
         override fun getArePushNotificationsEnabledFlow(serverUrl: String): Flow<Boolean> =
             enabledServers.map { serverUrl in it }
 
-        override fun getIsPushNotificationSetupSkippedFlow(serverUrl: String): Flow<Boolean> =
-            skippedServers.map { serverUrl in it }
+        override fun getIsPushNotificationSetupSkippedFlow(serverUrl: String, username: String): Flow<Boolean> =
+            storedSkips.map { it[serverUrl to username] ?: true }
 
-        override suspend fun setPushNotificationSetupSkipped(serverUrl: String) {
-            skippedServers.value += serverUrl
+        override suspend fun setPushNotificationSetupSkipped(serverUrl: String, username: String, isSkipped: Boolean) {
+            storedSkips.value += (serverUrl to username) to isSkipped
         }
 
         override suspend fun updateArePushNotificationEnabled(
@@ -249,7 +280,7 @@ class CourseNotificationListViewModelTest {
             val successful = registrationResult.await()
             if (successful) {
                 enabledServers.value += serverUrl
-                skippedServers.value -= serverUrl
+                storedSkips.value += (serverUrl to "ada") to false
             }
             return successful
         }

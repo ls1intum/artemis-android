@@ -15,6 +15,7 @@ import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavOptionsBuilder
 import androidx.navigation.toRoute
+import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.ui.navigation.DefaultTransition
 import de.tum.informatics.www1.artemis.native_app.core.ui.navigation.animatedComposable
@@ -85,6 +86,7 @@ fun NavGraphBuilder.loginNavGraph(
         val serverNotificationStorageService: ServerNotificationStorageService = koinInject()
         val serverConfigurationService: ServerConfigurationService = koinInject()
         val pushNotificationConfigurationService: PushNotificationConfigurationService = koinInject()
+        val accountService: AccountService = koinInject()
 
         var currentContent by rememberSaveable { mutableStateOf(LoginScreenContent.LOGIN) }
 
@@ -133,7 +135,14 @@ fun NavGraphBuilder.loginNavGraph(
                             scope.launch {
                                 val serverUrl = serverConfigurationService.serverUrl.first()
                                 serverNotificationStorageService.setHasDisplayed(serverUrl)
-                                pushNotificationConfigurationService.markPushNotificationSetupSkippedIfDisabled(serverUrl)
+                                // Without a known user nothing is stored; such a user counts as skipped anyway.
+                                val authenticationData = accountService.authenticationData.first()
+                                if (authenticationData is AccountService.AuthenticationData.LoggedIn) {
+                                    pushNotificationConfigurationService.markPushNotificationSetupSkippedIfDisabled(
+                                        serverUrl = serverUrl,
+                                        username = authenticationData.username
+                                    )
+                                }
                                 onFinishedLoginFlowImpl()
                             }
                         }

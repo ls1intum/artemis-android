@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
@@ -65,13 +66,20 @@ internal class CourseNotificationListViewModel(
             .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly)
 
     /**
-     * The push notification setup is offered while it is skipped for the current server, like in the iOS app.
+     * The push notification setup is offered while the current user skipped it on the current server, like in the
+     * iOS app. Without a logged in user it is not offered.
      */
     val showPushNotificationSetup: StateFlow<Boolean> =
-        serverConfigurationService
-            .serverUrl
-            .flatMapLatest { serverUrl ->
-                pushNotificationConfigurationService.getIsPushNotificationSetupSkippedFlow(serverUrl)
+        combine(serverConfigurationService.serverUrl, accountService.authenticationData, ::Pair)
+            .flatMapLatest { (serverUrl, authenticationData) ->
+                if (authenticationData is AccountService.AuthenticationData.LoggedIn) {
+                    pushNotificationConfigurationService.getIsPushNotificationSetupSkippedFlow(
+                        serverUrl,
+                        authenticationData.username
+                    )
+                } else {
+                    flowOf(false)
+                }
             }
             .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, false)
 
@@ -113,13 +121,18 @@ internal class CourseNotificationListViewModel(
     }
 
     /**
-     * Stores that the setup was skipped, so it is offered again the next time, like the iOS app does.
+     * Stores that the current user skipped the setup, so it is offered again the next time, like the iOS app does.
      */
     fun skipPushNotificationSetup(onDone: () -> Unit) {
         viewModelScope.launch(coroutineContext) {
-            pushNotificationConfigurationService.setPushNotificationSetupSkipped(
-                serverConfigurationService.serverUrl.first()
-            )
+            val authenticationData = accountService.authenticationData.first()
+            if (authenticationData is AccountService.AuthenticationData.LoggedIn) {
+                pushNotificationConfigurationService.setPushNotificationSetupSkipped(
+                    serverUrl = serverConfigurationService.serverUrl.first(),
+                    username = authenticationData.username,
+                    isSkipped = true
+                )
+            }
             onDone()
         }
     }

@@ -13,6 +13,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 import de.tum.informatics.www1.artemis.native_app.core.common.app_version.AppVersionProvider
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.storePushNotificationRegistrationSucceeded
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.network.NotificationSettingsService
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -63,19 +64,18 @@ class PushNotificationConfigurationServiceImpl internal constructor(
             }
     }
 
-    override fun getIsPushNotificationSetupSkippedFlow(serverUrl: String): Flow<Boolean> {
+    override fun getIsPushNotificationSetupSkippedFlow(serverUrl: String, username: String): Flow<Boolean> {
         return context
             .pushNotificationsStore
             .data
             .map { data ->
-                data[getPushNotificationSetupSkippedKeyForServer(serverUrl)]
-                    ?: !(data[getPushNotificationEnabledKeyForServer(serverUrl)] ?: false)
+                data[getPushNotificationSetupSkippedKey(serverUrl, username)] ?: true
             }
     }
 
-    override suspend fun setPushNotificationSetupSkipped(serverUrl: String) {
+    override suspend fun setPushNotificationSetupSkipped(serverUrl: String, username: String, isSkipped: Boolean) {
         context.pushNotificationsStore.edit { data ->
-            data[getPushNotificationSetupSkippedKeyForServer(serverUrl)] = true
+            data[getPushNotificationSetupSkippedKey(serverUrl, username)] = isSkipped
         }
     }
 
@@ -148,14 +148,10 @@ class PushNotificationConfigurationServiceImpl internal constructor(
 
         return if (isSuccess) {
             context.pushNotificationsStore.edit { data ->
-                val enabledKey = getPushNotificationEnabledKeyForServer(serverUrl)
-                val skippedKey = getPushNotificationSetupSkippedKeyForServer(serverUrl)
-                data[skippedKey] = nextPushNotificationSetupSkipped(
-                    stored = data[skippedKey],
-                    previousEnabled = data[enabledKey] ?: false,
-                    newEnabled = newIsEnabled
-                )
-                data[enabledKey] = newIsEnabled
+                data[getPushNotificationEnabledKeyForServer(serverUrl)] = newIsEnabled
+            }
+            if (newIsEnabled) {
+                storePushNotificationRegistrationSucceeded(serverUrl, authToken)
             }
             true
         } else {
@@ -208,16 +204,9 @@ class PushNotificationConfigurationServiceImpl internal constructor(
     private fun getPushNotificationEnabledKeyForServer(serverUrl: String) =
         booleanPreferencesKey("push_enabled_$serverUrl")
 
-    private fun getPushNotificationSetupSkippedKeyForServer(serverUrl: String) =
-        booleanPreferencesKey("push_setup_skipped_$serverUrl")
+    /**
+     * A server URL contains no unencoded "|", so server and username cannot run into each other.
+     */
+    private fun getPushNotificationSetupSkippedKey(serverUrl: String, username: String) =
+        booleanPreferencesKey("push_setup_skipped_$serverUrl|$username")
 }
-
-/**
- * Without a stored value the setup counts as skipped while push notifications are disabled. The first change
- * stores that value, so turning push notifications off later does not make the setup count as skipped.
- */
-internal fun nextPushNotificationSetupSkipped(
-    stored: Boolean?,
-    previousEnabled: Boolean,
-    newEnabled: Boolean
-): Boolean = if (newEnabled) false else stored ?: !previousEnabled
