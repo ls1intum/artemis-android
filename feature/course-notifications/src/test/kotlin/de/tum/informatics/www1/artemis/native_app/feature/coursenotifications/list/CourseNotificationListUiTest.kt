@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
@@ -18,6 +19,7 @@ import de.tum.informatics.www1.artemis.native_app.core.test.BaseComposeTest
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.ExerciseDeeplinks
 import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.ui.list.CourseNotificationListUi
+import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.ui.list.TEST_TAG_NOTIFICATION_CLOSE_BUTTON
 import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.ui.list.TEST_TAG_NOTIFICATION_SETTINGS_BUTTON
 import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.ui.list.TEST_TAG_NO_NOTIFICATIONS
 import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.ui.list.TEST_TAG_PUSH_SETUP
@@ -47,6 +49,7 @@ class CourseNotificationListUiTest : BaseComposeTest() {
     private val openedLinks = mutableListOf<String>()
     private val selectedFilters = mutableListOf<NotificationFilter>()
     private var openedSettings = 0
+    private var closed = 0
     private var registeredPushNotifications = 0
     private var skippedPushSetup = 0
     private var dismissedRegistrationFailure = 0
@@ -67,7 +70,7 @@ class CourseNotificationListUiTest : BaseComposeTest() {
                 registrationFailed = registrationFailed,
                 onSelectFilter = { selectedFilters += it },
                 onRetry = {},
-                onNavigateBack = {},
+                onClose = { closed++ },
                 onOpenSettings = { openedSettings++ },
                 onRegisterPushNotifications = { registeredPushNotifications++ },
                 onSkipPushNotificationSetup = { skippedPushSetup++ },
@@ -79,13 +82,13 @@ class CourseNotificationListUiTest : BaseComposeTest() {
     }
 
     @Test
-    fun `tapping a message opens the message`() {
+    fun `tapping a message opens its conversation`() {
         setUi(listOf(post))
 
         composeTestRule.onNodeWithText("Is the deadline tomorrow?").assertIsDisplayed()
         composeTestRule.onNodeWithTag(testTagForNotification(post.notificationId)).performClick()
 
-        assertEquals(listOf(CommunicationDeeplinks.ToPostById.inAppLink(7, 12, 90037)), openedLinks)
+        assertEquals(listOf(CommunicationDeeplinks.ToCourseCommunication.inAppLink(7, 12)), openedLinks)
     }
 
     @Test
@@ -99,13 +102,13 @@ class CourseNotificationListUiTest : BaseComposeTest() {
 
     @Test
     fun `a notification without a target cannot be tapped`() {
-        // Every type the list displays has a target, so the course id is removed to take it away.
+        // Like on iOS, a message without its conversation has no target.
         val withoutTarget = CourseNotificationFixtures.notification(
             notificationId = 11,
-            type = "channelDeletedNotification",
+            type = "newPostNotification",
             category = "COMMUNICATION",
-            parameters = """{"channelName":"random"}"""
-        ).copy(courseId = 0)
+            parameters = """{"postId":3,"postMarkdownContent":"Hello"}"""
+        )
         setUi(listOf(withoutTarget))
 
         composeTestRule.onNodeWithTag(testTagForNotification(11)).assertHasNoClickAction()
@@ -151,7 +154,7 @@ class CourseNotificationListUiTest : BaseComposeTest() {
     fun `while registering the push setup shows progress and cannot be used`() {
         setUi(listOf(post), showPushNotificationSetup = true, isRegistering = true)
 
-        composeTestRule.onNodeWithTag(TEST_TAG_PUSH_SETUP_PROGRESS).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TEST_TAG_PUSH_SETUP_PROGRESS).performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag(TEST_TAG_PUSH_SETUP_REGISTER).assertIsNotEnabled()
         composeTestRule.onNodeWithTag(TEST_TAG_PUSH_SETUP_SKIP).assertIsNotEnabled()
     }
@@ -167,6 +170,24 @@ class CourseNotificationListUiTest : BaseComposeTest() {
     }
 
     @Test
+    fun `the close button closes the list`() {
+        setUi(listOf(post))
+
+        composeTestRule.onNodeWithTag(TEST_TAG_NOTIFICATION_CLOSE_BUTTON).performClick()
+
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun `the push setup shows the iOS information`() {
+        setUi(emptyList(), showPushNotificationSetup = true)
+
+        composeTestRule
+            .onNodeWithText("Additional", substring = true)
+            .assertExists()
+    }
+
+    @Test
     fun `a message shows its author`() {
         setUi(listOf(post))
 
@@ -178,6 +199,7 @@ class CourseNotificationListUiTest : BaseComposeTest() {
         setUi(emptyList())
 
         composeTestRule.onNodeWithTag(TEST_TAG_NO_NOTIFICATIONS).assertIsDisplayed()
+        composeTestRule.onNodeWithText("No Notifications").assertIsDisplayed()
         composeTestRule.onNodeWithTag(testTagForFilter(NotificationFilter.GENERAL)).performClick()
 
         assertEquals(listOf(NotificationFilter.GENERAL), selectedFilters)

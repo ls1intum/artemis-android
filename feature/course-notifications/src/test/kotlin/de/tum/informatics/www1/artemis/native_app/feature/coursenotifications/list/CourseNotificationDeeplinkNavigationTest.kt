@@ -11,7 +11,6 @@ import androidx.test.core.app.ApplicationProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CourseDeeplinks
-import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.ui.CourseNotificationListRoute
 import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.ui.openNotificationDeeplink
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -20,7 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Where tapping a notification of the list leads, and where back leads from there.
+ * Where tapping a notification of the list, shown in a sheet over the course, leads, and where back leads from there.
  */
 @Category(UnitTest::class)
 @RunWith(RobolectricTestRunner::class)
@@ -41,10 +40,8 @@ class CourseNotificationDeeplinkNavigationTest {
                     route = "post/{courseId}/{conversationId}/{postId}",
                     deepLinks = listOf(navDeepLink { uriPattern = "artemis://courses/{courseId}/{conversationId}/{postId}" })
                 ) {}
-                composable<CourseNotificationListRoute> {}
             }
             navigate("course/7")
-            navigate(CourseNotificationListRoute(7))
         }
     }
 
@@ -54,7 +51,7 @@ class CourseNotificationDeeplinkNavigationTest {
             .filter { !it.startsWith("androidx.navigation") }
 
     @Test
-    fun `a message closes the list and opens on top of the course`() {
+    fun `a message opens on top of the course`() {
         val controller = createController()
 
         controller.openNotificationDeeplink(7, CommunicationDeeplinks.ToPostById.inAppLink(7, 12, 90037))
@@ -85,24 +82,11 @@ class CourseNotificationDeeplinkNavigationTest {
     }
 
     @Test
-    fun `a link that matches no destination only closes the list`() {
+    fun `a link that matches no destination keeps the course`() {
         val controller = createController()
 
         controller.openNotificationDeeplink(7, "artemis://unknown/destination")
 
         assertEquals(listOf("dashboard", "course/{courseId}"), controller.backStackRoutes())
-    }
-
-    @Test
-    fun `a second tap while the list is closing does not leave the course`() {
-        val controller = createController()
-
-        controller.openNotificationDeeplink(7, CommunicationDeeplinks.ToPostById.inAppLink(7, 12, 90037))
-        controller.openNotificationDeeplink(7, CommunicationDeeplinks.ToPostById.inAppLink(7, 12, 90037))
-
-        assertEquals(
-            listOf("dashboard", "course/{courseId}", "post/{courseId}/{conversationId}/{postId}"),
-            controller.backStackRoutes()
-        )
     }
 }

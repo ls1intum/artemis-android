@@ -3,6 +3,7 @@ package de.tum.informatics.www1.artemis.native_app.feature.push.service
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import javax.crypto.SecretKey
 
 /**
@@ -17,6 +18,18 @@ interface PushNotificationConfigurationService {
     val firebaseToken: Flow<String?>
 
     fun getArePushNotificationsEnabledFlow(serverUrl: String): Flow<Boolean>
+
+    /**
+     * If the user skipped setting up push notifications for the server, like the iOS app tracks it: skipping stores
+     * it, enabling push notifications successfully clears it, turning them off later does not change it.
+     * Without a stored value, the setup counts as skipped while push notifications are not enabled.
+     */
+    fun getIsPushNotificationSetupSkippedFlow(serverUrl: String): Flow<Boolean>
+
+    /**
+     * Stores that the user skipped setting up push notifications for the server.
+     */
+    suspend fun setPushNotificationSetupSkipped(serverUrl: String)
 
     /**
      * Updates if push notifications have been enabled successfully.
@@ -38,4 +51,13 @@ interface PushNotificationConfigurationService {
     suspend fun storeAESKey(key: SecretKey)
 
     suspend fun storeFirebaseToken(token: String?)
+}
+
+/**
+ * Leaving the push notification setup without enabling push notifications counts as skipping it.
+ */
+suspend fun PushNotificationConfigurationService.markPushNotificationSetupSkippedIfDisabled(serverUrl: String) {
+    if (!getArePushNotificationsEnabledFlow(serverUrl).first()) {
+        setPushNotificationSetupSkipped(serverUrl)
+    }
 }

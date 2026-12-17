@@ -40,6 +40,7 @@ class CourseNotificationListViewModelTest {
 
     private val serverUrl = MutableStateFlow("https://artemis.example")
     private val enabledServers = MutableStateFlow(emptySet<String>())
+    private val skippedServers = MutableStateFlow(setOf("https://artemis.example"))
 
     private fun TestScope.createViewModel(
         response: NetworkResponse<List<CourseNotificationDTO>>
@@ -59,7 +60,7 @@ class CourseNotificationListViewModelTest {
         coroutineContext = UnconfinedTestDispatcher(testScheduler)
     )
 
-    private val pushConfiguration = FakePushConfiguration(enabledServers)
+    private val pushConfiguration = FakePushConfiguration(enabledServers, skippedServers)
 
     private val page = CourseNotificationFixtures.decode(CourseNotificationFixtures.artemis10Page)
 
@@ -109,18 +110,30 @@ class CourseNotificationListViewModelTest {
     }
 
     @Test
-    fun `the push setup is offered while push notifications are disabled for the server`() = runTest {
+    fun `the push setup is offered while it is skipped for the server`() = runTest {
         val viewModel = createViewModel(NetworkResponse.Response(page))
         advanceUntilIdle()
         assertTrue(viewModel.showPushNotificationSetup.value)
 
-        enabledServers.value = setOf("https://artemis.example")
+        serverUrl.value = "https://other.example"
+        advanceUntilIdle()
+        assertFalse(viewModel.showPushNotificationSetup.value)
+    }
+
+    @Test
+    fun `skipping stores the skip for the current server and then closes`() = runTest {
+        serverUrl.value = "https://other.example"
+        val viewModel = createViewModel(NetworkResponse.Response(page))
         advanceUntilIdle()
         assertFalse(viewModel.showPushNotificationSetup.value)
 
-        serverUrl.value = "https://other.example"
+        var closed = false
+        viewModel.skipPushNotificationSetup(onDone = { closed = true })
         advanceUntilIdle()
+
+        assertEquals(setOf("https://artemis.example", "https://other.example"), skippedServers.value)
         assertTrue(viewModel.showPushNotificationSetup.value)
+        assertTrue(closed)
     }
 
     @Test
@@ -203,7 +216,8 @@ class CourseNotificationListViewModelTest {
     }
 
     private class FakePushConfiguration(
-        private val enabledServers: MutableStateFlow<Set<String>>
+        private val enabledServers: MutableStateFlow<Set<String>>,
+        private val skippedServers: MutableStateFlow<Set<String>>
     ) : PushNotificationConfigurationService {
 
         val registrations = mutableListOf<Pair<String, String>>()
@@ -218,6 +232,13 @@ class CourseNotificationListViewModelTest {
         override fun getArePushNotificationsEnabledFlow(serverUrl: String): Flow<Boolean> =
             enabledServers.map { serverUrl in it }
 
+        override fun getIsPushNotificationSetupSkippedFlow(serverUrl: String): Flow<Boolean> =
+            skippedServers.map { serverUrl in it }
+
+        override suspend fun setPushNotificationSetupSkipped(serverUrl: String) {
+            skippedServers.value += serverUrl
+        }
+
         override suspend fun updateArePushNotificationEnabled(
             newIsEnabled: Boolean,
             serverUrl: String,
@@ -228,6 +249,7 @@ class CourseNotificationListViewModelTest {
             val successful = registrationResult.await()
             if (successful) {
                 enabledServers.value += serverUrl
+                skippedServers.value -= serverUrl
             }
             return successful
         }

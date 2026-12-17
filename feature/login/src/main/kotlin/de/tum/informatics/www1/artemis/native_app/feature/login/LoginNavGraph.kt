@@ -19,6 +19,8 @@ import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigura
 import de.tum.informatics.www1.artemis.native_app.core.ui.navigation.DefaultTransition
 import de.tum.informatics.www1.artemis.native_app.core.ui.navigation.animatedComposable
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.ServerNotificationStorageService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.markPushNotificationSetupSkippedIfDisabled
 import de.tum.informatics.www1.artemis.native_app.feature.push.ui.PushNotificationSettingsScreen
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
@@ -82,6 +84,7 @@ fun NavGraphBuilder.loginNavGraph(
         val scope = rememberCoroutineScope()
         val serverNotificationStorageService: ServerNotificationStorageService = koinInject()
         val serverConfigurationService: ServerConfigurationService = koinInject()
+        val pushNotificationConfigurationService: PushNotificationConfigurationService = koinInject()
 
         var currentContent by rememberSaveable { mutableStateOf(LoginScreenContent.LOGIN) }
 
@@ -128,9 +131,9 @@ fun NavGraphBuilder.loginNavGraph(
                         isInitialNotificationSettingsScreen = true,
                         onDone = {
                             scope.launch {
-                                serverNotificationStorageService.setHasDisplayed(
-                                    serverConfigurationService.serverUrl.first()
-                                )
+                                val serverUrl = serverConfigurationService.serverUrl.first()
+                                serverNotificationStorageService.setHasDisplayed(serverUrl)
+                                pushNotificationConfigurationService.markPushNotificationSetupSkippedIfDisabled(serverUrl)
                                 onFinishedLoginFlowImpl()
                             }
                         }

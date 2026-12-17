@@ -63,6 +63,22 @@ class PushNotificationConfigurationServiceImpl internal constructor(
             }
     }
 
+    override fun getIsPushNotificationSetupSkippedFlow(serverUrl: String): Flow<Boolean> {
+        return context
+            .pushNotificationsStore
+            .data
+            .map { data ->
+                data[getPushNotificationSetupSkippedKeyForServer(serverUrl)]
+                    ?: !(data[getPushNotificationEnabledKeyForServer(serverUrl)] ?: false)
+            }
+    }
+
+    override suspend fun setPushNotificationSetupSkipped(serverUrl: String) {
+        context.pushNotificationsStore.edit { data ->
+            data[getPushNotificationSetupSkippedKeyForServer(serverUrl)] = true
+        }
+    }
+
     override suspend fun updateArePushNotificationEnabled(
         newIsEnabled: Boolean,
         serverUrl: String,
@@ -132,7 +148,14 @@ class PushNotificationConfigurationServiceImpl internal constructor(
 
         return if (isSuccess) {
             context.pushNotificationsStore.edit { data ->
-                data[getPushNotificationEnabledKeyForServer(serverUrl)] = newIsEnabled
+                val enabledKey = getPushNotificationEnabledKeyForServer(serverUrl)
+                val skippedKey = getPushNotificationSetupSkippedKeyForServer(serverUrl)
+                data[skippedKey] = nextPushNotificationSetupSkipped(
+                    stored = data[skippedKey],
+                    previousEnabled = data[enabledKey] ?: false,
+                    newEnabled = newIsEnabled
+                )
+                data[enabledKey] = newIsEnabled
             }
             true
         } else {
@@ -184,4 +207,17 @@ class PushNotificationConfigurationServiceImpl internal constructor(
 
     private fun getPushNotificationEnabledKeyForServer(serverUrl: String) =
         booleanPreferencesKey("push_enabled_$serverUrl")
+
+    private fun getPushNotificationSetupSkippedKeyForServer(serverUrl: String) =
+        booleanPreferencesKey("push_setup_skipped_$serverUrl")
 }
+
+/**
+ * Without a stored value the setup counts as skipped while push notifications are disabled. The first change
+ * stores that value, so turning push notifications off later does not make the setup count as skipped.
+ */
+internal fun nextPushNotificationSetupSkipped(
+    stored: Boolean?,
+    previousEnabled: Boolean,
+    newEnabled: Boolean
+): Boolean = if (newEnabled) false else stored ?: !previousEnabled

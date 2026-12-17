@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
@@ -66,16 +65,14 @@ internal class CourseNotificationListViewModel(
             .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly)
 
     /**
-     * Push notifications are not enabled on this device for the current server, the counterpart of a
-     * skipped push notification setup on iOS. Android stores no separate skip.
+     * The push notification setup is offered while it is skipped for the current server, like in the iOS app.
      */
     val showPushNotificationSetup: StateFlow<Boolean> =
         serverConfigurationService
             .serverUrl
             .flatMapLatest { serverUrl ->
-                pushNotificationConfigurationService.getArePushNotificationsEnabledFlow(serverUrl)
+                pushNotificationConfigurationService.getIsPushNotificationSetupSkippedFlow(serverUrl)
             }
-            .map { enabled -> !enabled }
             .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, false)
 
     private val _isRegistering = MutableStateFlow(false)
@@ -112,6 +109,18 @@ internal class CourseNotificationListViewModel(
             } finally {
                 _isRegistering.value = false
             }
+        }
+    }
+
+    /**
+     * Stores that the setup was skipped, so it is offered again the next time, like the iOS app does.
+     */
+    fun skipPushNotificationSetup(onDone: () -> Unit) {
+        viewModelScope.launch(coroutineContext) {
+            pushNotificationConfigurationService.setPushNotificationSetupSkipped(
+                serverConfigurationService.serverUrl.first()
+            )
+            onDone()
         }
     }
 
