@@ -31,4 +31,12 @@ class WebsocketTopicTest {
             WebsocketTopic.getConversationMetaUpdateTopic(courseId = 42, userId = 7)
         )
     }
+
+    @Test
+    fun `conversation read topic is the per user read destination of the course`() {
+        assertEquals(
+            "/user/topic/communication/courses/42/conversations/user/7/read",
+            WebsocketTopic.getConversationReadTopic(courseId = 42, userId = 7)
+        )
+    }
 }

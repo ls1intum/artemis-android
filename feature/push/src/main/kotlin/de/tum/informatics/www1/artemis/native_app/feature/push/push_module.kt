@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push
 
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.ConversationNotificationRemover
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.NotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationCipher
@@ -13,6 +14,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.Unsu
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.UploadPushNotificationDeviceConfigurationWorker
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.WorkManagerPushNotificationJobService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.ConversationNotificationRemoverImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.GeneralNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.NotificationManagerImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mark_as_read.MarkConversationAsReadWorker
@@ -48,6 +50,7 @@ val pushModule = module {
             get()
         )
     }
+    single<ConversationNotificationRemover> { ConversationNotificationRemoverImpl(get()) }
     single<PushNotificationCipher> { PushNotificationCipherImpl(get()) }
     single<PushNotificationHandler> { PushNotificationHandlerImpl(androidApplication(), get()) }
 

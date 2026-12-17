@@ -18,6 +18,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversati
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.settings.add_members.ConversationAddMembersViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.settings.members.ConversationMembersViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.settings.overview.ConversationSettingsViewModel
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.ConversationNotificationRemover
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
 import org.junit.Test
 import org.junit.experimental.categories.Category
@@ -54,6 +55,7 @@ internal class manage_conversations_moduleTest {
                 AccountDataService::class,
                 ConversationPreferenceService::class,
                 ConversationService::class,
+                ConversationNotificationRemover::class,
                 CourseService::class,
                 CoroutineContext::class,
                 CurrentActivityListener::class,

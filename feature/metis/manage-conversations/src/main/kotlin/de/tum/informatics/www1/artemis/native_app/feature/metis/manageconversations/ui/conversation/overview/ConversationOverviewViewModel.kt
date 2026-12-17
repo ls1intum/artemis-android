@@ -30,10 +30,13 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversati
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.overview.util.ConversationOverviewUtils
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisCrudAction
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisPostDTO
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.ConversationReadDto
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.ConversationWebsocketDto
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.ConversationNotificationRemover
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.subscribeToConversationReads
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.subscribeToConversationUpdates
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.subscribeToPostUpdates
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.MetisViewModel
@@ -81,6 +84,7 @@ class ConversationOverviewViewModel(
     private val serverConfigurationService: ServerConfigurationService,
     private val accountService: AccountService,
     private val conversationPreferenceService: ConversationPreferenceService,
+    private val conversationNotificationRemover: ConversationNotificationRemover,
     websocketProvider: WebsocketProvider,
     networkStatusProvider: NetworkStatusProvider,
     accountDataService: AccountDataService,
@@ -103,6 +107,7 @@ class ConversationOverviewViewModel(
         serverConfigurationService: ServerConfigurationService,
         accountService: AccountService,
         conversationPreferenceService: ConversationPreferenceService,
+        conversationNotificationRemover: ConversationNotificationRemover,
         websocketProvider: WebsocketProvider,
         networkStatusProvider: NetworkStatusProvider,
         accountDataService: AccountDataService,
@@ -116,6 +121,7 @@ class ConversationOverviewViewModel(
         serverConfigurationService,
         accountService,
         conversationPreferenceService,
+        conversationNotificationRemover,
         websocketProvider,
         networkStatusProvider,
         accountDataService,
@@ -170,6 +176,33 @@ class ConversationOverviewViewModel(
             SharingStarted.WhileSubscribed(stopTimeout = 5.seconds),
             replay = 0
         )
+
+    /**
+     * Conversations the user has read, also on another device or in the browser.
+     */
+    private val conversationReads: Flow<ConversationReadDto> = clientId
+        .filterSuccess()
+        .flatMapLatest { userId ->
+            websocketProvider.subscribeToConversationReads(userId, courseId)
+        }
+        .flowOn(coroutineContext)
+        .shareIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(stopTimeout = 5.seconds),
+            replay = 0
+        )
+
+    init {
+        // Notifications of conversations read elsewhere are removed while the course is open, also before the
+        // conversation list has loaded.
+        viewModelScope.launch(coroutineContext) {
+            conversationReads.collect { conversationRead ->
+                conversationRead.conversationIds.forEach { conversationId ->
+                    conversationNotificationRemover.removeConversationNotifications(courseId, conversationId)
+                }
+            }
+        }
+    }
 
     private val manualConversationUpdates = MutableSharedFlow<MarkMessagesRead>()
 
@@ -369,6 +402,7 @@ class ConversationOverviewViewModel(
             merge(
                 manualConversationUpdates,
                 conversationUpdates.map(::ServerSentConversationUpdate),
+                conversationReads.map(::ServerSentConversationsRead),
                 postUpdates.map(::ServerSentPostUpdate)
             )
                 .collect { update ->
@@ -378,6 +412,13 @@ class ConversationOverviewViewModel(
                                 currentConversations[update.conversationId] ?: return@collect
                             currentConversations[update.conversationId] =
                                 affectedConversation.withUnreadMessagesCount(0L)
+                        }
+
+                        is ServerSentConversationsRead -> {
+                            update.update.conversationIds.forEach { conversationId ->
+                                val readConversation = currentConversations[conversationId] ?: return@forEach
+                                currentConversations[conversationId] = readConversation.withUnreadMessagesCount(0L)
+                            }
                         }
 
                         is ServerSentConversationUpdate -> {
