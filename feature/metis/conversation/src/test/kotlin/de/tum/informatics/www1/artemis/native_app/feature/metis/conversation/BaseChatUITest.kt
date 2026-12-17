@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -12,7 +13,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.LayoutDirection
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.model.Course
 import de.tum.informatics.www1.artemis.native_app.core.model.account.User
@@ -39,6 +42,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.thread.ConversationThreadUseCase
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.thread.MetisThreadUi
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisContext
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.StandalonePostId
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.AnswerPost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.DisplayPriority
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IBasePost
@@ -218,6 +222,9 @@ abstract class BaseChatUITest : BaseComposeTest() {
         isAbleToPin: Boolean = false,
         isAtLeastTutorInCourse: Boolean = false,
         hasModerationRights: Boolean = false,
+        postDataState: () -> DataState<IStandalonePost> = { DataState.Success(post) },
+        requestReplyFocus: () -> Boolean = { false },
+        onReplyFocused: () -> Unit = {},
     ) {
         val threadUseCase = mockk<ConversationThreadUseCase>()
         val forwardMessageUseCaseMock = mockk<ForwardMessageUseCase>()
@@ -236,7 +243,7 @@ abstract class BaseChatUITest : BaseComposeTest() {
                     modifier = Modifier.fillMaxSize(),
                     courseId = course.id!!,
                     clientId = clientId,
-                    postDataState = DataState.Success(post),
+                    postDataState = postDataState(),
                     conversationDataState = DataState.Success(conversation),
                     postActionFlags = PostActionFlags(
                         isAbleToPin = isAbleToPin,
@@ -260,6 +267,8 @@ abstract class BaseChatUITest : BaseComposeTest() {
                     onRequestReload = {},
                     onRequestRetrySend = { _, _ -> },
                     onFileSelect = { _, _, _ -> },
+                    requestReplyFocus = requestReplyFocus(),
+                    onReplyFocused = onReplyFocused,
                 )
             }
         }
@@ -273,11 +282,16 @@ abstract class BaseChatUITest : BaseComposeTest() {
         isAtLeastTutorInCourse: Boolean = false,
         hasModerationRights: Boolean = false,
         forwardedPosts: List<IStandalonePost?> = this.forwardedPosts,
-        onPinPost: (IStandalonePost) -> Deferred<MetisModificationFailure> = { CompletableDeferred() }
+        onPinPost: (IStandalonePost) -> Deferred<MetisModificationFailure> = { CompletableDeferred() },
+        onClickViewPost: (StandalonePostId) -> Unit = {},
+        onSwipeToReply: ((StandalonePostId) -> Unit)? = null,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        listState: LazyListState? = null,
     ) {
         composeTestRule.setContent {
             BottomSheetClickWorkaroundTheme {
                 CompositionLocalProvider(
+                    LocalLayoutDirection provides layoutDirection,
                     LocalArtemisImageProvider provides ArtemisImageProviderStub(),
                     LocalVisibleMetisContextManager provides VisibleMetisContextManagerMock.also {
                         it.registerMetisContext(
@@ -316,7 +330,7 @@ abstract class BaseChatUITest : BaseComposeTest() {
                         serverUrl = "",
                         forwardMessageUseCase = forwardMessageUseCaseMock,
                         courseId = course.id!!,
-                        state = rememberLazyListState(),
+                        state = listState ?: rememberLazyListState(),
                         emojiService = EmojiServiceStub,
                         isMarkedAsDeleteList = mutableStateListOf(),
                         bottomItem = null,
@@ -327,7 +341,8 @@ abstract class BaseChatUITest : BaseComposeTest() {
                             pin = onPinPost,
                         ),
                         onUndoDeletePost = {},
-                        onClickViewPost = {},
+                        onClickViewPost = onClickViewPost,
+                        onSwipeToReply = onSwipeToReply,
                         onRequestRetrySend = { _ -> },
                         conversationName = "Title",
                         onFileSelected = { _, _ -> }

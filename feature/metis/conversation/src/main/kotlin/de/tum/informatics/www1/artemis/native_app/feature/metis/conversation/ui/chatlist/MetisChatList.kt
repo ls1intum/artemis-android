@@ -124,6 +124,10 @@ internal fun MetisChatList(
                 resolve = null
             ),
             onClickViewPost = onClickViewPost,
+            onSwipeToReply = { postId ->
+                viewModel.requestThreadReplyFocus(postId)
+                onClickViewPost(postId)
+            },
             onRequestRetrySend = viewModel::retryCreatePost,
             onUndoDeletePost = viewModel::undoDeletePost,
             conversationName = conversationName,
@@ -153,6 +157,7 @@ fun MetisChatList(
     isReplyEnabled: Boolean,
     actions: MetisReplyHandlerInputActions<IStandalonePost>,
     onClickViewPost: (StandalonePostId) -> Unit,
+    onSwipeToReply: ((StandalonePostId) -> Unit)? = null,
     onUndoDeletePost: (IStandalonePost) -> Unit,
     generateLinkPreviews: (String) -> StateFlow<List<LinkPreview>>,
     onRemoveLinkPreview: (LinkPreview, IBasePost, IStandalonePost?) -> Unit,
@@ -217,6 +222,7 @@ fun MetisChatList(
                             clientId = clientId,
                             isMarkedAsDeleteList = isMarkedAsDeleteList,
                             onClickViewPost = onClickViewPost,
+                            onSwipeToReply = onSwipeToReply,
                             postActionFlags = postActionFlags,
                             forwardMessageUseCase = forwardMessageUseCase,
                             onRequestEdit = actionsDelegate.edit,
@@ -259,6 +265,7 @@ private fun ChatList(
     clientId: Long,
     displayUnreadIndicator: Boolean = false,        // See https://github.com/ls1intum/artemis-android/pull/375#issuecomment-2656030353 and https://github.com/ls1intum/artemis-android/issues/394#issuecomment-2911878771
     onClickViewPost: (StandalonePostId) -> Unit,
+    onSwipeToReply: ((StandalonePostId) -> Unit)?,
     onRequestEdit: (IStandalonePost) -> Unit,
     onRequestDelete: (IStandalonePost) -> Unit,
     onRequestUndoDelete: (IStandalonePost) -> Unit,
@@ -332,32 +339,29 @@ private fun ChatList(
                         }
                     )
 
-                    PostWithBottomSheet(
+                    SwipeToReplyBox(
                         modifier = Modifier
                             .padding(horizontal = Spacings.ScreenHorizontalSpacing)
-                            .fillMaxWidth()
-                            .testTag(testTagForPost(post.standalonePostId)),
-                        post = post,
-                        clientId = clientId,
-                        isMarkedAsDeleteList = isMarkedAsDeleteList,
-                        chatListItem = chatListItem,
-                        postActions = postActions,
-                        linkPreviews = linkPreviews,
-                        forwardMessageUseCase = forwardMessageUseCase,
-                        displayForwardBottomSheet = displayForwardPostBottomSheet,
-                        displayHeader = shouldDisplayHeader(
-                            index = index,
+                            .fillMaxWidth(),
+                        // Same condition as "Reply in thread": the post exists on the server.
+                        enabled = onSwipeToReply != null && postActions.onReplyInThread != null,
+                        onSwipeToReply = {
+                            onSwipeToReply?.invoke(post.standalonePostId ?: return@SwipeToReplyBox)
+                        }
+                    ) { swipeContentModifier ->
+                        PostWithBottomSheet(
+                            modifier = swipeContentModifier
+                                .fillMaxWidth()
+                                .testTag(testTagForPost(post.standalonePostId)),
                             post = post,
-                            postCount = posts.itemCount,
-                            order = DisplayPostOrder.REVERSED,
-                            getPost = { getPostIndex ->
-                                when (val entry = posts.peek(getPostIndex)) {
-                                    is ChatListItem.PostItem.IndexedItem -> entry.post
-                                    else -> null
-                                }
-                            }
-                        ),
-                        joinedItemType = determinePostItemViewJoinedType(
+                            clientId = clientId,
+                            isMarkedAsDeleteList = isMarkedAsDeleteList,
+                            chatListItem = chatListItem,
+                            postActions = postActions,
+                            linkPreviews = linkPreviews,
+                            forwardMessageUseCase = forwardMessageUseCase,
+                            displayForwardBottomSheet = displayForwardPostBottomSheet,
+                            displayHeader = shouldDisplayHeader(
                                 index = index,
                                 post = post,
                                 postCount = posts.itemCount,
@@ -369,18 +373,31 @@ private fun ChatList(
                                     }
                                 }
                             ),
-                        onRemoveLinkPreview = { linkPreview ->
-                            onRemoveLinkPreview(linkPreview, post, null)
-                        },
-                        onClick = {
-                            val standalonePostId = post.standalonePostId
+                            joinedItemType = determinePostItemViewJoinedType(
+                                    index = index,
+                                    post = post,
+                                    postCount = posts.itemCount,
+                                    order = DisplayPostOrder.REVERSED,
+                                    getPost = { getPostIndex ->
+                                        when (val entry = posts.peek(getPostIndex)) {
+                                            is ChatListItem.PostItem.IndexedItem -> entry.post
+                                            else -> null
+                                        }
+                                    }
+                                ),
+                            onRemoveLinkPreview = { linkPreview ->
+                                onRemoveLinkPreview(linkPreview, post, null)
+                            },
+                            onClick = {
+                                val standalonePostId = post.standalonePostId
 
-                            if (post.serverPostId != null && standalonePostId != null) {
-                                onClickViewPost(standalonePostId)
-                            }
-                        },
-                        dismissForwardBottomSheet = { displayForwardPostBottomSheet = false }
-                    )
+                                if (post.serverPostId != null && standalonePostId != null) {
+                                    onClickViewPost(standalonePostId)
+                                }
+                            },
+                            dismissForwardBottomSheet = { displayForwardPostBottomSheet = false }
+                        )
+                    }
                 }
 
                 null -> {} // Not reachable but required by compiler

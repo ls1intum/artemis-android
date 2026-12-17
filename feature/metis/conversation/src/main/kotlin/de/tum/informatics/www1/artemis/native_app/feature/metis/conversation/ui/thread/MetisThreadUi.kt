@@ -111,6 +111,9 @@ internal fun MetisThreadUi(
 
     val conversationDataState by viewModel.conversation.collectAsState()
 
+    val openedPostId by viewModel.postId.collectAsState()
+    val threadReplyFocusPostId by viewModel.threadReplyFocusPostId.collectAsState()
+
     ProvideMarkwon {
         MetisThreadUi(
             modifier = modifier,
@@ -171,7 +174,9 @@ internal fun MetisThreadUi(
             onRemoveLinkPreview = viewModel::removeLinkPreview,
             onFileSelect = { uri, context, onAppendMarkdown ->
                 viewModel.onFileSelected(uri, context, onAppendMarkdown)
-            }
+            },
+            requestReplyFocus = threadReplyFocusPostId != null && threadReplyFocusPostId == openedPostId,
+            onReplyFocused = viewModel::clearThreadReplyFocus
         )
     }
 }
@@ -197,7 +202,9 @@ internal fun MetisThreadUi(
     onUndoDeletePost: (IBasePost) -> Unit,
     onRequestReload: () -> Unit,
     onRequestRetrySend: (clientSidePostId: String, content: String) -> Unit,
-    onFileSelect: (Uri, Context, (String) -> Unit) -> Unit
+    onFileSelect: (Uri, Context, (String) -> Unit) -> Unit,
+    requestReplyFocus: Boolean = false,
+    onReplyFocused: () -> Unit = {}
 ) {
     val listState = rememberLazyListState()
     val isReplyEnabled = isReplyEnabled(conversationDataState = conversationDataState)
@@ -276,7 +283,9 @@ internal fun MetisThreadUi(
                             onFileSelected = { uri, onAppendMarkdown ->
                                 onFileSelect(uri, context, onAppendMarkdown)
                             },
-                            emojiService = emojiService
+                            emojiService = emojiService,
+                            requestFocus = requestReplyFocus,
+                            onFocusRequested = onReplyFocused
                         )
                     }
                 }
