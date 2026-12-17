@@ -231,6 +231,11 @@ interface MetisDao {
     )
     fun queryStandalonePost(clientPostId: String): Flow<PostPojo?>
 
+    /**
+     * The posts from the newest to the oldest. The stored creation dates only have second precision, so posts of the same
+     * second are ordered by their server id, which follows the order of creation. Posts that have not been sent yet come
+     * first, the client post id keeps the order deterministic. [queryLatestKnownPost] uses the same order.
+     */
     @Transaction
     @Query("""
         select
@@ -263,7 +268,7 @@ interface MetisDao {
                 sp.post_id = p.id and
                 u.server_id = mpc.server_id and
                 u.id = p.author_id
-            order by p.creation_date desc
+            order by p.creation_date desc, mpc.server_post_id is null desc, mpc.server_post_id desc, mpc.client_post_id desc
     """)
     fun queryCoursePosts(
         serverId: String,
@@ -304,7 +309,7 @@ interface MetisDao {
                 u.server_id = mpc.server_id and
                 u.id = p.author_id and
                 (:allowClientSidePost or mpc.server_post_id is not null)
-            order by p.creation_date desc
+            order by p.creation_date desc, mpc.server_post_id is null desc, mpc.server_post_id desc, mpc.client_post_id desc
             limit 1
     """)
     fun queryLatestKnownPost(
