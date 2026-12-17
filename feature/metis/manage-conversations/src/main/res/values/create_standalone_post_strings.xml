@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Not translated into German yet. -->
-<resources
-    xmlns:tools="http://schemas.android.com/tools"
-    tools:ignore="MissingTranslation">
+<resources>
     <string name="create_standalone_post_title">Create post</string>
     <string name="create_standalone_post_fab_create">Save</string>
 

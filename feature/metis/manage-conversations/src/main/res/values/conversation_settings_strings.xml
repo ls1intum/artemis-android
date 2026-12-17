@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Not translated into German yet. -->
-<resources
-    xmlns:tools="http://schemas.android.com/tools"
-    tools:ignore="MissingTranslation">
+<resources>
     <string name="conversation_settings_title">Conversation Details</string>
     <string name="conversation_settings_loading">Loading conversation…</string>
     <string name="conversation_settings_failure">Something went wrong while loading your conversation.</string>
@@ -24,6 +21,7 @@
 
     <string name="conversation_settings_section_other">Other</string>
     <string name="conversation_settings_section_other_leave_conversation">Leave conversation</string>
+    <string name="conversation_settings_section_other_leave_channel">Leave channel</string>
     <string name="conversation_settings_section_other_archive_channel">Archive channel</string>
     <string name="conversation_settings_section_other_unarchive_channel">Unarchive channel</string>
 
@@ -62,6 +60,11 @@
     <string name="conversation_settings_dialog_leave_conversation_message">**Do you really want to leave this conversation?** You will no longer see its messages. Only a member of the conversation can add you again.</string>
     <string name="conversation_settings_dialog_leave_conversation_positive">Leave conversation</string>
     <string name="conversation_settings_dialog_leave_conversation_negative">@android:string/cancel</string>
+
+    <string name="conversation_settings_dialog_leave_channel_title">Leave channel?</string>
+    <string name="conversation_settings_dialog_leave_channel_message_public">**Do you really want to leave the channel %1$s?** You will no longer receive its messages. You can join it again at any time by browsing the channels.</string>
+    <string name="conversation_settings_dialog_leave_channel_message_private">**Do you really want to leave the channel %1$s?** You will no longer receive its messages. As the channel is private, only a channel moderator or a course instructor can add you again.</string>
+    <string name="conversation_settings_dialog_leave_channel_positive">Leave channel</string>
 
     <string name="conversation_settings_dialog_archive_channel_title">Archive channel?</string>
     <string name="conversation_settings_dialog_archive_channel_message">**Do you really want to archive channel %1$s?** No one will be able to send messages to the channel. You can unarchive the channel at any time.</string>

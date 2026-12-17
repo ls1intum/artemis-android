@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="conversation_settings_section_other_leave_channel">Leave channel</string>
-
-    <string name="conversation_settings_dialog_leave_channel_title">Leave channel?</string>
-    <string name="conversation_settings_dialog_leave_channel_message_public">**Do you really want to leave the channel %1$s?** You will no longer receive its messages. You can join it again at any time by browsing the channels.</string>
-    <string name="conversation_settings_dialog_leave_channel_message_private">**Do you really want to leave the channel %1$s?** You will no longer receive its messages. As the channel is private, only a channel moderator or a course instructor can add you again.</string>
-    <string name="conversation_settings_dialog_leave_channel_positive">Leave channel</string>
-</resources>

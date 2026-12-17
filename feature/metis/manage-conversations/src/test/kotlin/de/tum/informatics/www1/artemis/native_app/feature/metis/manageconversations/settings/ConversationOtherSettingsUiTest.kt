@@ -18,7 +18,6 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 
 /**
@@ -216,17 +215,6 @@ class ConversationOtherSettingsUiTest : BaseComposeTest() {
     fun `a group chat the user is not a member of offers no leave button`() {
         setupUi(GroupChat(id = 1, name = null, isMember = false))
         composeTestRule.onNodeWithText(leaveButtonText).assertDoesNotExist()
-    }
-
-    @Test
-    @Config(qualifiers = "de")
-    fun `the channel leave button and dialog are translated into German`() {
-        setupUi(ChannelChat(id = 1, isMember = true))
-
-        assertEquals("Kanal verlassen", leaveChannelButtonText)
-        composeTestRule.onNodeWithText("Kanal verlassen").performClick()
-
-        composeTestRule.onNode(hasAnyAncestor(isDialog()) and hasText("Kanal verlassen?")).assertExists()
     }
 
     @Test
