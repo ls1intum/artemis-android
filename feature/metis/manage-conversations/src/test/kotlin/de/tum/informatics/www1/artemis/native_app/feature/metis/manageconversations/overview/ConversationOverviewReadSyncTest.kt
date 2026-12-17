@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -67,6 +68,11 @@ class ConversationOverviewReadSyncTest {
      * While set, the conversation list request is suspended until it is completed.
      */
     private var conversationsRequestGate: CompletableDeferred<Unit>? = null
+
+    /**
+     * While set, removing notifications is suspended until it is completed.
+     */
+    private var notificationRemovalGate: CompletableDeferred<Unit>? = null
 
     private val conversations = listOf(
         OneToOneChat(id = 1, unreadMessagesCount = 4),
@@ -138,6 +144,21 @@ class ConversationOverviewReadSyncTest {
     }
 
     @Test
+    fun `message during a slow notification removal still counts after the list loads`() = runTest(dispatcher) {
+        conversationsRequestGate = CompletableDeferred()
+        notificationRemovalGate = CompletableDeferred()
+        val viewModel = createViewModel()
+
+        launch { websocketProvider.readEvents.emit(ConversationReadDto(conversationIds = listOf(1))) }
+        launch { websocketProvider.postEvents.emit(newMessage(conversationId = 1)) }
+        conversationsRequestGate?.complete(Unit)
+        notificationRemovalGate?.complete(Unit)
+
+        assertEquals(mapOf(1L to 1L, 2L to 5L, 3L to 6L), viewModel.awaitUnreadCounts())
+        assertEquals(listOf(courseId to 1L), removedNotifications)
+    }
+
+    @Test
     fun `read topic subscription ends when the view model is cleared`() = runTest(dispatcher) {
         val viewModel = createViewModel()
         viewModel.conversations.filterSuccess().first()
@@ -189,6 +210,7 @@ class ConversationOverviewReadSyncTest {
         },
         conversationNotificationRemover = object : ConversationNotificationRemover {
             override suspend fun removeConversationNotifications(courseId: Long, conversationId: Long) {
+                notificationRemovalGate?.await()
                 removedNotifications += courseId to conversationId
             }
         },
