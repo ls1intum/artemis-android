@@ -1,6 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
@@ -62,19 +63,29 @@ class ConversationBottomSheetUiTest : BaseChatUITest() {
 
     @Test
     fun `test GIVEN a focused composer with a draft WHEN long pressing a post THEN the composer loses focus and keeps the draft`() {
-        assertLongPressReleasesComposer(
+        assertOpeningSheetReleasesComposer(
             posts = listOf(simplePost(currentUser)),
-            longPressTestTag = getTestTagForPost(simplePostId),
+            triggerTestTag = getTestTagForPost(simplePostId),
             sheetTestTag = TEST_TAG_POST_CONTEXT_BOTTOM_SHEET
         )
     }
 
     @Test
     fun `test GIVEN a focused composer with a draft WHEN long pressing a reaction THEN the composer loses focus and keeps the draft`() {
-        assertLongPressReleasesComposer(
+        assertOpeningSheetReleasesComposer(
             posts = posts,
-            longPressTestTag = getTestTagForEmojiId(posts[0].reactions.first().emojiId, "POST_ITEM"),
+            triggerTestTag = getTestTagForEmojiId(posts[0].reactions.first().emojiId, "POST_ITEM"),
             sheetTestTag = TEST_TAG_POST_REACTIONS_BOTTOM_SHEET
+        )
+    }
+
+    @Test
+    fun `test GIVEN a focused composer with a draft WHEN clicking the add reaction button THEN the composer loses focus and keeps the draft`() {
+        assertOpeningSheetReleasesComposer(
+            posts = posts,
+            triggerTestTag = TEST_TAG_ADD_REACTION_BUTTON,
+            sheetTestTag = TEST_TAG_POST_EMOJI_PICKER_BOTTOM_SHEET,
+            openSheet = { performClick() }
         )
     }
 
@@ -308,10 +319,11 @@ class ConversationBottomSheetUiTest : BaseChatUITest() {
     }
 
 
-    private fun assertLongPressReleasesComposer(
+    private fun assertOpeningSheetReleasesComposer(
         posts: List<IStandalonePost>,
-        longPressTestTag: String,
+        triggerTestTag: String,
         sheetTestTag: String,
+        openSheet: SemanticsNodeInteraction.() -> Unit = { performSemanticsAction(SemanticsActions.OnLongClick) },
     ) {
         val draftStore = MutableStateFlow(TextFieldValue(""))
         setupChatUi(
@@ -329,8 +341,8 @@ class ConversationBottomSheetUiTest : BaseChatUITest() {
         composer.performTextInput(draft)
         composer.assertIsFocused()
 
-        composeTestRule.onNodeWithTag(longPressTestTag)
-            .performSemanticsAction(SemanticsActions.OnLongClick)
+        composeTestRule.onNodeWithTag(triggerTestTag)
+            .openSheet()
 
         composeTestRule.onNodeWithTag(sheetTestTag)
             .assertIsDisplayed()
