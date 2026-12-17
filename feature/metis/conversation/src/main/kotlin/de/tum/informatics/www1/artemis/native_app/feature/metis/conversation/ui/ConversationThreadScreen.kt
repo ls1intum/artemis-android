@@ -38,6 +38,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.util.rememberDerivedConversationName
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.common.ConversationIcon
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.connection.NotConnectedBanner
 
 /**
  * Display the post and its replied. If metis may be outdated, a banner will be displayed to the user.
@@ -54,6 +55,7 @@ internal fun ConversationThreadScreen(
     val conversationName by rememberDerivedConversationName(conversation)
 
     val dataStatus by viewModel.conversationDataStatus.collectAsState()
+    val isNotConnectedBannerVisible by viewModel.isNotConnectedBannerVisible.collectAsState()
 
     Scaffold(
         modifier = modifier,
@@ -82,15 +84,23 @@ internal fun ConversationThreadScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .imePadding(),
+                .imePadding()
+                .padding(top = padding.calculateTopPadding())
+                .consumeWindowInsets(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
         ) {
+            NotConnectedBanner(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                visible = isNotConnectedBannerVisible
+            )
+
             CompositionLocalProvider(LocalReplyAutoCompleteHintProvider provides viewModel.autoCompletionUseCase) {
                 MetisThreadUi(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(top = padding.calculateTopPadding() + Spacings.ScreenTopBarSpacing)
-                        .consumeWindowInsets(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
+                        .padding(top = Spacings.ScreenTopBarSpacing),
                     viewModel = viewModel
                 )
             }
