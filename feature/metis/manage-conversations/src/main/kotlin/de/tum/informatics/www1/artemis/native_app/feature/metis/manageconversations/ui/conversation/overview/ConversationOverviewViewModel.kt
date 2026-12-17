@@ -419,6 +419,10 @@ class ConversationOverviewViewModel(
                                 return@collect
                             }
 
+                            // The server never counts the user's own messages as unread, e.g. sent from another device
+                            val authorId = postUpdate.post.author?.id
+                            if (authorId != null && authorId == clientId.value.orNull()) return@collect
+
                             val existingConversation =
                                 currentConversations[conversationId] ?: return@collect
 
