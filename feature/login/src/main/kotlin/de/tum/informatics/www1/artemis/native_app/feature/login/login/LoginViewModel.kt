@@ -4,7 +4,6 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
-import de.tum.informatics.www1.artemis.native_app.core.data.onSuccess
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerProfileInfoService
@@ -243,8 +242,10 @@ class LoginViewModel(
                         )
                     } else NetworkResponse.Response(it)
                 }
-                .onSuccess {
-                    accountService.storeAccessToken(it.idToken, rememberMe)
+                .then {
+                    // The login fails if the session cannot be started.
+                    if (accountService.storeAccessToken(it.idToken, rememberMe)) NetworkResponse.Response(it)
+                    else NetworkResponse.Failure(RuntimeException("Could not start the session"))
                 }
                 .bind { true }
                 .or(false)
@@ -293,8 +294,10 @@ class LoginViewModel(
                         )
                     } else NetworkResponse.Response(it)
                 }
-                .onSuccess {
-                    accountService.storeAccessToken(it.idToken, rememberMe = true)
+                .then {
+                    // The login fails if the session cannot be started.
+                    if (accountService.storeAccessToken(it.idToken, rememberMe = true)) NetworkResponse.Response(it)
+                    else NetworkResponse.Failure(RuntimeException("Could not start the session"))
                 }
                 .bind { true }
                 .or(false)
@@ -334,8 +337,10 @@ class LoginViewModel(
                         else NetworkResponse.Failure(RuntimeException("Could not register for push notifications"))
                     } else NetworkResponse.Response(it)
                 }
-                .onSuccess {
-                    accountService.storeAccessToken(it.idToken, rememberMeVal)
+                .then {
+                    // The login fails if the session cannot be started.
+                    if (accountService.storeAccessToken(it.idToken, rememberMeVal)) NetworkResponse.Response(it)
+                    else NetworkResponse.Failure(RuntimeException("Could not start the session"))
                 }
                 .bind { true }
                 .or(false)

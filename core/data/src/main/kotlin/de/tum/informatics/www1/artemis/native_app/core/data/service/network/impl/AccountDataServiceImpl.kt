@@ -17,18 +17,21 @@ import io.ktor.http.appendPathSegments
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.SerializationException
 
+private val Context.accountDataCache by preferencesDataStore("account_data_cache")
+
+/**
+ * Deletes the cached account data of all sessions.
+ */
+internal suspend fun clearAccountDataCache(context: Context) {
+    context.accountDataCache.edit { data -> data.clear() }
+}
+
 internal class AccountDataServiceImpl(
     private val context: Context,
     ktorProvider: KtorProvider,
     artemisContextProvider: ArtemisContextProvider,
     private val jsonProvider: JsonProvider,
 ) : AccountDataService, LoggedInBasedServiceImpl(ktorProvider, artemisContextProvider) {
-
-    companion object {
-        private const val ACCOUNT_DATA_CACHE_NAME = "account_data_cache"
-    }
-
-    private val Context.accountDataCache by preferencesDataStore(ACCOUNT_DATA_CACHE_NAME)
 
     override suspend fun getAccountData(): NetworkResponse<Account> {
         return getRequest<Account> {
