@@ -71,7 +71,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.sha
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.chatlist.MetisChatList
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.autocomplete.LocalReplyAutoCompleteHintProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.ConversationDataStatusButton
-import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.isReplyEnabled
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.isNewPostEnabled
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisFilter
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.StandalonePostId
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
@@ -148,7 +148,7 @@ internal fun ConversationChatListScreen(
         onRequestSoftReload = viewModel::onRequestReload,
         onSidebarToggle  = onSidebarToggle
     ) { padding ->
-        val isReplyEnabled = isReplyEnabled(conversationDataState = conversationDataState)
+        val isNewPostEnabled = isNewPostEnabled(conversationDataState = conversationDataState)
 
         if (conversationDataState.isSuccess) {
             CompositionLocalProvider(LocalReplyAutoCompleteHintProvider provides viewModel.autoCompletionUseCase) {
@@ -160,7 +160,7 @@ internal fun ConversationChatListScreen(
                         .consumeWindowInsets(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
                     viewModel = viewModel,
                     onClickViewPost = onClickViewPost,
-                    isReplyEnabled = isReplyEnabled,
+                    isReplyEnabled = isNewPostEnabled,
                     state = chatListState,
                     posts = posts
                 )
