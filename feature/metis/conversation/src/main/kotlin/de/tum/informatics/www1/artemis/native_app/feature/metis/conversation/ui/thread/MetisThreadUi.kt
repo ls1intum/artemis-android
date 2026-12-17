@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SignalWifiOff
 import androidx.compose.material.icons.outlined.SpeakerNotesOff
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +37,7 @@ import de.tum.informatics.www1.artemis.native_app.core.data.isSuccess
 import de.tum.informatics.www1.artemis.native_app.core.data.orNull
 import de.tum.informatics.www1.artemis.native_app.core.ui.Spacings
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.BasicDataStateUi
+import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.LocalMarkdownImagePreviewsEnabled
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.ProvideMarkwon
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.R
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.emoji_picker.service.EmojiService
@@ -237,30 +239,33 @@ internal fun MetisThreadUi(
                             emojiService = emojiService,
                             bottomItem = post.orderedAnswerPostings.lastOrNull()
                         ) {
-                            PostAndRepliesList(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = Spacings.ScreenHorizontalSpacing)
-                                    .testTag(TEST_TAG_THREAD_LIST),
-                                post = post,
-                                chatListContextItem = chatListContextItem,
-                                postActionFlags = postActionFlags,
-                                forwardMessageUseCase = forwardMessageUseCase,
-                                clientId = clientId,
-                                answerChatListItemState = answerChatListItemState,
-                                isMarkedAsDeleteList = isMarkedAsDeleteList,
-                                onRequestReactWithEmoji = actionsDelegate.react,
-                                onRequestEdit = actionsDelegate.edit,
-                                onRequestDelete = actionsDelegate.delete,
-                                onRequestUndoDelete = onUndoDeletePost,
-                                onRequestResolve = actionsDelegate.resolve,
-                                onRequestPin = actionsDelegate.pin,
-                                onRequestSave = actionsDelegate.save,
-                                generateLinkPreviews = generateLinkPreviews,
-                                onRemoveLinkPreview = onRemoveLinkPreview,
-                                state = listState,
-                                onRequestRetrySend = onRequestRetrySend
-                            )
+                            // As on iOS, tapping an image opens the image viewer in the thread only.
+                            CompositionLocalProvider(LocalMarkdownImagePreviewsEnabled provides true) {
+                                PostAndRepliesList(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = Spacings.ScreenHorizontalSpacing)
+                                        .testTag(TEST_TAG_THREAD_LIST),
+                                    post = post,
+                                    chatListContextItem = chatListContextItem,
+                                    postActionFlags = postActionFlags,
+                                    forwardMessageUseCase = forwardMessageUseCase,
+                                    clientId = clientId,
+                                    answerChatListItemState = answerChatListItemState,
+                                    isMarkedAsDeleteList = isMarkedAsDeleteList,
+                                    onRequestReactWithEmoji = actionsDelegate.react,
+                                    onRequestEdit = actionsDelegate.edit,
+                                    onRequestDelete = actionsDelegate.delete,
+                                    onRequestUndoDelete = onUndoDeletePost,
+                                    onRequestResolve = actionsDelegate.resolve,
+                                    onRequestPin = actionsDelegate.pin,
+                                    onRequestSave = actionsDelegate.save,
+                                    generateLinkPreviews = generateLinkPreviews,
+                                    onRemoveLinkPreview = onRemoveLinkPreview,
+                                    state = listState,
+                                    onRequestRetrySend = onRequestRetrySend
+                                )
+                            }
                         }
                     }
 
