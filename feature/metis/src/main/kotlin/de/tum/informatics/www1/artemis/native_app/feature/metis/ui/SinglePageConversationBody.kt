@@ -207,6 +207,12 @@ fun SinglePageConversationBody(
                             modifier = innerMod,
                             configuration = config,
                             onUpdateConfig = { configuration = it },
+                            onConversationRemoved = { removedConversationId ->
+                                // Check the current configuration, not the one of a screen that is still animating out.
+                                if ((configuration as? OpenedConversation)?.conversationId == removedConversationId) {
+                                    configuration = NothingOpened
+                                }
+                            },
                             onNavigateBack = navigateToPrevConfig,
                             courseId = courseId,
                             canCreateChannel = canCreateChannel,
@@ -230,6 +236,7 @@ private fun ConversationContent(
     modifier: Modifier,
     configuration: ConversationConfiguration,
     onUpdateConfig: (ConversationConfiguration) -> Unit,
+    onConversationRemoved: (conversationId: Long) -> Unit,
     onNavigateBack: () -> Unit,
     courseId: Long,
     canCreateChannel: Boolean,
@@ -276,6 +283,7 @@ private fun ConversationContent(
                 },
                 onCloseThread = onNavigateBack,
                 onCloseConversation = { onUpdateConfig(NothingOpened) },
+                onConversationRemoved = { onConversationRemoved(configuration.conversationId) },
                 onNavigateToSettings = {
                     onUpdateConfig(
                         ConversationSettings(
