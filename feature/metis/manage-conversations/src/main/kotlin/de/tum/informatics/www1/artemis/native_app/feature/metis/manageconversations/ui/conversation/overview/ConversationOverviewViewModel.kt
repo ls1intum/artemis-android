@@ -422,10 +422,19 @@ class ConversationOverviewViewModel(
                             val existingConversation =
                                 currentConversations[conversationId] ?: return@collect
 
+                            // The unread section orders by the latest message, so keep its date current.
+                            // A delayed event must not move the date back.
+                            val postDate = postUpdate.post.creationDate
+                            val lastMessageDate = existingConversation.lastMessageDate
+                                ?.let { maxOf(it, postDate) }
+                                ?: postDate
+
                             currentConversations[conversationId] =
-                                existingConversation.withUnreadMessagesCount(
-                                    (existingConversation.unreadMessagesCount ?: 0) + 1
-                                )
+                                existingConversation
+                                    .withUnreadMessagesCount(
+                                        (existingConversation.unreadMessagesCount ?: 0) + 1
+                                    )
+                                    .withLastMessageDate(lastMessageDate)
                         }
                     }
 
