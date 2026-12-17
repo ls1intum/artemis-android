@@ -20,7 +20,9 @@ import de.tum.informatics.www1.artemis.native_app.core.data.stateIn
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.authToken
+import de.tum.informatics.www1.artemis.native_app.core.device.AppForegroundProvider
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
+import de.tum.informatics.www1.artemis.native_app.core.device.returnsToForeground
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.service.network.ChannelService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.service.storage.ConversationPreferenceService
@@ -83,6 +85,7 @@ class ConversationOverviewViewModel(
     private val conversationPreferenceService: ConversationPreferenceService,
     websocketProvider: WebsocketProvider,
     networkStatusProvider: NetworkStatusProvider,
+    appForegroundProvider: AppForegroundProvider,
     accountDataService: AccountDataService,
     courseService: CourseService,
     private val coroutineContext: CoroutineContext = EmptyCoroutineContext
@@ -105,6 +108,7 @@ class ConversationOverviewViewModel(
         conversationPreferenceService: ConversationPreferenceService,
         websocketProvider: WebsocketProvider,
         networkStatusProvider: NetworkStatusProvider,
+        appForegroundProvider: AppForegroundProvider,
         accountDataService: AccountDataService,
         courseService: CourseService,
         coroutineContext: CoroutineContext = EmptyCoroutineContext
@@ -118,6 +122,7 @@ class ConversationOverviewViewModel(
         conversationPreferenceService,
         websocketProvider,
         networkStatusProvider,
+        appForegroundProvider,
         accountDataService,
         courseService,
         coroutineContext
@@ -174,6 +179,14 @@ class ConversationOverviewViewModel(
     private val manualConversationUpdates = MutableSharedFlow<MarkMessagesRead>()
 
     /**
+     * Updates may have been missed while the websocket was disconnected or the app was in the background.
+     */
+    private val silentReloadRequests: Flow<Unit> = merge(
+        websocketProvider.connectionState.reconnects(),
+        appForegroundProvider.returnsToForeground()
+    )
+
+    /**
      * Conversations as loaded from the server.
      */
     private val loadedConversations: StateFlow<DataState<List<Conversation>>> =
@@ -182,9 +195,18 @@ class ConversationOverviewViewModel(
             accountService.authToken,
             requestReload.onStart { emit(Unit) }
         ) { serverUrl, authToken, _ ->
-            retryOnInternet(networkStatusProvider.currentNetworkStatus) {
-                conversationService.getConversations(courseId, authToken, serverUrl)
+            val loadConversations = {
+                retryOnInternet(networkStatusProvider.currentNetworkStatus) {
+                    conversationService.getConversations(courseId, authToken, serverUrl)
+                }
             }
+
+            merge(
+                loadConversations(),
+                // A silent reload emits only its success. Until then, the live updates keep applying
+                // to the last loaded conversations, and a failure keeps them.
+                silentReloadRequests.flatMapLatest { loadConversations().keepSuccess() }
+            )
         }
             .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly)
 
@@ -592,5 +614,21 @@ class ConversationOverviewViewModel(
 
     fun saveScrollPosition(position: Int) {
         _scrollPosition.value = position
+    }
+}
+
+/**
+ * Emits each time the websocket connects again after a session was lost.
+ * The first connect does not count, as the conversations are loaded anyway.
+ */
+private fun Flow<WebsocketProvider.WebsocketConnectionState>.reconnects(): Flow<Unit> = flow {
+    var sessionLost = false
+    collect { state ->
+        if (state.isConnected) {
+            if (sessionLost) emit(Unit)
+            sessionLost = false
+        } else if (state is WebsocketProvider.WebsocketConnectionState.WithSession) {
+            sessionLost = true
+        }
     }
 }
