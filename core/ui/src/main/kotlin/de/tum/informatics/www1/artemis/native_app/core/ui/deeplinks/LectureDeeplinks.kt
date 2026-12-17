@@ -9,6 +9,10 @@ object LectureDeeplinks {
         fun markdownLink(courseId: Long, lectureId: Long): String {
             return "/courses/$courseId/lectures/$lectureId"
         }
+
+        fun inAppLink(courseId: Long, lectureId: Long): String {
+            return "$IN_APP_HOST/courses/$courseId/lectures/$lectureId"
+        }
     }
 
     object ToLectureUnit : ArtemisDeeplink() {
