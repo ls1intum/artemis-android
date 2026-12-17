@@ -12,7 +12,6 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.GeneralNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationTargetGenerator
-import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.getNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.CommunicationPostTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.CourseTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.ExerciseTarget
@@ -32,34 +31,7 @@ internal object NotificationTargetManager {
         notification: ArtemisNotification<*>
     ): PendingIntent {
         try {
-            val uriString: String? =
-                when (val notificationTarget =
-                    NotificationTargetGenerator.generateTarget(notification.courseNotificationDTO)) {
-                    is MetisTarget -> getMetisDeeplink(notificationTarget)
-
-                    is ExerciseTarget -> {
-                        if (notification.getNotificationType() == GeneralNotificationType.QUIZ_EXERCISE_STARTED_NOTIFICATION) {
-                            ExerciseDeeplinks.ToQuizParticipation.inAppLink(
-                                notificationTarget.courseId,
-                                notificationTarget.exerciseId
-                            )
-                        } else {
-                            ExerciseDeeplinks.ToExercise.inAppLink(
-                                notificationTarget.courseId,
-                                notificationTarget.exerciseId
-                            )
-                        }
-                    }
-
-                    is LectureTarget -> LectureDeeplinks.ToLecture.inAppLink(
-                        notificationTarget.courseId,
-                        notificationTarget.lectureId
-                    )
-
-                    is CourseTarget -> CourseDeeplinks.ToCourse.inAppLink(notificationTarget.courseId)
-
-                    else -> null
-                }
+            val uriString: String? = getInAppDeeplink(notification.courseNotificationDTO)
 
             return if (uriString != null) {
                 getDeeplinkIntent(context, uriString)
@@ -68,6 +40,37 @@ internal object NotificationTargetManager {
             return buildOpenAppIntent(context)
         }
     }
+
+    /**
+     * @return the in-app deep link the notification opens, or null if it has no target the app can open.
+     */
+    internal fun getInAppDeeplink(courseNotificationDTO: CourseNotificationDTO): String? =
+        when (val notificationTarget = NotificationTargetGenerator.generateTarget(courseNotificationDTO)) {
+            is MetisTarget -> getMetisDeeplink(notificationTarget)
+
+            is ExerciseTarget -> {
+                if (courseNotificationDTO.notificationType == GeneralNotificationType.QUIZ_EXERCISE_STARTED_NOTIFICATION) {
+                    ExerciseDeeplinks.ToQuizParticipation.inAppLink(
+                        notificationTarget.courseId,
+                        notificationTarget.exerciseId
+                    )
+                } else {
+                    ExerciseDeeplinks.ToExercise.inAppLink(
+                        notificationTarget.courseId,
+                        notificationTarget.exerciseId
+                    )
+                }
+            }
+
+            is LectureTarget -> LectureDeeplinks.ToLecture.inAppLink(
+                notificationTarget.courseId,
+                notificationTarget.lectureId
+            )
+
+            is CourseTarget -> CourseDeeplinks.ToCourse.inAppLink(notificationTarget.courseId)
+
+            else -> null
+        }
 
     /**
      * @return the deep link to open for the target, or null if the app should just be opened.

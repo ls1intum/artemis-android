@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Buttons of the push notification setup at the top of the course notification list -->
+    <string name="course_notification_list_push_setup_register">Register</string>
+    <string name="course_notification_list_push_setup_skip">Skip</string>
+</resources>

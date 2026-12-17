@@ -1,0 +1,126 @@
+package de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.ui.list
+
+import androidx.lifecycle.viewModelScope
+import de.tum.informatics.www1.artemis.native_app.core.data.DataState
+import de.tum.informatics.www1.artemis.native_app.core.data.service.artemis_context.performAutoReloadingNetworkCall
+import de.tum.informatics.www1.artemis.native_app.core.data.stateIn
+import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
+import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
+import de.tum.informatics.www1.artemis.native_app.core.datastore.authToken
+import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
+import de.tum.informatics.www1.artemis.native_app.core.ui.ReloadableViewModel
+import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.service.CourseNotificationListService
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationCategory
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationFilter
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.UnknownNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+
+/**
+ * Shows the latest notifications of a course, like the iOS app: no paging and no marking as seen.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal class CourseNotificationListViewModel(
+    val courseId: Long,
+    courseNotificationListService: CourseNotificationListService,
+    networkStatusProvider: NetworkStatusProvider,
+    private val serverConfigurationService: ServerConfigurationService,
+    private val accountService: AccountService,
+    private val pushNotificationConfigurationService: PushNotificationConfigurationService,
+    private val coroutineContext: CoroutineContext = EmptyCoroutineContext
+) : ReloadableViewModel() {
+
+    private val _filter = MutableStateFlow(NotificationFilter.COMMUNICATION)
+    val filter: StateFlow<NotificationFilter> = _filter.asStateFlow()
+
+    private val loadedNotifications: StateFlow<DataState<List<CourseNotificationDTO>>> =
+        courseNotificationListService
+            .performAutoReloadingNetworkCall(networkStatusProvider, requestReload) {
+                getCourseNotifications(courseId)
+            }
+            .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly)
+
+    /**
+     * The notifications of the selected filter that this version can display.
+     */
+    val notifications: StateFlow<DataState<List<CourseNotificationDTO>>> =
+        combine(loadedNotifications, _filter) { state, filter ->
+            state.bind { notifications ->
+                notifications.filter { it.matches(filter) && it.notificationType != UnknownNotificationType }
+            }
+        }
+            .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly)
+
+    /**
+     * Push notifications are not enabled on this device for the current server, the counterpart of a
+     * skipped push notification setup on iOS. Android stores no separate skip.
+     */
+    val showPushNotificationSetup: StateFlow<Boolean> =
+        serverConfigurationService
+            .serverUrl
+            .flatMapLatest { serverUrl ->
+                pushNotificationConfigurationService.getArePushNotificationsEnabledFlow(serverUrl)
+            }
+            .map { enabled -> !enabled }
+            .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, false)
+
+    private val _isRegistering = MutableStateFlow(false)
+
+    /**
+     * Push notifications are being registered from the setup at the top of the list.
+     */
+    val isRegistering: StateFlow<Boolean> = _isRegistering.asStateFlow()
+
+    private val _registrationFailed = MutableStateFlow(false)
+    val registrationFailed: StateFlow<Boolean> = _registrationFailed.asStateFlow()
+
+    fun selectFilter(filter: NotificationFilter) {
+        _filter.value = filter
+    }
+
+    /**
+     * Enables push notifications for the current server, like the register button of the iOS setup.
+     * Once they are enabled, the setup is no longer offered. A call while registering is ignored.
+     */
+    fun registerPushNotifications() {
+        if (!_isRegistering.compareAndSet(expect = false, update = true)) return
+
+        viewModelScope.launch(coroutineContext) {
+            try {
+                val successful = pushNotificationConfigurationService.updateArePushNotificationEnabled(
+                    newIsEnabled = true,
+                    serverUrl = serverConfigurationService.serverUrl.first(),
+                    authToken = accountService.authToken.first()
+                )
+                if (!successful) {
+                    _registrationFailed.value = true
+                }
+            } finally {
+                _isRegistering.value = false
+            }
+        }
+    }
+
+    fun dismissRegistrationFailed() {
+        _registrationFailed.value = false
+    }
+
+    private fun CourseNotificationDTO.matches(filter: NotificationFilter): Boolean = when (filter) {
+        NotificationFilter.GENERAL -> category == NotificationCategory.GENERAL
+        NotificationFilter.COMMUNICATION -> category == NotificationCategory.COMMUNICATION
+    }
+}
