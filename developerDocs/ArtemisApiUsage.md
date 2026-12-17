@@ -139,8 +139,9 @@ listed here.
 | POST | `api/communication/courses/{courseId}/conversations/{conversationId}/favorite` | `ConversationServiceImpl` |
 | POST | `api/communication/courses/{courseId}/conversations/{conversationId}/muted` | `ConversationServiceImpl` |
 | PATCH | `api/communication/courses/{courseId}/conversations/{conversationId}/mark-as-read` | `ConversationServiceImpl` |
+| PATCH | `api/communication/courses/{courseId}/conversations/{conversationId}/messages/{messageId}/mark-as-unread` | `ConversationServiceImpl` |
 | GET | `api/communication/courses/{courseId}/conversations/{conversationId}/members/search` | `ConversationServiceImpl` |
-| GET | `api/communication/courses/{courseId}/messages` | `MetisServiceImpl`, `ChannelServiceImpl` |
+| GET | `api/communication/courses/{courseId}/messages` | `MetisServiceImpl`, `ChannelServiceImpl`, `ConversationServiceImpl` |
 | POST | `api/communication/courses/{courseId}/messages` | `MetisModificationServiceImpl` |
 | PUT | `api/communication/courses/{courseId}/messages/{messageId}` | `MetisModificationServiceImpl` |
 | PUT | `api/communication/courses/{courseId}/messages/{messageId}/display-priority` | `MetisModificationServiceImpl` |

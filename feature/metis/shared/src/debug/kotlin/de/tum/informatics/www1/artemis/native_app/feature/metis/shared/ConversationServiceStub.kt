@@ -2,6 +2,7 @@ package de.tum.informatics.www1.artemis.native_app.feature.metis.shared
 
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.CourseUser
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.StandalonePost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ConversationUser
@@ -160,6 +161,22 @@ open class ConversationServiceStub(
     override suspend fun markConversationAsRead(
         courseId: Long,
         conversationId: Long,
+        authToken: String,
+        serverUrl: String
+    ): NetworkResponse<Boolean> = NetworkResponse.Failure(StubException)
+
+    override suspend fun getNewestMessages(
+        courseId: Long,
+        conversationId: Long,
+        count: Int,
+        authToken: String,
+        serverUrl: String
+    ): NetworkResponse<List<StandalonePost>> = NetworkResponse.Failure(StubException)
+
+    override suspend fun markMessageAsUnread(
+        courseId: Long,
+        conversationId: Long,
+        messageId: Long,
         authToken: String,
         serverUrl: String
     ): NetworkResponse<Boolean> = NetworkResponse.Failure(StubException)

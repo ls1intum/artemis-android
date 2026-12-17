@@ -3,10 +3,12 @@ package de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversat
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MarkChatUnread
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
@@ -36,19 +39,27 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -57,12 +68,14 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.Col
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.R
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.overview.model.ConversationCollections
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.overview.model.ConversationsOverviewSection
+import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.overview.util.ConversationOverviewUtils
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.GroupChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.OneToOneChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.common.ConversationIcon
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.humanReadableName
+import kotlinx.coroutines.launch
 
 internal const val TEST_TAG_CONVERSATION_LIST = "conversation list"
 internal const val TEST_TAG_HEADER_EXPAND_ICON = "expand icon"
@@ -72,6 +85,8 @@ internal const val SECTION_SAVED_POSTS_KEY = "saved_posts_section"
 internal fun tagForSection(section: ConversationsOverviewSection) = "section_${section.name}"
 internal fun tagForConversation(conversationId: Long, section: ConversationsOverviewSection) = "$conversationId${section.name}"
 internal fun tagForConversationOptions(tagForConversation: String) = "${tagForConversation}_options"
+internal fun tagForConversationMarkAsUnread(tagForConversation: String) = "${tagForConversation}_mark_as_unread"
+internal fun tagForConversationMarkAsUnreadSwipe(tagForConversation: String) = "${tagForConversation}_mark_as_unread_swipe"
 
 @Composable
 internal fun ConversationList(
@@ -84,6 +99,7 @@ internal fun ConversationList(
     onToggleMarkAsFavourite: (conversationId: Long, favorite: Boolean) -> Unit,
     onToggleHidden: (conversationId: Long, hidden: Boolean) -> Unit,
     onToggleMuted: (conversationId: Long, muted: Boolean) -> Unit,
+    onMarkAsUnread: (conversationId: Long) -> Unit,
     trailingContent: LazyListScope.() -> Unit,
     selectedConversationId: Long?
 ) {
@@ -104,6 +120,7 @@ internal fun ConversationList(
         onToggleMarkAsFavourite = onToggleMarkAsFavourite,
         onToggleHidden = onToggleHidden,
         onToggleMuted = onToggleMuted,
+        onMarkAsUnread = onMarkAsUnread,
         trailingContent = trailingContent,
         selectedConversationId = selectedConversationId,
         listState = listState
@@ -121,6 +138,7 @@ internal fun ConversationList(
     onToggleMarkAsFavourite: (conversationId: Long, favorite: Boolean) -> Unit,
     onToggleHidden: (conversationId: Long, hidden: Boolean) -> Unit,
     onToggleMuted: (conversationId: Long, muted: Boolean) -> Unit,
+    onMarkAsUnread: (conversationId: Long) -> Unit,
     trailingContent: LazyListScope.() -> Unit,
     selectedConversationId: Long?,
     listState: LazyListState
@@ -160,6 +178,7 @@ internal fun ConversationList(
                 onToggleMarkAsFavourite = onToggleMarkAsFavourite,
                 onToggleHidden = onToggleHidden,
                 onToggleMuted = onToggleMuted,
+                onMarkAsUnread = onMarkAsUnread,
                 selectedConversationId = selectedConversationId
             )
         }
@@ -248,6 +267,7 @@ private fun LazyListScope.conversationList(
     onToggleMarkAsFavourite: (conversationId: Long, favorite: Boolean) -> Unit,
     onToggleHidden: (conversationId: Long, hidden: Boolean) -> Unit,
     onToggleMuted: (conversationId: Long, muted: Boolean) -> Unit,
+    onMarkAsUnread: (conversationId: Long) -> Unit,
     selectedConversationId: Long?
 ) {
     if (!conversationCollection.isExpanded) return
@@ -276,6 +296,7 @@ private fun LazyListScope.conversationList(
             },
             onToggleHidden = { onToggleHidden(conversation.id, !conversation.isHidden) },
             onToggleMuted = { onToggleMuted(conversation.id, !conversation.isMuted) },
+            onMarkAsUnread = { onMarkAsUnread(conversation.id) },
             selected = conversation.id == selectedConversationId
         )
     }
@@ -288,6 +309,8 @@ private fun ListItemBase(
     unreadMessagesCount: Long,
     grayedOut: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    customActions: List<CustomAccessibilityAction>,
     leadingContent: @Composable () -> Unit,
     otherTrailingContent: @Composable () -> Unit,
     selected: Boolean = false
@@ -297,7 +320,12 @@ private fun ListItemBase(
     Box(modifier = modifier.selectionBorder(selected)) {
         ListItem(
             modifier = Modifier
-                .clickable(onClick = onClick)
+                .combinedClickable(
+                    onLongClickLabel = stringResource(R.string.conversation_overview_conversation_item_show_actions),
+                    onLongClick = onLongClick,
+                    onClick = onClick
+                )
+                .semantics { this.customActions = customActions }
                 .padding(start = 24.dp)
                 .height(48.dp),
             leadingContent = leadingContent,
@@ -335,52 +363,154 @@ private fun ConversationListItem(
     onToggleMarkAsFavourite: () -> Unit,
     onToggleHidden: () -> Unit,
     onToggleMuted: () -> Unit,
+    onMarkAsUnread: () -> Unit,
     selected: Boolean = false
 ) {
     val unreadMessagesCount = conversation.unreadMessagesCount ?: 0
     val displayName = getConversationTitle(conversation, showPrefix)
+    // The conversation that is open beside the list (tablet layout) is marked as read again at once, so marking it
+    // as unread would have no visible effect. The action is therefore not offered for it.
+    val canMarkAsUnread = !selected && ConversationOverviewUtils.canMarkAsUnread(conversation)
+    var isMenuShown by remember { mutableStateOf(false) }
+    val markAsUnreadLabel = stringResource(R.string.conversation_overview_conversation_item_mark_as_unread)
+    val customActions = remember(canMarkAsUnread, markAsUnreadLabel, onMarkAsUnread) {
+        if (canMarkAsUnread) {
+            listOf(
+                CustomAccessibilityAction(markAsUnreadLabel) {
+                    onMarkAsUnread()
+                    true
+                }
+            )
+        } else {
+            emptyList()
+        }
+    }
 
-    ListItemBase(
+    SwipeToMarkAsUnreadBox(
         modifier = modifier,
-        name = displayName,
-        unreadMessagesCount = unreadMessagesCount,
-        grayedOut = conversation.isMuted,
-        onClick = onNavigateToConversation,
-        leadingContent = {
-            ConversationIcon(
-                conversation = conversation,
-                hasUnreadMessages = unreadMessagesCount > 0,
-                allowFavoriteIndicator = allowFavoriteIndicator
-            )
-        },
-        otherTrailingContent = {
-            ConversationOptions(
-                modifier = Modifier.testTag(tagForConversationOptions(itemBaseTag)),
-                conversation = conversation,
-                onToggleMarkAsFavourite = onToggleMarkAsFavourite,
-                onToggleHidden = onToggleHidden,
-                onToggleMuted = onToggleMuted
-            )
-        },
-        selected = selected
-    )
+        itemBaseTag = itemBaseTag,
+        enabled = canMarkAsUnread,
+        label = markAsUnreadLabel,
+        onMarkAsUnread = onMarkAsUnread
+    ) {
+        ListItemBase(
+            modifier = Modifier.fillMaxWidth(),
+            name = displayName,
+            unreadMessagesCount = unreadMessagesCount,
+            grayedOut = conversation.isMuted,
+            onClick = onNavigateToConversation,
+            onLongClick = { isMenuShown = true },
+            customActions = customActions,
+            leadingContent = {
+                ConversationIcon(
+                    conversation = conversation,
+                    hasUnreadMessages = unreadMessagesCount > 0,
+                    allowFavoriteIndicator = allowFavoriteIndicator
+                )
+            },
+            otherTrailingContent = {
+                ConversationOptions(
+                    modifier = Modifier.testTag(tagForConversationOptions(itemBaseTag)),
+                    itemBaseTag = itemBaseTag,
+                    conversation = conversation,
+                    isMenuShown = isMenuShown,
+                    onShowMenu = { isMenuShown = true },
+                    onDismissMenu = { isMenuShown = false },
+                    canMarkAsUnread = canMarkAsUnread,
+                    onToggleMarkAsFavourite = onToggleMarkAsFavourite,
+                    onMarkAsUnread = onMarkAsUnread,
+                    onToggleHidden = onToggleHidden,
+                    onToggleMuted = onToggleMuted
+                )
+            },
+            selected = selected
+        )
+    }
+}
+
+/**
+ * Lets the user swipe the row from the start to the end to mark the conversation as unread. The row does not leave
+ * the list: it moves back once the action has been triggered. The action is only drawn while the row is swiped.
+ */
+@Composable
+private fun SwipeToMarkAsUnreadBox(
+    modifier: Modifier,
+    itemBaseTag: String,
+    enabled: Boolean,
+    label: String,
+    onMarkAsUnread: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val state = rememberSwipeToDismissBoxState()
+    val scope = rememberCoroutineScope()
+    // The swipe state is saved. A row that leaves the composition during the snap back comes back dismissed, and
+    // the dismissal is reported again; the current eligibility decides whether the action still applies.
+    val isEnabled by rememberUpdatedState(enabled)
+    val currentOnMarkAsUnread by rememberUpdatedState(onMarkAsUnread)
+    // SwipeToDismissBox restarts its dismissal effect, and calls onDismiss again, whenever onDismiss changes, so the
+    // callback must stay the same instance while the row recomposes during the snap back.
+    val onDismiss: (SwipeToDismissBoxValue) -> Unit = remember(state, scope) {
+        { value ->
+            if (value == SwipeToDismissBoxValue.StartToEnd && isEnabled) {
+                currentOnMarkAsUnread()
+            }
+            scope.launch { state.reset() }
+        }
+    }
+
+    SwipeToDismissBox(
+        modifier = modifier,
+        state = state,
+        enableDismissFromStartToEnd = enabled,
+        enableDismissFromEndToStart = false,
+        gesturesEnabled = enabled,
+        onDismiss = onDismiss,
+        backgroundContent = {
+            if (state.dismissDirection == SwipeToDismissBoxValue.StartToEnd) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .padding(start = 24.dp)
+                        .testTag(tagForConversationMarkAsUnreadSwipe(itemBaseTag)),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MarkChatUnread,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        text = label,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+        }
+    ) {
+        content()
+    }
 }
 
 @Composable
 private fun ConversationOptions(
     modifier: Modifier,
+    itemBaseTag: String,
     conversation: Conversation,
+    isMenuShown: Boolean,
+    onShowMenu: () -> Unit,
+    onDismissMenu: () -> Unit,
+    canMarkAsUnread: Boolean,
     onToggleMarkAsFavourite: () -> Unit,
+    onMarkAsUnread: () -> Unit,
     onToggleHidden: () -> Unit,
     onToggleMuted: () -> Unit
 ) {
-    var isContextDialogShown by remember { mutableStateOf(false) }
-    val onDismissRequest = { isContextDialogShown = false }
-
     Box {
         IconButton(
             modifier = modifier,
-            onClick = { isContextDialogShown = true }
+            onClick = onShowMenu
         ) {
             Icon(
                 imageVector = Icons.Default.MoreHoriz,
@@ -390,10 +520,13 @@ private fun ConversationOptions(
 
         ConversationListItemDropdownMenu(
             modifier = Modifier.align(Alignment.TopEnd),
-            isContextDialogShown = isContextDialogShown,
-            onDismissRequest = onDismissRequest,
+            itemBaseTag = itemBaseTag,
+            isContextDialogShown = isMenuShown,
+            onDismissRequest = onDismissMenu,
             conversation = conversation,
+            canMarkAsUnread = canMarkAsUnread,
             onToggleMarkAsFavourite = onToggleMarkAsFavourite,
+            onMarkAsUnread = onMarkAsUnread,
             onToggleHidden = onToggleHidden,
             onToggleMuted = onToggleMuted
         )
@@ -437,10 +570,13 @@ private fun getConversationTitle(
 @Composable
 private fun ConversationListItemDropdownMenu(
     modifier: Modifier,
+    itemBaseTag: String,
     isContextDialogShown: Boolean,
     onDismissRequest: () -> Unit,
     conversation: Conversation,
+    canMarkAsUnread: Boolean,
     onToggleMarkAsFavourite: () -> Unit,
+    onMarkAsUnread: () -> Unit,
     onToggleHidden: () -> Unit,
     onToggleMuted: () -> Unit
 ) {
@@ -470,6 +606,25 @@ private fun ConversationListItemDropdownMenu(
                 onDismissRequest()
             }
         )
+
+        if (canMarkAsUnread) {
+            DropdownMenuItem(
+                modifier = Modifier.testTag(tagForConversationMarkAsUnread(itemBaseTag)),
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.MarkChatUnread,
+                        contentDescription = null
+                    )
+                },
+                text = {
+                    Text(text = stringResource(id = R.string.conversation_overview_conversation_item_mark_as_unread))
+                },
+                onClick = {
+                    onMarkAsUnread()
+                    onDismissRequest()
+                }
+            )
+        }
 
         DropdownMenuItem(
             leadingIcon = {
