@@ -13,6 +13,7 @@ class MetisSearchPagingSource(
     private val context: MetisService.StandalonePostsContext,
     private val authToken: String,
     private val serverUrl: String,
+    private val pageSize: Int,
     private val forwardedMessagesHandler: ForwardedMessagesHandler
 ) : PagingSource<Int, StandalonePost>() {
     override fun getRefreshKey(state: PagingState<Int, StandalonePost>): Int? {
@@ -25,10 +26,12 @@ class MetisSearchPagingSource(
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, StandalonePost> {
         val page = params.key ?: 0
 
+        // The server pages with a fixed page size, so every page must be requested with the same size,
+        // even when Paging asks for a larger initial load.
         return metisService.getPosts(
             standalonePostsContext = context,
-            pageSize = params.loadSize,
-            pageNum = params.key ?: 0,
+            pageSize = pageSize,
+            pageNum = page,
             authToken = authToken,
             serverUrl = serverUrl
         )
@@ -40,7 +43,7 @@ class MetisSearchPagingSource(
                     LoadResult.Page(
                         data = loadedPosts,
                         prevKey = if (page > 0) page - 1 else null,
-                        nextKey = if (loadedPosts.size == params.loadSize) page + 1 else null
+                        nextKey = if (loadedPosts.size == pageSize) page + 1 else null
                     )
                 },
                 mapFailure = { LoadResult.Error(it) }
