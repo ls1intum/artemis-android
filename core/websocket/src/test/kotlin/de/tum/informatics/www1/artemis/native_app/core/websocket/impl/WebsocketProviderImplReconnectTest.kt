@@ -7,6 +7,7 @@ import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigura
 import de.tum.informatics.www1.artemis.native_app.core.device.AppForegroundProvider
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider.NetworkStatus
+import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -81,8 +82,14 @@ class WebsocketProviderImplReconnectTest {
     }
 
     /**
+     * How a fake connection breaks: through the client's error callback, a close frame of the server or a STOMP ERROR
+     * frame.
+     */
+    private enum class BreakMode { ERROR_CALLBACK, SERVER_CLOSE, STOMP_ERROR }
+
+    /**
      * A websocket that answers the STOMP handshake. Every connection breaks after the next entry of
-     * [sessionLifetimes] (the last entry repeats, null keeps the connection open).
+     * [sessionLifetimes] (the last entry repeats, null keeps the connection open) in the way of [breakMode].
      */
     private inner class FakeWebSocketClient(
         private val scope: TestScope,
@@ -93,6 +100,7 @@ class WebsocketProviderImplReconnectTest {
         val connectTimes = mutableListOf<Long>()
         var failConnects = false
         var sessionLifetimes: List<Duration?> = listOf(null)
+        var breakMode = BreakMode.ERROR_CALLBACK
 
         override suspend fun connect(
             url: String,
@@ -124,7 +132,16 @@ class WebsocketProviderImplReconnectTest {
                     if (lifetime != null) {
                         breakJob = scope.backgroundScope.launch {
                             delay(lifetime)
-                            onError()
+                            when (breakMode) {
+                                BreakMode.ERROR_CALLBACK -> onError()
+                                BreakMode.SERVER_CLOSE -> {
+                                    frames.trySend(WebSocketFrame.Close(1000, "bye"))
+                                    frames.close()
+                                }
+                                BreakMode.STOMP_ERROR -> frames.trySend(
+                                    WebSocketFrame.Text("ERROR\nmessage:boom\n\n\u0000")
+                                )
+                            }
                         }
                     }
                 }
@@ -156,8 +173,10 @@ class WebsocketProviderImplReconnectTest {
         return Setup(provider, client!!)
     }
 
+    private val connectionStates = mutableListOf<WebsocketProvider.WebsocketConnectionState>()
+
     private fun CoroutineScope.collect(provider: WebsocketProviderImpl): Job =
-        launch { provider.connectionState.collect { } }
+        launch { provider.connectionState.collect { connectionStates += it } }
 
     @Test
     fun `failed connects wait with an exponential backoff`() = runTest {
@@ -208,18 +227,77 @@ class WebsocketProviderImplReconnectTest {
     }
 
     @Test
-    fun `stopping the collection does not count as a failure`() = runTest {
+    fun `stopping the collection neither counts as a failure nor resets the backoff`() = runTest {
         val (provider, client) = setUp().let { it.provider to it.client }
         client.sessionLifetimes = listOf(2.seconds)
         val first = backgroundScope.collect(provider)
 
-        advanceTimeBy(8_000)
+        // The third session would break at 9 s; the collection stops before that, the sharing 1 s later.
+        advanceTimeBy(7_500)
         first.cancel()
-        advanceTimeBy(2_000)
+        advanceTimeBy(2_500)
         backgroundScope.collect(provider)
-        advanceTimeBy(3_001)
+        advanceTimeBy(6_001)
 
-        assertEquals(listOf(0L, 3_000L, 7_000L, 10_000L, 13_000L), client.connectTimes)
+        // A new collection connects at once, but the next failure still waits 4 s.
+        assertEquals(listOf(0L, 3_000L, 7_000L, 10_000L, 16_000L), client.connectTimes)
+    }
+
+    @Test
+    fun `a close frame of the server is a failure`() = runTest {
+        val (provider, client) = setUp().let { it.provider to it.client }
+        client.sessionLifetimes = listOf(2.seconds)
+        client.breakMode = BreakMode.SERVER_CLOSE
+        backgroundScope.collect(provider)
+
+        advanceTimeBy(7_001)
+
+        assertEquals(listOf(0L, 3_000L, 7_000L), client.connectTimes)
+    }
+
+    @Test
+    fun `a STOMP ERROR frame is a failure`() = runTest {
+        val (provider, client) = setUp().let { it.provider to it.client }
+        client.sessionLifetimes = listOf(2.seconds)
+        client.breakMode = BreakMode.STOMP_ERROR
+        backgroundScope.collect(provider)
+
+        advanceTimeBy(7_001)
+
+        assertEquals(listOf(0L, 3_000L, 7_000L), client.connectTimes)
+    }
+
+    @Test
+    fun `a session closed by the server reports disconnected and allows a network reconnect`() = runTest {
+        val (provider, client) = setUp().let { it.provider to it.client }
+        client.sessionLifetimes = listOf(2.seconds, null)
+        client.breakMode = BreakMode.SERVER_CLOSE
+        backgroundScope.collect(provider)
+
+        advanceTimeBy(2_500)
+        assertEquals(WebsocketProvider.WebsocketConnectionState.WithSession(false), connectionStates.last())
+
+        networkStatus.emit(NetworkStatus.Unavailable)
+        networkStatus.emit(NetworkStatus.Internet)
+        runCurrent()
+
+        assertEquals(listOf(0L, 2_500L), client.connectTimes)
+    }
+
+    @Test
+    fun `an account change of a connected session reports disconnected while the reconnect fails`() = runTest {
+        val (provider, client) = setUp().let { it.provider to it.client }
+        backgroundScope.collect(provider)
+
+        advanceTimeBy(5_000)
+        assertEquals(WebsocketProvider.WebsocketConnectionState.WithSession(true), connectionStates.last())
+
+        client.failConnects = true
+        authenticationData.value = AccountService.AuthenticationData.LoggedIn(authToken = "other", username = "other")
+        advanceTimeBy(1_001)
+
+        assertEquals(listOf(0L, 5_000L, 6_000L), client.connectTimes)
+        assertEquals(WebsocketProvider.WebsocketConnectionState.WithSession(false), connectionStates.last())
     }
 
     @Test
@@ -234,9 +312,11 @@ class WebsocketProviderImplReconnectTest {
         networkStatus.emit(NetworkStatus.Unavailable)
         advanceTimeBy(1_000)
         networkStatus.emit(NetworkStatus.Internet)
-        advanceTimeBy(1_001)
+        advanceTimeBy(16_001)
 
-        assertEquals(listOf(0L, 1_000L, 3_000L, 7_000L, 10_000L, 11_000L), client.connectTimes)
+        // The early attempt keeps the backoff level: the failures at 0, 1, 3 and 7 s used 1, 2, 4 and 8 s,
+        // so the failure at 10 s waits 16 s.
+        assertEquals(listOf(0L, 1_000L, 3_000L, 7_000L, 10_000L, 26_000L), client.connectTimes)
     }
 
     @Test
@@ -249,9 +329,9 @@ class WebsocketProviderImplReconnectTest {
         foreground.value = false
         advanceTimeBy(1_000)
         foreground.value = true
-        advanceTimeBy(1_001)
+        advanceTimeBy(16_001)
 
-        assertEquals(listOf(0L, 1_000L, 3_000L, 7_000L, 9_000L, 10_000L), client.connectTimes)
+        assertEquals(listOf(0L, 1_000L, 3_000L, 7_000L, 9_000L, 25_000L), client.connectTimes)
     }
 
     @Test
