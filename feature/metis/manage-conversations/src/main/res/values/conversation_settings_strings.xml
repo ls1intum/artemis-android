@@ -55,6 +55,11 @@
     <string name="conversation_settings_perform_action_on_user_failed_dialog_message">Something went wrong while saving your changes. Please try again later.</string>
     <string name="conversation_settings_perform_action_on_user_failed_dialog_positive">@android:string/ok</string>
 
+    <string name="conversation_settings_dialog_leave_conversation_title">Leave conversation?</string>
+    <string name="conversation_settings_dialog_leave_conversation_message">**Do you really want to leave this conversation?** You will no longer see its messages. Only a member of the conversation can add you again.</string>
+    <string name="conversation_settings_dialog_leave_conversation_positive">Leave conversation</string>
+    <string name="conversation_settings_dialog_leave_conversation_negative">@android:string/cancel</string>
+
     <string name="conversation_settings_dialog_archive_channel_title">Archive channel?</string>
     <string name="conversation_settings_dialog_archive_channel_message">**Do you really want to archive channel %1$s?** No one will be able to send messages to the channel. You can unarchive the channel at any time.</string>
     <string name="conversation_settings_dialog_archive_channel_positive">Archive channel</string>

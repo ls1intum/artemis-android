@@ -42,6 +42,7 @@ internal fun ConversationOtherSettings(
     onToggleChannelPrivacy: () -> Unit,
     onDeleteChannel: () -> Unit
 ) {
+    var displayLeaveConversationDialog by remember { mutableStateOf(false) }
     var displayArchiveChannelDialog by remember { mutableStateOf(false) }
     var displayDeleteChannelDialog by remember { mutableStateOf(false) }
     var displayChannelPrivacyDialog by remember { mutableStateOf(false) }
@@ -71,7 +72,7 @@ internal fun ConversationOtherSettings(
             OutlinedButton(
                 modifier = buttonModifier,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                onClick = onLeaveConversation
+                onClick = { displayLeaveConversationDialog = true }
             ) {
                 Icon(imageVector = Icons.AutoMirrored.Filled.Logout, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
@@ -150,6 +151,16 @@ internal fun ConversationOtherSettings(
         }
     }
 
+    if (displayLeaveConversationDialog && conversation !is ChannelChat) {
+        LeaveConversationDialog(
+            onLeaveConversation = {
+                displayLeaveConversationDialog = false
+                onLeaveConversation()
+            },
+            onDismiss = { displayLeaveConversationDialog = false }
+        )
+    }
+
     if (displayArchiveChannelDialog && conversation is ChannelChat) {
         ArchiveChannelDialog(
             conversation = conversation,
@@ -200,6 +211,21 @@ private fun DeleteChannelDialog(
             onDismiss()
             onDeleteChannel()
         },
+        onDismissRequest = onDismiss
+    )
+}
+
+@Composable
+private fun LeaveConversationDialog(
+    onLeaveConversation: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    MarkdownTextAlertDialog(
+        title = stringResource(id = R.string.conversation_settings_dialog_leave_conversation_title),
+        text = stringResource(id = R.string.conversation_settings_dialog_leave_conversation_message),
+        confirmButtonText = stringResource(id = R.string.conversation_settings_dialog_leave_conversation_positive),
+        dismissButtonText = stringResource(id = R.string.conversation_settings_dialog_leave_conversation_negative),
+        onPressPositiveButton = onLeaveConversation,
         onDismissRequest = onDismiss
     )
 }
