@@ -16,6 +16,8 @@ import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work.CreateClientSidePostWorker
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work.SendConversationPostWorker
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -26,6 +28,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -48,6 +52,8 @@ class CreatePostServiceImplTest {
     @Volatile
     private var sendGate: CompletableDeferred<Unit>? = null
 
+    private val taskExecutor = HoldableExecutor()
+
     private lateinit var workManager: WorkManager
 
     private lateinit var service: CreatePostServiceImpl
@@ -56,7 +62,7 @@ class CreatePostServiceImplTest {
     fun setUp() {
         val configuration = Configuration.Builder()
             .setExecutor(SynchronousExecutor())
-            .setTaskExecutor(SynchronousExecutor())
+            .setTaskExecutor(taskExecutor)
             .setWorkerFactory(FakeWorkerFactory())
             .build()
         WorkManagerTestInitHelper.initializeTestWorkManager(context, configuration)
@@ -139,6 +145,85 @@ class CreatePostServiceImplTest {
         assertEquals(1, sendRuns.get())
     }
 
+    @Test
+    fun `retry after a cancelled send does not send again`() {
+        val postId = createPost()
+        val send = awaitSend(postId, WorkInfo.State.ENQUEUED)
+        workManager.cancelWorkById(send.id).result.get()
+        awaitState(send.id, WorkInfo.State.CANCELLED)
+
+        retry(postId)
+
+        assertEquals(listOf(send.id), findSends(postId).map { it.id })
+        assertEquals(0, sendRuns.get())
+    }
+
+    @Test
+    fun `retry after the records of a successful send were pruned does not send again`() {
+        val postId = createPost()
+        val send = awaitSend(postId, WorkInfo.State.ENQUEUED)
+        meetConstraints(send.id)
+        awaitState(send.id, WorkInfo.State.SUCCEEDED)
+        workManager.pruneWork().result.get()
+        assertEquals(emptyList(), uniqueWork(postId))
+
+        retry(postId)
+
+        assertEquals(emptyList(), uniqueWork(postId))
+        assertEquals(1, sendRuns.get())
+    }
+
+    @Test
+    fun `retry after the records of a failed send were pruned does not send again`() {
+        sendResult = ListenableWorker.Result.failure()
+        val postId = createPost()
+        val send = awaitSend(postId, WorkInfo.State.ENQUEUED)
+        meetConstraints(send.id)
+        awaitState(send.id, WorkInfo.State.FAILED)
+        workManager.pruneWork().result.get()
+        assertEquals(emptyList(), uniqueWork(postId))
+
+        retry(postId)
+
+        assertEquals(emptyList(), uniqueWork(postId))
+        assertEquals(1, sendRuns.get())
+    }
+
+    @Test
+    fun `two racing retries after a failed send keep the first new chain with its configured child`() {
+        sendResult = ListenableWorker.Result.failure()
+        val postId = createPost()
+        val failedSend = awaitSend(postId, WorkInfo.State.ENQUEUED)
+        meetConstraints(failedSend.id)
+        awaitState(failedSend.id, WorkInfo.State.FAILED)
+        sendResult = ListenableWorker.Result.success()
+
+        // WorkManager's database reads and enqueues run on the held task executor, which runs them round by round.
+        // Both retries therefore read the failed send before either of them enqueues, and only the unique work policy
+        // decides which new chain is kept.
+        runBlocking {
+            taskExecutor.hold()
+            val first = launch { retry(postId, childTag = FIRST_RETRY_TAG) }
+            val second = launch { retry(postId, childTag = SECOND_RETRY_TAG) }
+            while (first.isActive || second.isActive) {
+                taskExecutor.runHeldTasks()
+                yield()
+            }
+            taskExecutor.release()
+        }
+
+        val chain = uniqueWork(postId)
+        val childTags = chain.filter { FailingChildWorker::class.java.name in it.tags }.flatMap { it.tags }
+        assertEquals(true, FIRST_RETRY_TAG in childTags)
+        assertEquals(false, SECOND_RETRY_TAG in childTags)
+        assertEquals(false, chain.any { it.state == WorkInfo.State.CANCELLED })
+
+        val newSend = findSend(postId)
+        meetConstraints(newSend.id)
+        awaitState(newSend.id, WorkInfo.State.SUCCEEDED)
+        assertEquals(2, sendRuns.get())
+    }
+
     private fun createPost(
         child: androidx.work.WorkContinuation.() -> androidx.work.WorkContinuation = { this }
     ): String {
@@ -154,13 +239,21 @@ class CreatePostServiceImplTest {
         return checkNotNull(postId)
     }
 
-    private fun retry(postId: String) = runBlocking {
+    private fun retry(postId: String) = runBlocking { retry(postId, childTag = null) }
+
+    private suspend fun retry(postId: String, childTag: String?) {
         service.retryCreatePost(
             courseId = COURSE_ID,
             conversationId = CONVERSATION_ID,
             clientSidePostId = postId,
             content = CONTENT
-        )
+        ) {
+            if (childTag == null) {
+                this
+            } else {
+                then(OneTimeWorkRequestBuilder<FailingChildWorker>().addTag(childTag).build())
+            }
+        }
     }
 
     private fun meetConstraints(workId: UUID) {
@@ -201,6 +294,35 @@ class CreatePostServiceImplTest {
         throw AssertionError("Timed out waiting for $description")
     }
 
+    /**
+     * Runs tasks at once, like a synchronous executor, unless it is told to hold them; held tasks run in order when
+     * the test asks for it.
+     */
+    private class HoldableExecutor : Executor {
+        @Volatile
+        private var holding = false
+
+        private val heldTasks = ConcurrentLinkedQueue<Runnable>()
+
+        override fun execute(command: Runnable) {
+            if (holding) heldTasks.add(command) else command.run()
+        }
+
+        fun hold() {
+            holding = true
+        }
+
+        fun runHeldTasks() {
+            val tasks = generateSequence { heldTasks.poll() }.toList()
+            tasks.forEach(Runnable::run)
+        }
+
+        fun release() {
+            holding = false
+            runHeldTasks()
+        }
+    }
+
     private inner class FakeWorkerFactory : WorkerFactory() {
         override fun createWorker(
             appContext: Context,
@@ -239,5 +361,7 @@ class CreatePostServiceImplTest {
         const val CONTENT = "Hello"
         const val TIMEOUT_MILLIS = 5_000L
         const val POLL_MILLIS = 10L
+        const val FIRST_RETRY_TAG = "first-retry"
+        const val SECOND_RETRY_TAG = "second-retry"
     }
 }

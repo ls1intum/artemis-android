@@ -178,9 +178,10 @@ internal class CreatePostServiceImpl(private val context: Context) : CreatePostS
     }
 
     /**
-     * A manual retry may only send again if the earlier send worker itself failed, or if WorkManager no longer keeps a
-     * record of it. If it is still pending or running, or if it succeeded and only a configured follow-up work failed,
-     * sending again would create a duplicate post.
+     * A manual retry may only send again if the recorded send worker itself failed. If it is still pending or running,
+     * or if it succeeded and only a configured follow-up work failed, sending again would create a duplicate post.
+     * Without a record (WorkManager prunes finished work of every state), it is unknown whether the send succeeded, so
+     * no new send is started. [observeCreatePostWorkStatus] reports such a post as finished, so no retry is offered.
      */
     private suspend fun canStartNewSend(clientSidePostId: String): Boolean {
         val sendWorkInfos = WorkManager.getInstance(context)
@@ -188,7 +189,7 @@ internal class CreatePostServiceImpl(private val context: Context) : CreatePostS
             .first()
             .filter { SendConversationPostWorker::class.java.name in it.tags }
 
-        return sendWorkInfos.all { it.state == WorkInfo.State.FAILED }
+        return sendWorkInfos.isNotEmpty() && sendWorkInfos.all { it.state == WorkInfo.State.FAILED }
     }
 
     private fun getWorkName(clientSidePostId: String) = "UploadPost-$clientSidePostId"
