@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conversation_settings_section_other_leave_channel">Kanal verlassen</string>
+
+    <string name="conversation_settings_dialog_leave_channel_title">Kanal verlassen?</string>
+    <string name="conversation_settings_dialog_leave_channel_message_public">**Möchtest du den Kanal %1$s wirklich verlassen?** Du erhältst dann keine Nachrichten mehr aus diesem Kanal. Du kannst ihm jederzeit wieder beitreten, indem du die Kanäle durchsuchst.</string>
+    <string name="conversation_settings_dialog_leave_channel_message_private">**Möchtest du den Kanal %1$s wirklich verlassen?** Du erhältst dann keine Nachrichten mehr aus diesem Kanal. Da der Kanal privat ist, können dich nur Moderierende des Kanals oder Lehrende des Kurses wieder hinzufügen.</string>
+    <string name="conversation_settings_dialog_leave_channel_positive">Kanal verlassen</string>
+</resources>

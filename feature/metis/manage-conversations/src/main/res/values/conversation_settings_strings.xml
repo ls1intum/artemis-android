@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<!-- Not translated into German yet. -->
+<resources
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="MissingTranslation">
     <string name="conversation_settings_title">Conversation Details</string>
     <string name="conversation_settings_loading">Loading conversation…</string>
     <string name="conversation_settings_failure">Something went wrong while loading your conversation.</string>

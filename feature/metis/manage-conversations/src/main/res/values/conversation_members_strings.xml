@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<!-- Not translated into German yet. -->
+<resources
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="MissingTranslation">
     <string name="conversation_members_title">Members</string>
     <string name="conversation_members_query_placeholder">Search users</string>
 
