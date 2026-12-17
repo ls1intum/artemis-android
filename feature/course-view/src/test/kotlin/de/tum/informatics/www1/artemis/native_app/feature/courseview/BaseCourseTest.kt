@@ -75,7 +75,8 @@ abstract class BaseCourseTest : BaseComposeTest() {
                     onNavigateToLecture = {},
                     onNavigateToFaq = {},
                     onNavigateBack = {},
-                    onNavigateNotificationSection = { _: Long -> }
+                    onNavigateNotificationSection = { _: Long -> },
+                    onNavigateToSearchResult = {}
                 )
             }
         }

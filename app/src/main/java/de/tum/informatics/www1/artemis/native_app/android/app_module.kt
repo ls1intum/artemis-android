@@ -19,6 +19,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.login.loginModule
 import de.tum.informatics.www1.artemis.native_app.feature.metis.communicationModule
 import de.tum.informatics.www1.artemis.native_app.feature.push.pushModule
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.quizParticipationModule
+import de.tum.informatics.www1.artemis.native_app.feature.search.searchModule
 import de.tum.informatics.www1.artemis.native_app.feature.settings.settingsModule
 import org.koin.dsl.module
 
@@ -42,5 +43,6 @@ val appModule = module { includes(
     pushModule,
     dbModule,
     updateModule,
-    courseNotificationsModule
+    courseNotificationsModule,
+    searchModule
 )}

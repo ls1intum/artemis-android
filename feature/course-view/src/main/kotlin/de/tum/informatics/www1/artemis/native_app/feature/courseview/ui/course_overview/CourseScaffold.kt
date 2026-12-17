@@ -10,6 +10,7 @@ import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -19,6 +20,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +30,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import de.tum.informatics.www1.artemis.native_app.core.common.Feature
+import de.tum.informatics.www1.artemis.native_app.core.common.FeatureAvailability
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.isSuccess
 import de.tum.informatics.www1.artemis.native_app.core.model.Course
@@ -223,6 +227,12 @@ data class NavigationItem(
             route = CourseTab.Faq
         )
 
+        val search = NavigationItem(
+            labelStringId = de.tum.informatics.www1.artemis.native_app.feature.search.R.string.search_tab_label,
+            icon = Icons.Default.Search,
+            route = CourseTab.Search
+        )
+
         val defaults = listOf(exercise, lecture, communication)
     }
 }
@@ -232,6 +242,11 @@ fun getNavigationItems(courseDataState: DataState<Course>): List<NavigationItem>
     val items = NavigationItem.defaults.toMutableList()
     if (courseDataState.isSuccess && (courseDataState as DataState.Success).data.faqEnabled) {
         items += NavigationItem.faq
+    }
+    // Read from the flow, so that the tab appears when the feature toggles arrive after the course screen is shown.
+    val features by FeatureAvailability.availableFeaturesFlow.collectAsState()
+    if (Feature.GlobalSearch.rawValue in features) {
+        items += NavigationItem.search
     }
     return items
 }
