@@ -10,11 +10,13 @@ import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigura
 import de.tum.informatics.www1.artemis.native_app.core.device.AppForegroundProvider
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
+import de.tum.informatics.www1.artemis.native_app.core.model.account.AccountAuthority
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider.WebsocketConnectionState
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.service.network.ChannelService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.service.storage.ConversationPreferenceService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.overview.ConversationOverviewViewModel
+import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.overview.util.ConversationOverviewUtils
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisCrudAction
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.ConversationWebsocketDto
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
@@ -55,7 +57,7 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 class ConversationOverviewSilentReloadTest {
 
-    private val general = ChannelChat(id = 1, name = "general")
+    private val general = ChannelChat(id = 1, name = "general", isCourseWide = true)
     private val random = ChannelChat(id = 2, name = "random")
 
     private var fixture: Fixture? = null
@@ -152,6 +154,50 @@ class ConversationOverviewSilentReloadTest {
         assertEquals(listOf("general", "random"), fixture.shownNames())
     }
 
+    @Test
+    fun `the unresolved filter keeps its channels during a silent reload`() = runTest {
+        val fixture = createFixture(this)
+        fixture.connect()
+        fixture.showUnresolved()
+
+        val gate = CompletableDeferred<Unit>()
+        fixture.unresolvedChannels.gate = gate
+        fixture.conversationService.response = NetworkResponse.Response(listOf(general, random))
+        fixture.reconnect()
+
+        assertEquals(2, fixture.unresolvedChannels.loads)
+        assertEquals(listOf("general"), fixture.shownNames())
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf("general"), fixture.shownNames())
+    }
+
+    @Test
+    fun `an explicit reload still reloads the unresolved channels from scratch`() = runTest {
+        val fixture = createFixture(this)
+        fixture.connect()
+        fixture.showUnresolved()
+
+        val conversationsGate = CompletableDeferred<Unit>()
+        fixture.conversationService.gate = conversationsGate
+        val gate = CompletableDeferred<Unit>()
+        fixture.unresolvedChannels.gate = gate
+        fixture.viewModel.onRequestReload()
+        advanceUntilIdle()
+        conversationsGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(2, fixture.unresolvedChannels.loads)
+        assertEquals(emptyList(), fixture.shownNames())
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf("general"), fixture.shownNames())
+    }
+
     private fun createFixture(scope: TestScope): Fixture {
         val created = Fixture(scope, initialConversations = listOf(general))
         fixture = created
@@ -163,6 +209,7 @@ class ConversationOverviewSilentReloadTest {
         val websocket = FakeWebsocketProvider()
         val foreground = MutableStateFlow(true)
         val conversationService = FakeConversationLoads(NetworkResponse.Response(initialConversations))
+        val unresolvedChannels = FakeUnresolvedLoads(NetworkResponse.Response(initialConversations))
         val viewModel: ConversationOverviewViewModel
 
         init {
@@ -177,7 +224,7 @@ class ConversationOverviewSilentReloadTest {
                 courseId = 1,
                 conversationService = service,
                 channelService = mockk<ChannelService>(relaxed = true) {
-                    coEvery { getUnresolvedChannels(any()) } returns NetworkResponse.Response(emptyList())
+                    coEvery { getUnresolvedChannels(any()) } coAnswers { unresolvedChannels.load() }
                 },
                 serverConfigurationService = mockk<ServerConfigurationService> {
                     every { serverUrl } returns flowOf("https://artemis.example/")
@@ -199,7 +246,10 @@ class ConversationOverviewSilentReloadTest {
                 appForegroundProvider = object : AppForegroundProvider {
                     override val isInForeground: Flow<Boolean> = foreground
                 },
-                accountDataService = AccountDataServiceStub(Account(id = 7)),
+                // Only tutors and above get the unresolved filter
+                accountDataService = AccountDataServiceStub(
+                    Account(id = 7, authorities = listOf(AccountAuthority.ROLE_ADMIN))
+                ),
                 courseService = mockk(relaxed = true) {
                     every { onArtemisContextChanged } returns emptyFlow()
                 },
@@ -219,6 +269,11 @@ class ConversationOverviewSilentReloadTest {
             scope.advanceUntilIdle()
         }
 
+        fun showUnresolved() {
+            viewModel.onUpdateFilter(ConversationOverviewUtils.ConversationFilter.Unresolved)
+            scope.advanceUntilIdle()
+        }
+
         fun shownNames(): List<String> {
             val state = viewModel.conversations.value
             check(state is DataState.Success) { "Expected shown conversations, got $state" }
@@ -227,6 +282,17 @@ class ConversationOverviewSilentReloadTest {
     }
 
     private class FakeConversationLoads(var response: NetworkResponse<List<Conversation>>) {
+        var loads = 0
+        var gate: CompletableDeferred<Unit>? = null
+
+        suspend fun load(): NetworkResponse<List<Conversation>> {
+            loads++
+            gate?.await()
+            return response
+        }
+    }
+
+    private class FakeUnresolvedLoads(var response: NetworkResponse<List<Conversation>>) {
         var loads = 0
         var gate: CompletableDeferred<Unit>? = null
 

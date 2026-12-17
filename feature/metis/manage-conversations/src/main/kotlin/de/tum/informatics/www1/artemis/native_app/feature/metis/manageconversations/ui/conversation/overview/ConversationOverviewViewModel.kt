@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.common.CurrentActivityListener
 import de.tum.informatics.www1.artemis.native_app.core.common.flatMapLatest
+import de.tum.informatics.www1.artemis.native_app.core.common.withPrevious
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState.Success
 import de.tum.informatics.www1.artemis.native_app.core.data.filterSuccess
@@ -226,18 +227,21 @@ class ConversationOverviewViewModel(
             .stateIn(viewModelScope + coroutineContext, SharingStarted.WhileSubscribed())
 
     private val unresolvedChannels: StateFlow<DataState<List<Conversation>>> =
-        loadedConversations.flatMapLatest { conversations ->
+        loadedConversations.withPrevious().flatMapLatest { (previousConversations, conversations) ->
             when (conversations) {
                 is Success -> {
                     val channelIds = conversations.data.filterIsInstance<ChannelChat>()
                         .filter { channel -> !channel.isAnnouncementChannel && channel.isCourseWide }
                         .map { it.id }
 
-                    retryOnInternet(networkStatusProvider.currentNetworkStatus) {
+                    val unresolvedChannels = retryOnInternet(networkStatusProvider.currentNetworkStatus) {
                         channelService.getUnresolvedChannels(
                             channelIds
                         )
                     }
+                    // A success that directly follows a success comes from a silent reload: keep showing
+                    // the last unresolved channels until the new ones are loaded.
+                    if (previousConversations is Success) unresolvedChannels.keepSuccess() else unresolvedChannels
                 }
                 is DataState.Loading -> flowOf(DataState.Loading())
                 is DataState.Failure -> flowOf(DataState.Failure(conversations.throwable))
