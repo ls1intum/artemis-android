@@ -43,6 +43,12 @@ interface PushCommunicationDao {
         conversationTypeString: String?
     )
 
+    /**
+     * A post can turn out to be an announcement after it was stored, e.g. when its mention arrived first.
+     */
+    @Query("update push_communication set notification_type = :notificationTypeString where kind = :kind and parent_id = :parentId")
+    suspend fun updateNotificationType(kind: PushCommunicationKind, parentId: Long, notificationTypeString: String)
+
     @Insert
     suspend fun insertCommunicationMessage(communicationMessageEntity: CommunicationMessageEntity)
 
