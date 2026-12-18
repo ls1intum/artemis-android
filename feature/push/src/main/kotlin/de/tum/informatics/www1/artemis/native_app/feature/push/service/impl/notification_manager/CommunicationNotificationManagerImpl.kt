@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -56,6 +57,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Instant
+
+private const val TAG = "CommunicationNotificationManagerImpl"
 
 /**
  * Only the latest messages of a communication are shown, MessagingStyle does not display more of them.
@@ -370,7 +373,8 @@ internal class CommunicationNotificationManagerImpl(
 
     /**
      * Must be called while holding [mutex].
-     * @return the id of the shortcut, null if no account is signed in or the communication has no conversation.
+     * @return the id of the shortcut, null if no account is signed in, the communication has no conversation or the
+     * system rejected the shortcut.
      */
     private suspend fun publishShortcutLocked(
         communication: PushCommunicationEntity,
@@ -379,7 +383,17 @@ internal class CommunicationNotificationManagerImpl(
         val target = communication.target
         if (target.courseId <= 0L || target.conversationId <= 0L) return null
         val accountScope = accountScopeLocked() ?: return null
-        return conversationShortcuts.publish(communication, participants, accountScope)
+        // The notification is still posted, only not as a conversation, if the system rejects the shortcut, e.g.
+        // because of a full shortcut quota or a locked user.
+        return try {
+            conversationShortcuts.publish(communication, participants, accountScope)
+        } catch (e: IllegalArgumentException) {
+            Log.e(TAG, "Could not publish the conversation shortcut", e)
+            null
+        } catch (e: IllegalStateException) {
+            Log.e(TAG, "Could not publish the conversation shortcut", e)
+            null
+        }
     }
 
     /**

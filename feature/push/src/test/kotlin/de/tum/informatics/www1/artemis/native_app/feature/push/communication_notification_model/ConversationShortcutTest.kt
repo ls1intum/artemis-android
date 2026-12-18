@@ -107,7 +107,9 @@ class ConversationShortcutTest {
 
     @Test
     fun `a direct message is posted as a conversation`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "oneToOneChat"))
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "oneToOneChat", channelName = "Other Person")
+        )
 
         val stored = dao.getCommunication(conversation.kind, conversation.id)
         val posted = posted(stored)
@@ -119,11 +121,58 @@ class ConversationShortcutTest {
 
         assertTrue(shortcut.isLongLived())
         assertEquals(listOf("Other Person"), shortcut.persons().map { it.name.toString() })
-        assertEquals(CommunicationNotificationText.conversationTitle(context, stored), shortcut.shortLabel.toString())
+        // The title of the notification is the course, the shortcut is named after the other person.
+        assertEquals("Test Course", CommunicationNotificationText.conversationTitle(context, stored))
+        assertEquals("Other Person", shortcut.shortLabel.toString())
+        assertEquals("Other Person (Test Course)", shortcut.longLabel.toString())
         val intent = shortcut.intent
         assertEquals(Intent.ACTION_VIEW, intent.action)
         assertEquals(CommunicationDeeplinks.ToCourseCommunication.inAppLink(3, 11), intent.data.toString())
         assertEquals(NotificationTargetManager.MAIN_ACTIVITY_CLASS_NAME, intent.component?.className)
+    }
+
+    @Test
+    fun `direct messages of a course are told apart by the other person`() = runTest {
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "oneToOneChat", channelName = "Other Person")
+        )
+        manager.popNotification(
+            notification(
+                StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION,
+                postId = 61,
+                channelId = 12,
+                channelType = "oneToOneChat",
+                channelName = "Third Person",
+                authorId = 7L,
+                authorName = "Third Person"
+            )
+        )
+
+        assertEquals(listOf("Other Person", "Third Person"), publisher.pushed.map { it.shortLabel.toString() })
+        assertEquals(
+            listOf("Other Person (Test Course)", "Third Person (Test Course)"),
+            publisher.pushed.map { it.longLabel.toString() }
+        )
+    }
+
+    @Test
+    fun `group chats and course channels keep the conversation title as label`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "groupChat"))
+
+        val stored = dao.getCommunication(conversation.kind, conversation.id)
+        assertEquals(CommunicationNotificationText.conversationTitle(context, stored), publisher.pushed.single().shortLabel.toString())
+    }
+
+    @Test
+    fun `a failing shortcut does not drop the notification`() = runTest {
+        listOf(IllegalArgumentException("rejected"), IllegalStateException("locked")).forEachIndexed { index, failure ->
+            publisher.failure = failure
+            manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51L + index, channelId = 11L + index))
+
+            val posted = posted(dao.getCommunication(PushCommunicationKind.CONVERSATION, 11L + index))
+            assertNull(posted.shortcutId)
+            assertNull(posted.locusId)
+        }
     }
 
     @Test
@@ -302,8 +351,10 @@ class ConversationShortcutTest {
         val removed: MutableList<List<String>> = Collections.synchronizedList(mutableListOf())
         var removedAll = 0
         var onRemove: () -> Unit = {}
+        var failure: RuntimeException? = null
 
         override fun push(shortcut: ShortcutInfoCompat) {
+            failure?.let { throw it }
             pushed += shortcut
         }
 
@@ -324,6 +375,7 @@ class ConversationShortcutTest {
         channelId: Long = 11,
         notificationId: Long = postId ?: 1,
         channelType: String = "channel",
+        channelName: String = "random",
         authorId: Long = 6L,
         authorName: String = "Other Person",
         authorImageUrl: String? = null
@@ -337,7 +389,7 @@ class ConversationShortcutTest {
             parameters = CourseNotificationParameters(
                 courseTitle = "Test Course",
                 postMarkdownContent = "text",
-                channelName = "random",
+                channelName = channelName,
                 channelType = channelType,
                 postId = postId,
                 authorId = authorId,
