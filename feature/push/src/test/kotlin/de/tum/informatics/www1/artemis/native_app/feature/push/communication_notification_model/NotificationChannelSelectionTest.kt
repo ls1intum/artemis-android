@@ -89,7 +89,10 @@ class NotificationChannelSelectionTest {
         every { serverUrl } returns flowOf("https://artemis.example.com")
     }
 
-    private val shortcutPublisher: ShortcutPublisher = mockk(relaxed = true)
+    private val shortcutPublisher: ShortcutPublisher = mockk(relaxed = true) {
+        every { push(any()) } returns true
+        every { find(any()) } returns null
+    }
 
     private val manager = CommunicationNotificationManagerImpl(
         context = context,

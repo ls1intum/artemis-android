@@ -9,7 +9,15 @@ import androidx.core.content.pm.ShortcutManagerCompat
  */
 internal interface ShortcutPublisher {
 
-    fun push(shortcut: ShortcutInfoCompat)
+    /**
+     * @return false if the system did not publish the shortcut.
+     */
+    fun push(shortcut: ShortcutInfoCompat): Boolean
+
+    /**
+     * @return the shortcut with the id as the system keeps it, null if there is none.
+     */
+    fun find(id: String): ShortcutInfoCompat?
 
     /**
      * Removes the shortcuts everywhere the system keeps them, a pinned shortcut can only be disabled.
@@ -23,11 +31,19 @@ internal interface ShortcutPublisher {
     }
 }
 
+/**
+ * The shortcuts that the app publishes, the system keeps a removed dynamic shortcut while it is cached or pinned.
+ */
+private const val ALL_SHORTCUTS =
+    ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED or ShortcutManagerCompat.FLAG_MATCH_PINNED
+
 private class SystemShortcutPublisher(private val context: Context) : ShortcutPublisher {
 
-    override fun push(shortcut: ShortcutInfoCompat) {
+    override fun push(shortcut: ShortcutInfoCompat): Boolean =
         ShortcutManagerCompat.pushDynamicShortcut(context, shortcut)
-    }
+
+    override fun find(id: String): ShortcutInfoCompat? = ShortcutManagerCompat.getShortcuts(context, ALL_SHORTCUTS)
+        .firstOrNull { shortcut -> shortcut.id == id }
 
     override fun remove(ids: List<String>) {
         ShortcutManagerCompat.removeDynamicShortcuts(context, ids)
@@ -38,10 +54,7 @@ private class SystemShortcutPublisher(private val context: Context) : ShortcutPu
 
     override fun removeAll() {
         // Read before removing, the dynamic shortcuts are not listed anymore afterwards.
-        val known = ShortcutManagerCompat.getShortcuts(
-            context,
-            ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED or ShortcutManagerCompat.FLAG_MATCH_PINNED
-        )
+        val known = ShortcutManagerCompat.getShortcuts(context, ALL_SHORTCUTS)
         ShortcutManagerCompat.removeAllDynamicShortcuts(context)
         ShortcutManagerCompat.removeLongLivedShortcuts(context, known.map { it.id })
         val pinned = known.filter { it.isPinned }.map { it.id }

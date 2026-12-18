@@ -178,6 +178,68 @@ class ConversationShortcutTest {
     }
 
     @Test
+    fun `a rejected shortcut does not drop the notification`() = runTest {
+        publisher.accepts = false
+
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+
+        val posted = posted(dao.getCommunication(conversation.kind, conversation.id))
+        assertNull(posted.shortcutId)
+        assertNull(posted.locusId)
+    }
+
+    @Test
+    fun `a thread reply keeps the labels of its direct message`() = runTest {
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "oneToOneChat", channelName = "Other Person")
+        )
+        manager.popNotification(threadReply())
+
+        assertDirectMessageLabels(publisher.pushed.last())
+    }
+
+    @Test
+    fun `a thread reply keeps the labels of the shortcut when its conversation is not stored anymore`() = runTest {
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "oneToOneChat", channelName = "Other Person")
+        )
+        manager.deleteCommunication(conversation, dao.getCommunication(conversation.kind, conversation.id).notificationId)
+
+        manager.popNotification(threadReply())
+
+        assertEquals(2, publisher.pushed.size)
+        assertDirectMessageLabels(publisher.pushed.last())
+    }
+
+    @Test
+    fun `a thread reply without conversation and shortcut is labelled as its conversation`() = runTest {
+        manager.popNotification(threadReply(channelName = "random"))
+
+        val shortcut = publisher.pushed.single()
+        assertEquals("Test Course/random", shortcut.shortLabel.toString())
+        assertNull(shortcut.longLabel)
+    }
+
+    private fun assertDirectMessageLabels(shortcut: ShortcutInfoCompat) {
+        assertEquals(conversationShortcutId, shortcut.id)
+        assertEquals("Other Person", shortcut.shortLabel.toString())
+        assertEquals("Other Person (Test Course)", shortcut.longLabel.toString())
+    }
+
+    /**
+     * The payload of a reply carries no conversation type.
+     */
+    private fun threadReply(channelName: String? = null) = notification(
+        ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION,
+        postId = 51,
+        replyId = 17,
+        channelType = null,
+        channelName = channelName,
+        authorId = 7L,
+        authorName = "Third Person"
+    )
+
+    @Test
     fun `group chats and course channels carry all known senders`() = runTest {
         listOf("groupChat" to 11L, "channel" to 12L).forEach { (channelType, channelId) ->
             manager.popNotification(
@@ -357,11 +419,15 @@ class ConversationShortcutTest {
         var removedAll = 0
         var onRemove: () -> Unit = {}
         var failure: RuntimeException? = null
+        var accepts = true
 
-        override fun push(shortcut: ShortcutInfoCompat) {
+        override fun push(shortcut: ShortcutInfoCompat): Boolean {
             failure?.let { throw it }
-            pushed += shortcut
+            if (accepts) pushed += shortcut
+            return accepts
         }
+
+        override fun find(id: String): ShortcutInfoCompat? = pushed.lastOrNull { it.id == id }
 
         override fun remove(ids: List<String>) {
             onRemove()
@@ -379,8 +445,8 @@ class ConversationShortcutTest {
         replyId: Long? = null,
         channelId: Long = 11,
         notificationId: Long = postId ?: 1,
-        channelType: String = "channel",
-        channelName: String = "random",
+        channelType: String? = "channel",
+        channelName: String? = "random",
         authorId: Long = 6L,
         authorName: String = "Other Person",
         authorImageUrl: String? = null

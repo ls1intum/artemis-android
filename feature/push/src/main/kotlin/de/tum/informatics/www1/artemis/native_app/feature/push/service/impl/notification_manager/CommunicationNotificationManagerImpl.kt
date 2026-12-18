@@ -515,17 +515,22 @@ internal class CommunicationNotificationManagerImpl(
      * @return the id of the shortcut, null if the communication has no conversation or the system rejected the
      * shortcut.
      */
-    private fun publishShortcutLocked(
+    private suspend fun publishShortcutLocked(
         communication: PushCommunicationEntity,
         participants: ConversationParticipants,
         accountScope: String
     ): String? {
         val target = communication.target
         if (target.courseId <= 0L || target.conversationId <= 0L) return null
+        val conversation = if (communication.kind == PushCommunicationKind.THREAD) {
+            dbProvider.pushCommunicationDao.findCommunication(PushCommunicationKind.CONVERSATION, target.conversationId)
+        } else {
+            null
+        }
         // The notification is still posted, only not as a conversation, if the system rejects the shortcut, e.g.
         // because of a full shortcut quota or a locked user.
         return try {
-            conversationShortcuts.publish(communication, participants, accountScope)
+            conversationShortcuts.publish(communication, participants, accountScope, conversation)
         } catch (e: IllegalArgumentException) {
             Log.e(TAG, "Could not publish the conversation shortcut", e)
             null

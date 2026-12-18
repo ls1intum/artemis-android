@@ -452,9 +452,12 @@ class NotificationScopeTest {
          */
         val removedAllOnMainThread: MutableList<Boolean> = Collections.synchronizedList(mutableListOf())
 
-        override fun push(shortcut: ShortcutInfoCompat) {
+        override fun push(shortcut: ShortcutInfoCompat): Boolean {
             pushed += shortcut
+            return true
         }
+
+        override fun find(id: String): ShortcutInfoCompat? = pushed.lastOrNull { it.id == id }
 
         override fun remove(ids: List<String>) = Unit
 
