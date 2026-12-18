@@ -25,9 +25,11 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.communication_not
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.CommunicationNotificationConversationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationEntity
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKey
+import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKind
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ChannelManagementNotificationKey
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationPriorityClass
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.priorityClass
@@ -95,6 +97,14 @@ internal class CommunicationNotificationManagerImpl(
      */
     private val latestPriorityClasses = mutableMapOf<PushCommunicationKey, NotificationPriorityClass>()
 
+    /**
+     * The ids of the posts and replies stored as messages of each communication, guarded by [mutex]. The server can
+     * send two pushes for one post, e.g. an announcement that mentions the user. Kept in memory because the stored
+     * messages have no post id and the schema stays unchanged, so after a restart of the process between the two
+     * pushes the second one adds the message again.
+     */
+    private val storedMessageIds = mutableMapOf<PushCommunicationKey, MutableSet<Long>>()
+
     val mutableFlags: Int
         get() = if (Build.VERSION.SDK_INT >= 31) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
@@ -103,7 +113,14 @@ internal class CommunicationNotificationManagerImpl(
     override suspend fun popNotification(
         artemisNotification: ArtemisNotification<CommunicationNotificationType>
     ) {
-        val stored = mutex.withLock {
+        val courseNotificationDTO = artemisNotification.courseNotificationDTO
+        val pop = mutex.withLock {
+            val key = PushCommunicationKey.from(courseNotificationDTO)
+            val messageId = key?.let { messageIdOf(it, courseNotificationDTO) }
+            if (key != null && messageId != null && messageId in storedMessageIds[key].orEmpty()) {
+                return@withLock raisePriorityClassLocked(key, courseNotificationDTO)
+            }
+
             val stored = dbProvider.database.withTransaction {
                 val key = dbProvider.pushCommunicationDao.insertNotification(
                     artemisNotification = artemisNotification,
@@ -123,20 +140,62 @@ internal class CommunicationNotificationManagerImpl(
             } ?: return@withLock null
 
             // The coalesced conversation type is the same for all posts of a conversation, the type is the one of this push.
-            val priorityClass = artemisNotification.courseNotificationDTO.notificationType
-                .priorityClass(stored.first.conversationType)
+            val priorityClass = courseNotificationDTO.notificationType.priorityClass(stored.first.conversationType)
             latestPriorityClasses[stored.first.key] = priorityClass
-            Triple(stored.first, stored.second, priorityClass)
+            if (messageId != null) storedMessageIds.getOrPut(stored.first.key) { mutableSetOf() }.add(messageId)
+            PendingPop(stored.first, stored.second, silent = false, priorityClass = priorityClass)
         }
 
         // The notification was skipped, e.g. because it could not be parsed or was created by the app user.
         // Skipping it also keeps an earlier notification from being popped again by the app user's own post.
-        if (stored == null) return
-        val (communication, messages, priorityClass) = stored
+        // A second push for a stored message is skipped unless it raises the class.
+        if (pop == null) return
 
-        if (messages.isEmpty()) return
-        popCommunicationNotification(communication, messages) { priorityClass }
+        if (pop.messages.isEmpty()) return
+        popCommunicationNotification(pop.communication, pop.messages, pop.silent) {
+            pop.priorityClass ?: silentUpdatePriorityClass(pop.communication)
+        }
     }
+
+    /**
+     * A second push for a stored message adds no message and does not alert again. If one post falls into two classes,
+     * the higher one wins, so the notification is only posted again, silently, if this push raises the class.
+     */
+    private suspend fun raisePriorityClassLocked(
+        key: PushCommunicationKey,
+        courseNotificationDTO: CourseNotificationDTO
+    ): PendingPop? {
+        val (communication, messages) = readCommunication(key) ?: return null
+        val pushClass = courseNotificationDTO.notificationType.priorityClass(communication.conversationType)
+        val latestClass = latestPriorityClasses[key] ?: pushClass
+        // The classes are declared in rank order, the higher class is the smaller one.
+        val higherClass = minOf(latestClass, pushClass)
+        latestPriorityClasses[key] = higherClass
+        if (higherClass == latestClass) return null
+        return PendingPop(communication, messages, silent = true, priorityClass = null)
+    }
+
+    /**
+     * The id that tells the messages of a communication apart: the post in a conversation, the reply in a thread.
+     */
+    private fun messageIdOf(key: PushCommunicationKey, courseNotificationDTO: CourseNotificationDTO): Long? {
+        val parameters = courseNotificationDTO.parameters
+        return when (key.kind) {
+            PushCommunicationKind.CONVERSATION -> parameters.postId
+            PushCommunicationKind.THREAD -> parameters.replyId?.takeIf { it > 0L }
+            PushCommunicationKind.CHANNEL_MANAGEMENT -> null
+        }
+    }
+
+    /**
+     * A notification to post after the mutex is released. Without [priorityClass] it is a silent update.
+     */
+    private class PendingPop(
+        val communication: PushCommunicationEntity,
+        val messages: List<CommunicationMessageEntity>,
+        val silent: Boolean,
+        val priorityClass: NotificationPriorityClass?
+    )
 
     private suspend fun getClientId(): Long? {
         val accountData = accountDataService.getCachedAccountData()
@@ -364,7 +423,10 @@ internal class CommunicationNotificationManagerImpl(
                 dbProvider.pushCommunicationDao.deleteCommunication(communication.kind, communication.parentId)
             }
         }
-        communications.forEach { communication -> latestPriorityClasses.remove(communication.key) }
+        communications.forEach { communication ->
+            latestPriorityClasses.remove(communication.key)
+            storedMessageIds.remove(communication.key)
+        }
 
         val notificationManager = NotificationManagerCompat.from(context)
         communications.forEach { communication ->

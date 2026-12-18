@@ -42,6 +42,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Clock
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 
 /**
  * Each push is posted in the notification channel of its priority class, silent updates keep the channel of the shown
@@ -324,6 +325,84 @@ class NotificationChannelSelectionTest {
     }
 
     @Test
+    fun `a silent update is posted without alerting the children of its group`() = runTest {
+        manager.popNotification(post(postId = 51))
+        assertEquals(Notification.GROUP_ALERT_ALL, posted(stored()).groupAlertBehavior)
+
+        manager.repopNotification(conversation)
+
+        // A silent child of a group only lets the summary alert, which never alerts itself.
+        assertEquals(Notification.GROUP_ALERT_SUMMARY, posted(stored()).groupAlertBehavior)
+    }
+
+    @Test
+    fun `a mention of an announcement that is already shown adds no message and does not post again`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
+        val shown = posted(stored())
+
+        manager.popNotification(mention(postId = 51))
+
+        assertEquals(1, dao.getCommunicationMessages(conversation.kind, conversation.id).size)
+        assertEquals(announcement, postedChannel(conversation))
+        assertSame(shown, posted(stored()))
+    }
+
+    @Test
+    fun `an announcement of a mention that is already shown moves it to the announcement channel silently`() = runTest {
+        manager.popNotification(mention(postId = 51))
+        assertEquals(Notification.GROUP_ALERT_ALL, posted(stored()).groupAlertBehavior)
+
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
+
+        assertEquals(1, dao.getCommunicationMessages(conversation.kind, conversation.id).size)
+        assertEquals(announcement, postedChannel(conversation))
+        assertEquals(Notification.GROUP_ALERT_SUMMARY, posted(stored()).groupAlertBehavior)
+
+        // A later silent update keeps the higher class.
+        manager.repopNotification(conversation)
+        assertEquals(announcement, postedChannel(conversation))
+    }
+
+    @Test
+    fun `a mention of the same answer in a thread moves it to the mention channel silently`() = runTest {
+        val thread = PushCommunicationKey(PushCommunicationKind.THREAD, 51)
+        manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
+        manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION, postId = 51, replyId = 17))
+
+        assertEquals(1, dao.getCommunicationMessages(thread.kind, thread.id).size)
+        assertEquals(mention, postedChannel(thread))
+        assertEquals(Notification.GROUP_ALERT_SUMMARY, posted(dao.getCommunication(thread.kind, thread.id)).groupAlertBehavior)
+
+        // Another answer in the same thread is a new message.
+        manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 18))
+        assertEquals(2, dao.getCommunicationMessages(thread.kind, thread.id).size)
+        assertEquals(chat, postedChannel(thread))
+    }
+
+    @Test
+    fun `a mention of another post after an announcement follows the latest push and alerts`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
+
+        manager.popNotification(mention(postId = 52))
+
+        assertEquals(2, dao.getCommunicationMessages(conversation.kind, conversation.id).size)
+        assertEquals(mention, postedChannel(conversation))
+        assertEquals(Notification.GROUP_ALERT_ALL, posted(stored()).groupAlertBehavior)
+    }
+
+    @Test
+    fun `a push for a post of a deleted communication is a new message`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
+        manager.deleteConversationCommunications(courseId = 3, conversationId = 11)
+
+        manager.popNotification(mention(postId = 51))
+
+        assertEquals(1, dao.getCommunicationMessages(conversation.kind, conversation.id).size)
+        assertEquals(mention, postedChannel(conversation))
+        assertEquals(Notification.GROUP_ALERT_ALL, posted(stored()).groupAlertBehavior)
+    }
+
+    @Test
     fun `the summary does not alert when its children sit in different channels`() = runTest {
         manager.popNotification(post(postId = 51, channelId = 11, channelType = "oneToOneChat"))
         manager.popNotification(post(postId = 61, channelId = 12))
@@ -383,6 +462,8 @@ class NotificationChannelSelectionTest {
 
     private fun posted(communication: PushCommunicationEntity): Notification =
         activeNotifications().single { it.id == communication.notificationId }.notification
+
+    private suspend fun stored(): PushCommunicationEntity = dao.getCommunication(conversation.kind, conversation.id)
 
     private suspend fun postedChannel(key: PushCommunicationKey): String =
         posted(dao.getCommunication(key.kind, key.id)).channelId
