@@ -549,7 +549,10 @@ internal class CommunicationNotificationManagerImpl(
                 } else {
                     null
                 }
-                val bubble = shortcutId?.let { id -> buildBubbleMetadata(latest, participants, accountScope, id) }
+                // A thread shares the shortcut of its conversation, a bubble of its own would show the conversation twice.
+                val bubble = shortcutId
+                    ?.takeIf { latest.kind == PushCommunicationKind.CONVERSATION }
+                    ?.let { id -> buildBubbleMetadata(latest, participants, accountScope, id) }
                 val notification = buildCommunicationNotification(latest, style, silent, priorityClass, shortcutId, bubble)
                 popNotification(context, notification, communication.notificationId)
                 val courseId = communication.target.courseId
@@ -667,8 +670,8 @@ internal class CommunicationNotificationManagerImpl(
     }
 
     /**
-     * The bubble that shows the conversation of the communication, also for a thread, in the bubble activity of the
-     * app. It neither expands nor hides the notification by itself, so that silent updates, e.g. an own reply, leave
+     * The bubble that shows the conversation in the bubble activity of the app. Only the notification of the
+     * conversation itself gets one, not those of its threads. It neither expands nor hides the notification by itself, so that silent updates, e.g. an own reply, leave
      * the bubble as the user left it.
      * @param accountScope the account that the notification is posted for, the bubble only shows the conversation
      * while this account is signed in.
@@ -962,6 +965,10 @@ internal class CommunicationNotificationManagerImpl(
     private fun Long.asRequestCode() = (this % Int.MAX_VALUE).toInt()
 
     private companion object {
+        /**
+         * Tall enough for several messages above the reply field and the keyboard. The system caps it to the space the
+         * screen has, so it does not grow past a phone in landscape.
+         */
         const val BUBBLE_DESIRED_HEIGHT_DP = 600
 
         /**

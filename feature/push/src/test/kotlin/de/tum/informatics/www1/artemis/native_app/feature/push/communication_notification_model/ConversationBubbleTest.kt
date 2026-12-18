@@ -6,9 +6,12 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Icon
 import android.service.notification.StatusBarNotification
+import androidx.core.app.NotificationCompat
 import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.graphics.drawable.IconCompat
 import androidx.test.core.app.ApplicationProvider
 import coil3.asImage
 import coil3.request.ErrorResult
@@ -46,8 +49,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.time.Clock
 
@@ -113,7 +118,7 @@ class ConversationBubbleTest {
 
     @Test
     fun `a direct message with an avatar carries bubble metadata`() = runTest {
-        val avatar = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        val avatar = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888)
         coEvery { artemisImageProvider.loadArtemisImage(any(), "/images/avatar.png") } returns mockk<SuccessResult> {
             every { image } returns avatar.asImage()
         }
@@ -130,15 +135,44 @@ class ConversationBubbleTest {
 
         val posted = posted(dao.getCommunication(conversation.kind, conversation.id))
         assertBubble(posted, conversationId = 11)
-        // The bubble shows the other person, like the shortcut.
-        assertEquals(Icon.TYPE_BITMAP, posted.bubbleMetadata?.icon?.type)
+        // The bubble shows the avatar of the other person, like the shortcut.
+        val icon = assertNotNull(posted.bubbleMetadata?.icon)
+        assertNotEquals(Icon.TYPE_RESOURCE, icon.type)
+        val drawn = assertIs<BitmapDrawable>(icon.loadDrawable(context)).bitmap
+        assertEquals(avatar.width, drawn.width)
+        assertEquals(avatar.height, drawn.height)
     }
 
     @Test
-    fun `a thread notification bubbles its conversation`() = runTest {
+    fun `without an avatar the bubble and the shortcut show the launcher icon`() = runTest {
+        // The library test has no launcher icon of its own.
+        val launcherIcon = android.R.drawable.sym_def_app_icon
+        context.applicationInfo.icon = launcherIcon
+
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "oneToOneChat", channelName = "Other Person")
+        )
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 60, channelId = 12, channelType = "groupChat"))
+
+        listOf(11L, 12L).forEach { conversationId ->
+            val icon = assertNotNull(posted(dao.getCommunication(PushCommunicationKind.CONVERSATION, conversationId)).bubbleMetadata?.icon)
+            assertEquals(Icon.TYPE_RESOURCE, icon.type)
+            assertEquals(launcherIcon, icon.resId)
+        }
+        publisher.pushed.forEach { shortcut -> assertEquals(launcherIcon, shortcut.icon().resId) }
+        assertEquals(2, publisher.pushed.size)
+    }
+
+    @Test
+    fun `only the notification of the conversation bubbles, not those of its threads`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52))
         manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
 
-        assertBubble(posted(dao.getCommunication(PushCommunicationKind.THREAD, 51)), conversationId = 11)
+        // The thread keeps the shortcut of its conversation, but a second bubble would show the same conversation.
+        val thread = posted(dao.getCommunication(PushCommunicationKind.THREAD, 51))
+        assertEquals("conversation-$scope-3-11", thread.shortcutId)
+        assertNull(thread.bubbleMetadata)
+        assertBubble(posted(dao.getCommunication(conversation.kind, conversation.id)), conversationId = 11)
     }
 
     @Test
@@ -170,10 +204,40 @@ class ConversationBubbleTest {
         val stored = dao.getCommunication(conversation.kind, conversation.id)
 
         manager.addSelfMessage(conversation, stored.notificationId, "5", "Markus Paulsen", null, "my answer", Clock.System.now())
-        assertSilentBubble(posted(stored))
+        val updated = posted(stored)
+        assertEquals(listOf("text", "my answer"), messagingStyle(updated).messages.map { it.text.toString() })
+        assertSilentBubble(updated)
 
         manager.repopNotification(conversation)
-        assertSilentBubble(posted(stored))
+        val repopped = posted(stored)
+        assertNotSame(updated, repopped)
+        assertSilentBubble(repopped)
+    }
+
+    @Test
+    fun `a raised class reposts the conversation with its bubble`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        val chat = posted(dao.getCommunication(conversation.kind, conversation.id))
+
+        // The same post also mentions the user.
+        manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION, postId = 51))
+
+        val mention = posted(dao.getCommunication(conversation.kind, conversation.id))
+        assertNotSame(chat, mention)
+        assertBubble(mention, conversationId = 11)
+    }
+
+    @Test
+    fun `a revealed announcement reposts the conversation without bubble`() = runTest {
+        manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION, postId = 51))
+        assertBubble(posted(dao.getCommunication(conversation.kind, conversation.id)), conversationId = 11)
+
+        // The mention was an announcement, announcements are no conversations.
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
+
+        val announcement = posted(dao.getCommunication(conversation.kind, conversation.id))
+        assertNull(announcement.shortcutId)
+        assertNull(announcement.bubbleMetadata)
     }
 
     @Test
@@ -224,6 +288,15 @@ class ConversationBubbleTest {
         assertFalse(bubble.isNotificationSuppressed)
     }
 
+    private fun messagingStyle(notification: Notification): NotificationCompat.MessagingStyle =
+        assertNotNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification))
+
+    /**
+     * ShortcutInfoCompat has no public getter for its icon, the system reads it when the shortcut is published.
+     */
+    private fun ShortcutInfoCompat.icon(): IconCompat =
+        ShortcutInfoCompat::class.java.getDeclaredField("mIcon").apply { isAccessible = true }.get(this) as IconCompat
+
     private fun savedIntent(pendingIntent: PendingIntent?): Intent =
         shadowOf(assertNotNull(pendingIntent)).savedIntent
 
@@ -237,11 +310,13 @@ class ConversationBubbleTest {
         assertNotNull(activeNotifications().singleOrNull { it.id == communication.notificationId }).notification
 
     private class FakeShortcutPublisher : ShortcutPublisher {
+        val pushed = mutableListOf<ShortcutInfoCompat>()
         var failure: RuntimeException? = null
         var accepts = true
 
         override fun push(shortcut: ShortcutInfoCompat): Boolean {
             failure?.let { throw it }
+            if (accepts) pushed += shortcut
             return accepts
         }
 

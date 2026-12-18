@@ -19,7 +19,7 @@ private const val TAG = "ConversationParticipants"
 /**
  * The people of a notification: the distinct senders of the shown messages without the app user, each with their
  * avatar. The key of each person is the author id of their messages.
- * @property icon the avatar of the other person of a one-to-one chat, else the icon of the app.
+ * @property icon the avatar of the other person of a one-to-one chat, else the launcher icon of the app.
  */
 internal data class ConversationParticipants(
     val people: List<Person>,
@@ -66,8 +66,17 @@ internal data class ConversationParticipants(
             val otherPersonIcon = people.singleOrNull()
                 ?.takeIf { conversationType == CommunicationNotificationConversationType.ONE_TO_ONE_CHAT }
                 ?.icon
-            val icon = otherPersonIcon ?: IconCompat.createWithResource(context, R.drawable.push_notification_icon)
-            return ConversationParticipants(people, icon)
+            return ConversationParticipants(people, otherPersonIcon ?: appIcon(context))
+        }
+
+        /**
+         * The shortcut and the bubble show the icon in colour, the white glyph of the status bar would be a blank
+         * circle. The glyph is only left for a host without launcher icon, e.g. the tests of this library.
+         */
+        private fun appIcon(context: Context): IconCompat {
+            val launcherIcon = context.applicationInfo.icon
+            val resId = if (launcherIcon != 0) launcherIcon else R.drawable.push_notification_icon
+            return IconCompat.createWithResource(context, resId)
         }
 
         private suspend fun loadIcon(
