@@ -40,6 +40,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.flowOf
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -168,7 +169,9 @@ class NotificationActionTest {
             context = context,
             dbProvider = databaseProvider,
             artemisImageProvider = mockk(relaxed = true),
-            accountDataService = mockk { coEvery { getCachedAccountData() } returns null }
+            accountDataService = mockk { coEvery { getCachedAccountData() } returns null },
+            serverConfigurationService = mockk { every { serverUrl } returns flowOf("https://artemis.example.com") },
+            shortcutPublisher = mockk(relaxed = true)
         )
         stopKoin()
         startKoin {

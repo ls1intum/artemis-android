@@ -24,10 +24,12 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.DeleteCourseNotificationsReceiver
 import io.mockk.coEvery
 import io.mockk.mockk
+import io.mockk.every
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -94,6 +96,8 @@ class NotificationGroupSummaryTest {
         dbProvider = gatedDatabaseProvider,
         artemisImageProvider = mockk(relaxed = true),
         accountDataService = accountDataService,
+        serverConfigurationService = mockk { every { serverUrl } returns flowOf("https://artemis.example.com") },
+        shortcutPublisher = mockk(relaxed = true),
         scope = CoroutineScope(managerJob + Dispatchers.IO)
     )
 

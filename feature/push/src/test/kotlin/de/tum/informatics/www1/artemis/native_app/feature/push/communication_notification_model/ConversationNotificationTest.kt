@@ -26,9 +26,11 @@ import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.every
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -74,7 +76,9 @@ class ConversationNotificationTest {
         context = context,
         dbProvider = databaseProvider,
         artemisImageProvider = artemisImageProvider,
-        accountDataService = accountDataService
+        accountDataService = accountDataService,
+        serverConfigurationService = mockk { every { serverUrl } returns flowOf("https://artemis.example.com") },
+        shortcutPublisher = mockk(relaxed = true)
     )
 
     private val conversation = PushCommunicationKey(PushCommunicationKind.CONVERSATION, 11)

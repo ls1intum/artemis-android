@@ -1,0 +1,359 @@
+package de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.service.notification.StatusBarNotification
+import androidx.core.app.Person
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.test.core.app.ApplicationProvider
+import coil3.request.ErrorResult
+import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
+import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
+import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
+import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
+import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationArtemisNotification
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationParameters
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationCategory
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationStatus
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ReplyPostCommunicationNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationText
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.notificationAccountScope
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Test
+import org.junit.experimental.categories.Category
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.Collections
+import kotlin.time.Clock
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * Notifications of conversations are posted as Android conversations, backed by a long-lived shortcut per conversation.
+ * Course 3, conversation 11.
+ */
+@Category(UnitTest::class)
+@RunWith(RobolectricTestRunner::class)
+class ConversationShortcutTest {
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val databaseProvider = PushCommunicationTestDatabaseProvider(context)
+    private val dao = databaseProvider.pushCommunicationDao
+
+    private var cachedAccount: Account? = Account(id = 5L, name = "Markus Paulsen", username = "ge12abc")
+
+    private val accountDataService: AccountDataService = mockk {
+        coEvery { getCachedAccountData() } answers { cachedAccount }
+    }
+
+    private val serverConfigurationService: ServerConfigurationService = mockk {
+        every { serverUrl } returns flowOf("https://artemis.example.com/")
+    }
+
+    private val artemisImageProvider: ArtemisImageProvider = mockk {
+        coEvery { loadArtemisImage(any(), any()) } returns mockk<ErrorResult>(relaxed = true)
+    }
+
+    private val publisher = FakeShortcutPublisher()
+
+    private val manager = CommunicationNotificationManagerImpl(
+        context = context,
+        dbProvider = databaseProvider,
+        artemisImageProvider = artemisImageProvider,
+        accountDataService = accountDataService,
+        serverConfigurationService = serverConfigurationService,
+        shortcutPublisher = publisher
+    )
+
+    private val conversation = PushCommunicationKey(PushCommunicationKind.CONVERSATION, 11)
+
+    private val conversationShortcutId = "conversation-71a223f5a71f9698-3-11"
+
+    @After
+    fun tearDown() {
+        databaseProvider.database.close()
+    }
+
+    @Test
+    fun `the account scope hides the account and the server`() {
+        assertEquals("71a223f5a71f9698", notificationAccountScope(5L, "https://artemis.example.com/"))
+        // Only the host identifies the server.
+        assertEquals("71a223f5a71f9698", notificationAccountScope(5L, "https://artemis.example.com"))
+        assertEquals("6480371dd8d99c17", notificationAccountScope(5L, "https://other.example.com/"))
+    }
+
+    @Test
+    fun `a direct message is posted as a conversation`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "oneToOneChat"))
+
+        val stored = dao.getCommunication(conversation.kind, conversation.id)
+        val posted = posted(stored)
+        val shortcut = publisher.pushed.last()
+        assertEquals(conversationShortcutId, shortcut.id)
+        assertEquals(shortcut.id, posted.shortcutId)
+        assertEquals(shortcut.id, posted.locusId?.id)
+        assertEquals(Notification.CATEGORY_MESSAGE, posted.category)
+
+        assertTrue(shortcut.isLongLived())
+        assertEquals(listOf("Other Person"), shortcut.persons().map { it.name.toString() })
+        assertEquals(CommunicationNotificationText.conversationTitle(context, stored), shortcut.shortLabel.toString())
+        val intent = shortcut.intent
+        assertEquals(Intent.ACTION_VIEW, intent.action)
+        assertEquals(CommunicationDeeplinks.ToCourseCommunication.inAppLink(3, 11), intent.data.toString())
+        assertEquals(NotificationTargetManager.MAIN_ACTIVITY_CLASS_NAME, intent.component?.className)
+    }
+
+    @Test
+    fun `group chats and course channels carry all known senders`() = runTest {
+        listOf("groupChat" to 11L, "channel" to 12L).forEach { (channelType, channelId) ->
+            manager.popNotification(
+                notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = channelId * 10, channelId = channelId, channelType = channelType)
+            )
+            manager.popNotification(
+                notification(
+                    StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION,
+                    postId = channelId * 10 + 1,
+                    channelId = channelId,
+                    channelType = channelType,
+                    authorId = 7L,
+                    authorName = "Third Person"
+                )
+            )
+
+            assertEquals(
+                listOf("Other Person", "Third Person"),
+                publisher.pushed.last().persons().map { it.name.toString() }
+            )
+        }
+    }
+
+    @Test
+    fun `mentions and chats are conversations too`() = runTest {
+        manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION, postId = 51))
+        assertConversation(posted(dao.getCommunication(conversation.kind, conversation.id)), conversationShortcutId)
+
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 60, channelId = 12))
+        assertConversation(
+            posted(dao.getCommunication(PushCommunicationKind.CONVERSATION, 12)),
+            "conversation-71a223f5a71f9698-3-12"
+        )
+    }
+
+    @Test
+    fun `a thread notification uses the shortcut of its conversation`() = runTest {
+        manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52))
+
+        val thread = posted(dao.getCommunication(PushCommunicationKind.THREAD, 51))
+        val post = posted(dao.getCommunication(conversation.kind, conversation.id))
+        assertConversation(thread, conversationShortcutId)
+        assertConversation(post, conversationShortcutId)
+        // The shortcut stands for the conversation, the thread does not rename it.
+        assertEquals(publisher.pushed.first().shortLabel.toString(), publisher.pushed.last().shortLabel.toString())
+    }
+
+    @Test
+    fun `announcements and channel management are no conversations`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION, postId = null, notificationId = 90))
+
+        val shown = activeNotifications()
+        assertEquals(2, shown.size)
+        shown.forEach { notification ->
+            assertNull(notification.notification.shortcutId)
+            assertNull(notification.notification.category)
+        }
+        assertEquals(emptyList(), publisher.pushed)
+    }
+
+    @Test
+    fun `removed from channel and channel deleted remove the shortcut`() = runTest {
+        listOf(
+            StandalonePostCommunicationNotificationType.REMOVED_FROM_CHANNEL_NOTIFICATION,
+            StandalonePostCommunicationNotificationType.CHANNEL_DELETED_NOTIFICATION
+        ).forEachIndexed { index, type ->
+            manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51L + index))
+            val post = dao.getCommunication(conversation.kind, conversation.id)
+            publisher.onRemove = {
+                // Whatever the conversation showed is gone before its shortcut is removed.
+                assertNull(runBlocking { dao.findCommunication(conversation.kind, conversation.id) })
+                assertTrue(activeNotifications().none { it.id == post.notificationId })
+            }
+
+            manager.popNotification(notification(type, postId = null, notificationId = 90L + index))
+
+            assertEquals(listOf(conversationShortcutId), publisher.removed.single())
+            publisher.removed.clear()
+        }
+    }
+
+    @Test
+    fun `a removal is not undone by an in-flight notification`() = runBlocking {
+        val loading = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        coEvery { artemisImageProvider.loadArtemisImage(any(), "/images/slow.png") } coAnswers {
+            loading.complete(Unit)
+            release.await()
+            mockk<ErrorResult>(relaxed = true)
+        }
+
+        val pop = launch(Dispatchers.IO) {
+            manager.popNotification(
+                notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, authorImageUrl = "/images/slow.png")
+            )
+        }
+        try {
+            withTimeout(5_000) { loading.await() }
+            withTimeout(5_000) {
+                manager.popNotification(
+                    notification(StandalonePostCommunicationNotificationType.REMOVED_FROM_CHANNEL_NOTIFICATION, postId = null, notificationId = 90)
+                )
+            }
+        } finally {
+            release.complete(Unit)
+            withTimeout(5_000) { pop.join() }
+        }
+
+        assertNull(dao.findCommunication(conversation.kind, conversation.id))
+        // Only the removal itself is shown.
+        val shown = activeNotifications().single()
+        assertNull(shown.notification.shortcutId)
+        assertEquals(emptyList(), publisher.pushed)
+        assertEquals(listOf(listOf(conversationShortcutId)), publisher.removed)
+    }
+
+    @Test
+    fun `no shortcut is published without a cached account`() = runTest {
+        cachedAccount = null
+
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+
+        val posted = posted(dao.getCommunication(conversation.kind, conversation.id))
+        assertNull(posted.shortcutId)
+        assertEquals(emptyList(), publisher.pushed)
+    }
+
+    @Test
+    fun `dismissing a notification keeps the shortcut`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        val stored = dao.getCommunication(conversation.kind, conversation.id)
+
+        manager.deleteCommunication(conversation, stored.notificationId)
+
+        assertEquals(emptyList(), activeNotifications())
+        assertEquals(emptyList(), publisher.removed)
+        assertEquals(0, publisher.removedAll)
+    }
+
+    private fun assertConversation(notification: Notification, shortcutId: String) {
+        assertEquals(shortcutId, notification.shortcutId)
+        assertEquals(shortcutId, notification.locusId?.id)
+        assertEquals(Notification.CATEGORY_MESSAGE, notification.category)
+        assertNotEquals(0, publisher.pushed.count { it.id == shortcutId })
+    }
+
+    /**
+     * The notifications of the communications, without the summaries of their courses.
+     */
+    private fun activeNotifications(): List<StatusBarNotification> =
+        context.getSystemService(NotificationManager::class.java).activeNotifications.filter { it.tag == null }
+
+    private fun posted(communication: PushCommunicationEntity): Notification =
+        assertNotNull(activeNotifications().singleOrNull { it.id == communication.notificationId }).notification
+
+    /**
+     * ShortcutInfoCompat has no public getters for these, the system reads them when the shortcut is published.
+     */
+    private fun ShortcutInfoCompat.isLongLived(): Boolean =
+        ShortcutInfoCompat::class.java.getDeclaredField("mIsLongLived").apply { isAccessible = true }.getBoolean(this)
+
+    private fun ShortcutInfoCompat.persons(): List<Person> {
+        val field = ShortcutInfoCompat::class.java.getDeclaredField("mPersons").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val persons = field.get(this) as Array<Person>?
+        return persons.orEmpty().toList()
+    }
+
+    private class FakeShortcutPublisher : ShortcutPublisher {
+        val pushed: MutableList<ShortcutInfoCompat> = Collections.synchronizedList(mutableListOf())
+        val removed: MutableList<List<String>> = Collections.synchronizedList(mutableListOf())
+        var removedAll = 0
+        var onRemove: () -> Unit = {}
+
+        override fun push(shortcut: ShortcutInfoCompat) {
+            pushed += shortcut
+        }
+
+        override fun remove(ids: List<String>) {
+            onRemove()
+            removed += ids
+        }
+
+        override fun removeAll() {
+            removedAll++
+        }
+    }
+
+    private fun notification(
+        type: CommunicationNotificationType,
+        postId: Long?,
+        replyId: Long? = null,
+        channelId: Long = 11,
+        notificationId: Long = postId ?: 1,
+        channelType: String = "channel",
+        authorId: Long = 6L,
+        authorName: String = "Other Person",
+        authorImageUrl: String? = null
+    ) = CommunicationArtemisNotification(
+        courseNotificationDTO = CourseNotificationDTO(
+            notificationType = type,
+            notificationId = notificationId,
+            courseId = 3,
+            creationDate = Clock.System.now(),
+            category = NotificationCategory.COMMUNICATION,
+            parameters = CourseNotificationParameters(
+                courseTitle = "Test Course",
+                postMarkdownContent = "text",
+                channelName = "random",
+                channelType = channelType,
+                postId = postId,
+                authorId = authorId,
+                authorName = authorName,
+                authorImageUrl = authorImageUrl,
+                channelId = channelId,
+                postAuthorName = authorName,
+                replyMarkdownContent = if (replyId != null) "text" else null,
+                replyAuthorName = authorName,
+                replyAuthorId = authorId,
+                replyImageUrl = authorImageUrl,
+                replyId = replyId,
+                channelModerator = "Other Person"
+            ),
+            status = NotificationStatus.UNSEEN
+        ),
+        version = 1
+    )
+}

@@ -18,7 +18,9 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import io.mockk.coEvery
 import io.mockk.mockk
+import io.mockk.every
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.flow.flowOf
 import org.junit.After
 import org.junit.Test
 import org.junit.experimental.categories.Category
@@ -46,7 +48,9 @@ class ChannelManagementNotificationTest {
         context = context,
         dbProvider = databaseProvider,
         artemisImageProvider = mockk<ArtemisImageProvider>(relaxed = true),
-        accountDataService = accountDataService
+        accountDataService = accountDataService,
+        serverConfigurationService = mockk { every { serverUrl } returns flowOf("https://artemis.example.com") },
+        shortcutPublisher = mockk(relaxed = true)
     )
 
     @After
