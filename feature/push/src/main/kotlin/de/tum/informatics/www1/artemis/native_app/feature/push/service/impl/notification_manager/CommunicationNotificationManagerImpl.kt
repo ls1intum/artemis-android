@@ -299,7 +299,9 @@ internal class CommunicationNotificationManagerImpl(
 
         // Once started, the cleanup completes, see clearScopeLocked.
         withContext(NonCancellable) {
-            // The account is in use again, its shortcuts are current, also those from before its logout.
+            // An account in use again is not obsolete anymore. The retry before the adoption may already have removed
+            // its shortcuts from before the logout, the same end state as a logout cleanup that succeeded. Taking it
+            // off the list protects the shortcuts it publishes from now on from a later retry.
             scopeStore.obsoleteScopes -= signedIn.scope
             clearScopeLocked()
             scopeStore.activeScope = signedIn.scope

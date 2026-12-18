@@ -2,6 +2,7 @@ package de.tum.informatics.www1.artemis.native_app.feature.push.communication_no
 
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.os.Looper
 import android.service.notification.StatusBarNotification
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -479,21 +480,37 @@ class NotificationScopeTest {
     }
 
     @Test
-    fun `logging in again with the account of a failed removal keeps its new shortcuts`() = runTest {
+    fun `logging in again after a failed removal keeps the shortcuts published afterwards`() = runTest {
         manager.popNotification(post(postId = 51))
-        // The removal at the logout and its retry at the next login fail.
-        publisher.removalFailures = 2
+        publisher.removalFailures = 1
         manager.clearForLogout()
 
         authentication.value = AuthenticationData.LoggedIn("token2", "ge12abc")
         manager.popNotification(post(postId = 61, channelId = 12))
+
+        // The retry removed the shortcuts from before the logout, as the logout cleanup would have.
+        assertEquals(listOf("conversation-$scopeA-3-12"), shortcutsOf(scopeA))
+        assertEquals(emptySet(), scopeStore.obsoleteScopes)
+
+        // Another account whose removal is still pending, and fails once more.
+        val scopeC = notificationAccountScope("cd56efg", "https://artemis.example.com/")
+        publisher.push(
+            ShortcutInfoCompat.Builder(context, "conversation-$scopeC-3-11")
+                .setShortLabel("C")
+                .setIntent(Intent(Intent.ACTION_VIEW))
+                .build()
+        )
+        scopeStore.obsoleteScopes = setOf(scopeC)
+        publisher.removalFailures = 1
+
         manager.popNotification(post(postId = 71, channelId = 13))
 
-        // The account is in use again, its shortcuts are current.
-        assertEquals(
-            listOf("conversation-$scopeA-3-11", "conversation-$scopeA-3-12", "conversation-$scopeA-3-13"),
-            shortcutsOf(scopeA)
-        )
+        assertEquals(listOf("conversation-$scopeC-3-11"), shortcutsOf(scopeC))
+
+        manager.popNotification(post(postId = 72, channelId = 13))
+
+        assertEquals(emptyList(), shortcutsOf(scopeC))
+        assertEquals(listOf("conversation-$scopeA-3-12", "conversation-$scopeA-3-13"), shortcutsOf(scopeA))
         assertEquals(emptySet(), scopeStore.obsoleteScopes)
     }
 
