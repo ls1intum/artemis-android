@@ -138,6 +138,7 @@ internal class CommunicationNotificationManagerImpl(
 
                 communication to messages
             } ?: return@withLock null
+            storeAnnouncementTypeLocked(stored.first, courseNotificationDTO)
 
             // The coalesced conversation type is the same for all posts of a conversation, the type is the one of this push.
             val priorityClass = courseNotificationDTO.notificationType.priorityClass(stored.first.conversationType)
@@ -157,20 +158,15 @@ internal class CommunicationNotificationManagerImpl(
 
     /**
      * A second push for a stored message adds no message and does not alert again. If one post falls into two classes,
-     * the higher one wins, so the notification is only posted again, silently, if this push raises the class. A post
-     * that turns out to be an announcement also stores the announcement type, which offers no reply.
+     * the higher one wins, so the notification is only posted again, silently, if this push raises the class or turns
+     * the conversation into an announcement channel.
      */
     private suspend fun raisePriorityClassLocked(
         key: PushCommunicationKey,
         courseNotificationDTO: CourseNotificationDTO
     ): PendingPop? {
         val (communication, messages) = readCommunication(key) ?: return null
-        val announcementType = StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION
-        val isRevealedAnnouncement = courseNotificationDTO.notificationType == announcementType &&
-                communication.notificationType != announcementType
-        if (isRevealedAnnouncement) {
-            dbProvider.pushCommunicationDao.updateNotificationType(key.kind, key.id, announcementType.toString())
-        }
+        val isRevealedAnnouncement = storeAnnouncementTypeLocked(communication, courseNotificationDTO)
 
         val pushClass = courseNotificationDTO.notificationType.priorityClass(communication.conversationType)
         val latestClass = latestPriorityClasses[key] ?: pushClass
@@ -179,6 +175,30 @@ internal class CommunicationNotificationManagerImpl(
         latestPriorityClasses[key] = higherClass
         if (higherClass == latestClass && !isRevealedAnnouncement) return null
         return PendingPop(communication, messages, silent = true)
+    }
+
+    /**
+     * Only an announcement channel receives announcement pushes, and the stored type is the one of the first push, e.g.
+     * a mention. The announcement type is stored so that the conversation offers no reply, see
+     * [PushCommunicationEntity.supportsReply]. It is never downgraded.
+     * @return true if the stored type was changed.
+     */
+    private suspend fun storeAnnouncementTypeLocked(
+        communication: PushCommunicationEntity,
+        courseNotificationDTO: CourseNotificationDTO
+    ): Boolean {
+        val announcementType = StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION
+        val isRevealedAnnouncement = communication.kind == PushCommunicationKind.CONVERSATION &&
+                courseNotificationDTO.notificationType == announcementType &&
+                communication.notificationType != announcementType
+        if (isRevealedAnnouncement) {
+            dbProvider.pushCommunicationDao.updateNotificationType(
+                communication.kind,
+                communication.parentId,
+                announcementType.toString()
+            )
+        }
+        return isRevealedAnnouncement
     }
 
     /**

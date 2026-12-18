@@ -472,6 +472,25 @@ class NotificationChannelSelectionTest {
     }
 
     @Test
+    fun `an announcement of another post after a mention makes the conversation an announcement channel`() = runTest {
+        manager.popNotification(mention(postId = 51))
+        assertTrue(stored().supportsReply)
+
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 52))
+
+        assertEquals(2, dao.getCommunicationMessages(conversation.kind, conversation.id).size)
+        assertEquals(announcement, postedChannel(conversation))
+        assertEquals(Notification.GROUP_ALERT_ALL, posted(stored()).groupAlertBehavior)
+        assertFalse(stored().supportsReply)
+        assertTrue(posted(stored()).actions.none { action -> !action.remoteInputs.isNullOrEmpty() })
+
+        // A later post follows the latest push, the conversation stays an announcement channel.
+        manager.popNotification(mention(postId = 53))
+        assertEquals(mention, postedChannel(conversation))
+        assertFalse(stored().supportsReply)
+    }
+
+    @Test
     fun `a push for a post of a deleted communication is a new message`() = runTest {
         manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
         manager.deleteConversationCommunications(courseId = 3, conversationId = 11)
