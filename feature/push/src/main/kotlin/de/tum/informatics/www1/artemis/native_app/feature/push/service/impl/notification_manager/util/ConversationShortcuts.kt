@@ -2,9 +2,9 @@ package de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.not
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.core.content.LocusIdCompat
 import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.net.toUri
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.feature.push.R
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.CommunicationNotificationConversationType
@@ -50,7 +50,7 @@ internal class ConversationShortcuts(
         val target = communication.target
         val id = shortcutId(accountScope, target.courseId, target.conversationId)
         val deeplink = CommunicationDeeplinks.ToCourseCommunication.inAppLink(target.courseId, target.conversationId)
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(deeplink))
+        val intent = Intent(Intent.ACTION_VIEW, deeplink.toUri())
             // Explicit, so that no other app can receive the tap on the shortcut.
             .setClassName(context, NotificationTargetManager.MAIN_ACTIVITY_CLASS_NAME)
 
