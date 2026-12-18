@@ -24,6 +24,9 @@ internal object NotificationTargetManager {
 
     internal const val MAIN_ACTIVITY_CLASS_NAME = "de.tum.informatics.www1.artemis.native_app.android.ui.MainActivity"
 
+    internal const val CONVERSATION_BUBBLE_ACTIVITY_CLASS_NAME =
+        "de.tum.informatics.www1.artemis.native_app.android.ui.ConversationBubbleActivity"
+
     private val MainActivity
         get() = Class.forName(MAIN_ACTIVITY_CLASS_NAME)
 

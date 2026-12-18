@@ -52,6 +52,15 @@
         </activity>
 
         <activity
+            android:name=".ui.ConversationBubbleActivity"
+            android:allowEmbedded="true"
+            android:documentLaunchMode="always"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:theme="@style/AppTheme"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".ui.LectureMediaActivity"
             android:exported="false"
             android:configChanges="smallestScreenSize|screenSize|screenLayout|orientation"

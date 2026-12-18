@@ -16,38 +16,11 @@ internal class AppLinkOpener(
 ) : LinkOpener {
     override fun openMediaPage(
         request: de.tum.informatics.www1.artemis.native_app.core.ui.media.MediaPageRequest
-    ): Boolean {
-        if (mediaHttpUri(request.url) == null) return false
-        return try {
-            val intent = LectureMediaActivity.intent(context, request)
-            if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
-            true
-        } catch (_: android.content.ActivityNotFoundException) {
-            false
-        } catch (_: SecurityException) {
-            false
-        }
-    }
+    ): Boolean = startLectureMediaPage(context, request)
 
     override fun openLectureProviderPage(
         request: de.tum.informatics.www1.artemis.native_app.core.ui.media.MediaPageRequest
-    ): Boolean {
-        if (mediaHttpUri(request.url) == null) return false
-        return try {
-            val intent =
-                Intent(context, LectureWebVideoActivity::class.java)
-                    .putExtra(LectureWebVideoActivity.URL_EXTRA, request.url)
-            LectureMediaActivity.writeMetadata(intent, request)
-            if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
-            true
-        } catch (_: android.content.ActivityNotFoundException) {
-            false
-        } catch (_: SecurityException) {
-            false
-        }
-    }
+    ): Boolean = startLectureProviderPage(context, request)
 
     override fun openLink(url: String) {
         val uri = Uri.parse(url)
@@ -103,5 +76,44 @@ internal class AppLinkOpener(
 
     private fun invalidReference() {
         Toast.makeText(context, CoreR.string.lecture_media_invalid, Toast.LENGTH_LONG).show()
+    }
+}
+
+/** Opens a media page in [LectureMediaActivity], shared by the openers of the app and the conversation bubble. */
+internal fun startLectureMediaPage(
+    context: Context,
+    request: de.tum.informatics.www1.artemis.native_app.core.ui.media.MediaPageRequest
+): Boolean {
+    if (mediaHttpUri(request.url) == null) return false
+    return try {
+        val intent = LectureMediaActivity.intent(context, request)
+        if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+        true
+    } catch (_: android.content.ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    }
+}
+
+/** Opens a lecture provider page in [LectureWebVideoActivity], shared like [startLectureMediaPage]. */
+internal fun startLectureProviderPage(
+    context: Context,
+    request: de.tum.informatics.www1.artemis.native_app.core.ui.media.MediaPageRequest
+): Boolean {
+    if (mediaHttpUri(request.url) == null) return false
+    return try {
+        val intent =
+            Intent(context, LectureWebVideoActivity::class.java)
+                .putExtra(LectureWebVideoActivity.URL_EXTRA, request.url)
+        LectureMediaActivity.writeMetadata(intent, request)
+        if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+        true
+    } catch (_: android.content.ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
     }
 }

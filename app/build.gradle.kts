@@ -107,6 +107,8 @@ android {
 dependencies {
     testImplementation(libs.robolectric)
     testImplementation(project(":core:common-test"))
+    testImplementation(libs.mockk.android)
+    testImplementation(libs.mockk.agent)
 
     implementation(project(":core:common"))
     implementation(project(":core:data"))
