@@ -144,6 +144,8 @@ class NotificationScopeTest {
 
     private val scopeA = notificationAccountScope("ge12abc", "https://artemis.example.com/")
 
+    private val scopeB = notificationAccountScope("ab34cde", "https://artemis.example.com/")
+
     @After
     fun tearDown() {
         trackerJob.cancel()
@@ -155,8 +157,6 @@ class NotificationScopeTest {
         manager.popNotification(post(postId = 51))
         assertEquals(1, shownCommunications().size)
         assertEquals(1, publisher.pushed.size)
-        // The first push of the account removed the shortcuts of any earlier account.
-        publisher.removedAll = 0
         val jobService: PushNotificationJobService = mockk {
             coEvery { scheduleUnsubscribeFromNotifications("firebase") } coAnswers {
                 // The local cleanup comes first, the unsubscription may never run, e.g. without network.
@@ -174,7 +174,6 @@ class NotificationScopeTest {
     fun `logout without a firebase token still cleans up`() = runTest {
         manager.popNotification(post(postId = 51))
         assertEquals(1, shownCommunications().size)
-        publisher.removedAll = 0
         val jobService: PushNotificationJobService = mockk()
 
         unsubscribeFromNotifications(manager, configurationService(firebaseToken = null), jobService)
@@ -186,7 +185,6 @@ class NotificationScopeTest {
     @Test
     fun `a push between cleanup and the authentication change is dropped`() = runTest {
         manager.clearForLogout()
-        publisher.removedAll = 0
 
         manager.popNotification(post(postId = 51))
 
@@ -196,7 +194,6 @@ class NotificationScopeTest {
     @Test
     fun `a reconcile while the closed session is still signed in keeps it closed`() = runTest {
         manager.clearForLogout()
-        publisher.removedAll = 0
 
         manager.reconcileScope()
         manager.popNotification(post(postId = 51))
@@ -251,31 +248,29 @@ class NotificationScopeTest {
     fun `a new-scope push reconciles old storage first`() = runTest {
         manager.popNotification(post(postId = 51))
         val old = dao.getCommunication(PushCommunicationKind.CONVERSATION, 11)
-        publisher.removedAll = 0
 
         authentication.value = AuthenticationData.LoggedIn("token2", "ab34cde")
         manager.popNotification(post(postId = 61, channelId = 12))
 
         assertNull(dao.findCommunication(PushCommunicationKind.CONVERSATION, 11))
         assertTrue(shownCommunications().none { it.id == old.notificationId })
-        assertEquals(1, publisher.removedAll)
+        assertEquals(emptyList(), shortcutsOf(scopeA))
         val new = dao.getCommunication(PushCommunicationKind.CONVERSATION, 12)
         val shown = shownCommunications().single()
         assertEquals(new.notificationId, shown.id)
-        val scopeB = notificationAccountScope("ab34cde", "https://artemis.example.com/")
         assertEquals("conversation-$scopeB-3-12", shown.notification.shortcutId)
+        assertEquals(listOf("conversation-$scopeB-3-12"), shortcutsOf(scopeB))
         assertEquals(scopeB, scopeStore.activeScope)
     }
 
     @Test
     fun `a late reconcile does not clear the active scope`() = runTest {
         manager.popNotification(post(postId = 51))
-        publisher.removedAll = 0
 
         manager.reconcileScope()
 
         assertEquals(1, shownCommunications().size)
-        assertEquals(0, publisher.removedAll)
+        assertEquals(listOf("conversation-$scopeA-3-11"), shortcutsOf(scopeA))
         assertEquals(scopeA, scopeStore.activeScope)
     }
 
@@ -283,7 +278,6 @@ class NotificationScopeTest {
     fun `a process restart without logout keeps the persisted scope`() = runTest {
         manager.popNotification(post(postId = 51))
         assertEquals(scopeA, scopeStore.activeScope)
-        publisher.removedAll = 0
 
         // A login without "remember me" or a token close to its expiry is gone after the process ends.
         authentication.value = AuthenticationData.NotLoggedIn
@@ -292,7 +286,7 @@ class NotificationScopeTest {
 
         assertEquals(1, shownCommunications().size)
         assertEquals(1, dao.getCommunications().size)
-        assertEquals(0, publisher.removedAll)
+        assertEquals(listOf("conversation-$scopeA-3-11"), shortcutsOf(scopeA))
         assertEquals(scopeA, scopeStore.activeScope)
 
         manager.popNotification(post(postId = 61, channelId = 12))
@@ -327,7 +321,6 @@ class NotificationScopeTest {
     @Test
     fun `signing in as another account after a restart clears the persisted scope`() = runTest {
         manager.popNotification(post(postId = 51))
-        publisher.removedAll = 0
         authentication.value = AuthenticationData.NotLoggedIn
         startTracker()
         settle()
@@ -344,20 +337,18 @@ class NotificationScopeTest {
         startTracker()
         settle()
         manager.popNotification(post(postId = 51))
-        publisher.removedAll = 0
 
         authentication.value = AuthenticationData.NotLoggedIn
         settle()
 
         assertEquals(1, shownCommunications().size)
-        assertEquals(0, publisher.removedAll)
+        assertEquals(listOf("conversation-$scopeA-3-11"), shortcutsOf(scopeA))
         assertEquals(scopeA, scopeStore.activeScope)
     }
 
     @Test
     fun `a failing reconcile does not stop the tracker`() = runTest {
         manager.popNotification(post(postId = 51))
-        publisher.removedAll = 0
         var calls = 0
         val failingFirst = object : CommunicationNotificationManager by manager {
             override suspend fun reconcileScope() {
@@ -393,12 +384,12 @@ class NotificationScopeTest {
     @Test
     fun `the logout cleanup does not block the main thread`() = runTest {
         manager.popNotification(post(postId = 51))
-        publisher.removedAllOnMainThread.clear()
+        publisher.removalsOnMainThread.clear()
         assertTrue(Looper.getMainLooper().isCurrentThread)
 
         manager.clearForLogout()
 
-        assertEquals(listOf(false), publisher.removedAllOnMainThread)
+        assertEquals(listOf(false), publisher.removalsOnMainThread)
     }
 
     @Test
@@ -455,37 +446,55 @@ class NotificationScopeTest {
     @Test
     fun `a failed removal of the shortcuts is retried, also after a restart`() = runTest {
         manager.popNotification(post(postId = 51))
-        publisher.removedAll = 0
-        publisher.removeAllFailures = 1
+        publisher.removalFailures = 1
 
         manager.clearForLogout()
 
-        assertEquals(0, publisher.removedAll)
-        assertTrue(scopeStore.pendingShortcutCleanup)
+        assertEquals(listOf("conversation-$scopeA-3-11"), shortcutsOf(scopeA))
+        assertEquals(setOf(scopeA), scopeStore.obsoleteScopes)
 
         // The process ends, the next one retries on its first reconciliation.
         createManager().reconcileScope()
 
-        assertEquals(1, publisher.removedAll)
-        assertEquals(false, scopeStore.pendingShortcutCleanup)
+        assertEquals(emptyList(), shortcutsOf(scopeA))
+        assertEquals(emptySet(), scopeStore.obsoleteScopes)
     }
 
     @Test
-    fun `a failed removal during an account switch is retried on the next push`() = runTest {
+    fun `a retried removal keeps the shortcuts of the new account`() = runTest {
         manager.popNotification(post(postId = 51))
-        publisher.removedAll = 0
-        publisher.removeAllFailures = 1
+        publisher.removalFailures = 1
         authentication.value = AuthenticationData.LoggedIn("token2", "ab34cde")
 
         manager.popNotification(post(postId = 61, channelId = 12))
 
-        assertEquals(0, publisher.removedAll)
-        assertTrue(scopeStore.pendingShortcutCleanup)
+        assertEquals(listOf("conversation-$scopeA-3-11"), shortcutsOf(scopeA))
+        assertEquals(listOf("conversation-$scopeB-3-12"), shortcutsOf(scopeB))
 
-        manager.popNotification(post(postId = 62, channelId = 12))
+        manager.popNotification(post(postId = 71, channelId = 13))
 
-        assertEquals(1, publisher.removedAll)
-        assertEquals(false, scopeStore.pendingShortcutCleanup)
+        assertEquals(emptyList(), shortcutsOf(scopeA))
+        assertEquals(listOf("conversation-$scopeB-3-12", "conversation-$scopeB-3-13"), shortcutsOf(scopeB))
+        assertEquals(emptySet(), scopeStore.obsoleteScopes)
+    }
+
+    @Test
+    fun `logging in again with the account of a failed removal keeps its new shortcuts`() = runTest {
+        manager.popNotification(post(postId = 51))
+        // The removal at the logout and its retry at the next login fail.
+        publisher.removalFailures = 2
+        manager.clearForLogout()
+
+        authentication.value = AuthenticationData.LoggedIn("token2", "ge12abc")
+        manager.popNotification(post(postId = 61, channelId = 12))
+        manager.popNotification(post(postId = 71, channelId = 13))
+
+        // The account is in use again, its shortcuts are current.
+        assertEquals(
+            listOf("conversation-$scopeA-3-11", "conversation-$scopeA-3-12", "conversation-$scopeA-3-13"),
+            shortcutsOf(scopeA)
+        )
+        assertEquals(emptySet(), scopeStore.obsoleteScopes)
     }
 
     private fun TestScope.startTracker(
@@ -547,8 +556,14 @@ class NotificationScopeTest {
     private suspend fun assertCleared() {
         assertEquals(emptyList(), dao.getCommunications())
         assertEquals(emptyList(), allNotifications())
-        assertEquals(1, publisher.removedAll)
+        assertEquals(emptyList(), shortcutsOf(scopeA))
     }
+
+    /**
+     * The ids of the shortcuts of the account that the system keeps, in the order of their publication.
+     */
+    private fun shortcutsOf(scope: String): List<String> =
+        publisher.stored.filter { id -> id.startsWith("conversation-$scope-") }
 
     private suspend fun assertNothingOfTheAccount() {
         assertEquals(emptyList(), dao.getCommunications())
@@ -564,40 +579,51 @@ class NotificationScopeTest {
 
     private fun shownCommunications(): List<StatusBarNotification> = allNotifications().filter { it.tag == null }
 
+    /**
+     * Keeps the shortcuts like the system: a published shortcut stays until it is removed.
+     */
     private class FakeShortcutPublisher : ShortcutPublisher {
+        /**
+         * Every published shortcut, also those removed afterwards.
+         */
         val pushed: MutableList<ShortcutInfoCompat> = Collections.synchronizedList(mutableListOf())
 
-        @Volatile
-        var removedAll = 0
+        /**
+         * The ids of the shortcuts that the system keeps, in the order of their first publication.
+         */
+        val stored: MutableSet<String> = Collections.synchronizedSet(linkedSetOf())
 
         /**
-         * The number of the next removals of all shortcuts that the system rejects.
+         * The number of the next removals by prefix that the system rejects.
          */
         @Volatile
-        var removeAllFailures = 0
-
+        var removalFailures = 0
 
         /**
-         * Whether each removal of all shortcuts ran on the main thread, the logout is started from it.
+         * Whether each removal by prefix ran on the main thread, the logout is started from it.
          */
-        val removedAllOnMainThread: MutableList<Boolean> = Collections.synchronizedList(mutableListOf())
+        val removalsOnMainThread: MutableList<Boolean> = Collections.synchronizedList(mutableListOf())
 
         override fun push(shortcut: ShortcutInfoCompat): Boolean {
             pushed += shortcut
+            stored += shortcut.id
             return true
         }
 
-        override fun find(id: String): ShortcutInfoCompat? = pushed.lastOrNull { it.id == id }
+        override fun find(id: String): ShortcutInfoCompat? =
+            if (id in stored) pushed.lastOrNull { it.id == id } else null
 
-        override fun remove(ids: List<String>) = Unit
+        override fun remove(ids: List<String>) {
+            stored -= ids.toSet()
+        }
 
-        override fun removeAll() {
-            removedAllOnMainThread += Looper.getMainLooper().isCurrentThread
-            if (removeAllFailures > 0) {
-                removeAllFailures--
+        override fun removeWithPrefix(prefix: String) {
+            removalsOnMainThread += Looper.getMainLooper().isCurrentThread
+            if (removalFailures > 0) {
+                removalFailures--
                 throw IllegalStateException("The user is locked")
             }
-            removedAll++
+            synchronized(stored) { stored.removeAll { id -> id.startsWith(prefix) } }
         }
     }
 

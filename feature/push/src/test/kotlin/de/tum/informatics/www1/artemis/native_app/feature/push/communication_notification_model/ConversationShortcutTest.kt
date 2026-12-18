@@ -374,14 +374,12 @@ class ConversationShortcutTest {
     fun `dismissing a notification keeps the shortcut`() = runTest {
         manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
         val stored = dao.getCommunication(conversation.kind, conversation.id)
-        // The first push of the account already removed the shortcuts of any earlier account.
-        val removedAllBefore = publisher.removedAll
 
         manager.deleteCommunication(conversation, stored.notificationId)
 
         assertEquals(emptyList(), activeNotifications())
         assertEquals(emptyList(), publisher.removed)
-        assertEquals(removedAllBefore, publisher.removedAll)
+        assertEquals(emptyList(), publisher.removedPrefixes)
     }
 
     private fun assertConversation(notification: Notification, shortcutId: String) {
@@ -416,7 +414,7 @@ class ConversationShortcutTest {
     private class FakeShortcutPublisher : ShortcutPublisher {
         val pushed: MutableList<ShortcutInfoCompat> = Collections.synchronizedList(mutableListOf())
         val removed: MutableList<List<String>> = Collections.synchronizedList(mutableListOf())
-        var removedAll = 0
+        val removedPrefixes: MutableList<String> = Collections.synchronizedList(mutableListOf())
         var onRemove: () -> Unit = {}
         var failure: RuntimeException? = null
         var accepts = true
@@ -434,8 +432,8 @@ class ConversationShortcutTest {
             removed += ids
         }
 
-        override fun removeAll() {
-            removedAll++
+        override fun removeWithPrefix(prefix: String) {
+            removedPrefixes += prefix
         }
     }
 

@@ -253,7 +253,7 @@ internal class CommunicationNotificationManagerImpl(
      * @return the scope to store and show the push for, null if it is dropped.
      */
     private suspend fun admitScopeLocked(): String? {
-        retryShortcutCleanupLocked()
+        removeObsoleteShortcutsLocked()
         val signedIn = signedIn() ?: return scopeStore.activeScope
         if (signedIn.session == scopeStore.closedSession) return null
         adoptScopeLocked(signedIn)
@@ -261,7 +261,7 @@ internal class CommunicationNotificationManagerImpl(
     }
 
     override suspend fun reconcileScope() = mutex.withLock {
-        retryShortcutCleanupLocked()
+        removeObsoleteShortcutsLocked()
         val signedIn = signedIn()
         if (signedIn == null) {
             // The closed login session has ended. What is stored stays, see openScopeLocked.
@@ -299,6 +299,8 @@ internal class CommunicationNotificationManagerImpl(
 
         // Once started, the cleanup completes, see clearScopeLocked.
         withContext(NonCancellable) {
+            // The account is in use again, its shortcuts are current, also those from before its logout.
+            scopeStore.obsoleteScopes -= signedIn.scope
             clearScopeLocked()
             scopeStore.activeScope = signedIn.scope
         }
@@ -306,8 +308,9 @@ internal class CommunicationNotificationManagerImpl(
 
     /**
      * Deletes all stored communications, cancels their notifications and the summaries of their courses, and with
-     * them their bubbles, and removes all shortcuts. Must be called while holding [mutex] and must not be cancelled:
-     * after the deletion is committed, the notifications of the deleted communications cannot be found anymore.
+     * them their bubbles, and removes the shortcuts of the active account. Must be called while holding [mutex] and
+     * must not be cancelled: after the deletion is committed, the notifications of the deleted communications cannot
+     * be found anymore.
      */
     private suspend fun clearScopeLocked() {
         val communications = dbProvider.pushCommunicationDao.getCommunications()
@@ -321,28 +324,24 @@ internal class CommunicationNotificationManagerImpl(
         latestPriorityClasses.clear()
         storedMessageIds.clear()
         // Remembered first, so that a removal that fails or is interrupted by the end of the process is retried.
-        scopeStore.pendingShortcutCleanup = true
-        removeAllShortcutsLocked()
+        scopeStore.activeScope?.let { obsoleteScope -> scopeStore.obsoleteScopes += obsoleteScope }
+        removeObsoleteShortcutsLocked()
     }
 
     /**
-     * Must be called while holding [mutex].
+     * Removes the shortcuts of the accounts that are not in use anymore, only those: the shortcuts of the current
+     * account carry the settings of the user for its conversations. Retried until it succeeds, e.g. after the system
+     * rejected it. Must be called while holding [mutex].
      */
-    private fun retryShortcutCleanupLocked() {
-        if (scopeStore.pendingShortcutCleanup) removeAllShortcutsLocked()
-    }
-
-    /**
-     * Must be called while holding [mutex], before a shortcut of the current account is published: the removal also
-     * removes those.
-     */
-    private fun removeAllShortcutsLocked() {
-        // The cleanup must not fail the logout, e.g. because the system rejects the call while the user is locked.
-        try {
-            conversationShortcuts.removeAll()
-            scopeStore.pendingShortcutCleanup = false
-        } catch (e: IllegalStateException) {
-            Log.e(TAG, "Could not remove the conversation shortcuts", e)
+    private fun removeObsoleteShortcutsLocked() {
+        scopeStore.obsoleteScopes.forEach { obsoleteScope ->
+            // The cleanup must not fail the logout, e.g. because the system rejects the call while the user is locked.
+            try {
+                conversationShortcuts.removeAccount(obsoleteScope)
+                scopeStore.obsoleteScopes -= obsoleteScope
+            } catch (e: IllegalStateException) {
+                Log.e(TAG, "Could not remove the conversation shortcuts of an obsolete account", e)
+            }
         }
     }
 

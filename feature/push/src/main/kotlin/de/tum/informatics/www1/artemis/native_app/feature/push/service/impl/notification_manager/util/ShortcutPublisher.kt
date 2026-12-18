@@ -24,7 +24,10 @@ internal interface ShortcutPublisher {
      */
     fun remove(ids: List<String>)
 
-    fun removeAll()
+    /**
+     * Removes the shortcuts whose id starts with the prefix, like [remove].
+     */
+    fun removeWithPrefix(prefix: String)
 
     companion object {
         fun system(context: Context): ShortcutPublisher = SystemShortcutPublisher(context)
@@ -52,12 +55,16 @@ private class SystemShortcutPublisher(private val context: Context) : ShortcutPu
         ShortcutManagerCompat.disableShortcuts(context, ids, null)
     }
 
-    override fun removeAll() {
+    override fun removeWithPrefix(prefix: String) {
         // Read before removing, the dynamic shortcuts are not listed anymore afterwards.
-        val known = ShortcutManagerCompat.getShortcuts(context, ALL_SHORTCUTS)
-        ShortcutManagerCompat.removeAllDynamicShortcuts(context)
-        ShortcutManagerCompat.removeLongLivedShortcuts(context, known.map { it.id })
-        val pinned = known.filter { it.isPinned }.map { it.id }
+        val matching = ShortcutManagerCompat.getShortcuts(context, ALL_SHORTCUTS)
+            .filter { shortcut -> shortcut.id.startsWith(prefix) }
+        if (matching.isEmpty()) return
+
+        val ids = matching.map { it.id }
+        ShortcutManagerCompat.removeDynamicShortcuts(context, ids)
+        ShortcutManagerCompat.removeLongLivedShortcuts(context, ids)
+        val pinned = matching.filter { it.isPinned }.map { it.id }
         if (pinned.isNotEmpty()) {
             ShortcutManagerCompat.disableShortcuts(context, pinned, null)
         }

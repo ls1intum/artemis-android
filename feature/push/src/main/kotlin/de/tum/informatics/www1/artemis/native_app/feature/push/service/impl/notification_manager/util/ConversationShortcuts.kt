@@ -38,7 +38,9 @@ internal class ConversationShortcuts(
 ) {
 
     fun shortcutId(accountScope: String, courseId: Long, conversationId: Long): String =
-        "conversation-$accountScope-$courseId-$conversationId"
+        "${shortcutIdPrefix(accountScope)}$courseId-$conversationId"
+
+    private fun shortcutIdPrefix(accountScope: String): String = "conversation-$accountScope-"
 
     /**
      * Publishes the shortcut of the conversation of the communication, also for a thread, which belongs to its
@@ -133,7 +135,10 @@ internal class ConversationShortcuts(
         publisher.remove(listOf(shortcutId(accountScope, courseId, conversationId)))
     }
 
-    fun removeAll() {
-        publisher.removeAll()
+    /**
+     * Removes the shortcuts of all conversations of the account, the shortcuts of other accounts stay.
+     */
+    fun removeAccount(accountScope: String) {
+        publisher.removeWithPrefix(shortcutIdPrefix(accountScope))
     }
 }
