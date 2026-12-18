@@ -514,6 +514,26 @@ class NotificationScopeTest {
         assertEquals(emptySet(), scopeStore.obsoleteScopes)
     }
 
+    @Test
+    fun `an account adopted again is taken off the obsolete list, so a later retry keeps its new shortcuts`() = runTest {
+        manager.popNotification(post(postId = 51))
+        // The removal at the logout, its retry at the next login and any removal during the adoption fail.
+        publisher.removalFailures = 3
+        manager.clearForLogout()
+
+        authentication.value = AuthenticationData.LoggedIn("token2", "ge12abc")
+        manager.popNotification(post(postId = 61, channelId = 12))
+
+        assertEquals(emptySet(), scopeStore.obsoleteScopes)
+
+        // A later retry, the system accepts removals again.
+        publisher.removalFailures = 0
+        manager.reconcileScope()
+        manager.popNotification(post(postId = 62, channelId = 12))
+
+        assertEquals(listOf("conversation-$scopeA-3-11", "conversation-$scopeA-3-12"), shortcutsOf(scopeA))
+    }
+
     private fun TestScope.startTracker(
         manager: CommunicationNotificationManager = this@NotificationScopeTest.manager,
         accountService: AccountService = this@NotificationScopeTest.accountService
