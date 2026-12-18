@@ -197,11 +197,12 @@ internal class CommunicationNotificationManagerImpl(
         }
 
     /**
-     * The notification is built without holding the mutex, because loading the profile images can take long and
-     * actions of other notifications must not wait for it. It is only posted if the communication still has exactly
-     * these messages: a deleted communication must not reappear, a newer message posts its own notification.
-     * The channel is resolved by [resolvePriorityClass] only while holding the mutex, so that a silent update reads the
-     * channel of the notification that is shown right before it replaces it.
+     * The messaging style is prepared without holding the mutex, because loading the profile images can take long and
+     * actions of other notifications must not wait for it. The final build and the resolution of the channel by
+     * [resolvePriorityClass] happen while holding the mutex, so that a silent update reads the channel of the
+     * notification that is shown right before it replaces it. The notification is only posted if the communication
+     * still has exactly these messages: a deleted communication must not reappear, a newer message posts its own
+     * notification.
      */
     private suspend fun popCommunicationNotification(
         communication: PushCommunicationEntity,

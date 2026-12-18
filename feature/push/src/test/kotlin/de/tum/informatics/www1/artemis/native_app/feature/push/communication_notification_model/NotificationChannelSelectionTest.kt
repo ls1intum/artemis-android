@@ -17,6 +17,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationParameters
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationCategory
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationStatus
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ReplyPostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
@@ -302,7 +303,7 @@ class NotificationChannelSelectionTest {
     )
 
     private fun dto(
-        type: de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationType,
+        type: NotificationType,
         postId: Long? = 51,
         replyId: Long? = null,
         channelId: Long? = 11,
