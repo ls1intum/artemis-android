@@ -35,6 +35,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.S
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.LocalVisibleMetisContextManager
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContext
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContextManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationBubbleExtras
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.notificationAccountScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -133,9 +134,10 @@ class ConversationBubbleActivity : AppCompatActivity() {
         }
 
     companion object {
-        const val EXTRA_COURSE_ID = "courseId"
-        const val EXTRA_CONVERSATION_ID = "conversationId"
-        const val EXTRA_ACCOUNT_SCOPE = "accountScope"
+        // The notification of the conversation, in feature/push, puts them.
+        const val EXTRA_COURSE_ID = ConversationBubbleExtras.COURSE_ID
+        const val EXTRA_CONVERSATION_ID = ConversationBubbleExtras.CONVERSATION_ID
+        const val EXTRA_ACCOUNT_SCOPE = ConversationBubbleExtras.ACCOUNT_SCOPE
     }
 }
 

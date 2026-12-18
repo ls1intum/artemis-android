@@ -43,6 +43,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ActiveNotificationsProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationText
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationBubbleExtras
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationParticipants
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationShortcuts
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
@@ -548,7 +549,8 @@ internal class CommunicationNotificationManagerImpl(
                 } else {
                     null
                 }
-                val notification = buildCommunicationNotification(latest, style, silent, priorityClass, shortcutId)
+                val bubble = shortcutId?.let { id -> buildBubbleMetadata(latest, participants, accountScope, id) }
+                val notification = buildCommunicationNotification(latest, style, silent, priorityClass, shortcutId, bubble)
                 popNotification(context, notification, communication.notificationId)
                 val courseId = communication.target.courseId
                 if (courseId > 0L) {
@@ -592,13 +594,16 @@ internal class CommunicationNotificationManagerImpl(
     /**
      * @param shortcutId the shortcut of the conversation, without it the system does not show the notification as a
      * conversation.
+     * @param bubble the bubble of the conversation, only with [shortcutId], because the system only shows a
+     * conversation that is backed by a shortcut as a bubble.
      */
     private fun buildCommunicationNotification(
         communication: PushCommunicationEntity,
         style: NotificationCompat.MessagingStyle,
         silent: Boolean,
         priorityClass: NotificationPriorityClass,
-        shortcutId: String?
+        shortcutId: String?,
+        bubble: NotificationCompat.BubbleMetadata?
     ): Notification {
         return NotificationCompat.Builder(context, priorityClass.notificationChannel.id)
             .setStyle(style)
@@ -611,6 +616,7 @@ internal class CommunicationNotificationManagerImpl(
                     setShortcutId(shortcutId)
                     setLocusId(LocusIdCompat(shortcutId))
                 }
+                bubble?.let { setBubbleMetadata(it) }
             }
             .setContentIntent(
                 NotificationTargetManager.getMetisContentIntent(
@@ -660,6 +666,36 @@ internal class CommunicationNotificationManagerImpl(
             .build()
     }
 
+    /**
+     * The bubble that shows the conversation of the communication, also for a thread, in the bubble activity of the
+     * app. It neither expands nor hides the notification by itself, so that silent updates, e.g. an own reply, leave
+     * the bubble as the user left it.
+     * @param accountScope the account that the notification is posted for, the bubble only shows the conversation
+     * while this account is signed in.
+     * @param shortcutId the shortcut of the conversation, the system shows the bubble only with it.
+     */
+    private fun buildBubbleMetadata(
+        communication: PushCommunicationEntity,
+        participants: ConversationParticipants,
+        accountScope: String,
+        shortcutId: String
+    ): NotificationCompat.BubbleMetadata {
+        val target = communication.target
+        val intent = Intent()
+            // Explicit, so that no other app can receive the intent.
+            .setClassName(context, NotificationTargetManager.CONVERSATION_BUBBLE_ACTIVITY_CLASS_NAME)
+            .putExtra(ConversationBubbleExtras.COURSE_ID, target.courseId)
+            .putExtra(ConversationBubbleExtras.CONVERSATION_ID, target.conversationId)
+            .putExtra(ConversationBubbleExtras.ACCOUNT_SCOPE, accountScope)
+            // Extras are not part of the identity of a PendingIntent, without the identifier every bubble would share
+            // one PendingIntent and open the conversation that was posted last.
+            .setIdentifier(shortcutId)
+        // The system embeds the activity of a bubble only with a mutable intent.
+        val pendingIntent = PendingIntent.getActivity(context, 0, intent, mutableFlags)
+        return NotificationCompat.BubbleMetadata.Builder(pendingIntent, participants.icon)
+            .setDesiredHeight(BUBBLE_DESIRED_HEIGHT_DP)
+            .build()
+    }
 
     override suspend fun deleteCommunication(key: PushCommunicationKey, notificationId: Int?) = mutex.withLock {
         val communication = dbProvider.pushCommunicationDao.findCommunication(key.kind, key.id) ?: return@withLock
@@ -926,6 +962,8 @@ internal class CommunicationNotificationManagerImpl(
     private fun Long.asRequestCode() = (this % Int.MAX_VALUE).toInt()
 
     private companion object {
+        const val BUBBLE_DESIRED_HEIGHT_DP = 600
+
         /**
          * The pushes after which the conversation is not accessible for the user anymore.
          */
