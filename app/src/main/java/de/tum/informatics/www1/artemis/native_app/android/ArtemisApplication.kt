@@ -2,15 +2,13 @@ package de.tum.informatics.www1.artemis.native_app.android
 
 import android.app.Activity
 import android.app.Application
-import android.app.NotificationChannel
 import android.os.Bundle
-import androidx.core.app.NotificationManagerCompat
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
-import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
+import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannels
 import de.tum.informatics.www1.artemis.native_app.core.common.CurrentActivityListener
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.restrictCookieToInitialOrigin
 import io.sentry.android.core.SentryAndroid
@@ -45,18 +43,7 @@ class ArtemisApplication : Application(), SingletonImageLoader.Factory, CurrentA
             modules(appModule)
         }
 
-        ArtemisNotificationChannel.entries.forEach { notificationChannel ->
-            val channel = NotificationChannel(
-                notificationChannel.id,
-                getString(notificationChannel.title),
-                notificationChannel.importance
-            )
-            channel.description = getString(notificationChannel.description)
-
-            NotificationManagerCompat
-                .from(this)
-                .createNotificationChannel(channel)
-        }
+        ArtemisNotificationChannels.createAll(this)
 
         registerActivityLifecycleCallbacks(this)
     }
