@@ -72,9 +72,10 @@ interface CommunicationNotificationManager {
     suspend fun clearForLogout()
 
     /**
-     * Removes the communications, notifications and shortcuts of an account that is not signed in anymore, e.g. after
-     * an expired login or a switch of the server. Reads the current account itself, so that a late call never clears
-     * the account that is signed in now.
+     * Removes the communications, notifications and shortcuts of another account once a different account or server
+     * is signed in. Not being signed in without a logout keeps them, e.g. after the process of a login without
+     * "remember me" ended. Reads the current account itself, so that a late call never clears the account that is
+     * signed in now.
      */
     suspend fun reconcileScope()
 }

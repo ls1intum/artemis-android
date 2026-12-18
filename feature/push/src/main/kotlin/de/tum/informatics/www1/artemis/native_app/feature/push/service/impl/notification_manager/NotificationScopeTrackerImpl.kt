@@ -4,6 +4,8 @@ import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.NotificationScopeTracker
+import android.util.Log
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -20,7 +22,11 @@ internal class NotificationScopeTrackerImpl(
 ) : NotificationScopeTracker {
 
     override fun start() {
-        scope.launch {
+        // It starts with the application, an unexpected failure must not crash it.
+        val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
+            Log.e(TAG, "Could not reconcile the notification scope", throwable)
+        }
+        scope.launch(exceptionHandler) {
             // A process that starts logged out may still hold the communications and shortcuts of an old account.
             manager.reconcileScope()
             combine(accountService.authenticationData, serverConfigurationService.serverUrl) { authenticationData, serverUrl ->
@@ -32,3 +38,5 @@ internal class NotificationScopeTrackerImpl(
         }
     }
 }
+
+private const val TAG = "NotificationScopeTracker"

@@ -2,6 +2,7 @@ package de.tum.informatics.www1.artemis.native_app.feature.push.communication_no
 
 import android.app.NotificationManager
 import android.content.Context
+import android.os.Looper
 import android.service.notification.StatusBarNotification
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.test.core.app.ApplicationProvider
@@ -19,6 +20,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationCategory
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationStatus
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationJobService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
@@ -176,6 +178,7 @@ class NotificationScopeTest {
         settle()
 
         assertEquals(scopeA, scopeStore.activeScope)
+        assertNull(scopeStore.closedSession)
         manager.popNotification(post(postId = 51))
         assertEquals(1, shownCommunications().size)
     }
@@ -240,21 +243,67 @@ class NotificationScopeTest {
     }
 
     @Test
-    fun `startup while logged out cleans persisted state`() = runTest {
+    fun `a process restart without logout keeps the persisted scope`() = runTest {
         manager.popNotification(post(postId = 51))
         assertEquals(scopeA, scopeStore.activeScope)
         publisher.removedAll = 0
 
+        // A login without "remember me" or a token close to its expiry is gone after the process ends.
         authentication.value = AuthenticationData.NotLoggedIn
         startTracker()
         settle()
 
-        assertCleared()
-        assertNull(scopeStore.activeScope)
+        assertEquals(1, shownCommunications().size)
+        assertEquals(1, dao.getCommunications().size)
+        assertEquals(0, publisher.removedAll)
+        assertEquals(scopeA, scopeStore.activeScope)
+
+        manager.popNotification(post(postId = 61, channelId = 12))
+
+        val new = dao.getCommunication(PushCommunicationKind.CONVERSATION, 12)
+        val shown = shownCommunications().single { it.id == new.notificationId }
+        assertEquals("conversation-$scopeA-3-12", shown.notification.shortcutId)
+        assertEquals(2, shownCommunications().size)
     }
 
     @Test
-    fun `automatic expiry cleans up`() = runTest {
+    fun `after a logout a push while logged out is dropped`() = runTest {
+        manager.popNotification(post(postId = 51))
+        manager.clearForLogout()
+        authentication.value = AuthenticationData.NotLoggedIn
+        publisher.pushed.clear()
+
+        manager.popNotification(post(postId = 61, channelId = 12))
+
+        assertNothingOfTheAccount()
+    }
+
+    @Test
+    fun `nothing is shown without a persisted scope and a signed-in account`() = runTest {
+        authentication.value = AuthenticationData.NotLoggedIn
+
+        manager.popNotification(post(postId = 51))
+
+        assertNothingOfTheAccount()
+    }
+
+    @Test
+    fun `signing in as another account after a restart clears the persisted scope`() = runTest {
+        manager.popNotification(post(postId = 51))
+        publisher.removedAll = 0
+        authentication.value = AuthenticationData.NotLoggedIn
+        startTracker()
+        settle()
+
+        authentication.value = AuthenticationData.LoggedIn("token2", "ab34cde")
+        settle()
+
+        assertCleared()
+        assertEquals(notificationAccountScope("ab34cde", "https://artemis.example.com/"), scopeStore.activeScope)
+    }
+
+    @Test
+    fun `an expired login keeps the notifications of the account`() = runTest {
         startTracker()
         settle()
         manager.popNotification(post(postId = 51))
@@ -263,10 +312,35 @@ class NotificationScopeTest {
         authentication.value = AuthenticationData.NotLoggedIn
         settle()
 
-        assertCleared()
+        assertEquals(1, shownCommunications().size)
+        assertEquals(0, publisher.removedAll)
+        assertEquals(scopeA, scopeStore.activeScope)
     }
 
-    private fun TestScope.startTracker() {
+    @Test
+    fun `a failing reconcile does not crash the application`() = runTest {
+        val failingManager: CommunicationNotificationManager = mockk {
+            coEvery { reconcileScope() } throws IllegalStateException("unexpected")
+        }
+
+        startTracker(failingManager)
+        settle()
+
+        coVerify(exactly = 1) { failingManager.reconcileScope() }
+    }
+
+    @Test
+    fun `the logout cleanup does not block the main thread`() = runTest {
+        manager.popNotification(post(postId = 51))
+        publisher.removedAllOnMainThread.clear()
+        assertTrue(Looper.getMainLooper().isCurrentThread)
+
+        manager.clearForLogout()
+
+        assertEquals(listOf(false), publisher.removedAllOnMainThread)
+    }
+
+    private fun TestScope.startTracker(manager: CommunicationNotificationManager = this@NotificationScopeTest.manager) {
         NotificationScopeTrackerImpl(
             manager = manager,
             accountService = accountService,
@@ -345,6 +419,11 @@ class NotificationScopeTest {
         @Volatile
         var removedAll = 0
 
+        /**
+         * Whether each removal of all shortcuts ran on the main thread, the logout is started from it.
+         */
+        val removedAllOnMainThread: MutableList<Boolean> = Collections.synchronizedList(mutableListOf())
+
         override fun push(shortcut: ShortcutInfoCompat) {
             pushed += shortcut
         }
@@ -352,6 +431,7 @@ class NotificationScopeTest {
         override fun remove(ids: List<String>) = Unit
 
         override fun removeAll() {
+            removedAllOnMainThread += Looper.getMainLooper().isCurrentThread
             removedAll++
         }
     }

@@ -57,6 +57,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import kotlin.time.Instant
 
@@ -129,11 +130,7 @@ internal class CommunicationNotificationManagerImpl(
         val courseNotificationDTO = artemisNotification.courseNotificationDTO
         val pop = mutex.withLock {
             // A push for no account or for a logged out session is dropped, nothing of it may be stored or shown.
-            val signedIn = signedIn() ?: return@withLock null
-            if (signedIn.session == scopeStore.closedSession) return@withLock null
-            // The account changed without a reconciliation yet: what is stored belongs to the old one.
-            adoptScopeLocked(signedIn)
-            val accountScope = signedIn.scope
+            val accountScope = admitScopeLocked() ?: return@withLock null
 
             if (courseNotificationDTO.notificationType in conversationEndingTypes) {
                 removeConversationLocked(courseNotificationDTO, accountScope)
@@ -221,39 +218,71 @@ internal class CommunicationNotificationManagerImpl(
     }
 
     /**
-     * Must be called while holding [mutex].
-     * @return the scope of the signed-in account if its login session is open and the stored communications belong to
-     * it, otherwise null.
+     * Not being signed in without a logout keeps the persisted scope: a login without "remember me", or with a token
+     * close to its expiry, is gone after the process ends, but the user never logged out and the server still sends
+     * the pushes of the account. Must be called while holding [mutex].
+     * @return the scope that notifications are shown for now, null if none: nobody is signed in and nothing is
+     * persisted, or the signed-in login session was closed by a logout.
      */
-    private suspend fun activeScopeLocked(): String? {
-        val signedIn = signedIn() ?: return null
+    private suspend fun openScopeLocked(): String? {
+        val signedIn = signedIn() ?: return scopeStore.activeScope
         if (signedIn.session == scopeStore.closedSession) return null
-        return signedIn.scope.takeIf { it == scopeStore.activeScope }
+        return signedIn.scope
+    }
+
+    /**
+     * Must be called while holding [mutex].
+     * @return the open scope if the stored communications belong to it, otherwise null.
+     */
+    private suspend fun activeScopeLocked(): String? = openScopeLocked()?.takeIf { it == scopeStore.activeScope }
+
+    /**
+     * Adopts the signed-in account before a push of it is stored, also if no reconciliation ran yet. Must be called
+     * while holding [mutex].
+     * @return the scope to store and show the push for, null if it is dropped.
+     */
+    private suspend fun admitScopeLocked(): String? {
+        val signedIn = signedIn() ?: return scopeStore.activeScope
+        if (signedIn.session == scopeStore.closedSession) return null
+        adoptScopeLocked(signedIn)
+        return signedIn.scope
     }
 
     override suspend fun reconcileScope() = mutex.withLock {
-        adoptScopeLocked(signedIn())
+        val signedIn = signedIn()
+        if (signedIn == null) {
+            // The closed login session has ended. What is stored stays, see openScopeLocked.
+            scopeStore.closedSession = null
+        } else {
+            adoptScopeLocked(signedIn)
+        }
     }
 
-    override suspend fun clearForLogout() = mutex.withLock {
-        val signedIn = signedIn()
-        clearScopeLocked()
-        // The account stays signed in until the logout completes, its pushes must not be shown in the meantime.
-        scopeStore.closedSession = signedIn?.session
-        scopeStore.activeScope = null
+    /**
+     * Runs on the IO dispatcher, the logout starts on the main thread and the cleanup writes the preferences
+     * synchronously and calls the system services.
+     */
+    override suspend fun clearForLogout() = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val signedIn = signedIn()
+            clearScopeLocked()
+            // The account stays signed in until the logout completes, its pushes must not be shown in the meantime.
+            scopeStore.closedSession = signedIn?.session
+            scopeStore.activeScope = null
+        }
     }
 
     /**
      * Makes the account the one that the stored communications and shortcuts belong to, after removing those of
      * another account. A closed login session stays closed until it really ends. Must be called while holding [mutex].
      */
-    private suspend fun adoptScopeLocked(signedIn: SignedIn?) {
-        if (signedIn != null && signedIn.session == scopeStore.closedSession) return
+    private suspend fun adoptScopeLocked(signedIn: SignedIn) {
+        if (signedIn.session == scopeStore.closedSession) return
         scopeStore.closedSession = null
-        if (signedIn?.scope == scopeStore.activeScope) return
+        if (signedIn.scope == scopeStore.activeScope) return
 
         clearScopeLocked()
-        scopeStore.activeScope = signedIn?.scope
+        scopeStore.activeScope = signedIn.scope
     }
 
     /**
