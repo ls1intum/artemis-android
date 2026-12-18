@@ -40,7 +40,7 @@ internal class PushNotificationReceiveTest {
 
     @Before
     fun setup() {
-        coEvery { notificationManagerMock.popNotification(any(), any()) } returns Unit
+        coEvery { notificationManagerMock.popNotification(any(), any(), any()) } returns Unit
     }
 
     @Test
@@ -61,8 +61,9 @@ internal class PushNotificationReceiveTest {
             version = supportedVersion
         )
 
-        pushNotificationHandler.handleServerPushNotification(Json.encodeToString(notification))
-        coVerify(exactly = 1) { notificationManagerMock.popNotification(any(), any()) }
+        pushNotificationHandler.handleServerPushNotification(Json.encodeToString(notification), receivedScope = "scope")
+        // The scope of the account at the reception of the push travels with it.
+        coVerify(exactly = 1) { notificationManagerMock.popNotification(any(), any(), "scope") }
     }
 
     @Test
@@ -86,8 +87,8 @@ internal class PushNotificationReceiveTest {
         jsonObject.remove("version")
         val payload = Json.encodeToString(jsonObject)
 
-        pushNotificationHandler.handleServerPushNotification(payload)
-        coVerify(exactly = 0) { notificationManagerMock.popNotification(any(), any()) }
+        pushNotificationHandler.handleServerPushNotification(payload, receivedScope = "scope")
+        coVerify(exactly = 0) { notificationManagerMock.popNotification(any(), any(), any()) }
     }
 
     @Test
@@ -105,13 +106,13 @@ internal class PushNotificationReceiveTest {
             version = supportedVersion + 1
         )
 
-        pushNotificationHandler.handleServerPushNotification(Json.encodeToString(notification))
-        coVerify(exactly = 0) { notificationManagerMock.popNotification(any(), any()) }
+        pushNotificationHandler.handleServerPushNotification(Json.encodeToString(notification), receivedScope = "scope")
+        coVerify(exactly = 0) { notificationManagerMock.popNotification(any(), any(), any()) }
     }
 
     @Test
     fun `should discard gibberish notification`() {
-        pushNotificationHandler.handleServerPushNotification("{\"foo\": 143, \"version\": $supportedVersion}")
-        coVerify(exactly = 0) { notificationManagerMock.popNotification(any(), any()) }
+        pushNotificationHandler.handleServerPushNotification("{\"foo\": 143, \"version\": $supportedVersion}", receivedScope = "scope")
+        coVerify(exactly = 0) { notificationManagerMock.popNotification(any(), any(), any()) }
     }
 }

@@ -52,7 +52,10 @@ class ChannelManagementNotificationTest {
         accountDataService = accountDataService,
         accountService = mockk { every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "ge12abc")) },
         serverConfigurationService = mockk { every { serverUrl } returns flowOf("https://artemis.example.com") },
-        shortcutPublisher = mockk(relaxed = true)
+        shortcutPublisher = mockk(relaxed = true) {
+            every { push(any()) } returns true
+            every { find(any()) } returns null
+        }
     )
 
     @After

@@ -4,6 +4,7 @@ import android.util.Log
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationCipher
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationHandler
@@ -36,6 +37,7 @@ class ArtemisFirebaseMessagingService : FirebaseMessagingService() {
     private val pushNotificationJobService: PushNotificationJobService = get()
     private val pushNotificationConfigurationService: PushNotificationConfigurationService = get()
     private val serverConfigurationService: ServerConfigurationService = get()
+    private val communicationNotificationManager: CommunicationNotificationManager = get()
 
     /**
      * Whenever this functions is called we need to synchronize the new token with the server.
@@ -64,6 +66,9 @@ class ArtemisFirebaseMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         Log.d(TAG, "New push notification received")
 
+        // Taken before the push is processed: an account that logs out or switches meanwhile must not receive it.
+        val receivedScope = runBlocking { communicationNotificationManager.receptionScope() }
+
         val payloadCiphertext = message.data["payload"] ?: return
         val iv = message.data["iv"] ?: return
 
@@ -74,6 +79,6 @@ class ArtemisFirebaseMessagingService : FirebaseMessagingService() {
             return
         }
 
-        pushNotificationHandler.handleServerPushNotification(payload)
+        pushNotificationHandler.handleServerPushNotification(payload, receivedScope)
     }
 }

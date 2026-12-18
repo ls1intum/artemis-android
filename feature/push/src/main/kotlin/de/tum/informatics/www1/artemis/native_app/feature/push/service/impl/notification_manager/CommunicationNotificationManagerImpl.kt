@@ -51,9 +51,12 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.notificationChannel
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.priorityClassOfChannel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -124,14 +127,21 @@ internal class CommunicationNotificationManagerImpl(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
         } else PendingIntent.FLAG_UPDATE_CURRENT
 
+    override suspend fun receptionScope(): String? = mutex.withLock { openScopeLocked() }
+
     override suspend fun popNotification(
-        artemisNotification: ArtemisNotification<CommunicationNotificationType>
+        artemisNotification: ArtemisNotification<CommunicationNotificationType>,
+        receivedScope: String?
     ) {
         val courseNotificationDTO = artemisNotification.courseNotificationDTO
         val pop = mutex.withLock {
             // A push after a logout, or with nothing persisted and nobody signed in, is dropped. Nothing of it may be
             // stored or shown.
             val accountScope = admitScopeLocked() ?: return@withLock null
+            // The push belongs to the account at its reception, which may have logged out or switched since.
+            if (accountScope != receivedScope) return@withLock null
+            // The account is only known once someone is logged in, the lookup must not wait for a login.
+            val clientId = cachedAccount()?.id
 
             if (courseNotificationDTO.notificationType in conversationEndingTypes) {
                 removeConversationLocked(courseNotificationDTO, accountScope)
@@ -150,7 +160,7 @@ internal class CommunicationNotificationManagerImpl(
                         ArtemisNotificationManager.getNextNotificationId(context)
                     },
                     isPostFromAppUser = { content ->
-                        content.authorId == getClientId().toString()
+                        content.authorId == clientId.toString()
                     }
                 ) ?: return@withTransaction null
 
@@ -243,6 +253,7 @@ internal class CommunicationNotificationManagerImpl(
      * @return the scope to store and show the push for, null if it is dropped.
      */
     private suspend fun admitScopeLocked(): String? {
+        retryShortcutCleanupLocked()
         val signedIn = signedIn() ?: return scopeStore.activeScope
         if (signedIn.session == scopeStore.closedSession) return null
         adoptScopeLocked(signedIn)
@@ -250,6 +261,7 @@ internal class CommunicationNotificationManagerImpl(
     }
 
     override suspend fun reconcileScope() = mutex.withLock {
+        retryShortcutCleanupLocked()
         val signedIn = signedIn()
         if (signedIn == null) {
             // The closed login session has ended. What is stored stays, see openScopeLocked.
@@ -266,10 +278,13 @@ internal class CommunicationNotificationManagerImpl(
     override suspend fun clearForLogout() = withContext(Dispatchers.IO) {
         mutex.withLock {
             val signedIn = signedIn()
-            clearScopeLocked()
-            // The account stays signed in until the logout completes, its pushes must not be shown in the meantime.
-            scopeStore.closedSession = signedIn?.session
-            scopeStore.activeScope = null
+            // Once started, the cleanup completes, see clearScopeLocked.
+            withContext(NonCancellable) {
+                clearScopeLocked()
+                // The account stays signed in until the logout completes, its pushes must not be shown meanwhile.
+                scopeStore.closedSession = signedIn?.session
+                scopeStore.activeScope = null
+            }
         }
     }
 
@@ -282,13 +297,17 @@ internal class CommunicationNotificationManagerImpl(
         scopeStore.closedSession = null
         if (signedIn.scope == scopeStore.activeScope) return
 
-        clearScopeLocked()
-        scopeStore.activeScope = signedIn.scope
+        // Once started, the cleanup completes, see clearScopeLocked.
+        withContext(NonCancellable) {
+            clearScopeLocked()
+            scopeStore.activeScope = signedIn.scope
+        }
     }
 
     /**
      * Deletes all stored communications, cancels their notifications and the summaries of their courses, and with
-     * them their bubbles, and removes all shortcuts. Must be called while holding [mutex].
+     * them their bubbles, and removes all shortcuts. Must be called while holding [mutex] and must not be cancelled:
+     * after the deletion is committed, the notifications of the deleted communications cannot be found anymore.
      */
     private suspend fun clearScopeLocked() {
         val communications = dbProvider.pushCommunicationDao.getCommunications()
@@ -301,9 +320,27 @@ internal class CommunicationNotificationManagerImpl(
             .forEach { courseId -> CommunicationNotificationSummary.cancel(context, courseId) }
         latestPriorityClasses.clear()
         storedMessageIds.clear()
+        // Remembered first, so that a removal that fails or is interrupted by the end of the process is retried.
+        scopeStore.pendingShortcutCleanup = true
+        removeAllShortcutsLocked()
+    }
+
+    /**
+     * Must be called while holding [mutex].
+     */
+    private fun retryShortcutCleanupLocked() {
+        if (scopeStore.pendingShortcutCleanup) removeAllShortcutsLocked()
+    }
+
+    /**
+     * Must be called while holding [mutex], before a shortcut of the current account is published: the removal also
+     * removes those.
+     */
+    private fun removeAllShortcutsLocked() {
         // The cleanup must not fail the logout, e.g. because the system rejects the call while the user is locked.
         try {
             conversationShortcuts.removeAll()
+            scopeStore.pendingShortcutCleanup = false
         } catch (e: IllegalStateException) {
             Log.e(TAG, "Could not remove the conversation shortcuts", e)
         }
@@ -383,10 +420,21 @@ internal class CommunicationNotificationManagerImpl(
         val accountScope: String
     )
 
-    private suspend fun getClientId(): Long? {
-        val accountData = accountDataService.getCachedAccountData()
-        return accountData?.id
-    }
+    /**
+     * The cached account of the signed-in user, null if nobody is signed in. The account service waits for a login,
+     * so it is only asked while someone is signed in, and given up as soon as nobody is anymore.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun cachedAccount(): Account? =
+        accountService.authenticationData
+            .mapLatest { authenticationData ->
+                if (authenticationData is AccountService.AuthenticationData.LoggedIn) {
+                    accountDataService.getCachedAccountData()
+                } else {
+                    null
+                }
+            }
+            .first()
 
     override suspend fun hasCommunication(key: PushCommunicationKey, notificationId: Int): Boolean {
         val communication = dbProvider.pushCommunicationDao.findCommunication(key.kind, key.id)
@@ -472,7 +520,7 @@ internal class CommunicationNotificationManagerImpl(
         accountScope: String
     ) {
         // The user of the style is the user of the app, messages they sent themselves are shown as theirs.
-        val account = accountDataService.getCachedAccountData()
+        val account = cachedAccount()
         // Only the latest messages are shown, the others do not need to be prepared.
         val shownMessages = messages.takeLast(MAX_SHOWN_MESSAGES)
         val participants = ConversationParticipants.load(

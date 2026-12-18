@@ -8,12 +8,20 @@ import kotlin.time.Instant
 interface CommunicationNotificationManager {
     /**
      * Stores the communication of the push and shows its notification. The push is dropped after a logout, or when
-     * nothing is persisted and nobody is signed in. A signed-in account other than the persisted one is adopted first,
-     * which removes everything of the persisted one.
+     * nothing is persisted and nobody is signed in, or when the account changed since the push was received. A
+     * signed-in account other than the persisted one is adopted first, which removes everything of the persisted one.
+     * @param receivedScope the [receptionScope] when the push was received.
      */
     suspend fun popNotification(
-        artemisNotification: ArtemisNotification<CommunicationNotificationType>
+        artemisNotification: ArtemisNotification<CommunicationNotificationType>,
+        receivedScope: String?
     )
+
+    /**
+     * The account that a push received now belongs to, taken before the push is processed, which can take a while.
+     * @return null if a push received now is dropped.
+     */
+    suspend fun receptionScope(): String?
 
     /**
      * @return true if the communication is stored and still shown as the notification with [notificationId].

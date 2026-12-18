@@ -5,6 +5,8 @@ interface PushNotificationHandler {
     /**
      * Handles the receiving of a push notification. The push notification has to be decrypted.
      * Based on the type stores it and shows it to the user.
+     * @param receivedScope the account scope when the push was received, see
+     * [CommunicationNotificationManager.receptionScope].
      */
-    fun handleServerPushNotification(payload: String)
+    fun handleServerPushNotification(payload: String, receivedScope: String?)
 }

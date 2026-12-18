@@ -5,8 +5,13 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 
 interface NotificationManager {
 
+    /**
+     * @param receivedScope the account scope when the push was received, see
+     * [CommunicationNotificationManager.receptionScope].
+     */
     suspend fun popNotification(
         context: Context,
-        artemisNotification: ArtemisNotification<*>
+        artemisNotification: ArtemisNotification<*>,
+        receivedScope: String?
     )
 }

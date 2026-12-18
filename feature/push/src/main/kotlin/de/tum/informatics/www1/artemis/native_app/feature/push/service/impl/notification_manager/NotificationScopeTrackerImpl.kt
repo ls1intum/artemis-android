@@ -8,7 +8,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.Notificat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -32,10 +32,15 @@ internal class NotificationScopeTrackerImpl(
         scope.launch(exceptionHandler) {
             // A process that starts logged out may still hold the communications and shortcuts of an old account.
             reconcile()
-            combine(accountService.authenticationData, serverConfigurationService.serverUrl) { authenticationData, serverUrl ->
+            val changes = combine(
+                accountService.authenticationData,
+                serverConfigurationService.serverUrl
+            ) { authenticationData, serverUrl ->
                 authenticationData to serverUrl
-            }.collectLatest {
-                // The manager reads the current state itself, so a late call cannot clear a scope that is active now.
+            }
+            // One at a time and never cancelled by a newer change, a cancelled cleanup could leave notifications behind.
+            // Changes that arrive meanwhile are coalesced, the manager reads the current state itself.
+            changes.conflate().collect {
                 reconcile()
             }
         }

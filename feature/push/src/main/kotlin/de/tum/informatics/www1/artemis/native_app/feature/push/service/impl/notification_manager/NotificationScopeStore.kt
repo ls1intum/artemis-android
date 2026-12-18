@@ -26,9 +26,17 @@ internal class NotificationScopeStore(context: Context) {
         get() = preferences.getString(KEY_CLOSED_SESSION, null)
         set(value) = preferences.edit(commit = true) { putString(KEY_CLOSED_SESSION, value) }
 
+    /**
+     * Whether a removal of all shortcuts is still to be done, e.g. because the system rejected it.
+     */
+    var pendingShortcutCleanup: Boolean
+        get() = preferences.getBoolean(KEY_PENDING_SHORTCUT_CLEANUP, false)
+        set(value) = preferences.edit(commit = true) { putBoolean(KEY_PENDING_SHORTCUT_CLEANUP, value) }
+
     private companion object {
         const val FILE_NAME = "push_notification_scope"
         const val KEY_ACTIVE_SCOPE = "active_scope"
         const val KEY_CLOSED_SESSION = "closed_session"
+        const val KEY_PENDING_SHORTCUT_CLEANUP = "pending_shortcut_cleanup"
     }
 }

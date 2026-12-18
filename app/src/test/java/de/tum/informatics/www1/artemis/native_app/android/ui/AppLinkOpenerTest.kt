@@ -109,8 +109,11 @@ class NavigationBoundaryTestApplication : Application() {
                                 artemisNotification:
                                     de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ArtemisNotification<
                                         de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
-                                    >
+                                    >,
+                                receivedScope: String?,
                             ) = Unit
+
+                            override suspend fun receptionScope(): String? = null
 
                             override suspend fun hasCommunication(
                                 key: de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKey,

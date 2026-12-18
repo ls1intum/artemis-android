@@ -14,6 +14,7 @@ import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService.
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
+import de.tum.informatics.www1.artemis.native_app.feature.push.PushCommunicationDatabaseProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationParameters
@@ -37,7 +38,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -46,6 +49,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Test
@@ -70,6 +74,30 @@ class NotificationScopeTest {
     private val databaseProvider = PushCommunicationTestDatabaseProvider(context)
     private val dao = databaseProvider.pushCommunicationDao
 
+    /**
+     * While set, a deletion completes and then waits, also when its caller is cancelled in the meantime.
+     */
+    @Volatile
+    private var deletionGate: DeletionGate? = null
+
+    private class DeletionGate {
+        val reached = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+    }
+
+    private val gatedDatabaseProvider = object : PushCommunicationDatabaseProvider {
+        override val database = databaseProvider.database
+        override val pushCommunicationDao: PushCommunicationDao = object : PushCommunicationDao by dao {
+            override suspend fun deleteCommunication(kind: PushCommunicationKind, parentId: Long) {
+                dao.deleteCommunication(kind, parentId)
+                deletionGate?.let { gate ->
+                    gate.reached.complete(Unit)
+                    withContext(NonCancellable) { gate.release.await() }
+                }
+            }
+        }
+    }
+
     private val authentication = MutableStateFlow<AuthenticationData>(AuthenticationData.LoggedIn("token1", "ge12abc"))
     private val serverUrl = MutableStateFlow("https://artemis.example.com/")
 
@@ -81,8 +109,14 @@ class NotificationScopeTest {
         every { serverUrl } returns this@NotificationScopeTest.serverUrl
     }
 
+    /**
+     * Like the real service, the cached account is only read once someone is logged in, until then the call waits.
+     */
     private val accountDataService: AccountDataService = mockk {
-        coEvery { getCachedAccountData() } returns Account(id = 5L, name = "Markus Paulsen", username = "ge12abc")
+        coEvery { getCachedAccountData() } coAnswers {
+            authentication.first { it is AuthenticationData.LoggedIn }
+            Account(id = 5L, name = "Markus Paulsen", username = "ge12abc")
+        }
     }
 
     private val artemisImageProvider: ArtemisImageProvider = mockk {
@@ -93,9 +127,11 @@ class NotificationScopeTest {
 
     private val scopeStore = NotificationScopeStore(context)
 
-    private val manager = CommunicationNotificationManagerImpl(
+    private val manager = createManager()
+
+    private fun createManager() = CommunicationNotificationManagerImpl(
         context = context,
-        dbProvider = databaseProvider,
+        dbProvider = gatedDatabaseProvider,
         artemisImageProvider = artemisImageProvider,
         accountDataService = accountDataService,
         accountService = accountService,
@@ -365,6 +401,93 @@ class NotificationScopeTest {
         assertEquals(listOf(false), publisher.removedAllOnMainThread)
     }
 
+    @Test
+    fun `a push while logged out does not wait for the account`() = runBlocking {
+        manager.popNotification(post(postId = 51))
+        authentication.value = AuthenticationData.NotLoggedIn
+
+        withTimeout(5_000) { manager.popNotification(post(postId = 61, channelId = 12)) }
+
+        assertEquals(2, shownCommunications().size)
+        withTimeout(5_000) { manager.clearForLogout() }
+        assertEquals(emptyList(), dao.getCommunications())
+        assertEquals(emptyList(), allNotifications())
+    }
+
+    @Test
+    fun `a push received before an account switch is dropped`() = runTest {
+        manager.popNotification(post(postId = 51))
+        // The push of account A arrives and waits, e.g. for its decryption.
+        val receivedScope = manager.receptionScope()
+        manager.clearForLogout()
+        authentication.value = AuthenticationData.LoggedIn("token2", "ab34cde")
+        publisher.pushed.clear()
+
+        manager.popNotification(post(postId = 61, channelId = 12), receivedScope)
+
+        assertEquals(emptyList(), dao.getCommunications())
+        assertEquals(emptyList(), allNotifications())
+        assertEquals(emptyList(), publisher.pushed)
+    }
+
+    @Test
+    fun `an authentication change during a cleanup does not skip the cancellation of the notifications`() = runTest {
+        manager.popNotification(post(postId = 51))
+        startTracker()
+        settle()
+        val gate = DeletionGate()
+        deletionGate = gate
+
+        authentication.value = AuthenticationData.LoggedIn("token2", "ab34cde")
+        while (!gate.reached.isCompleted) settle()
+        // The deletion of A is committed when the next change arrives.
+        authentication.value = AuthenticationData.LoggedIn("token3", "cd56efg")
+        settle()
+        deletionGate = null
+        gate.release.complete(Unit)
+        settle()
+
+        assertEquals(emptyList(), dao.getCommunications())
+        assertEquals(emptyList(), allNotifications())
+        assertEquals(notificationAccountScope("cd56efg", "https://artemis.example.com/"), scopeStore.activeScope)
+    }
+
+    @Test
+    fun `a failed removal of the shortcuts is retried, also after a restart`() = runTest {
+        manager.popNotification(post(postId = 51))
+        publisher.removedAll = 0
+        publisher.removeAllFailures = 1
+
+        manager.clearForLogout()
+
+        assertEquals(0, publisher.removedAll)
+        assertTrue(scopeStore.pendingShortcutCleanup)
+
+        // The process ends, the next one retries on its first reconciliation.
+        createManager().reconcileScope()
+
+        assertEquals(1, publisher.removedAll)
+        assertEquals(false, scopeStore.pendingShortcutCleanup)
+    }
+
+    @Test
+    fun `a failed removal during an account switch is retried on the next push`() = runTest {
+        manager.popNotification(post(postId = 51))
+        publisher.removedAll = 0
+        publisher.removeAllFailures = 1
+        authentication.value = AuthenticationData.LoggedIn("token2", "ab34cde")
+
+        manager.popNotification(post(postId = 61, channelId = 12))
+
+        assertEquals(0, publisher.removedAll)
+        assertTrue(scopeStore.pendingShortcutCleanup)
+
+        manager.popNotification(post(postId = 62, channelId = 12))
+
+        assertEquals(1, publisher.removedAll)
+        assertEquals(false, scopeStore.pendingShortcutCleanup)
+    }
+
     private fun TestScope.startTracker(
         manager: CommunicationNotificationManager = this@NotificationScopeTest.manager,
         accountService: AccountService = this@NotificationScopeTest.accountService
@@ -448,6 +571,13 @@ class NotificationScopeTest {
         var removedAll = 0
 
         /**
+         * The number of the next removals of all shortcuts that the system rejects.
+         */
+        @Volatile
+        var removeAllFailures = 0
+
+
+        /**
          * Whether each removal of all shortcuts ran on the main thread, the logout is started from it.
          */
         val removedAllOnMainThread: MutableList<Boolean> = Collections.synchronizedList(mutableListOf())
@@ -463,6 +593,10 @@ class NotificationScopeTest {
 
         override fun removeAll() {
             removedAllOnMainThread += Looper.getMainLooper().isCurrentThread
+            if (removeAllFailures > 0) {
+                removeAllFailures--
+                throw IllegalStateException("The user is locked")
+            }
             removedAll++
         }
     }

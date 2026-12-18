@@ -108,7 +108,7 @@ class GeneralNotificationDisplayTest {
             SUPPORTED_VERSION
         )
 
-        handler.handleServerPushNotification(unknownPayload.toString())
+        handler.handleServerPushNotification(unknownPayload.toString(), receivedScope = null)
 
         val shown = notificationManager().activeNotifications.single().notification
         assertEquals(
