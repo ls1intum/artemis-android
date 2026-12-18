@@ -235,7 +235,7 @@ class MainActivity : AppCompatActivity(),
                             dismissButtonText = stringResource(id = R.string.deep_link_wrong_host_dialog_negative),
                             onPressPositiveButton = {
                                 lifecycleScope.launch {
-                                    unsubscribeFromNotifications(get(), get())
+                                    unsubscribeFromNotifications(get(), get(), get())
                                     accountService.logout()
 
                                     val newUrl = request.link.scheme + "://" + request.link.host.orEmpty()

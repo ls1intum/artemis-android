@@ -11,6 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import coil3.request.ErrorResult
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
+import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
@@ -84,13 +85,14 @@ class ConversationShortcutTest {
         dbProvider = databaseProvider,
         artemisImageProvider = artemisImageProvider,
         accountDataService = accountDataService,
+        accountService = mockk { every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "ge12abc")) },
         serverConfigurationService = serverConfigurationService,
         shortcutPublisher = publisher
     )
 
     private val conversation = PushCommunicationKey(PushCommunicationKind.CONVERSATION, 11)
 
-    private val conversationShortcutId = "conversation-71a223f5a71f9698-3-11"
+    private val conversationShortcutId = "conversation-38a96fd467312ec9-3-11"
 
     @After
     fun tearDown() {
@@ -99,10 +101,10 @@ class ConversationShortcutTest {
 
     @Test
     fun `the account scope hides the account and the server`() {
-        assertEquals("71a223f5a71f9698", notificationAccountScope(5L, "https://artemis.example.com/"))
+        assertEquals("38a96fd467312ec9", notificationAccountScope("ge12abc", "https://artemis.example.com/"))
         // Only the host identifies the server.
-        assertEquals("71a223f5a71f9698", notificationAccountScope(5L, "https://artemis.example.com"))
-        assertEquals("6480371dd8d99c17", notificationAccountScope(5L, "https://other.example.com/"))
+        assertEquals("38a96fd467312ec9", notificationAccountScope("ge12abc", "https://artemis.example.com"))
+        assertEquals("cb7eedeb8ca72716", notificationAccountScope("ge12abc", "https://other.example.com/"))
     }
 
     @Test
@@ -207,7 +209,7 @@ class ConversationShortcutTest {
         manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 60, channelId = 12))
         assertConversation(
             posted(dao.getCommunication(PushCommunicationKind.CONVERSATION, 12)),
-            "conversation-71a223f5a71f9698-3-12"
+            "conversation-38a96fd467312ec9-3-12"
         )
     }
 
@@ -295,26 +297,29 @@ class ConversationShortcutTest {
     }
 
     @Test
-    fun `no shortcut is published without a cached account`() = runTest {
+    fun `the shortcut is published without a cached account`() = runTest {
+        // The scope comes with the login, the account is only known once it was loaded.
         cachedAccount = null
 
         manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
 
         val posted = posted(dao.getCommunication(conversation.kind, conversation.id))
-        assertNull(posted.shortcutId)
-        assertEquals(emptyList(), publisher.pushed)
+        assertEquals(conversationShortcutId, posted.shortcutId)
+        assertEquals(listOf(conversationShortcutId), publisher.pushed.map { it.id })
     }
 
     @Test
     fun `dismissing a notification keeps the shortcut`() = runTest {
         manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
         val stored = dao.getCommunication(conversation.kind, conversation.id)
+        // The first push of the account already removed the shortcuts of any earlier account.
+        val removedAllBefore = publisher.removedAll
 
         manager.deleteCommunication(conversation, stored.notificationId)
 
         assertEquals(emptyList(), activeNotifications())
         assertEquals(emptyList(), publisher.removed)
-        assertEquals(0, publisher.removedAll)
+        assertEquals(removedAllBefore, publisher.removedAll)
     }
 
     private fun assertConversation(notification: Notification, shortcutId: String) {

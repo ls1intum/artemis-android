@@ -15,6 +15,7 @@ import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvi
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.ui.ReloadableViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.AndroidCredentialService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationJobService
 import de.tum.informatics.www1.artemis.native_app.feature.push.unsubscribeFromNotifications
@@ -43,6 +44,7 @@ class SettingsViewModel(
     networkStatusProvider: NetworkStatusProvider,
     private val pushNotificationJobService: PushNotificationJobService,
     private val pushNotificationConfigurationService: PushNotificationConfigurationService,
+    private val communicationNotificationManager: CommunicationNotificationManager,
     private val changeProfilePictureService: ChangeProfilePictureService,
     passkeySettingsService: PasskeySettingsService,
     androidCredentialService: AndroidCredentialService,
@@ -83,6 +85,7 @@ class SettingsViewModel(
         viewModelScope.launch(coroutineContext) {
             // the user manually logs out. Therefore we need to tell the server asap.
             unsubscribeFromNotifications(
+                communicationNotificationManager,
                 pushNotificationConfigurationService,
                 pushNotificationJobService
             )

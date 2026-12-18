@@ -148,6 +148,10 @@ class NavigationBoundaryTestApplication : Application() {
                             override fun onNotificationTapped(
                                 tap: de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap.Tap
                             ) = Unit
+
+                            override suspend fun clearForLogout() = Unit
+
+                            override suspend fun reconcileScope() = Unit
                         }
                     }
                 }

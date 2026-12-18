@@ -64,4 +64,17 @@ interface CommunicationNotificationManager {
      * not bound to the caller, e.g. an activity that is destroyed in the meantime.
      */
     fun onNotificationTapped(tap: CommunicationNotificationTap.Tap)
+
+    /**
+     * Removes the communications, notifications and shortcuts of the signed-in account before it logs out. Pushes of
+     * this login session are dropped from now on, also while it is still signed in for a moment.
+     */
+    suspend fun clearForLogout()
+
+    /**
+     * Removes the communications, notifications and shortcuts of an account that is not signed in anymore, e.g. after
+     * an expired login or a switch of the server. Reads the current account itself, so that a late call never clears
+     * the account that is signed in now.
+     */
+    suspend fun reconcileScope()
 }

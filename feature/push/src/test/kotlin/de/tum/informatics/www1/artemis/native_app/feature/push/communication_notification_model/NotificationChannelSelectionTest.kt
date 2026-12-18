@@ -13,6 +13,7 @@ import coil3.request.ErrorResult
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
+import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
@@ -95,6 +96,7 @@ class NotificationChannelSelectionTest {
         dbProvider = databaseProvider,
         artemisImageProvider = artemisImageProvider,
         accountDataService = accountDataService,
+        accountService = mockk { every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "ge12abc")) },
         serverConfigurationService = serverConfigurationService,
         shortcutPublisher = shortcutPublisher
     )
@@ -336,6 +338,7 @@ class NotificationChannelSelectionTest {
             dbProvider = databaseProvider,
             artemisImageProvider = artemisImageProvider,
             accountDataService = accountDataService,
+            accountService = mockk { every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "ge12abc")) },
             serverConfigurationService = serverConfigurationService,
             shortcutPublisher = shortcutPublisher,
             activeNotifications = ActiveNotificationsProvider {
@@ -540,6 +543,7 @@ class NotificationChannelSelectionTest {
         dbProvider = databaseProvider,
         artemisImageProvider = artemisImageProvider,
         accountDataService = accountDataService,
+        accountService = mockk { every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "ge12abc")) },
         serverConfigurationService = serverConfigurationService,
         shortcutPublisher = shortcutPublisher
     )

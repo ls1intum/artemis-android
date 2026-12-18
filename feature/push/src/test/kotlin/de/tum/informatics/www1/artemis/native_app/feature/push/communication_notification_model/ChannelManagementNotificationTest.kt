@@ -4,6 +4,7 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
+import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
@@ -49,6 +50,7 @@ class ChannelManagementNotificationTest {
         dbProvider = databaseProvider,
         artemisImageProvider = mockk<ArtemisImageProvider>(relaxed = true),
         accountDataService = accountDataService,
+        accountService = mockk { every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "ge12abc")) },
         serverConfigurationService = mockk { every { serverUrl } returns flowOf("https://artemis.example.com") },
         shortcutPublisher = mockk(relaxed = true)
     )

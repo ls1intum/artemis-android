@@ -15,12 +15,13 @@ import java.security.MessageDigest
 
 /**
  * Tells the notifications and shortcuts of different accounts and servers apart, the same ids of courses and
- * conversations exist on every server. It is hashed, so that neither the user id nor the server appears in the ids
- * that the system stores and shows to other apps, e.g. launchers.
+ * conversations exist on every server. It is hashed, so that neither the user nor the server appears in the ids that
+ * the system stores and shows to other apps, e.g. launchers. The username comes with the login, unlike the account
+ * id, which is only known once the account was loaded.
  */
-fun notificationAccountScope(accountId: Long, serverUrl: String): String {
+fun notificationAccountScope(username: String, serverUrl: String): String {
     val serverHost = Url(serverUrl).host
-    val digest = MessageDigest.getInstance("SHA-256").digest("$accountId@$serverHost".toByteArray(Charsets.UTF_8))
+    val digest = MessageDigest.getInstance("SHA-256").digest("$username@$serverHost".toByteArray(Charsets.UTF_8))
     return digest.joinToString(separator = "") { byte -> "%02x".format(byte) }.take(16)
 }
 
