@@ -23,9 +23,15 @@ internal class BubbleLinkOpener(
 
     override fun openLink(url: String) {
         val uri = url.toUri()
+        // A malformed media link is rejected here like in the app, instead of being handed on to MainActivity.
+        if (isLectureMediaLink(uri) && !validLectureMediaLink(uri)) {
+            showInvalidLectureMediaReference(context)
+            return
+        }
         if (uri.scheme.equals(IN_APP_SCHEME, ignoreCase = true)) {
             val intent = Intent(Intent.ACTION_VIEW, uri, context, MainActivity::class.java)
-                // A new task leaves the bubble, the app opens full screen instead of inside the small bubble window.
+                // MainActivity is singleTask and already runs in the task of the app. The flag is only defensive:
+                // the bubble is a document task of its own, which MainActivity must never join.
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
             return

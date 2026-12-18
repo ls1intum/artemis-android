@@ -24,59 +24,62 @@ internal class AppLinkOpener(
 
     override fun openLink(url: String) {
         val uri = Uri.parse(url)
-        val mediaHost =
-            uri.encodedAuthority?.substringAfterLast('@')?.substringBefore(':') == "courses"
-        if (
-            uri.scheme.equals("artemis", ignoreCase = true) &&
-                mediaHost &&
-                "lecture-media" in uri.pathSegments
-        ) {
+        if (isLectureMediaLink(uri)) {
             if (!validLectureMediaLink(uri)) {
-                invalidReference()
+                showInvalidLectureMediaReference(context)
                 return
             }
             try {
                 navController.navigate(uri)
             } catch (_: IllegalArgumentException) {
-                invalidReference()
+                showInvalidLectureMediaReference(context)
             } catch (_: IllegalStateException) {
-                invalidReference()
+                showInvalidLectureMediaReference(context)
             }
             return
         }
         CustomTabsIntent.Builder().build().launchUrl(context, uri)
     }
+}
 
-    private fun validLectureMediaLink(uri: Uri): Boolean {
-        val segments = uri.pathSegments
-        if (
-            segments.size != 2 ||
-                segments[1] != "lecture-media" ||
-                segments[0].toLongOrNull()?.let { it > 0 } != true
-        )
-            return false
-        if (uri.authority != "courses" || uri.fragment != null) return false
-        if (
-            uri.getQueryParameters("referenceType").size != 1 ||
-                uri.getQueryParameters("reference").size != 1
-        )
-            return false
-        val type = uri.getQueryParameter("referenceType")
-        val reference = uri.getQueryParameter("reference") ?: return false
-        if (type !in setOf("slide", "attachment", "lecture-unit") || reference.isBlank())
-            return false
-        if (
-            type == "slide" &&
-                reference.startsWith('#') &&
-                reference.drop(1).toLongOrNull()?.let { it > 0 } != true
-        )
-            return false
-        return true
-    }
+/** A link to lecture media, which is only opened after [validLectureMediaLink] accepted it. */
+internal fun isLectureMediaLink(uri: Uri): Boolean {
+    val mediaHost =
+        uri.encodedAuthority?.substringAfterLast('@')?.substringBefore(':') == "courses"
+    return uri.scheme.equals("artemis", ignoreCase = true) &&
+        mediaHost &&
+        "lecture-media" in uri.pathSegments
+}
 
-    private fun invalidReference() {
-        Toast.makeText(context, CoreR.string.lecture_media_invalid, Toast.LENGTH_LONG).show()
-    }
+internal fun validLectureMediaLink(uri: Uri): Boolean {
+    val segments = uri.pathSegments
+    if (
+        segments.size != 2 ||
+            segments[1] != "lecture-media" ||
+            segments[0].toLongOrNull()?.let { it > 0 } != true
+    )
+        return false
+    if (uri.authority != "courses" || uri.fragment != null) return false
+    if (
+        uri.getQueryParameters("referenceType").size != 1 ||
+            uri.getQueryParameters("reference").size != 1
+    )
+        return false
+    val type = uri.getQueryParameter("referenceType")
+    val reference = uri.getQueryParameter("reference") ?: return false
+    if (type !in setOf("slide", "attachment", "lecture-unit") || reference.isBlank())
+        return false
+    if (
+        type == "slide" &&
+            reference.startsWith('#') &&
+            reference.drop(1).toLongOrNull()?.let { it > 0 } != true
+    )
+        return false
+    return true
+}
+
+internal fun showInvalidLectureMediaReference(context: Context) {
+    Toast.makeText(context, CoreR.string.lecture_media_invalid, Toast.LENGTH_LONG).show()
 }
 
 /** Opens a media page in [LectureMediaActivity], shared by the openers of the app and the conversation bubble. */

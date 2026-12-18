@@ -66,6 +66,15 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import kotlin.time.Clock
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.sharedConversationModule
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.profile_picture.TEST_TAG_PROFILE_PICTURE_INITIALS
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.profile_picture.TEST_TAG_USER_PROFILE_DIALOG
+import org.robolectric.shadows.ShadowToast
+import de.tum.informatics.www1.artemis.native_app.core.ui.R as CoreUiR
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.R as ConversationR
 
 /**
@@ -117,6 +126,7 @@ class ConversationBubbleActivityTest {
         loadKoinModules(
             listOf(
                 conversationModule,
+                sharedConversationModule,
                 module {
                     single<Context> { application }
                     single<Application> { application }
@@ -276,13 +286,62 @@ class ConversationBubbleActivityTest {
 
     @Test
     fun `finishes when the account changes while open`() {
+        val changes = listOf<Pair<String, () -> Unit>>(
+            "another user" to {
+                authenticationData.value = AccountService.AuthenticationData.LoggedIn("other-token", "bob")
+            },
+            "logout" to { authenticationData.value = AccountService.AuthenticationData.NotLoggedIn },
+            "server switch" to { selectedServerUrl.value = "https://other.example/" }
+        )
+
+        for ((name, change) in changes) {
+            authenticationData.value = AccountService.AuthenticationData.LoggedIn("token", username)
+            selectedServerUrl.value = serverUrl
+
+            launch(bubbleIntent()).use { scenario ->
+                awaitText(postContent)
+
+                change()
+                shadowOf(Looper.getMainLooper()).idle()
+
+                scenario.onActivity { activity -> assertTrue(name, activity.isFinishing) }
+            }
+        }
+    }
+
+    @Test
+    fun `lecture media links are checked before they open MainActivity`() {
+        val malformedLink = "artemis://courses/1/lecture-media"
+        val validLink = "artemis://courses/2/lecture-media?referenceType=slide&reference=%2342"
+
         launch(bubbleIntent()).use { scenario ->
+            scenario.onActivity { activity -> BubbleLinkOpener(activity).openLink(malformedLink) }
+            assertEquals(null, shadowOf(application).nextStartedActivity)
+            assertEquals(
+                application.getString(CoreUiR.string.lecture_media_invalid),
+                ShadowToast.getTextOfLatestToast()
+            )
+
+            scenario.onActivity { activity -> BubbleLinkOpener(activity).openLink(validLink) }
+            val mainActivityIntent = shadowOf(application).nextStartedActivity
+            assertEquals(MainActivity::class.java.name, mainActivityIntent.component?.className)
+            assertEquals(validLink, mainActivityIntent.dataString)
+        }
+    }
+
+    @Test
+    fun `tapping the profile picture of a sender opens the profile dialog`() {
+        launch(bubbleIntent()).use { _ ->
             awaitText(postContent)
 
-            authenticationData.value = AccountService.AuthenticationData.LoggedIn("other-token", "bob")
-            shadowOf(Looper.getMainLooper()).idle()
+            // The top bar shows the same initials for the chat partner, the picture of the post is in the chat list.
+            composeTestRule
+                .onNode(hasTestTag(TEST_TAG_PROFILE_PICTURE_INITIALS) and hasAnyAncestor(hasScrollAction()))
+                .performClick()
 
-            scenario.onActivity { activity -> assertTrue(activity.isFinishing) }
+            composeTestRule.waitUntil(timeoutMillis = 10_000) {
+                composeTestRule.onAllNodesWithTag(TEST_TAG_USER_PROFILE_DIALOG).fetchSemanticsNodes().isNotEmpty()
+            }
         }
     }
 
