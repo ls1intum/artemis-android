@@ -549,7 +549,8 @@ internal class CommunicationNotificationManagerImpl(
                 } else {
                     null
                 }
-                // A thread shares the shortcut of its conversation, a bubble of its own would show the conversation twice.
+                // A thread shares the shortcut of its conversation, a bubble of its own would show the conversation
+                // twice.
                 val bubble = shortcutId
                     ?.takeIf { latest.kind == PushCommunicationKind.CONVERSATION }
                     ?.let { id -> buildBubbleMetadata(latest, participants, accountScope, id) }
@@ -671,8 +672,8 @@ internal class CommunicationNotificationManagerImpl(
 
     /**
      * The bubble that shows the conversation in the bubble activity of the app. Only the notification of the
-     * conversation itself gets one, not those of its threads. It neither expands nor hides the notification by itself, so that silent updates, e.g. an own reply, leave
-     * the bubble as the user left it.
+     * conversation itself gets one, not those of its threads. It neither expands nor hides the notification by
+     * itself, so that silent updates, e.g. an own reply, leave the bubble as the user left it.
      * @param accountScope the account that the notification is posted for, the bubble only shows the conversation
      * while this account is signed in.
      * @param shortcutId the shortcut of the conversation, the system shows the bubble only with it.
