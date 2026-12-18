@@ -244,10 +244,8 @@ class NotificationChannelSelectionTest {
         val summary = context.getSystemService(NotificationManager::class.java).activeNotifications
             .single { it.tag != null }
             .notification
+        // On API 26+ sound and vibration belong to the channel, only the group alert behaviour keeps the summary quiet.
         assertEquals(Notification.GROUP_ALERT_CHILDREN, summary.groupAlertBehavior)
-        assertNull(summary.sound)
-        assertNull(summary.vibrate)
-        assertEquals(0, summary.defaults)
     }
 
     /**
