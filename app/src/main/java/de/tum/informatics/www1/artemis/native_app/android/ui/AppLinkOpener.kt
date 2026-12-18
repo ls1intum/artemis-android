@@ -82,15 +82,19 @@ internal fun showInvalidLectureMediaReference(context: Context) {
     Toast.makeText(context, CoreR.string.lecture_media_invalid, Toast.LENGTH_LONG).show()
 }
 
-/** Opens a media page in [LectureMediaActivity], shared by the openers of the app and the conversation bubble. */
+/**
+ * Opens a media page in [LectureMediaActivity], shared by the openers of the app and the conversation bubble.
+ * @param newTask opens the page in a task of its own, full screen, e.g. instead of inside the window of a bubble.
+ */
 internal fun startLectureMediaPage(
     context: Context,
-    request: de.tum.informatics.www1.artemis.native_app.core.ui.media.MediaPageRequest
+    request: de.tum.informatics.www1.artemis.native_app.core.ui.media.MediaPageRequest,
+    newTask: Boolean = false
 ): Boolean {
     if (mediaHttpUri(request.url) == null) return false
     return try {
         val intent = LectureMediaActivity.intent(context, request)
-        if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (newTask || context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
         true
     } catch (_: android.content.ActivityNotFoundException) {
@@ -103,7 +107,8 @@ internal fun startLectureMediaPage(
 /** Opens a lecture provider page in [LectureWebVideoActivity], shared like [startLectureMediaPage]. */
 internal fun startLectureProviderPage(
     context: Context,
-    request: de.tum.informatics.www1.artemis.native_app.core.ui.media.MediaPageRequest
+    request: de.tum.informatics.www1.artemis.native_app.core.ui.media.MediaPageRequest,
+    newTask: Boolean = false
 ): Boolean {
     if (mediaHttpUri(request.url) == null) return false
     return try {
@@ -111,7 +116,7 @@ internal fun startLectureProviderPage(
             Intent(context, LectureWebVideoActivity::class.java)
                 .putExtra(LectureWebVideoActivity.URL_EXTRA, request.url)
         LectureMediaActivity.writeMetadata(intent, request)
-        if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (newTask || context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
         true
     } catch (_: android.content.ActivityNotFoundException) {

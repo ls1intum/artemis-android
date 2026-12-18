@@ -1,16 +1,23 @@
 package de.tum.informatics.www1.artemis.native_app.android.ui
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.os.Looper
+import android.view.View
+import androidx.activity.addCallback
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
@@ -29,8 +36,12 @@ import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
+import de.tum.informatics.www1.artemis.native_app.core.ui.LinkOpener
+import de.tum.informatics.www1.artemis.native_app.core.ui.LocalLinkOpener
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.link_resolving.MarkdownLinkResolver
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.link_resolving.MarkdownLinkResolverImpl
+import de.tum.informatics.www1.artemis.native_app.core.ui.media.MediaPageKind
+import de.tum.informatics.www1.artemis.native_app.core.ui.media.MediaPageRequest
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.impl.ArtemisImageProviderStub
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
@@ -53,6 +64,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.profil
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.profile_picture.TEST_TAG_USER_PROFILE_DIALOG
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.notificationAccountScope
 import io.mockk.coEvery
+import io.noties.markwon.LinkResolver
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -120,9 +132,33 @@ class ConversationBubbleActivityTest {
         }
     }
 
+    private val markdownLinkResolver = OpenerCapturingMarkdownLinkResolver()
+
+    /** The bubble activities that reached STARTED, which a bubble the guard rejected must never reach. */
+    private val startedBubbles = mutableListOf<Activity>()
+
+    private val lifecycleRecorder = object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityStarted(activity: Activity) {
+            if (activity is ConversationBubbleActivity) startedBubbles += activity
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+
+        override fun onActivityResumed(activity: Activity) = Unit
+
+        override fun onActivityPaused(activity: Activity) = Unit
+
+        override fun onActivityStopped(activity: Activity) = Unit
+
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+
+        override fun onActivityDestroyed(activity: Activity) = Unit
+    }
+
     @Before
     fun setUp() {
         ArtemisImageProviderStub.setup(application)
+        application.registerActivityLifecycleCallbacks(lifecycleRecorder)
         loadKoinModules(
             listOf(
                 conversationModule,
@@ -176,7 +212,7 @@ class ConversationBubbleActivityTest {
                         }
                     }
                     single<ArtemisImageProvider> { ArtemisImageProviderStub() }
-                    single<MarkdownLinkResolver> { MarkdownLinkResolverImpl() }
+                    single<MarkdownLinkResolver> { markdownLinkResolver }
                     single<ArtemisContextProvider> {
                         mockk(relaxed = true) {
                             every { stateFlow } returns MutableStateFlow<ArtemisContext>(ArtemisContextImpl.Empty)
@@ -189,6 +225,7 @@ class ConversationBubbleActivityTest {
 
     @After
     fun stopTestServices() {
+        application.unregisterActivityLifecycleCallbacks(lifecycleRecorder)
         org.koin.core.context.stopKoin()
     }
 
@@ -199,6 +236,7 @@ class ConversationBubbleActivityTest {
         launch(bubbleIntent()).use { scenario ->
             assertEquals(Lifecycle.State.DESTROYED, scenario.state)
         }
+        assertNeverStarted()
     }
 
     @Test
@@ -211,6 +249,7 @@ class ConversationBubbleActivityTest {
                 assertEquals(Lifecycle.State.DESTROYED, scenario.state)
             }
         }
+        assertNeverStarted()
     }
 
     @Test
@@ -228,6 +267,7 @@ class ConversationBubbleActivityTest {
                 assertEquals("Extras: ${intent.extras}", Lifecycle.State.DESTROYED, scenario.state)
             }
         }
+        assertNeverStarted()
     }
 
     @Test
@@ -255,6 +295,7 @@ class ConversationBubbleActivityTest {
             composeTestRule.onNodeWithText(threadTitle).assertDoesNotExist()
             scenario.onActivity { activity -> assertFalse(activity.isFinishing) }
 
+            // Robolectric finishes the activity here, where a device only collapses the bubble.
             scenario.onActivity { activity ->
                 activity.onBackPressedDispatcher.onBackPressed()
                 assertTrue(activity.isFinishing)
@@ -268,19 +309,99 @@ class ConversationBubbleActivityTest {
         val externalLink = "https://www.example.com/page"
 
         launch(bubbleIntent()).use { scenario ->
-            scenario.onActivity { activity -> BubbleLinkOpener(activity).openLink(artemisLink) }
+            awaitText(postContent)
+
+            clickMarkdownLink(scenario, artemisLink)
             val mainActivityIntent = shadowOf(application).nextStartedActivity
             assertEquals(MainActivity::class.java.name, mainActivityIntent.component?.className)
             assertEquals(Intent.ACTION_VIEW, mainActivityIntent.action)
             assertEquals(artemisLink, mainActivityIntent.dataString)
             assertTrue(mainActivityIntent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
 
-            scenario.onActivity { activity -> BubbleLinkOpener(activity).openLink(externalLink) }
+            clickMarkdownLink(scenario, externalLink)
             val customTabIntent = shadowOf(application).nextStartedActivity
             assertEquals(Intent.ACTION_VIEW, customTabIntent.action)
             assertEquals(externalLink, customTabIntent.dataString)
             assertTrue(customTabIntent.hasExtra(CustomTabsIntent.EXTRA_SESSION))
             assertEquals(null, customTabIntent.component)
+            assertTrue(customTabIntent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+        }
+    }
+
+    @Test
+    fun `a link without an app to open it does not crash the bubble`() {
+        launch(bubbleIntent()).use { scenario ->
+            awaitText(postContent)
+            // No browser is installed, so starting the Custom Tab fails like on a device without one.
+            shadowOf(application).checkActivities(true)
+
+            clickMarkdownLink(scenario, "https://www.example.com/page")
+
+            assertEquals(null, shadowOf(application).nextStartedActivity)
+            assertEquals(Lifecycle.State.RESUMED, scenario.state)
+        }
+    }
+
+    @Test
+    fun `media and lecture provider pages open full screen`() {
+        val pdfLink = "https://artemis.example/api/files/slides.pdf"
+        val providerPage = MediaPageRequest(
+            "https://video.example/watch/1",
+            "Lecture",
+            "lecture/1/unit/2",
+            "scope",
+            MediaPageKind.VIDEO,
+            null
+        )
+
+        launch(bubbleIntent()).use { scenario ->
+            awaitText(postContent)
+
+            clickMarkdownLink(scenario, pdfLink)
+            val mediaIntent = shadowOf(application).nextStartedActivity
+            assertEquals(LectureMediaActivity::class.java.name, mediaIntent.component?.className)
+            assertTrue(mediaIntent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+
+            scenario.onActivity { assertTrue(providedLinkOpener().openLectureProviderPage(providerPage)) }
+            val providerIntent = shadowOf(application).nextStartedActivity
+            assertEquals(LectureWebVideoActivity::class.java.name, providerIntent.component?.className)
+            assertTrue(providerIntent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+        }
+    }
+
+    @Test
+    fun `the back button of the top bar acts like the system back`() {
+        launch(bubbleIntent()).use { scenario ->
+            awaitText(postContent)
+            var isBackDispatched = false
+            // Observes the dispatcher instead of letting Robolectric finish the activity, a device collapses the
+            // bubble on back where finish would dismiss it.
+            scenario.onActivity { activity ->
+                activity.onBackPressedDispatcher.addCallback(activity) { isBackDispatched = true }
+            }
+
+            composeTestRule.onNodeWithContentDescription("Back").performClick()
+
+            assertTrue(isBackDispatched)
+            scenario.onActivity { activity -> assertFalse(activity.isFinishing) }
+        }
+    }
+
+    @Test
+    fun `an open thread survives a recreation`() {
+        val threadTitle = application.getString(ConversationR.string.thread_view_title)
+
+        launch(bubbleIntent()).use { scenario ->
+            awaitText(postContent)
+            composeTestRule.onNodeWithText(postContent).performClick()
+            awaitText(threadTitle)
+
+            scenario.recreate()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            awaitText(threadTitle)
+            assertEquals(Lifecycle.State.RESUMED, scenario.state)
+            scenario.onActivity { activity -> assertFalse(activity.isFinishing) }
         }
     }
 
@@ -315,14 +436,16 @@ class ConversationBubbleActivityTest {
         val validLink = "artemis://courses/2/lecture-media?referenceType=slide&reference=%2342"
 
         launch(bubbleIntent()).use { scenario ->
-            scenario.onActivity { activity -> BubbleLinkOpener(activity).openLink(malformedLink) }
+            awaitText(postContent)
+
+            clickMarkdownLink(scenario, malformedLink)
             assertEquals(null, shadowOf(application).nextStartedActivity)
             assertEquals(
                 application.getString(CoreUiR.string.lecture_media_invalid),
                 ShadowToast.getTextOfLatestToast()
             )
 
-            scenario.onActivity { activity -> BubbleLinkOpener(activity).openLink(validLink) }
+            clickMarkdownLink(scenario, validLink)
             val mainActivityIntent = shadowOf(application).nextStartedActivity
             assertEquals(MainActivity::class.java.name, mainActivityIntent.component?.className)
             assertEquals(validLink, mainActivityIntent.dataString)
@@ -344,6 +467,21 @@ class ConversationBubbleActivityTest {
             }
         }
     }
+
+    private fun assertNeverStarted() {
+        assertEquals("The bubble got past its guard", emptyList<Activity>(), startedBubbles)
+    }
+
+    /** Resolves the link the way Markwon does when a link in a rendered post is tapped. */
+    private fun clickMarkdownLink(scenario: ActivityScenario<ConversationBubbleActivity>, link: String) {
+        scenario.onActivity { activity ->
+            val linkResolver = checkNotNull(markdownLinkResolver.linkResolver) { "No post was rendered" }
+            linkResolver.resolve(View(activity), link)
+        }
+    }
+
+    private fun providedLinkOpener(): LinkOpener =
+        checkNotNull(markdownLinkResolver.linkOpener) { "No post was rendered" }
 
     private fun launch(intent: Intent): ActivityScenario<ConversationBubbleActivity> =
         ActivityScenario.launch<ConversationBubbleActivity>(intent).also {
@@ -394,6 +532,26 @@ class ConversationBubbleActivityTest {
             isSaved = false,
             hasForwardedMessages = false
         )
+
+    /**
+     * The real resolver, which also keeps what the composition of the bubble provides, so that the tests open links
+     * through the opener of the activity instead of one of their own.
+     */
+    private class OpenerCapturingMarkdownLinkResolver : MarkdownLinkResolver {
+        var linkOpener: LinkOpener? = null
+        var linkResolver: LinkResolver? = null
+
+        @Composable
+        override fun rememberMarkdownLinkResolver(): LinkResolver {
+            val currentLinkOpener = LocalLinkOpener.current
+            val resolver = MarkdownLinkResolverImpl().rememberMarkdownLinkResolver()
+            SideEffect {
+                linkOpener = currentLinkOpener
+                linkResolver = resolver
+            }
+            return resolver
+        }
+    }
 
     private class StoredPostsPagingSource(private val posts: List<PostPojo>) : PagingSource<Int, PostPojo>() {
         override fun getRefreshKey(state: PagingState<Int, PostPojo>): Int? = null

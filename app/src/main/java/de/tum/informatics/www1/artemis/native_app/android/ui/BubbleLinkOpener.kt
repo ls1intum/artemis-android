@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.android.ui
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import androidx.browser.customtabs.CustomTabsIntent
@@ -8,18 +9,20 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.LinkOpener
 import de.tum.informatics.www1.artemis.native_app.core.ui.media.MediaPageRequest
 
 /**
- * Opens links from the conversation bubble. The bubble has no navigation of its own, so links into the app are
- * handled by [MainActivity] in its own task, which also handles their login and server checks. All other links and
- * pages open as [AppLinkOpener] opens them.
+ * Opens links from the conversation bubble. Everything opens full screen in a task of its own, not inside the small
+ * window of the bubble. The bubble has no navigation of its own, so links into the app are handled by [MainActivity],
+ * which also handles their login and server checks. Other links open in a Custom Tab, media and lecture provider
+ * pages in the same activities as from [AppLinkOpener].
  */
 internal class BubbleLinkOpener(
     private val context: Context
 ) : LinkOpener {
 
-    override fun openMediaPage(request: MediaPageRequest): Boolean = startLectureMediaPage(context, request)
+    override fun openMediaPage(request: MediaPageRequest): Boolean =
+        startLectureMediaPage(context, request, newTask = true)
 
     override fun openLectureProviderPage(request: MediaPageRequest): Boolean =
-        startLectureProviderPage(context, request)
+        startLectureProviderPage(context, request, newTask = true)
 
     override fun openLink(url: String) {
         val uri = url.toUri()
@@ -36,7 +39,15 @@ internal class BubbleLinkOpener(
             context.startActivity(intent)
             return
         }
-        CustomTabsIntent.Builder().build().launchUrl(context, uri)
+        val customTabsIntent = CustomTabsIntent.Builder().build()
+        customTabsIntent.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            customTabsIntent.launchUrl(context, uri)
+        } catch (_: ActivityNotFoundException) {
+            // Without an app that opens the link, nothing opens, like for the media pages.
+        } catch (_: SecurityException) {
+            // The app that would open the link does not allow it, nothing opens.
+        }
     }
 
     private companion object {

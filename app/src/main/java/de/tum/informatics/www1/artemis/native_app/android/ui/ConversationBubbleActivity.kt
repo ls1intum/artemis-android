@@ -107,7 +107,10 @@ class ConversationBubbleActivity : AppCompatActivity() {
                         threadPostId = threadPostId,
                         onOpenThread = { postId -> threadPostId = postId },
                         onCloseThread = { threadPostId = null },
-                        onCloseConversation = ::finish,
+                        // Like the system back, which collapses the bubble on a device, finish would dismiss it.
+                        onCloseConversation = { onBackPressedDispatcher.onBackPressed() },
+                        // The details of the conversation are not available in the bubble, so the app opens the
+                        // conversation instead.
                         onNavigateToSettings = {
                             linkOpener.openLink(
                                 CommunicationDeeplinks.ToCourseCommunication.inAppLink(courseId, conversationId)
