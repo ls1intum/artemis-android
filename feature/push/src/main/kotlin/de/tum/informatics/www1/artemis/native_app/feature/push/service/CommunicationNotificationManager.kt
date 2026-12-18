@@ -6,6 +6,11 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import kotlin.time.Instant
 
 interface CommunicationNotificationManager {
+    /**
+     * Stores the communication of the push and shows its notification. The push is dropped after a logout, or when
+     * nothing is persisted and nobody is signed in. A signed-in account other than the persisted one is adopted first,
+     * which removes everything of the persisted one.
+     */
     suspend fun popNotification(
         artemisNotification: ArtemisNotification<CommunicationNotificationType>
     )

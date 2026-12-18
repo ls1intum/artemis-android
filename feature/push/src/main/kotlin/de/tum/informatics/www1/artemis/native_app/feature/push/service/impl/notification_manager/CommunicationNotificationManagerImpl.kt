@@ -129,7 +129,8 @@ internal class CommunicationNotificationManagerImpl(
     ) {
         val courseNotificationDTO = artemisNotification.courseNotificationDTO
         val pop = mutex.withLock {
-            // A push for no account or for a logged out session is dropped, nothing of it may be stored or shown.
+            // A push after a logout, or with nothing persisted and nobody signed in, is dropped. Nothing of it may be
+            // stored or shown.
             val accountScope = admitScopeLocked() ?: return@withLock null
 
             if (courseNotificationDTO.notificationType in conversationEndingTypes) {

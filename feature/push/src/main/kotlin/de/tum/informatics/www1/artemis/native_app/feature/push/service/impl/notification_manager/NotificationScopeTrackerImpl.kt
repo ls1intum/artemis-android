@@ -1,15 +1,18 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager
 
+import android.util.Log
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.NotificationScopeTracker
-import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+
+private const val TAG = "NotificationScopeTracker"
 
 internal class NotificationScopeTrackerImpl(
     private val manager: CommunicationNotificationManager,
@@ -22,21 +25,32 @@ internal class NotificationScopeTrackerImpl(
 ) : NotificationScopeTracker {
 
     override fun start() {
-        // It starts with the application, an unexpected failure must not crash it.
+        // The last resort, e.g. for a failing flow: it starts with the application and must not crash it.
         val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
-            Log.e(TAG, "Could not reconcile the notification scope", throwable)
+            Log.e(TAG, "Stopped tracking the notification scope", throwable)
         }
         scope.launch(exceptionHandler) {
             // A process that starts logged out may still hold the communications and shortcuts of an old account.
-            manager.reconcileScope()
+            reconcile()
             combine(accountService.authenticationData, serverConfigurationService.serverUrl) { authenticationData, serverUrl ->
                 authenticationData to serverUrl
             }.collectLatest {
                 // The manager reads the current state itself, so a late call cannot clear a scope that is active now.
-                manager.reconcileScope()
+                reconcile()
             }
         }
     }
-}
 
-private const val TAG = "NotificationScopeTracker"
+    /**
+     * A failure only skips this reconciliation, the next change of the account or the server is still handled.
+     */
+    private suspend fun reconcile() {
+        try {
+            manager.reconcileScope()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not reconcile the notification scope", e)
+        }
+    }
+}

@@ -38,6 +38,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -318,15 +319,39 @@ class NotificationScopeTest {
     }
 
     @Test
-    fun `a failing reconcile does not crash the application`() = runTest {
-        val failingManager: CommunicationNotificationManager = mockk {
-            coEvery { reconcileScope() } throws IllegalStateException("unexpected")
+    fun `a failing reconcile does not stop the tracker`() = runTest {
+        manager.popNotification(post(postId = 51))
+        publisher.removedAll = 0
+        var calls = 0
+        val failingFirst = object : CommunicationNotificationManager by manager {
+            override suspend fun reconcileScope() {
+                calls++
+                if (calls == 1) throw IllegalStateException("unexpected")
+                manager.reconcileScope()
+            }
         }
 
-        startTracker(failingManager)
+        startTracker(failingFirst)
+        settle()
+        authentication.value = AuthenticationData.LoggedIn("token2", "ab34cde")
         settle()
 
-        coVerify(exactly = 1) { failingManager.reconcileScope() }
+        // Account B is adopted without any push of it.
+        assertCleared()
+        assertEquals(notificationAccountScope("ab34cde", "https://artemis.example.com/"), scopeStore.activeScope)
+    }
+
+    @Test
+    fun `a failing account flow does not crash the application`() = runTest {
+        val failingAccountService: AccountService = mockk {
+            every { authenticationData } returns flow { throw IllegalStateException("unexpected") }
+        }
+
+        startTracker(accountService = failingAccountService)
+        settle()
+
+        // The initial reconcile ran, the failure of the flow afterwards only ended the tracking.
+        assertEquals(scopeA, scopeStore.activeScope)
     }
 
     @Test
@@ -340,7 +365,10 @@ class NotificationScopeTest {
         assertEquals(listOf(false), publisher.removedAllOnMainThread)
     }
 
-    private fun TestScope.startTracker(manager: CommunicationNotificationManager = this@NotificationScopeTest.manager) {
+    private fun TestScope.startTracker(
+        manager: CommunicationNotificationManager = this@NotificationScopeTest.manager,
+        accountService: AccountService = this@NotificationScopeTest.accountService
+    ) {
         NotificationScopeTrackerImpl(
             manager = manager,
             accountService = accountService,
