@@ -22,10 +22,9 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.Communica
 
 internal object NotificationTargetManager {
 
-    internal const val MAIN_ACTIVITY_CLASS_NAME = "de.tum.informatics.www1.artemis.native_app.android.ui.MainActivity"
+    internal const val MAIN_ACTIVITY_CLASS_NAME = AppActivityClassNames.MAIN_ACTIVITY
 
-    internal const val CONVERSATION_BUBBLE_ACTIVITY_CLASS_NAME =
-        "de.tum.informatics.www1.artemis.native_app.android.ui.ConversationBubbleActivity"
+    internal const val CONVERSATION_BUBBLE_ACTIVITY_CLASS_NAME = AppActivityClassNames.CONVERSATION_BUBBLE_ACTIVITY
 
     private val MainActivity
         get() = Class.forName(MAIN_ACTIVITY_CLASS_NAME)
