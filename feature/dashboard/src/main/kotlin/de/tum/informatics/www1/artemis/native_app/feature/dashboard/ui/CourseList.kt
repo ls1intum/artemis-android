@@ -37,7 +37,8 @@ fun CourseList(
     courses: List<CourseWithScore>,
     courseListState: LazyGridState,
     recentCourses: List<CourseWithScore>,
-    onClickOnCourse: (Course) -> Unit
+    onClickOnCourse: (Course) -> Unit,
+    header: (@Composable () -> Unit)? = null
 ) {
     val windowSizeClass = getWindowSizeClass()
     val columnCount = CourseUtil.computeCourseColumnCount(windowSizeClass)
@@ -54,6 +55,12 @@ fun CourseList(
         horizontalArrangement = Arrangement.spacedBy(Spacings.CourseItem.gridSpacing),
         contentPadding = Spacings.calculateEndOfPagePaddingValues()
     ) {
+        if (header != null) {
+            item(key = "header", span = { GridItemSpan(columnCount) }) {
+                header()
+            }
+        }
+
         if (recentCourses.isNotEmpty()) {
             item(span = { GridItemSpan(columnCount) }) {
                 SectionHeader(

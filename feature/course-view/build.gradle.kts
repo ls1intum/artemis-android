@@ -16,6 +16,7 @@ dependencies {
     implementation(project(":feature:exercise-view"))
     implementation(project(":feature:metis:conversation:emoji-picker"))
     implementation(project(":feature:faq"))
+    implementation(project(":feature:search"))
 
     implementation(libs.kotlinx.datetime)
     implementation(libs.placeholder.material)

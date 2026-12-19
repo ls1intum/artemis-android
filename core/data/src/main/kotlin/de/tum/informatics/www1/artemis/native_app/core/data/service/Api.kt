@@ -89,6 +89,11 @@ sealed class Api(
         data object ProgrammingExercises : Api(*Programming.path, "programming-exercises")
     }
 
+    /**
+     * The global search, served without a module segment. It exists only on servers with Weaviate enabled.
+     */
+    data object Search: Api(api, "search")
+
     data object Quiz: Api(api, "quiz") {
         data object QuizBatches : Api(*Quiz.path, "quiz-batches")
         data object QuizExercises : Api(*Quiz.path, "quiz-exercises")

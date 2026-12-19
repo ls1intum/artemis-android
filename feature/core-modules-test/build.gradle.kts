@@ -20,6 +20,7 @@ dependencies {
     testImplementation(project(":feature:login-test"))
     testImplementation(project(":feature:metis:shared"))
     testImplementation(project(":feature:quiz"))
+    testImplementation(project(":feature:search"))
 
     kover(project(":core:data"))
 }
