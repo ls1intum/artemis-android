@@ -139,6 +139,35 @@ class NotificationGroupSummaryTest {
     }
 
     @Test
+    fun `conversations are not grouped and have no summary`() = runTest {
+        manager.popNotification(
+            notification(courseId = 3, channelId = 11, postId = 51, type = StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION)
+        )
+        manager.popNotification(
+            notification(courseId = 3, channelId = 12, postId = 52, type = StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION)
+        )
+
+        val children = children()
+        assertEquals(2, children.size)
+        children.forEach { child -> assertNull(child.notification.group) }
+        assertNull(findSummary(3))
+    }
+
+    @Test
+    fun `a conversation that leaves the group of its course does not keep an empty summary`() = runTest {
+        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        assertNotNull(summary(3))
+
+        // The stored type of the channel changes, its notification is posted again as a chat.
+        manager.popNotification(
+            notification(courseId = 3, channelId = 11, postId = 52, type = StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION)
+        )
+
+        assertNull(children().single().notification.group)
+        assertNull(findSummary(3))
+    }
+
+    @Test
     fun `each course has its own summary`() = runTest {
         manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
         manager.popNotification(notification(courseId = 4, channelId = 21, postId = 61))
@@ -360,7 +389,8 @@ class NotificationGroupSummaryTest {
         courseId: Long,
         channelId: Long,
         postId: Long?,
-        type: CommunicationNotificationType = StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION,
+        // Conversations are not grouped, announcements are.
+        type: CommunicationNotificationType = StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION,
         notificationId: Long = postId ?: 1
     ) = CommunicationArtemisNotification(
         courseNotificationDTO = CourseNotificationDTO(

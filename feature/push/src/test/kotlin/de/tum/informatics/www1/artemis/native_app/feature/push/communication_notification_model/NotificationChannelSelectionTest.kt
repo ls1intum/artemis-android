@@ -524,11 +524,13 @@ class NotificationChannelSelectionTest {
 
     @Test
     fun `the summary does not alert when its children sit in different channels`() = runTest {
-        manager.popNotification(post(postId = 51, channelId = 11, channelType = "oneToOneChat"))
-        manager.popNotification(post(postId = 61, channelId = 12))
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION, postId = null, notificationId = 90)
+        )
 
         assertEquals(
-            setOf(directMessage, chat),
+            setOf(announcement, misc),
             activeNotifications().map { it.notification.channelId }.toSet()
         )
         val summary = context.getSystemService(NotificationManager::class.java).activeNotifications

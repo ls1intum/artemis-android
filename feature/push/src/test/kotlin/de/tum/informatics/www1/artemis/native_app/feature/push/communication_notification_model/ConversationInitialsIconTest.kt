@@ -28,7 +28,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Clock
 
 /**
- * A conversation without a profile picture is shown with the initials and the color of the placeholder of the app.
+ * A direct message whose other person has no profile picture is shown with the initials and the color of the
+ * placeholder of the app, every other conversation without avatar with the icon of the app.
  */
 @Category(UnitTest::class)
 @RunWith(RobolectricTestRunner::class)
@@ -58,44 +59,27 @@ class ConversationInitialsIconTest {
 
     @Test
     fun `a direct message without avatar shows the initials of the other person`() = runTest {
-        val participants = load(CommunicationNotificationConversationType.ONE_TO_ONE_CHAT, conversationName = "Other Person")
+        val participants = load(CommunicationNotificationConversationType.ONE_TO_ONE_CHAT)
 
         assertEquals(placeholderColor(6, "Other Person"), participants.iconColor())
     }
 
     @Test
-    fun `a channel shows the initials of its name`() = runTest {
-        val participants = load(CommunicationNotificationConversationType.CHANNEL, conversationName = "random")
-
-        assertEquals(placeholderColor(11, "random"), participants.iconColor())
-    }
-
-    @Test
-    fun `a group chat shows the initials of its name`() = runTest {
-        val participants = load(CommunicationNotificationConversationType.GROUP_CHAT, conversationName = "Study Group")
-
-        assertEquals(placeholderColor(11, "Study Group"), participants.iconColor())
-    }
-
-    @Test
-    fun `a direct message with only own messages shows the initials of its name`() = runTest {
-        val participants = load(CommunicationNotificationConversationType.ONE_TO_ONE_CHAT, conversationName = "Other Person", userId = "6")
-
-        assertEquals(placeholderColor(11, "Other Person"), participants.iconColor())
-    }
-
-    @Test
-    fun `a conversation without name shows the icon of the app`() = runTest {
-        listOf(null, " ").forEach { name ->
-            val participants = load(CommunicationNotificationConversationType.CHANNEL, conversationName = name)
-
-            assertEquals(IconCompat.TYPE_RESOURCE, participants.icon.type)
+    fun `channels and group chats show the icon of the app`() = runTest {
+        listOf(CommunicationNotificationConversationType.CHANNEL, CommunicationNotificationConversationType.GROUP_CHAT).forEach { type ->
+            assertEquals(IconCompat.TYPE_RESOURCE, load(type).icon.type)
         }
+    }
+
+    @Test
+    fun `a direct message with only own messages shows the icon of the app`() = runTest {
+        val participants = load(CommunicationNotificationConversationType.ONE_TO_ONE_CHAT, userId = "6")
+
+        assertEquals(IconCompat.TYPE_RESOURCE, participants.icon.type)
     }
 
     private suspend fun load(
         conversationType: CommunicationNotificationConversationType,
-        conversationName: String?,
         userId: String = "5"
     ): ConversationParticipants = ConversationParticipants.load(
         context = context,
@@ -112,9 +96,7 @@ class ConversationInitialsIconTest {
             )
         ),
         userId = userId,
-        conversationType = conversationType,
-        conversationName = conversationName,
-        conversationId = 11
+        conversationType = conversationType
     )
 
     private fun ConversationParticipants.iconColor(): Int {

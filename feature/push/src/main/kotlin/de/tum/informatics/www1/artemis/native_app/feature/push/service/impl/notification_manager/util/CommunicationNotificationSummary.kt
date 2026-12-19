@@ -9,8 +9,9 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.R
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.DeleteCourseNotificationsReceiver
 
 /**
- * The communication notifications of a course form one group with its own summary. Without it, Android groups the
- * notifications itself with a summary that only opens the app.
+ * The communication notifications of a course that are no conversations form one group with its own summary. Without
+ * it, Android groups the notifications itself with a summary that only opens the app. Conversations stand on their own;
+ * from four of them on, Android may still group them itself.
  */
 internal object CommunicationNotificationSummary {
 

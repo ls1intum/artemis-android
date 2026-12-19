@@ -525,7 +525,7 @@ internal class CommunicationNotificationManagerImpl(
         // Only the latest messages are shown, the others do not need to be prepared.
         val shownMessages = messages.takeLast(MAX_SHOWN_MESSAGES)
         // The push of a reply carries no conversation type, a thread takes it from its stored conversation, so that a
-        // reply in a direct message shows the same icon as the direct message.
+        // reply in a direct message shows the avatar of the other person like the direct message.
         val conversation = if (communication.kind == PushCommunicationKind.THREAD) {
             dbProvider.pushCommunicationDao.findCommunication(PushCommunicationKind.CONVERSATION, communication.target.conversationId)
         } else {
@@ -536,9 +536,7 @@ internal class CommunicationNotificationManagerImpl(
             artemisImageProvider = artemisImageProvider,
             messages = shownMessages,
             userId = account?.id?.toString(),
-            conversationType = communication.conversationType ?: conversation?.conversationType,
-            conversationName = conversation?.containerTitle?.takeIf { it.isNotBlank() } ?: communication.containerTitle,
-            conversationId = communication.target.conversationId
+            conversationType = communication.conversationType ?: conversation?.conversationType
         )
         val style = buildMessagingStyle(communication, shownMessages, participants, account)
 
@@ -560,7 +558,11 @@ internal class CommunicationNotificationManagerImpl(
                 val notification = buildCommunicationNotification(latest, style, silent, priorityClass, shortcutId)
                 popNotification(context, notification, communication.notificationId)
                 val courseId = communication.target.courseId
-                if (courseId > 0L) {
+                if (priorityClass.isConversation) {
+                    // The notification may have been in the group of its course before, e.g. as an announcement. The
+                    // system may still list that version for a moment, it no longer counts as a notification of the group.
+                    cancelSummaryIfEmpty(courseId, cancelledIds = setOf(communication.notificationId))
+                } else if (courseId > 0L) {
                     CommunicationNotificationSummary.show(context, courseId, communication.courseTitle)
                 }
             }
@@ -630,8 +632,10 @@ internal class CommunicationNotificationManagerImpl(
                 }
             )
             .apply {
+                // A conversation stands on its own, expanded, and is sorted by the system among the conversations. In
+                // the group of its course it would be collapsed to one line.
                 val courseId = communication.target.courseId
-                if (courseId > 0L) setGroup(CommunicationNotificationSummary.groupKey(courseId))
+                if (courseId > 0L && !priorityClass.isConversation) setGroup(CommunicationNotificationSummary.groupKey(courseId))
             }
             .setDeleteIntent(
                 constructDeletionIntent(
@@ -762,7 +766,8 @@ internal class CommunicationNotificationManagerImpl(
     /**
      * Cancels the summary if no notification of the course is shown anymore, regardless of what is stored: stored
      * communications can outlive their notifications and must not keep a summary without notifications.
-     * [cancelledIds] were just cancelled and are ignored, the system may still list them for a moment.
+     * [cancelledIds] were just cancelled or just posted outside the group and are ignored, the system may still list
+     * them for a moment as they were.
      */
     private fun cancelSummaryIfEmpty(courseId: Long, cancelledIds: Set<Int>) {
         if (courseId <= 0L) return
