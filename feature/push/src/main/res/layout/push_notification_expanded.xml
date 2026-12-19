@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The expanded message notification: sender and time, the conversation, the message and the sender's image, with
+     the actions below. A custom expanded view hides the system actions, so the layout shows them itself. The message
+     is shortened to six lines. If the content is still higher than the system allows, e.g. with a large font, the
+     content shrinks and the actions stay visible. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:id="@+id/push_notification_content"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal">
+
+        <!-- The view is small and measured once per post, the nested weight costs nothing noticeable. -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            tools:ignore="NestedWeights">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/push_notification_sender"
+                    android:importantForAccessibility="no"
+                    style="@style/TextAppearance.Compat.Notification.Title"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/push_notification_time"
+                    android:importantForAccessibility="no"
+                    style="@style/TextAppearance.Compat.Notification.Time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:maxLines="1" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/push_notification_conversation"
+                android:importantForAccessibility="no"
+                style="@style/TextAppearance.Compat.Notification.Title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/push_notification_text"
+                android:importantForAccessibility="no"
+                style="@style/TextAppearance.Compat.Notification"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="6" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/push_notification_image"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="8dp"
+            android:importantForAccessibility="no" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/push_notification_actions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/push_notification_action_reply"
+            style="@style/PushNotificationActionButton"
+            android:text="@string/push_notification_action_reply" />
+
+        <Button
+            android:id="@+id/push_notification_action_mark_as_read"
+            style="@style/PushNotificationActionButton"
+            android:text="@string/push_notification_action_mark_as_read" />
+
+        <Button
+            android:id="@+id/push_notification_action_mute"
+            style="@style/PushNotificationActionButton"
+            android:text="@string/push_notification_action_mute" />
+    </LinearLayout>
+</LinearLayout>

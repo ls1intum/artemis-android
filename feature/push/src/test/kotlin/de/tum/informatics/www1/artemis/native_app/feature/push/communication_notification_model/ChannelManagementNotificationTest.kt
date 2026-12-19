@@ -2,11 +2,14 @@ package de.tum.informatics.www1.artemis.native_app.feature.push.communication_no
 
 import android.app.NotificationManager
 import android.content.Context
+import android.view.View
+import android.widget.FrameLayout
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
+import de.tum.informatics.www1.artemis.native_app.feature.push.R
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationParameters
@@ -114,6 +117,15 @@ class ChannelManagementNotificationTest {
         assertTrue(posted.actions.isNullOrEmpty())
         val text = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted)?.messages?.single()?.text
         assertEquals("pushtest-loeschen was deleted.", text.toString())
+
+        // The expanded view offers no actions either and shows the event text as well.
+        @Suppress("DEPRECATION")
+        val expanded = posted.bigContentView.apply(context, FrameLayout(context))
+        assertEquals(View.GONE, expanded.findViewById<View>(R.id.push_notification_actions).visibility)
+        assertEquals(
+            "pushtest-loeschen was deleted.",
+            expanded.findViewById<android.widget.TextView>(R.id.push_notification_text).text.toString()
+        )
     }
 
     private fun managementKey(id: Long) = PushCommunicationKey(PushCommunicationKind.CHANNEL_MANAGEMENT, id)

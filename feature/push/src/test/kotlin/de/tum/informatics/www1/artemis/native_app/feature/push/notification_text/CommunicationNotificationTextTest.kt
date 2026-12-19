@@ -143,7 +143,7 @@ class CommunicationNotificationTextTest {
             )
         )
 
-        assertEquals("Test Course/random", title)
+        assertEquals("random (Test Course)", title)
     }
 
     @Test
@@ -157,7 +157,7 @@ class CommunicationNotificationTextTest {
             )
         )
 
-        assertEquals("Test Course/New Announcement", title)
+        assertEquals("New Announcement (Test Course)", title)
     }
 
     @Test
@@ -171,7 +171,7 @@ class CommunicationNotificationTextTest {
             )
         )
 
-        assertEquals("Re: Test Course/random", title)
+        assertEquals("Re: random (Test Course)", title)
     }
 
     @Test
@@ -186,7 +186,7 @@ class CommunicationNotificationTextTest {
             )
         )
 
-        assertEquals("Test Course/random", title)
+        assertEquals("random (Test Course)", title)
     }
 
     @Test
@@ -201,7 +201,7 @@ class CommunicationNotificationTextTest {
             )
         )
 
-        assertEquals("Re: Test Course/random", title)
+        assertEquals("Re: random (Test Course)", title)
     }
 
     @Test

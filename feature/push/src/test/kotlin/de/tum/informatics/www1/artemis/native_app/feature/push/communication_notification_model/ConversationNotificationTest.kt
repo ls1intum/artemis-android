@@ -4,6 +4,9 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import coil3.request.ErrorResult
@@ -11,6 +14,7 @@ import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
+import de.tum.informatics.www1.artemis.native_app.feature.push.R
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
@@ -20,6 +24,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationStatus
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ReplyPostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.BaseCommunicationNotificationReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
 import io.mockk.clearMocks
@@ -38,6 +43,7 @@ import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import kotlin.time.Clock
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -115,7 +121,14 @@ class ConversationNotificationTest {
 
         val style = messagingStyle(posted(stored))
         assertEquals(listOf("first", "second", "mention"), style.messages.map { it.text.toString() })
-        assertEquals("Test Course/random", style.conversationTitle.toString())
+        // The custom views show the conversation, the one line rows of a collapsed group show the sender instead.
+        assertEquals("", style.conversationTitle.toString())
+        assertFalse(style.isGroupConversation)
+        val expanded = expandedView(posted(stored))
+        assertEquals("random (Test Course)", expanded.text(R.id.push_notification_conversation))
+        assertEquals("Other Person", expanded.text(R.id.push_notification_sender))
+        assertEquals("mention", expanded.text(R.id.push_notification_text))
+        assertEquals("mention", collapsedView(posted(stored)).text(R.id.push_notification_text))
         // The notification of a conversation opens the conversation itself.
         assertEquals(-1L, stored.target.postId)
         assertEquals(11L, stored.target.conversationId)
@@ -130,7 +143,7 @@ class ConversationNotificationTest {
         assertEquals(listOf(stored.notificationId), activeNotifications().map { it.id })
         val style = messagingStyle(posted(stored))
         assertEquals(2, style.messages.size)
-        assertEquals("Re: Test Course/random", style.conversationTitle.toString())
+        assertEquals("Re: random (Test Course)", expandedView(posted(stored)).text(R.id.push_notification_conversation))
     }
 
     @Test
@@ -177,6 +190,12 @@ class ConversationNotificationTest {
         val regular = posted(dao.getCommunication(PushCommunicationKind.CONVERSATION, 12))
         assertEquals(3, regular.actions.size)
         assertEquals(1, regular.actions.count { !it.remoteInputs.isNullOrEmpty() })
+
+        // The expanded view offers the same actions itself, because it hides the system actions.
+        assertEquals(View.GONE, expandedView(announcements).visibility(R.id.push_notification_action_reply))
+        assertEquals(View.VISIBLE, expandedView(announcements).visibility(R.id.push_notification_action_mark_as_read))
+        assertEquals(View.VISIBLE, expandedView(announcements).visibility(R.id.push_notification_action_mute))
+        assertEquals(View.VISIBLE, expandedView(regular).visibility(R.id.push_notification_action_reply))
     }
 
     @Test
@@ -229,10 +248,14 @@ class ConversationNotificationTest {
         assertEquals("Markus Paulsen", style.user.name.toString())
         assertEquals("5", style.user.key)
         assertFalse(style.isGroupConversation)
-        assertEquals("Test Course", style.conversationTitle.toString())
         assertEquals("Other Person", style.messages.first().person?.name.toString())
         assertEquals("my answer", style.messages.last().text.toString())
         assertNull(style.messages.last().person)
+        // The custom views keep showing the message of the other person, the own answer does not replace it.
+        val expanded = expandedView(posted(stored))
+        assertEquals("Test Course", expanded.text(R.id.push_notification_conversation))
+        assertEquals("Other Person", expanded.text(R.id.push_notification_sender))
+        assertEquals("text", expanded.text(R.id.push_notification_text))
     }
 
     @Test
@@ -307,6 +330,103 @@ class ConversationNotificationTest {
         assertEquals(emptyList(), activeNotifications())
         assertEquals(emptyList(), dao.getCommunications())
     }
+
+    @Test
+    fun `the actions of the expanded view send the intents of the system actions`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        val stored = dao.getCommunication(conversation.kind, conversation.id)
+        val posted = posted(stored)
+        val expanded = expandedView(posted)
+        val application = shadowOf(context as android.app.Application)
+
+        expanded.findViewById<View>(R.id.push_notification_action_mark_as_read).performClick()
+        assertSameIntent(shadowOf(posted.actions[1].actionIntent).savedIntent, application.broadcastIntents.last())
+
+        expanded.findViewById<View>(R.id.push_notification_action_mute).performClick()
+        assertSameIntent(shadowOf(posted.actions[2].actionIntent).savedIntent, application.broadcastIntents.last())
+
+        // A custom view cannot take text input, its reply opens the conversation like a tap on the notification and
+        // marks the tap, so that the notification is cleared.
+        expanded.findViewById<View>(R.id.push_notification_action_reply).performClick()
+        val opened = assertNotNull(application.nextStartedActivity)
+        assertEquals(shadowOf(posted.contentIntent).savedIntent.data, opened.data)
+        assertEquals(
+            CommunicationNotificationTap.Tap.Communication(conversation, stored.notificationId),
+            CommunicationNotificationTap.consume(opened)
+        )
+    }
+
+    @Test
+    fun `the views show an image also without a profile image of the sender`() = runTest {
+        // The sender has no profile image, the app icon stands in.
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, authorImageUrl = null)
+        )
+        val posted = posted(dao.getCommunication(conversation.kind, conversation.id))
+
+        val image = expandedView(posted).findViewById<android.widget.ImageView>(R.id.push_notification_image)
+        assertNotNull(image.drawable)
+        assertNotNull(collapsedView(posted).findViewById<android.widget.ImageView>(R.id.push_notification_image).drawable)
+    }
+
+    @Test
+    fun `an announcement shows the announcement line and pops up with the collapsed view`() = runTest {
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 61, text = "exam moved")
+        )
+        val posted = posted(dao.getCommunication(conversation.kind, conversation.id))
+
+        assertEquals("New Announcement (Test Course)", expandedView(posted).text(R.id.push_notification_conversation))
+        @Suppress("DEPRECATION")
+        val headsUp = posted.headsUpContentView.apply(context, FrameLayout(context))
+        assertEquals("exam moved", headsUp.text(R.id.push_notification_text))
+        assertEquals("Other Person: exam moved", posted.tickerText.toString())
+    }
+
+    @Test
+    @Config(sdk = [30])
+    fun `before Android 12 the notification is shown without custom views`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "first"))
+        val posted = posted(dao.getCommunication(conversation.kind, conversation.id))
+
+        @Suppress("DEPRECATION")
+        run {
+            assertNull(posted.contentView)
+            assertNull(posted.bigContentView)
+            assertNull(posted.headsUpContentView)
+        }
+        assertEquals(3, posted.actions.size)
+        assertEquals(listOf("first"), messagingStyle(posted).messages.map { it.text.toString() })
+        assertEquals("Other Person: first", posted.tickerText.toString())
+    }
+
+    private fun assertSameIntent(expected: Intent, actual: Intent) {
+        assertEquals(expected.component, actual.component)
+        assertEquals(expected.identifier, actual.identifier)
+        listOf(
+            BaseCommunicationNotificationReceiver.KIND,
+            BaseCommunicationNotificationReceiver.PARENT_ID,
+            BaseCommunicationNotificationReceiver.NOTIFICATION_ID
+        ).forEach { key ->
+            @Suppress("DEPRECATION")
+            assertEquals(expected.extras?.get(key), actual.extras?.get(key), key)
+        }
+    }
+
+    /**
+     * The expanded and collapsed custom views of the notification, as the system shows them.
+     */
+    @Suppress("DEPRECATION")
+    private fun expandedView(notification: Notification): View =
+        notification.bigContentView.apply(context, FrameLayout(context))
+
+    @Suppress("DEPRECATION")
+    private fun collapsedView(notification: Notification): View =
+        notification.contentView.apply(context, FrameLayout(context))
+
+    private fun View.text(viewId: Int): String = findViewById<TextView>(viewId).text.toString()
+
+    private fun View.visibility(viewId: Int): Int = findViewById<View>(viewId).visibility
 
     /**
      * The notifications of the communications, without the summaries of their courses (see NotificationGroupSummaryTest).
