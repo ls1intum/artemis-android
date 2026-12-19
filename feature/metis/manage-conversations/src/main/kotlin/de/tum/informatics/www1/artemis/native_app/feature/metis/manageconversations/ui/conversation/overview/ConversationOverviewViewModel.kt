@@ -37,6 +37,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.n
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.subscribeToConversationUpdates
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.subscribeToPostUpdates
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.MetisViewModel
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.connection.notConnectedBannerVisible
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContext
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContextReporter
 import kotlinx.coroutines.Deferred
@@ -242,11 +243,12 @@ class ConversationOverviewViewModel(
             }
         }.stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, DataState.Loading())
 
-    val isConnected: StateFlow<Boolean> =
+    val isNotConnectedBannerVisible: StateFlow<Boolean> =
         websocketProvider
             .isConnected
+            .notConnectedBannerVisible()
             .flowOn(coroutineContext)
-            .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private val currentPreferences: Flow<ConversationPreferenceService.Preferences> =
         serverConfigurationService
