@@ -34,6 +34,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.res.ResourcesCompat
 import coil.ImageLoader
 import de.tum.informatics.www1.artemis.native_app.core.common.markdown.ArtemisMarkdownTransformer
+import de.tum.informatics.www1.artemis.native_app.core.ui.compose.ImageViewerDialog
 import io.noties.markwon.LinkResolver
 import io.noties.markwon.Markwon
 
@@ -92,11 +93,18 @@ fun MarkdownText(
     }
 
     val markdownTransformer = LocalMarkdownTransformer.current
+    val imagePreviewsEnabled = LocalMarkdownImagePreviewsEnabled.current
+    var previewedImage by remember { mutableStateOf<MarkdownImageClickSpan?>(null) }
 
-    val parsedMarkdown by remember(markdown, markdownTransformer, markdownRender) {
+    val parsedMarkdown by remember(markdown, markdownTransformer, markdownRender, imagePreviewsEnabled) {
         derivedStateOf {
             val transformedMarkdown = markdownTransformer.transformMarkdown(markdown)
-            markdownRender.toMarkdown(transformedMarkdown)
+            val rendered = markdownRender.toMarkdown(transformedMarkdown)
+            if (imagePreviewsEnabled) {
+                addImageClickSpans(rendered) { image -> previewedImage = image }
+            } else {
+                rendered
+            }
         }
     }
 
@@ -148,6 +156,15 @@ fun MarkdownText(
         onReset = {},
         onRelease = {}
     )
+
+    val image = previewedImage
+    if (imagePreviewsEnabled && image != null) {
+        ImageViewerDialog(
+            url = image.url,
+            description = image.description.ifBlank { null },
+            onDismissRequest = { previewedImage = null }
+        )
+    }
 }
 
 private fun createTextView(
