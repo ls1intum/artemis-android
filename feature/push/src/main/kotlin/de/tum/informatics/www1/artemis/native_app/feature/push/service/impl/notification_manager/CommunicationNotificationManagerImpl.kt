@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -42,6 +43,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ActiveNotificationsProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationText
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationViews
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.notificationChannel
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.priorityClassOfChannel
@@ -302,7 +304,17 @@ internal class CommunicationNotificationManagerImpl(
         messages: List<CommunicationMessageEntity>,
         silent: Boolean = false
     ) {
-        val style = buildMessagingStyle(communication, messages)
+        val userId = accountDataService.getCachedAccountData()?.id?.toString()
+        // The views show the latest message of someone else, an own reply does not replace it.
+        val shownMessage = messages.lastOrNull { it.authorId != userId } ?: messages.lastOrNull()
+        val images = loadSenderImages(messages.takeLast(MAX_SHOWN_MESSAGES) + listOfNotNull(shownMessage), userId)
+        val style = buildMessagingStyle(communication, messages, images)
+        val shown = shownMessage?.let { message ->
+            ShownMessage(
+                message = message,
+                image = images[message.authorId] ?: CommunicationNotificationViews.badgedImage(context, null)
+            )
+        }
 
         mutex.withLock {
             val current = readCommunication(communication.key)
@@ -311,7 +323,7 @@ internal class CommunicationNotificationManagerImpl(
                     current.second.lastOrNull()?.id == messages.lastOrNull()?.id
             if (isUnchanged) {
                 val latest = current.first
-                val notification = buildCommunicationNotification(latest, style, silent, priorityClassLocked(latest))
+                val notification = buildCommunicationNotification(latest, style, silent, priorityClassLocked(latest), shown)
                 popNotification(context, notification, communication.notificationId)
                 val courseId = communication.target.courseId
                 if (courseId > 0L) {
@@ -321,25 +333,72 @@ internal class CommunicationNotificationManagerImpl(
         }
     }
 
+    /**
+     * The message the custom views show, with its sender's image.
+     */
+    private class ShownMessage(val message: CommunicationMessageEntity, val image: Bitmap)
+
     private fun buildCommunicationNotification(
         communication: PushCommunicationEntity,
         style: NotificationCompat.MessagingStyle,
         silent: Boolean,
-        priorityClass: NotificationPriorityClass
+        priorityClass: NotificationPriorityClass,
+        shown: ShownMessage?
     ): Notification {
+        val contentIntent = NotificationTargetManager.getMetisContentIntent(
+            context = context,
+            notificationTarget = communication.target
+        ) {
+            CommunicationNotificationTap.putCommunication(this, communication.key, communication.notificationId)
+        }
+
+        // There is nothing to reply to, mark as read or mute when being added to or removed from a conversation.
+        val hasActions = !ChannelManagementNotificationKey.isChannelManagement(communication.notificationType)
+        // Announcements cannot be answered with a new top-level message, see PushCommunicationEntity.supportsReply.
+        val replyAction = if (hasActions && communication.supportsReply) {
+            buildDirectReplyAction(
+                context = context,
+                communication = communication,
+                notificationId = communication.notificationId
+            )
+        } else null
+        val markAsReadAction = if (hasActions) buildMarkAsReadAction(context = context, communication = communication) else null
+        val muteAction = if (hasActions) buildMuteAction(context = context, communication = communication) else null
+
         return NotificationCompat.Builder(context, priorityClass.notificationChannel.id)
             .setStyle(style)
+            .apply {
+                // Android 12 decorates custom views with the header and the colours of a notification, older versions
+                // show them undecorated. There the messaging style is shown without custom views.
+                if (shown != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val content = CommunicationNotificationViews.Content(
+                        sender = shown.message.authorName,
+                        date = shown.message.date,
+                        conversation = CommunicationNotificationText.conversationTitle(context, communication),
+                        text = getChannelManagementText(communication)
+                            ?: CommunicationNotificationText.toPlainText(shown.message.text, markwon),
+                        image = shown.image,
+                        // A custom view cannot take text input, its reply opens the conversation instead.
+                        reply = if (replyAction != null) contentIntent else null,
+                        markAsRead = markAsReadAction?.actionIntent,
+                        mute = muteAction?.actionIntent
+                    )
+                    val collapsed = CommunicationNotificationViews.collapsed(context, content)
+                    setCustomContentView(collapsed)
+                    setCustomHeadsUpContentView(collapsed)
+                    setCustomBigContentView(CommunicationNotificationViews.expanded(context, content))
+                }
+                // Read by accessibility services when the notification arrives.
+                if (shown != null) {
+                    val text = getChannelManagementText(communication)
+                        ?: CommunicationNotificationText.toPlainText(shown.message.text, markwon)
+                    setTicker("${shown.message.authorName}: $text")
+                }
+            }
             .setSmallIcon(R.drawable.push_notification_icon)
             .setAutoCancel(true)
             .setSilent(silent)
-            .setContentIntent(
-                NotificationTargetManager.getMetisContentIntent(
-                    context = context,
-                    notificationTarget = communication.target
-                ) {
-                    CommunicationNotificationTap.putCommunication(this, communication.key, communication.notificationId)
-                }
-            )
+            .setContentIntent(contentIntent)
             .apply {
                 val courseId = communication.target.courseId
                 if (courseId > 0L) setGroup(CommunicationNotificationSummary.groupKey(courseId))
@@ -351,31 +410,10 @@ internal class CommunicationNotificationManagerImpl(
                 )
             )
             .apply {
-                // There is nothing to reply to, mark as read or mute when being added to or removed from a conversation.
-                if (!ChannelManagementNotificationKey.isChannelManagement(communication.notificationType)) {
-                    // Announcements cannot be answered with a new top-level message, see PushCommunicationEntity.supportsReply.
-                    if (communication.supportsReply) {
-                        addAction(
-                            buildDirectReplyAction(
-                                context = context,
-                                communication = communication,
-                                notificationId = communication.notificationId
-                            )
-                        )
-                    }
-                    addAction(
-                        buildMarkAsReadAction(
-                            context = context,
-                            communication = communication,
-                        )
-                    )
-                    addAction(
-                        buildMuteAction(
-                            context = context,
-                            communication = communication,
-                        )
-                    )
-                }
+                // The system actions stay for watches and cars, which show them instead of the custom views.
+                replyAction?.let(::addAction)
+                markAsReadAction?.let(::addAction)
+                muteAction?.let(::addAction)
             }
             .build()
     }
@@ -489,7 +527,8 @@ internal class CommunicationNotificationManagerImpl(
 
     private fun buildMessagingStyle(
         communication: PushCommunicationEntity,
-        messages: List<CommunicationMessageEntity>
+        messages: List<CommunicationMessageEntity>,
+        images: Map<String, Bitmap>
     ): NotificationCompat.MessagingStyle = runBlocking {
         // The user of the style is the user of the app, messages they sent themselves are shown as theirs.
         val account = accountDataService.getCachedAccountData()
@@ -508,11 +547,9 @@ internal class CommunicationNotificationManagerImpl(
             val sender: Person? = if (userId != null && message.authorId == userId) {
                 null
             } else {
-                val icon = withContext(Dispatchers.IO) {
-                    getMessageIcon(message)
-                }
                 Person.Builder()
-                    .setIcon(icon)
+                    // The same image as in the custom views, the one line rows of a collapsed group show it.
+                    .setIcon(images[message.authorId]?.let(IconCompat::createWithBitmap))
                     .setName(message.authorName)
                     .build()
             }
@@ -527,14 +564,29 @@ internal class CommunicationNotificationManagerImpl(
             )
         }
 
-        style.isGroupConversation = when (communication.conversationType) {
-            CommunicationNotificationConversationType.ONE_TO_ONE_CHAT -> false
-            else -> true
-        }
-
-        style.conversationTitle = CommunicationNotificationText.conversationTitle(context, communication)
+        // The custom views show the conversation. Without a title and as a one to one style, the one line rows of a
+        // collapsed group show the sender's name and the message, without a conversation title in front of them.
+        style.isGroupConversation = false
+        style.conversationTitle = ""
 
         return@runBlocking style
+    }
+
+    /**
+     * The badged image of each sender of [messages] except the user, loaded once per sender.
+     */
+    private suspend fun loadSenderImages(
+        messages: List<CommunicationMessageEntity>,
+        userId: String?
+    ): Map<String, Bitmap> = withContext(Dispatchers.IO) {
+        // The latest message of a sender has their current image.
+        messages
+            .filter { message -> message.authorId != userId }
+            .asReversed()
+            .distinctBy { message -> message.authorId }
+            .associate { message ->
+                message.authorId to CommunicationNotificationViews.badgedImage(context, getMessageIcon(message))
+            }
     }
 
     /**
