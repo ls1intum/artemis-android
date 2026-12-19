@@ -127,7 +127,8 @@ interface PushCommunicationDao {
                 authorId = content.authorId,
                 authorName = content.authorName,
                 authorImageUrl = content.authorImageUrl,
-                date = courseNotificationDTO.creationDate
+                date = courseNotificationDTO.creationDate,
+                postId = key.messageIdOf(courseNotificationDTO)
             )
         } catch (e: Exception) {
             Log.e(TAG, "Error while parsing artemis communication notification", e)

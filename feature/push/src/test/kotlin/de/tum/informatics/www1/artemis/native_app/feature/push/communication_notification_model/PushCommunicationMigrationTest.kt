@@ -44,7 +44,7 @@ import kotlin.test.assertNull
         CommunicationMessageEntity::class
     ],
     exportSchema = false,
-    version = 17,
+    version = 18,
 )
 @TypeConverters(RoomTypeConverters::class)
 abstract class MigrationTestAppDatabase : RoomDatabase() {
@@ -80,7 +80,7 @@ class PushCommunicationMigrationTest {
         listOf(7, 8).forEach { notificationId -> notificationManager.notify(notificationId, trayNotification()) }
 
         val database = Room.databaseBuilder(context, MigrationTestAppDatabase::class.java, databaseName)
-            .addMigrations(PushCommunicationMigration.migration16To17(context))
+            .addMigrations(PushCommunicationMigration.migration16To17(context), PushCommunicationMigration.migration17To18)
             .allowMainThreadQueries()
             .build()
 
@@ -105,6 +105,50 @@ class PushCommunicationMigrationTest {
         assertNull(dao.findCommunication(conversation.kind, conversation.id))
         assertEquals(0, dao.getCommunicationMessages(conversation.kind, conversation.id).size)
         assertEquals(1, dao.getCommunicationMessages(thread.kind, thread.id).size)
+
+        database.close()
+    }
+
+    @Test
+    fun `migration from 17 keeps the stored notifications without a post id`() = runTest {
+        createVersion16Database()
+        // Upgraded to the exact push tables of version 17, with one stored notification.
+        val helper = androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory().create(
+            androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(databaseName)
+                .callback(object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(17) {
+                    override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) = Unit
+                    override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                        PushCommunicationMigration.resetPushTables(db)
+                    }
+                })
+                .build()
+        )
+        helper.writableDatabase.apply {
+            execSQL(
+                "INSERT INTO push_communication (kind, parent_id, notification_id, notification_type, course_title, container_title, target, chat_type) " +
+                        "VALUES ('CONVERSATION', 11, 7, 'NEW_POST_NOTIFICATION', 'Test Course', 'random', '{}', 'channel')"
+            )
+            execSQL(
+                "INSERT INTO push_communication_message (communication_kind, communication_parent_id, text, author_id, author_name, author_image_url, date) " +
+                        "VALUES ('CONVERSATION', 11, 'text', '6', 'Other Person', NULL, 0)"
+            )
+        }
+        helper.close()
+
+        val database = Room.databaseBuilder(context, MigrationTestAppDatabase::class.java, databaseName)
+            .addMigrations(PushCommunicationMigration.migration16To17(context), PushCommunicationMigration.migration17To18)
+            .allowMainThreadQueries()
+            .build()
+
+        val dao = database.pushCommunicationDao()
+        assertEquals(7, dao.findCommunication(PushCommunicationKind.CONVERSATION, 11)?.notificationId)
+        val message = dao.getCommunicationMessages(PushCommunicationKind.CONVERSATION, 11).single()
+        assertEquals("text", message.text)
+        assertNull(message.postId)
+        metisTables.forEach { (table, rows) ->
+            assertEquals(rows, count(database.openHelper.writableDatabase, table), table)
+        }
 
         database.close()
     }

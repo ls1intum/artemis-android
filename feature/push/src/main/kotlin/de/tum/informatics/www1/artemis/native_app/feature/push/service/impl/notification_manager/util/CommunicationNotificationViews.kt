@@ -39,7 +39,8 @@ internal object CommunicationNotificationViews {
         val image: Bitmap,
         val reply: PendingIntent?,
         val markAsRead: PendingIntent?,
-        val mute: PendingIntent?
+        val mute: PendingIntent?,
+        val save: PendingIntent?
     )
 
     fun collapsed(context: Context, content: Content): RemoteViews {
@@ -62,7 +63,8 @@ internal object CommunicationNotificationViews {
         bindAction(views, R.id.push_notification_action_reply, content.reply)
         bindAction(views, R.id.push_notification_action_mark_as_read, content.markAsRead)
         bindAction(views, R.id.push_notification_action_mute, content.mute)
-        val hasActions = content.reply != null || content.markAsRead != null || content.mute != null
+        bindAction(views, R.id.push_notification_action_save, content.save)
+        val hasActions = listOfNotNull(content.reply, content.markAsRead, content.mute, content.save).isNotEmpty()
         views.setViewVisibility(R.id.push_notification_actions, if (hasActions) View.VISIBLE else View.GONE)
         return views
     }

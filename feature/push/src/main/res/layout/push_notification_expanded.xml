@@ -90,10 +90,19 @@
             style="@style/PushNotificationActionButton"
             android:text="@string/push_notification_action_reply" />
 
+        <!-- The longest label gives way when the four actions do not fit, e.g. with a large font, so that none is
+             pushed out of the row. -->
         <Button
             android:id="@+id/push_notification_action_mark_as_read"
             style="@style/PushNotificationActionButton"
+            android:layout_width="0dp"
+            android:layout_weight="1"
             android:text="@string/push_notification_action_mark_as_read" />
+
+        <Button
+            android:id="@+id/push_notification_action_save"
+            style="@style/PushNotificationActionButton"
+            android:text="@string/push_notification_action_save" />
 
         <Button
             android:id="@+id/push_notification_action_mute"

@@ -16,7 +16,10 @@ internal class DatabaseProvider(context: Context) : BaseDatabaseProvider {
                 AppDatabase::class.java,
                 "artemis_db"
             )
-            .addMigrations(PushCommunicationMigration.migration16To17(context))
+            .addMigrations(
+                PushCommunicationMigration.migration16To17(context),
+                PushCommunicationMigration.migration17To18
+            )
             .fallbackToDestructiveMigration()
             .build()
 }

@@ -27,6 +27,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.BaseCommunicationNotificationReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.save.SaveMessageReceiver
 import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -121,6 +122,8 @@ class ConversationNotificationTest {
 
         val style = messagingStyle(posted(stored))
         assertEquals(listOf("first", "second", "mention"), style.messages.map { it.text.toString() })
+        // The messages of a conversation are its top-level posts.
+        assertEquals(listOf(51L, 52L, 53L), dao.getCommunicationMessages(conversation.kind, conversation.id).map { it.postId })
         // The custom views show the conversation, the one line rows of a collapsed group show the sender instead.
         assertEquals("", style.conversationTitle.toString())
         assertFalse(style.isGroupConversation)
@@ -143,6 +146,8 @@ class ConversationNotificationTest {
         assertEquals(listOf(stored.notificationId), activeNotifications().map { it.id })
         val style = messagingStyle(posted(stored))
         assertEquals(2, style.messages.size)
+        // The messages of a thread are its replies, not the root post.
+        assertEquals(listOf(17L, 18L), dao.getCommunicationMessages(thread.kind, thread.id).map { it.postId })
         assertEquals("Re: random (Test Course)", expandedView(posted(stored)).text(R.id.push_notification_conversation))
     }
 
@@ -157,7 +162,7 @@ class ConversationNotificationTest {
 
         val conversationIntents = actionIntents(posted(conversation51))
         val threadIntents = actionIntents(posted(thread51))
-        assertEquals(4, conversationIntents.size)
+        assertEquals(5, conversationIntents.size)
         conversationIntents.zip(threadIntents).forEach { (conversationIntent, threadIntent) ->
             assertFalse(conversationIntent.filterEquals(threadIntent))
             assertEquals(PushCommunicationKind.CONVERSATION.name, conversationIntent.getStringExtra(BaseCommunicationNotificationReceiver.KIND))
@@ -183,18 +188,19 @@ class ConversationNotificationTest {
         manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 62, channelId = 11))
 
         val announcements = posted(dao.getCommunication(PushCommunicationKind.CONVERSATION, 11))
-        assertEquals(2, announcements.actions.size)
+        assertEquals(3, announcements.actions.size)
         assertTrue(announcements.actions.none { !it.remoteInputs.isNullOrEmpty() })
 
         // A regular conversation keeps the reply action, a thread answers the announcement in its thread.
         val regular = posted(dao.getCommunication(PushCommunicationKind.CONVERSATION, 12))
-        assertEquals(3, regular.actions.size)
+        assertEquals(4, regular.actions.size)
         assertEquals(1, regular.actions.count { !it.remoteInputs.isNullOrEmpty() })
 
         // The expanded view offers the same actions itself, because it hides the system actions.
         assertEquals(View.GONE, expandedView(announcements).visibility(R.id.push_notification_action_reply))
         assertEquals(View.VISIBLE, expandedView(announcements).visibility(R.id.push_notification_action_mark_as_read))
         assertEquals(View.VISIBLE, expandedView(announcements).visibility(R.id.push_notification_action_mute))
+        assertEquals(View.VISIBLE, expandedView(announcements).visibility(R.id.push_notification_action_save))
         assertEquals(View.VISIBLE, expandedView(regular).visibility(R.id.push_notification_action_reply))
     }
 
@@ -256,6 +262,9 @@ class ConversationNotificationTest {
         assertEquals("Test Course", expanded.text(R.id.push_notification_conversation))
         assertEquals("Other Person", expanded.text(R.id.push_notification_sender))
         assertEquals("text", expanded.text(R.id.push_notification_text))
+        // The own answer has no post id yet, save keeps saving the message that is shown.
+        assertNull(dao.getCommunicationMessages(conversation.kind, conversation.id).last().postId)
+        assertEquals(51L, saveIntent(posted(stored)).getLongExtra(SaveMessageReceiver.POST_ID, 0))
     }
 
     @Test
@@ -343,7 +352,12 @@ class ConversationNotificationTest {
         assertSameIntent(shadowOf(posted.actions[1].actionIntent).savedIntent, application.broadcastIntents.last())
 
         expanded.findViewById<View>(R.id.push_notification_action_mute).performClick()
-        assertSameIntent(shadowOf(posted.actions[2].actionIntent).savedIntent, application.broadcastIntents.last())
+        assertSameIntent(shadowOf(posted.actions[3].actionIntent).savedIntent, application.broadcastIntents.last())
+
+        expanded.findViewById<View>(R.id.push_notification_action_save).performClick()
+        val saved = application.broadcastIntents.last()
+        assertSameIntent(saveIntent(posted), saved)
+        assertEquals(51L, saved.getLongExtra(SaveMessageReceiver.POST_ID, 0))
 
         // A custom view cannot take text input, its reply opens the conversation like a tap on the notification and
         // marks the tap, so that the notification is cleared.
@@ -395,7 +409,16 @@ class ConversationNotificationTest {
             assertNull(posted.bigContentView)
             assertNull(posted.headsUpContentView)
         }
-        assertEquals(3, posted.actions.size)
+        // Android 11 shows only the first three actions, so saving comes before muting, which the app also offers.
+        assertEquals(
+            listOf(
+                R.string.push_notification_action_reply,
+                R.string.push_notification_action_mark_as_read,
+                R.string.push_notification_action_save,
+                R.string.push_notification_action_mute
+            ).map(context::getString),
+            posted.actions.map { it.title.toString() }
+        )
         assertEquals(listOf("first"), messagingStyle(posted).messages.map { it.text.toString() })
         assertEquals("Other Person: first", posted.tickerText.toString())
     }
@@ -440,8 +463,38 @@ class ConversationNotificationTest {
     private fun messagingStyle(notification: Notification): NotificationCompat.MessagingStyle =
         assertNotNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification))
 
+    @Test
+    fun `a message stored without a post id offers no save action`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        val stored = dao.getCommunication(conversation.kind, conversation.id)
+        // The message as stored by the app before version 18 of the app database.
+        dao.deleteCommunication(conversation.kind, conversation.id)
+        dao.insertPushCommunication(stored)
+        dao.insertCommunicationMessage(
+            CommunicationMessageEntity(
+                communicationKind = conversation.kind,
+                communicationParentId = conversation.id,
+                text = "old",
+                authorId = "6",
+                authorName = "Other Person",
+                authorImageUrl = null,
+                date = Clock.System.now()
+            )
+        )
+        manager.addSelfMessage(conversation, stored.notificationId, "5", "Markus Paulsen", null, "my answer", Clock.System.now())
+
+        val posted = posted(stored)
+        assertEquals(3, posted.actions.size)
+        assertEquals(View.GONE, expandedView(posted).visibility(R.id.push_notification_action_save))
+    }
+
+    private fun saveIntent(notification: Notification): Intent =
+        notification.actions
+            .map { shadowOf(it.actionIntent).savedIntent }
+            .single { it.component?.className == SaveMessageReceiver::class.java.name }
+
     /**
-     * The intents of the reply, mark as read and mute actions and of the delete intent.
+     * The intents of the reply, mark as read, save and mute actions and of the delete intent.
      */
     private fun actionIntents(notification: Notification): List<Intent> =
         (notification.actions.map { it.actionIntent } + notification.deleteIntent)

@@ -13,14 +13,21 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkContinuation
 import androidx.work.WorkManager
 import androidx.work.WorkRequest
+import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContext
+import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextImpl
+import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.CreatePostConfigurationBlock
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.saved_posts.service.SavedPostService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.CreatePostService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work.BaseCreatePostWorker
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.SavedPostPostingType
 import de.tum.informatics.www1.artemis.native_app.feature.push.PushCommunicationDatabaseProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.BaseCommunicationNotificationReceiver
@@ -30,6 +37,8 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mute.MuteConversationReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.ReplyReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.UpdateReplyNotificationWorker
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.save.SaveMessageReceiver
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.save.SaveMessageWorker
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -37,6 +46,7 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -51,6 +61,7 @@ import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import kotlin.test.assertEquals
+import kotlin.time.Clock
 
 /**
  * The actions of a notification address the notification by its key and its notification id.
@@ -239,6 +250,103 @@ class NotificationActionTest {
         val legacy = worker(postWorkInput(), failingAccountDataService).doWork()
         assertEquals(androidx.work.ListenableWorker.Result.success(), legacy)
         coVerify(exactly = 1) { manager.addSelfMessage(any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `save enqueues the save of a message of the notification and removes the notification`() = runTest {
+        initializeWorkManager()
+        store(conversation, notificationId = 7, postId = -1)
+        storeMessage(conversation, postId = 61)
+        store(thread, notificationId = 8, postId = 51)
+        storeMessage(thread, postId = 17)
+
+        SaveMessageReceiver().handle(context, saveIntent(conversation, notificationId = 7, postId = 61))
+        SaveMessageReceiver().handle(context, saveIntent(thread, notificationId = 8, postId = 17))
+
+        // A message of a conversation is a post, a message of a thread is an answer.
+        assertEquals(1, uniqueWork("save:POST:61").size)
+        assertEquals(1, uniqueWork("save:ANSWER:17").size)
+        coVerify { manager.deleteCommunication(conversation, 7) }
+        coVerify { manager.deleteCommunication(thread, 8) }
+    }
+
+    @Test
+    fun `save does nothing for a post that is not a message of the notification`() = runTest {
+        initializeWorkManager()
+        store(conversation, notificationId = 7, postId = -1)
+        storeMessage(conversation, postId = 61)
+
+        SaveMessageReceiver().handle(context, saveIntent(conversation, notificationId = 7, postId = 62))
+        SaveMessageReceiver().handle(context, actionIntent(conversation, notificationId = 7))
+
+        assertEquals(0, uniqueWork("save:POST:62").size)
+        coVerify(exactly = 0) { manager.deleteCommunication(any(), any()) }
+    }
+
+    @Test
+    fun `the save worker saves the post and retries a failed save a few times`() = runTest {
+        val savedPostService: SavedPostService = mockk()
+        coEvery { savedPostService.savePost(61L, SavedPostPostingType.POST, any(), any()) } returns NetworkResponse.Response(Unit)
+        coEvery { savedPostService.savePost(62L, SavedPostPostingType.ANSWER, any(), any()) } returns
+                NetworkResponse.Failure(IllegalStateException("offline"))
+
+        assertEquals(ListenableWorker.Result.success(), saveWorker(savedPostService, 61, "POST", attempt = 0).doWork())
+        assertEquals(ListenableWorker.Result.retry(), saveWorker(savedPostService, 62, "ANSWER", attempt = 0).doWork())
+        assertEquals(
+            ListenableWorker.Result.failure(),
+            saveWorker(savedPostService, 62, "ANSWER", attempt = SaveMessageWorker.MAX_ATTEMPTS - 1).doWork()
+        )
+        // Work without a valid post is dropped without a request.
+        assertEquals(ListenableWorker.Result.failure(), saveWorker(savedPostService, -1, "POST", attempt = 0).doWork())
+        assertEquals(ListenableWorker.Result.failure(), saveWorker(savedPostService, 61, "UNKNOWN", attempt = 0).doWork())
+        coVerify(exactly = 1) { savedPostService.savePost(61L, any(), any(), any()) }
+    }
+
+    private fun initializeWorkManager() {
+        try {
+            WorkManager.initialize(context, Configuration.Builder().build())
+        } catch (_: IllegalStateException) {
+            // Already initialized by an earlier test in this process.
+        }
+    }
+
+    private fun uniqueWork(name: String) = WorkManager.getInstance(context).getWorkInfosForUniqueWork(name).get()
+
+    private fun saveIntent(key: PushCommunicationKey, notificationId: Int, postId: Long) =
+        actionIntent(key, notificationId).putExtra(SaveMessageReceiver.POST_ID, postId)
+
+    private fun storeMessage(key: PushCommunicationKey, postId: Long) = runBlocking {
+        dao.insertCommunicationMessage(
+            CommunicationMessageEntity(
+                communicationKind = key.kind,
+                communicationParentId = key.id,
+                text = "text",
+                authorId = "6",
+                authorName = "Other Person",
+                authorImageUrl = null,
+                date = Clock.System.now(),
+                postId = postId
+            )
+        )
+    }
+
+    private fun saveWorker(
+        savedPostService: SavedPostService,
+        postId: Long,
+        postingType: String,
+        attempt: Int
+    ): SaveMessageWorker {
+        val parameters: WorkerParameters = mockk(relaxed = true) {
+            every { inputData } returns workDataOf(
+                SaveMessageWorker.KEY_POST_ID to postId,
+                SaveMessageWorker.KEY_POSTING_TYPE to postingType
+            )
+            every { runAttemptCount } returns attempt
+        }
+        val artemisContextProvider: ArtemisContextProvider = mockk {
+            every { stateFlow } returns MutableStateFlow<ArtemisContext>(ArtemisContextImpl.Empty)
+        }
+        return SaveMessageWorker(context, parameters, artemisContextProvider, savedPostService)
     }
 
     private fun store(

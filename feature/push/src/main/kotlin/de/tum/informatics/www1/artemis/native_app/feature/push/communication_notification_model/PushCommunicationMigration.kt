@@ -27,6 +27,16 @@ object PushCommunicationMigration {
     }
 
     /**
+     * Version 18 of the app database stores the post or reply of each message, so that a notification can save it.
+     * Messages stored before keep no post and their notification offers no save action.
+     */
+    val migration17To18: Migration = object : Migration(17, 18) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `push_communication_message` ADD COLUMN `post_id` INTEGER")
+        }
+    }
+
+    /**
      * @return the ids of the Android notifications that belonged to the removed rows.
      */
     internal fun resetPushTables(db: SupportSQLiteDatabase): List<Int> {
@@ -41,7 +51,8 @@ object PushCommunicationMigration {
         db.execSQL("DROP TABLE IF EXISTS `push_communication_message`")
         db.execSQL("DROP TABLE IF EXISTS `push_communication`")
 
-        // Identical to the schema that Room generates for PushCommunicationEntity and CommunicationMessageEntity.
+        // Identical to the schema that Room generated for PushCommunicationEntity and CommunicationMessageEntity in
+        // version 17, migration17To18 adds the post id afterwards.
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS `push_communication` (`kind` TEXT NOT NULL, `parent_id` INTEGER NOT NULL, " +
                     "`notification_id` INTEGER NOT NULL, `notification_type` TEXT NOT NULL, `course_title` TEXT NOT NULL, " +

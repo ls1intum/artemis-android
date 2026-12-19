@@ -375,7 +375,7 @@ class NotificationChannelSelectionTest {
         assertEquals(Notification.GROUP_ALERT_SUMMARY, posted(stored()).groupAlertBehavior)
         // An announcement cannot be answered with a new top-level message, it can still be marked as read and muted.
         assertFalse(stored().supportsReply)
-        assertEquals(2, posted(stored()).actions.size)
+        assertEquals(3, posted(stored()).actions.size)
         assertTrue(posted(stored()).actions.none { action -> !action.remoteInputs.isNullOrEmpty() })
 
         // A later silent update keeps the higher class.
@@ -411,7 +411,7 @@ class NotificationChannelSelectionTest {
             assertEquals(announcement, shown.channelId)
             // The mention is still the one post that alerts, now in the announcement channel and without a reply.
             assertEquals(Notification.GROUP_ALERT_ALL, shown.groupAlertBehavior)
-            assertEquals(2, shown.actions.size)
+            assertEquals(3, shown.actions.size)
             assertTrue(shown.actions.none { action -> !action.remoteInputs.isNullOrEmpty() })
         } finally {
             releaseAndJoin(listOf(release), listOf(pop))

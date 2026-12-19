@@ -42,5 +42,11 @@ data class CommunicationMessageEntity(
     @ColumnInfo(name = "author_image_url")
     val authorImageUrl: String?,
     @ColumnInfo(name = "date")
-    val date: Instant
+    val date: Instant,
+    /**
+     * The post or reply this message is, see [PushCommunicationKey.messageIdOf]. Null for messages written in the app,
+     * for channel events and for messages stored before version 18 of the app database.
+     */
+    @ColumnInfo(name = "post_id")
+    val postId: Long? = null
 )

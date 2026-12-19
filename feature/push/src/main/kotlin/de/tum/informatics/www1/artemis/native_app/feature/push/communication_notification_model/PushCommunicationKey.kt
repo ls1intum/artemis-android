@@ -28,6 +28,19 @@ data class PushCommunicationKey(
     val kind: PushCommunicationKind,
     val id: Long
 ) {
+
+    /**
+     * The id that tells the messages of a communication apart: the post in a conversation, the reply in a thread.
+     */
+    fun messageIdOf(courseNotificationDTO: CourseNotificationDTO): Long? {
+        val parameters = courseNotificationDTO.parameters
+        return when (kind) {
+            PushCommunicationKind.CONVERSATION -> parameters.postId
+            PushCommunicationKind.THREAD -> parameters.replyId?.takeIf { it > 0L }
+            PushCommunicationKind.CHANNEL_MANAGEMENT -> null
+        }
+    }
+
     companion object {
 
         /**

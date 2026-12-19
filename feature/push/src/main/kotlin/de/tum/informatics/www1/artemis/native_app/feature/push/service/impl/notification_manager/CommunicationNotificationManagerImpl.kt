@@ -40,6 +40,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mark_as_read.MarkAsReadReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mute.MuteConversationReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.ReplyReceiver
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.save.SaveMessageReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ActiveNotificationsProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationText
@@ -101,9 +102,8 @@ internal class CommunicationNotificationManagerImpl(
 
     /**
      * The ids of the posts and replies stored as messages of each communication, guarded by [mutex]. The server can
-     * send two pushes for one post, e.g. an announcement that mentions the user. Kept in memory because the stored
-     * messages have no post id and the schema stays unchanged, so after a restart of the process between the two
-     * pushes the second one adds the message again.
+     * send two pushes for one post, e.g. an announcement that mentions the user. Kept in memory, so after a restart of
+     * the process between the two pushes the second one adds the message again.
      */
     private val storedMessageIds = mutableMapOf<PushCommunicationKey, MutableSet<Long>>()
 
@@ -118,7 +118,7 @@ internal class CommunicationNotificationManagerImpl(
         val courseNotificationDTO = artemisNotification.courseNotificationDTO
         val pop = mutex.withLock {
             val key = PushCommunicationKey.from(courseNotificationDTO)
-            val messageId = key?.let { messageIdOf(it, courseNotificationDTO) }
+            val messageId = key?.messageIdOf(courseNotificationDTO)
             if (key != null && messageId != null && messageId in storedMessageIds[key].orEmpty()) {
                 return@withLock raisePriorityClassLocked(key, courseNotificationDTO)
             }
@@ -201,18 +201,6 @@ internal class CommunicationNotificationManagerImpl(
             )
         }
         return isRevealedAnnouncement
-    }
-
-    /**
-     * The id that tells the messages of a communication apart: the post in a conversation, the reply in a thread.
-     */
-    private fun messageIdOf(key: PushCommunicationKey, courseNotificationDTO: CourseNotificationDTO): Long? {
-        val parameters = courseNotificationDTO.parameters
-        return when (key.kind) {
-            PushCommunicationKind.CONVERSATION -> parameters.postId
-            PushCommunicationKind.THREAD -> parameters.replyId?.takeIf { it > 0L }
-            PushCommunicationKind.CHANNEL_MANAGEMENT -> null
-        }
     }
 
     /**
@@ -364,6 +352,11 @@ internal class CommunicationNotificationManagerImpl(
         } else null
         val markAsReadAction = if (hasActions) buildMarkAsReadAction(context = context, communication = communication) else null
         val muteAction = if (hasActions) buildMuteAction(context = context, communication = communication) else null
+        // Messages stored before the post id was stored, and messages written in the app, cannot be saved.
+        val savedPostId = shown?.message?.postId
+        val saveAction = if (hasActions && savedPostId != null) {
+            buildSaveAction(context = context, communication = communication, postId = savedPostId)
+        } else null
 
         return NotificationCompat.Builder(context, priorityClass.notificationChannel.id)
             .setStyle(style)
@@ -381,7 +374,8 @@ internal class CommunicationNotificationManagerImpl(
                         // A custom view cannot take text input, its reply opens the conversation instead.
                         reply = if (replyAction != null) contentIntent else null,
                         markAsRead = markAsReadAction?.actionIntent,
-                        mute = muteAction?.actionIntent
+                        mute = muteAction?.actionIntent,
+                        save = saveAction?.actionIntent
                     )
                     val collapsed = CommunicationNotificationViews.collapsed(context, content)
                     setCustomContentView(collapsed)
@@ -410,9 +404,11 @@ internal class CommunicationNotificationManagerImpl(
                 )
             )
             .apply {
-                // The system actions stay for watches and cars, which show them instead of the custom views.
+                // The system actions stay for watches and cars, which show them instead of the custom views. The order
+                // follows iOS. Android 11 shows only the first three, so muting, which the app also offers, gives way.
                 replyAction?.let(::addAction)
                 markAsReadAction?.let(::addAction)
+                saveAction?.let(::addAction)
                 muteAction?.let(::addAction)
             }
             .build()
@@ -710,6 +706,35 @@ internal class CommunicationNotificationManagerImpl(
             pendingIntent
         )
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MUTE)
+            .build()
+    }
+
+    /**
+     * Saves the message that the notification shows. The post id is part of the identifier, so that the action of an
+     * updated notification saves the message it shows.
+     */
+    private fun buildSaveAction(
+        context: Context,
+        communication: PushCommunicationEntity,
+        postId: Long
+    ): NotificationCompat.Action {
+        val resultIntent = buildIntentFor<SaveMessageReceiver>(communication)
+            .putExtra(SaveMessageReceiver.POST_ID, postId)
+            .setIdentifier("${communication.kind.name}:${communication.parentId}:${communication.notificationId}:$postId")
+        val pendingIntent: PendingIntent =
+            PendingIntent.getBroadcast(
+                context,
+                communication.parentId.asRequestCode(),
+                resultIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+        return NotificationCompat.Action.Builder(
+            R.drawable.baseline_bookmark_border_24,
+            context.getString(R.string.push_notification_action_save),
+            pendingIntent
+        )
+            .setShowsUserInterface(false)
             .build()
     }
 
