@@ -38,4 +38,8 @@ dependencies {
 
     implementation(libs.auth0.java.jwt)
     implementation(project(":core:common"))
+
+    testImplementation(project(":core:common-test"))
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation("io.ktor:ktor-client-mock:${libs.versions.ktor.get()}")
 }

@@ -37,7 +37,11 @@ interface AccountService {
     data class LoginResponse(val isSuccessful: Boolean)
 
     /**
-     * Deletes the JWT.
+     * Signs the user out: tells the server to end the session of the stored JWT (best effort, a failure
+     * does not matter), then deletes the JWT. Does nothing on the server if there is no JWT.
+     *
+     * Only for sign-outs the user asked for. If the server itself rejected the JWT, the account service
+     * deletes it on its own, without this call.
      */
     suspend fun logout()
 }
