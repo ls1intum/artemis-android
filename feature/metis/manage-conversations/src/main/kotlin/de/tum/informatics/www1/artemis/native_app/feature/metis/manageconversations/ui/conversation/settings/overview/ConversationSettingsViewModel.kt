@@ -15,6 +15,7 @@ import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.authToken
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
+import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.common.mapIsChannelNameIllegal
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.common.mapIsDescriptionOrTopicIllegal
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.settings.SettingsBaseViewModel
@@ -49,6 +50,7 @@ internal class ConversationSettingsViewModel(
     serverConfigurationService: ServerConfigurationService,
     networkStatusProvider: NetworkStatusProvider,
     accountDataService: AccountDataService,
+    websocketProvider: WebsocketProvider,
     private val savedStateHandle: SavedStateHandle,
     private val coroutineContext: CoroutineContext = EmptyCoroutineContext
 ) : SettingsBaseViewModel(
@@ -59,6 +61,7 @@ internal class ConversationSettingsViewModel(
     serverConfigurationService,
     networkStatusProvider,
     accountDataService,
+    websocketProvider,
     coroutineContext
 ) {
 
@@ -113,7 +116,7 @@ internal class ConversationSettingsViewModel(
         conversationSettings,
         accountService.authToken,
         serverConfigurationService.serverUrl,
-        requestReload.onStart { emit(Unit) }
+        reloadConversationData.onStart { emit(Unit) }
     ) { conversationSettings, authToken, serverUrl, _ ->
         retryOnInternet(networkStatusProvider.currentNetworkStatus) {
             conversationService.getMembers(
