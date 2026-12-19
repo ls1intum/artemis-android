@@ -13,6 +13,7 @@
     <string name="conversation_overview_conversation_item_mark_as_muted">Mute</string>
     <string name="conversation_overview_conversation_item_unmark_as_muted">Unmute</string>
 
+    <string name="conversation_overview_section_unread">Unread Messages (%d)</string>
     <string name="conversation_overview_section_favorites">Favorites (%d)</string>
     <string name="conversation_overview_section_general_channels">General (%d)</string>
     <string name="conversation_overview_section_exercise_channels">Exercises (%d)</string>
