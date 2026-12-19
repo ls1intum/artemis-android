@@ -114,6 +114,7 @@ fun ConversationOverviewBody(
     var showCodeOfConduct by rememberSaveable { mutableStateOf(false) }
     val conversationCollectionsDataState: DataState<ConversationCollections> by viewModel.conversations.collectAsState()
     val isDisplayingErrorDialog by viewModel.isDisplayingErrorDialog.collectAsState()
+    val markAsUnreadError by viewModel.markAsUnreadError.collectAsState()
     val currentFilter by viewModel.currentFilter.collectAsState()
     val availableFilters by viewModel.availableFilters.collectAsState()
 
@@ -183,6 +184,7 @@ fun ConversationOverviewBody(
                     onToggleMarkAsFavourite = viewModel::markConversationAsFavorite,
                     onToggleHidden = viewModel::markConversationAsHidden,
                     onToggleMuted = viewModel::markConversationAsMuted,
+                    onMarkAsUnread = viewModel::markConversationAsUnread,
                     trailingContent = {
                         item(key = KEY_BUTTON_SHOW_COC) {
                             Box(
@@ -244,6 +246,22 @@ fun ConversationOverviewBody(
             dismissButtonText = null,
             onPressPositiveButton = { viewModel.dismissErrorDialog() },
             onDismissRequest = { viewModel.dismissErrorDialog() }
+        )
+    }
+
+    markAsUnreadError?.let { error ->
+        TextAlertDialog(
+            title = stringResource(id = R.string.conversation_overview_mark_as_unread_failed_title),
+            text = stringResource(
+                id = when (error) {
+                    MarkAsUnreadError.NoMessageOfOthers -> R.string.conversation_overview_mark_as_unread_no_message
+                    MarkAsUnreadError.RequestFailed -> R.string.conversation_overview_mark_as_unread_failed_message
+                }
+            ),
+            confirmButtonText = stringResource(id = R.string.mark_all_messages_as_read_failed_positive),
+            dismissButtonText = null,
+            onPressPositiveButton = viewModel::dismissMarkAsUnreadError,
+            onDismissRequest = viewModel::dismissMarkAsUnreadError
         )
     }
 }
