@@ -6,18 +6,22 @@ import de.tum.informatics.www1.artemis.native_app.core.data.service.impl.JsonPro
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.authToken
+import de.tum.informatics.www1.artemis.native_app.core.device.AppForegroundProvider
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
-import de.tum.informatics.www1.artemis.native_app.core.device.awaitInternetConnection
+import de.tum.informatics.www1.artemis.native_app.core.device.internetRegained
+import de.tum.informatics.www1.artemis.native_app.core.device.returnsToForeground
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.core.websocket.util.WebsocketCompressionUtil
 import io.ktor.http.URLBuilder
 import io.ktor.http.URLProtocol
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
-import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.catch
@@ -36,6 +40,7 @@ import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.transformWhile
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -50,6 +55,9 @@ import org.hildan.krossbow.stomp.conversions.kxserialization.StompSessionWithKxS
 import org.hildan.krossbow.stomp.conversions.kxserialization.json.withJsonConversions
 import org.hildan.krossbow.stomp.headers.StompSendHeaders
 import org.hildan.krossbow.stomp.subscribe
+import org.hildan.krossbow.websocket.WebSocketClient
+import org.hildan.krossbow.websocket.WebSocketConnection
+import org.hildan.krossbow.websocket.WebSocketFrame
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
@@ -64,30 +72,81 @@ class WebsocketProviderImpl(
     accountService: AccountService,
     private val jsonProvider: JsonProvider,
     private val networkStatusProvider: NetworkStatusProvider,
+    appForegroundProvider: AppForegroundProvider,
     coroutineContext: CoroutineContext = EmptyCoroutineContext,
-    allowReconnects: Boolean = true
+    allowReconnects: Boolean = true,
+    private val reconnectBackoff: ReconnectBackoff = ReconnectBackoff(),
+    createWebSocketClient: (onError: () -> Unit) -> WebSocketClient = { onError ->
+        CustomOkHttpWebSocketClient(authTokenFlow = accountService.authToken, onError = onError)
+    }
 ) : WebsocketProvider {
 
     companion object {
         private const val TAG = "WebsocketProvider"
+
+        private val STABLE_SESSION_DURATION = 10.seconds
     }
 
+    private class ConnectionLostException : Exception("The websocket connection was lost")
+
     private val onRequestReconnect = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    private val onWebsocketError = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val onReconnected = MutableSharedFlow<Unit>()
 
+    /**
+     * The client's error callback is not tied to a connection, so it only logs. The end of each connection is observed
+     * by [endObservingWebSocketClient] instead, so a late error of an old socket never ends a newer session.
+     */
     private val webSocketClient =
-        CustomOkHttpWebSocketClient(
-            authTokenFlow = accountService.authToken,
-            onError = {
-                Log.d(TAG, "Websocket on error. Emitting to try reconnect")
-                val hasEmitted = onWebsocketError.tryEmit(Unit)
-                Log.d(TAG, "Websocket closed. Emitted try reconnect=$hasEmitted")
+        createWebSocketClient {
+            Log.d(TAG, "Websocket on error")
+        }
+
+    /**
+     * The deferred that the next opened connection completes when it ends.
+     */
+    @Volatile
+    private var nextConnectionEnded: CompletableDeferred<Unit>? = null
+
+    /**
+     * Reports the end of every connection, whatever ends it: an error of the socket (which fails the incoming frames),
+     * a missing heart-beat (which closes the connection), a close frame of the server, a STOMP ERROR frame or a frame
+     * that cannot be decoded. Each connection completes the deferred that was current
+     * when it was opened, so a late end of an old connection never ends a newer session.
+     */
+    private val endObservingWebSocketClient = object : WebSocketClient by webSocketClient {
+        override suspend fun connect(
+            url: String,
+            protocols: List<String>,
+            headers: Map<String, String>
+        ): WebSocketConnection {
+            val connectionEnded = nextConnectionEnded
+            val connection = webSocketClient.connect(url, protocols, headers)
+            return if (connectionEnded == null) connection else EndObservingConnection(connection, connectionEnded)
+        }
+    }
+
+    private class EndObservingConnection(
+        private val delegate: WebSocketConnection,
+        private val connectionEnded: CompletableDeferred<Unit>
+    ) : WebSocketConnection by delegate {
+        // A collector that stops early (e.g. the handshake waiting for the CONNECTED frame) cancels its collection;
+        // only a completion or a failure of the frames means that the connection ended.
+        override val incomingFrames: Flow<WebSocketFrame> =
+            delegate.incomingFrames.onCompletion { cause ->
+                if (cause !is CancellationException) connectionEnded.complete(Unit)
             }
-        )
+
+        override suspend fun close(code: Int, reason: String?) {
+            try {
+                delegate.close(code, reason)
+            } finally {
+                connectionEnded.complete(Unit)
+            }
+        }
+    }
 
     private val client =
-        StompClient(webSocketClient) {
+        StompClient(endObservingWebSocketClient) {
             heartBeat = HeartBeat(60.seconds, 60.seconds)
             // Especially with the test servers, we often missed heartbeats and all websocket
             // subscriptions were closed. To prevent this, we increase the tolerance.
@@ -97,7 +156,30 @@ class WebsocketProviderImpl(
             )
             gracefulDisconnect = false
             connectionTimeout = 20.minutes
+            defaultSessionCoroutineContext = coroutineContext
         }
+
+    /**
+     * Whether a stomp session is currently established. Set to false as soon as a session ends for any reason.
+     */
+    private val isSessionConnected = MutableStateFlow(false)
+
+    /**
+     * The server and account of the last connection. Only a change of these resets the backoff; a restart for new
+     * subscribers keeps it.
+     */
+    private var lastConnectionTarget: Triple<String, String, String>? = null
+
+    /**
+     * Internet returning or the app returning to the foreground ends a running backoff wait, but never restarts a
+     * working session. It keeps the backoff level, so the next failure still waits.
+     */
+    private val reconnectWhileDisconnected: Flow<Unit> =
+        merge(
+            networkStatusProvider.internetRegained(),
+            appForegroundProvider.returnsToForeground()
+        )
+            .filter { !isSessionConnected.value }
 
     /**
      * Connects a stomp session only if it is actually needed.
@@ -107,13 +189,25 @@ class WebsocketProviderImpl(
         combine(
             serverConfigurationService.serverUrl,
             serverConfigurationService.host,
-            onWebsocketError.filter { allowReconnects }.onStart { emit(Unit) },
-            onRequestReconnect.filter { allowReconnects }.onStart { emit(Unit) }
-        ) { a, b, _, _ -> a to b }
-            .transformLatest { (serverUrl, host) ->
+            accountService.authToken,
+            merge(onRequestReconnect, reconnectWhileDisconnected)
+                .filter { allowReconnects }
+                .onStart { emit(Unit) }
+        ) { serverUrl, host, authToken, _ -> Triple(serverUrl, host, authToken) }
+            .transformLatest { target ->
+                val (serverUrl, host, _) = target
+                if (target != lastConnectionTarget) {
+                    lastConnectionTarget = target
+                    reconnectBackoff.reset()
+                }
+
                 emitAll(
                     channelFlow {
                         Log.d(TAG, "Websocket: Init")
+
+                        // Handed to the connection before connecting, so an end right after the connect is not missed.
+                        val connectionEnded = CompletableDeferred<Unit>()
+                        nextConnectionEnded = connectionEnded
 
                         val uri = Uri.parse(serverUrl)
 
@@ -135,13 +229,23 @@ class WebsocketProviderImpl(
                             .connect(url = url)
                             .withJsonConversions(jsonProvider.applicationJsonConfiguration)
 
+                        isSessionConnected.value = true
                         send(session)
 
                         onReconnected.emit(Unit)
                         Log.d(TAG, "Websocket: Connected")
 
-                        awaitClose {
+                        // Only a session that stays connected for a while shows that the connection works again.
+                        launch {
+                            delay(STABLE_SESSION_DURATION)
+                            reconnectBackoff.reset()
+                        }
+
+                        try {
+                            connectionEnded.await()
+                        } finally {
                             Log.d(TAG, "Websocket: Stopped")
+                            isSessionConnected.value = false
 
                             //Graceful disconnect is disabled, runBlocking should not block
                             runBlocking {
@@ -150,16 +254,16 @@ class WebsocketProviderImpl(
                                 }
                             }
                         }
+
+                        if (!allowReconnects) awaitCancellation()
+                        throw ConnectionLostException()
                     }
                         .retryWhen { e, attempt ->
                             // Never retry on cancellation
                             if (e !is CancellationException && allowReconnects) {
-                                Log.d(TAG, "Websocket connection failure (attempt $attempt)", e)
-                                // Either we wait the specified time, or we immediately try again when we have internet
-                                withTimeoutOrNull(1.seconds * attempt.toInt()) {
-                                    networkStatusProvider.awaitInternetConnection()
-                                }
-                                delay(1.seconds * attempt.toInt())
+                                val backoffDelay = reconnectBackoff.nextDelay()
+                                Log.d(TAG, "Websocket connection failure (attempt $attempt), retrying in $backoffDelay", e)
+                                delay(backoffDelay)
                                 true
                             } else false
                         }
@@ -177,10 +281,10 @@ class WebsocketProviderImpl(
         session.transformLatest<StompSession, WebsocketProvider.WebsocketConnectionState> { _ ->
             emit(WebsocketProvider.WebsocketConnectionState.WithSession(true))
 
-            // Wait for error or reconnect
-            merge(onWebsocketError, onRequestReconnect).first()
+            // Wait until this session ends, whatever ends it
+            isSessionConnected.first { !it }
 
-            // After error, we emit false, then wait for a new session.
+            // After the end, we emit false, then wait for a new session.
             emit(WebsocketProvider.WebsocketConnectionState.WithSession(false))
         }
             .onStart { emit(WebsocketProvider.WebsocketConnectionState.Empty) }
@@ -272,6 +376,7 @@ class WebsocketProviderImpl(
     }
 
     override fun requestTryReconnect() {
+        reconnectBackoff.reset()
         onRequestReconnect.tryEmit(Unit)
     }
 }
