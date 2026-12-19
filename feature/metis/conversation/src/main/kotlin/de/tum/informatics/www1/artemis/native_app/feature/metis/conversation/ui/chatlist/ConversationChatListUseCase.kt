@@ -186,6 +186,7 @@ class ConversationChatListUseCase(
                             context = pagingDataInput.standalonePostsContext,
                             authToken = pagingDataInput.authenticationData.authToken,
                             serverUrl = pagingDataInput.serverUrl,
+                            pageSize = PAGE_SIZE,
                             forwardedMessagesHandler = forwardedMessagesHandler
                         )
                     }

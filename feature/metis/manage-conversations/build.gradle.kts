@@ -21,5 +21,6 @@ dependencies {
     implementation(libs.androidx.paging.compose)
 
     testImplementation(project(":feature:metis-test"))
+    testImplementation("io.ktor:ktor-client-mock:${libs.versions.ktor.get()}")
 }
 
