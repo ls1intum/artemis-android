@@ -3,6 +3,15 @@
     <string name="push_notification_channel_misc_name">Miscellaneous</string>
     <string name="push_notification_channel_misc_description">All non-communication related notifications.</string>
 
-    <string name="push_notification_channel_communication_name">Communication</string>
-    <string name="push_notification_channel_communication_description">New messages in channels, group chats and personal chats.</string>
+    <string name="push_notification_channel_announcement_name">Announcements</string>
+    <string name="push_notification_channel_announcement_description">Announcements from your instructors.</string>
+
+    <string name="push_notification_channel_direct_message_name">Direct messages</string>
+    <string name="push_notification_channel_direct_message_description">New messages in group chats and personal chats.</string>
+
+    <string name="push_notification_channel_mention_name">Mentions</string>
+    <string name="push_notification_channel_mention_description">Messages in which you are mentioned.</string>
+
+    <string name="push_notification_channel_communication_name">Chats</string>
+    <string name="push_notification_channel_communication_description">Messages and replies in course channels.</string>
 </resources>
