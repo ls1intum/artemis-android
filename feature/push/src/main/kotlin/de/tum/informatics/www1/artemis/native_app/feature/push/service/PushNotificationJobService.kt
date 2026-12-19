@@ -17,8 +17,10 @@ interface PushNotificationJobService {
     suspend fun cancelPendingUploadPushNotificationDeviceConfigurationToServer()
 
     /**
-     * Schedule a task that will tell the server that the user with the specified auth token no longer wants to receive
-     * push notifications.
+     * Tells the server that the user of the current auth token no longer wants to receive push notifications.
+     * Tries it right away and returns once the server answered or a short timeout passed, so that it still
+     * happens while the session is valid when the caller signs out next. Only if that fails, a job does it
+     * later. Never throws.
      */
     suspend fun scheduleUnsubscribeFromNotifications(firebaseToken: String)
 }

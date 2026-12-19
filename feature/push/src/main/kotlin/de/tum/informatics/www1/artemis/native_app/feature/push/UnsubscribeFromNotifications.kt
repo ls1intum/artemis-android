@@ -5,8 +5,10 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotif
 import kotlinx.coroutines.flow.first
 
 /**
- * Starts a new job to unsubscribe from all notifications for the current server.
- * After calling this method, we can logout or switch server.
+ * Unsubscribes from all notifications for the current server, see
+ * [PushNotificationJobService.scheduleUnsubscribeFromNotifications]. Returns after the server was told, or a
+ * short timeout passed, or a job was scheduled. Call this before signing out, because the sign-out ends the
+ * session the server needs to accept this. After this method, we can logout or switch server.
  */
 suspend fun unsubscribeFromNotifications(
     pushNotificationConfigurationService: PushNotificationConfigurationService,
