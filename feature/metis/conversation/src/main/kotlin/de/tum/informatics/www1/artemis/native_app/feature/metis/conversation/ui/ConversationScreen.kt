@@ -46,7 +46,13 @@ fun ConversationScreen(
     }
 
     DisposableEffect(viewModel) {
-        onDispose { viewModel.chatListUseCase.resetLastAlreadyReadPostId() }
+        onDispose {
+            viewModel.chatListUseCase.resetLastAlreadyReadPostId()
+            // Drop a swipe to reply focus request that was not fulfilled before leaving the conversation. The chat
+            // list and the thread share this screen (SinglePageConversationBody keys its content by configuration
+            // class), so opening the thread does not dispose it.
+            viewModel.clearThreadReplyFocus()
+        }
     }
 
     val showThread by remember(threadPostId) {

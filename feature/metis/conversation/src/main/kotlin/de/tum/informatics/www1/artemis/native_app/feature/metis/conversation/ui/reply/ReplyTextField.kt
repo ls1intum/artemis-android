@@ -40,14 +40,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -90,6 +93,8 @@ internal fun ReplyTextField(
     surfaceShape: Shape = MaterialTheme.shapes.large,
     emojiService: EmojiService,
     placeholder: String? = null,
+    requestFocus: Boolean = false,
+    onFocusRequested: () -> Unit = {},
 ) {
     val replyState: ReplyState = rememberReplyState(replyMode, updateFailureState)
     var requestedAutoCompleteType by remember { mutableStateOf<AutoCompleteType?>(null) }
@@ -153,7 +158,9 @@ internal fun ReplyTextField(
                                 placeholder = placeholder,
                                 filePickerLauncher = filePickerLauncher,
                                 onPrepareAttachment = prepareAttachment,
-                                onRequestAutocompleteType = { requestedAutoCompleteType = it }
+                                onRequestAutocompleteType = { requestedAutoCompleteType = it },
+                                requestFocus = requestFocus,
+                                onFocusRequested = onFocusRequested
                             )
                         }
 
@@ -287,7 +294,9 @@ private fun CreateReplyUi(
     placeholder: String?,
     filePickerLauncher: ManagedActivityResultLauncher<String, Uri?>,
     onPrepareAttachment: () -> Unit,
-    onRequestAutocompleteType: (AutoCompleteType) -> Unit
+    onRequestAutocompleteType: (AutoCompleteType) -> Unit,
+    requestFocus: Boolean,
+    onFocusRequested: () -> Unit
 ) {
     // Do not restore editor UI against a temporary provider identity while the
     // actual host/thread session is still loading.
@@ -297,6 +306,18 @@ private fun CreateReplyUi(
         stringResource(R.string.reply_edit_placeholder)
     } else {
         placeholder ?: stringResource(R.string.reply_placeholder, conversationName)
+    }
+
+    // Placement happens after the editor's subcompositions are measured, so the focus requester is attached then.
+    // A request is only consumed once focusing succeeded; a failed one stays until the thread is closed and is
+    // retried when the editor is placed again.
+    var isEditorPlaced by remember { mutableStateOf(false) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(requestFocus, isEditorPlaced) {
+        if (requestFocus && isEditorPlaced && focusRequester.requestFocus(FocusDirection.Enter)) {
+            keyboard?.show()
+            onFocusRequested()
+        }
     }
 
     Column(modifier) {
@@ -317,7 +338,10 @@ private fun CreateReplyUi(
             }
         }
         MarkdownTextField(
-            modifier = Modifier.fillMaxWidth().testTag(TEST_TAG_REPLY_TEXT_FIELD),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(TEST_TAG_REPLY_TEXT_FIELD)
+                .onPlaced { isEditorPlaced = true },
             textFieldValue = currentTextFieldValue,
             editorSession = (replyMode as? ReplyMode.NewMessage)?.editorSessionKey ?: replyMode.currentText,
             hintText = AnnotatedString(hint),
