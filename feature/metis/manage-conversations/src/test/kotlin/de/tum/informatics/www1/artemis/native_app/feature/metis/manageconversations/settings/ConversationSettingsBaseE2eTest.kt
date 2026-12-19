@@ -144,6 +144,13 @@ internal abstract class ConversationSettingsBaseE2eTest : ConversationBaseTest()
             .performScrollTo()
             .performClick()
 
+        composeTestRule
+            .onNode(
+                hasAnyAncestor(isDialog()) and
+                        hasText(context.getString(R.string.conversation_settings_dialog_leave_conversation_positive))
+            )
+            .performClick()
+
         composeTestRule.waitUntil(DefaultTimeoutMillis) {
             hasLeftConversation
         }
