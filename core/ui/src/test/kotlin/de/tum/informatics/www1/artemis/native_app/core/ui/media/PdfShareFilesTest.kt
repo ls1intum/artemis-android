@@ -1,12 +1,18 @@
 package de.tum.informatics.www1.artemis.native_app.core.ui.media
 
 import android.content.Context
+import android.content.ContextWrapper
 import androidx.core.content.FileProvider
 import androidx.test.core.app.ApplicationProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.PdfFile
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.PdfShareFiles
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.experimental.categories.Category
@@ -127,6 +133,92 @@ class PdfShareFilesTest {
             val copy = PdfShareFiles.prepare(context.cacheDir, source, "Lecture 3")
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", copy)
             assertEquals("/cache/${PdfShareFiles.SHARE_DIRECTORY}/${copy.parentFile!!.name}/Lecture 3.pdf", uri.path)
+        } finally {
+            source.delete()
+            File(context.cacheDir, PdfShareFiles.SHARE_DIRECTORY).deleteRecursively()
+        }
+    }
+
+    @Test fun aFailedCopyLeavesNoPartialFile() {
+        val cache = Files.createTempDirectory("pdf-share-failure-test").toFile()
+        try {
+            val source = File(cache, "e".repeat(64) + ".pdf").apply { writeText("PDF-E") }
+            var partial: File? = null
+            val result = runCatching {
+                PdfShareFiles.prepare(cache, source, "Lecture 3") { _, target ->
+                    // A full disk fails in the middle of the copy, after some bytes were written.
+                    target.writeText("PDF")
+                    partial = target
+                    throw IOException("No space left on device")
+                }
+            }
+            assertTrue(result.exceptionOrNull() is IOException)
+            assertNotNull(partial)
+            assertFalse(partial!!.exists())
+            assertFalse(File(partial!!.parentFile, "Lecture 3.pdf").exists())
+        } finally { cache.deleteRecursively() }
+    }
+
+    @Test fun aFailedShareKeepsTheCopyOfAnEarlierShare() {
+        val cache = Files.createTempDirectory("pdf-share-retry-test").toFile()
+        try {
+            val source = File(cache, "g".repeat(64) + ".pdf").apply { writeText("PDF-G") }
+            val earlier = PdfShareFiles.prepare(cache, source, "Lecture 3")
+            // Another app may still read the earlier copy through the URI it was granted.
+            source.delete()
+            val result = runCatching { PdfShareFiles.prepare(cache, source, "Lecture 3") }
+            assertTrue(result.exceptionOrNull() is IOException)
+            assertEquals("PDF-G", earlier.readText())
+            assertEquals(listOf(earlier), earlier.parentFile!!.listFiles()!!.toList())
+        } finally { cache.deleteRecursively() }
+    }
+
+    @Test fun overlappingPreparationsDoNotShareTheirPartialFile() {
+        val cache = Files.createTempDirectory("pdf-share-overlap-test").toFile()
+        val started = CountDownLatch(1)
+        val proceed = CountDownLatch(1)
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val source = File(cache, "h".repeat(64) + ".pdf").apply { writeText("COMPLETE") }
+            var slowPartial: File? = null
+            val slow = executor.submit<File> {
+                PdfShareFiles.prepare(cache, source, "Lecture 3") { from, to ->
+                    to.writeText("COM")
+                    slowPartial = to
+                    started.countDown()
+                    proceed.await()
+                    from.copyTo(to, overwrite = true)
+                }
+            }
+            assertTrue(started.await(10, TimeUnit.SECONDS))
+
+            val fast = PdfShareFiles.prepare(cache, source, "Lecture 3")
+
+            assertEquals("COMPLETE", fast.readText())
+            assertEquals("The other preparation must not touch the slow partial file", "COM", slowPartial!!.readText())
+            proceed.countDown()
+            assertEquals("COMPLETE", slow.get(10, TimeUnit.SECONDS).readText())
+            assertEquals(listOf("Lecture 3.pdf"), fast.parentFile!!.list()!!.toList())
+        } finally {
+            proceed.countDown()
+            executor.shutdown()
+            cache.deleteRecursively()
+        }
+    }
+
+    @Test fun aCopyTheFileProviderCannotServeIsDeleted() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val source = File(context.cacheDir, "f".repeat(64) + ".pdf").apply { writeText("PDF") }
+        // No file provider is registered for this package, so no content URI can be created for the copy.
+        val unknownPackage = object : ContextWrapper(context) {
+            override fun getPackageName(): String = "de.tum.unknown"
+        }
+        val pdf = PdfFile("", "", "Lecture 3", serverUrl = "", documentScopeKey = "share:provider", localFile = source)
+        try {
+            val result = runCatching { pdf.prepareShare(unknownPackage, source) }
+            assertTrue(result.exceptionOrNull() is IllegalArgumentException)
+            val copies = File(context.cacheDir, PdfShareFiles.SHARE_DIRECTORY).walkTopDown().filter { it.isFile }.toList()
+            assertEquals(emptyList<File>(), copies)
         } finally {
             source.delete()
             File(context.cacheDir, PdfShareFiles.SHARE_DIRECTORY).deleteRecursively()

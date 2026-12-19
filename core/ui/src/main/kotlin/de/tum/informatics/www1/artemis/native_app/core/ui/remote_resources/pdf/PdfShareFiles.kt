@@ -1,6 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf
 
 import java.io.File
+import java.io.IOException
 
 /**
  * Prepares the copy of a cached PDF that is handed to other apps. The cache names its files by a
@@ -53,12 +54,15 @@ internal object PdfShareFiles {
     private fun String.dropLastHighSurrogate(): String =
         if (lastOrNull()?.isHighSurrogate() == true) dropLast(1) else this
 
-    /** Copies [source] to a display-named file below the share directory and returns the copy. */
+    /**
+     * Copies [source] to a display-named file below the share directory and returns the copy. [copy] exists for tests.
+     */
     fun prepare(
         cacheDirectory: File,
         source: File,
         displayName: String,
         now: Long = System.currentTimeMillis(),
+        copy: (File, File) -> Unit = { from, to -> from.copyTo(to, overwrite = true) },
     ): File {
         val root = File(cacheDirectory, SHARE_DIRECTORY)
         deleteStale(root, now)
@@ -66,7 +70,17 @@ internal object PdfShareFiles {
         check(group.mkdirs() || group.isDirectory) { "Cannot create share directory" }
         val target = File(group, sanitizeFileName(displayName))
         check(target.canonicalFile.parentFile == group.canonicalFile) { "Unsafe share file name" }
-        source.copyTo(target, overwrite = true)
+        // Copy next to the target and move it into place only when complete, so a failed copy neither leaves a partial
+        // file nor removes the copy an earlier share handed out. Each preparation has its own partial file, as a copy
+        // abandoned by a left reader may still be running.
+        val partial = File.createTempFile("share", ".partial", group)
+        try {
+            copy(source, partial)
+            if (!partial.renameTo(target)) throw IOException("Cannot move the shared copy into place")
+        } catch (error: Exception) {
+            partial.delete()
+            throw error
+        }
         target.setLastModified(now)
         group.setLastModified(now)
         return target
