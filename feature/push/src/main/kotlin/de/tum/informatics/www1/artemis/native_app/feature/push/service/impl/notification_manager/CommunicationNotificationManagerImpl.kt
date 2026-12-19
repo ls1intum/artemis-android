@@ -524,12 +524,21 @@ internal class CommunicationNotificationManagerImpl(
         val account = cachedAccount()
         // Only the latest messages are shown, the others do not need to be prepared.
         val shownMessages = messages.takeLast(MAX_SHOWN_MESSAGES)
+        // The push of a reply carries no conversation type, a thread takes it from its stored conversation, so that a
+        // reply in a direct message shows the same icon as the direct message.
+        val conversation = if (communication.kind == PushCommunicationKind.THREAD) {
+            dbProvider.pushCommunicationDao.findCommunication(PushCommunicationKind.CONVERSATION, communication.target.conversationId)
+        } else {
+            null
+        }
         val participants = ConversationParticipants.load(
             context = context,
             artemisImageProvider = artemisImageProvider,
             messages = shownMessages,
             userId = account?.id?.toString(),
-            conversationType = communication.conversationType
+            conversationType = communication.conversationType ?: conversation?.conversationType,
+            conversationName = conversation?.containerTitle?.takeIf { it.isNotBlank() } ?: communication.containerTitle,
+            conversationId = communication.target.conversationId
         )
         val style = buildMessagingStyle(communication, shownMessages, participants, account)
 

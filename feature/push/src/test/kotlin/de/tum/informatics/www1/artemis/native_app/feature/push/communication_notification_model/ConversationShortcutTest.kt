@@ -5,8 +5,11 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.service.notification.StatusBarNotification
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.graphics.drawable.IconCompat
+import androidx.core.graphics.drawable.toBitmap
 import androidx.test.core.app.ApplicationProvider
 import coil3.request.ErrorResult
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
@@ -16,6 +19,7 @@ import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigura
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.profile_picture.ProfilePictureData
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
@@ -26,6 +30,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationText
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.InitialsIcon
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.notificationAccountScope
@@ -44,6 +49,7 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.util.Collections
 import kotlin.time.Clock
 import kotlin.test.assertEquals
@@ -196,6 +202,20 @@ class ConversationShortcutTest {
         manager.popNotification(threadReply())
 
         assertDirectMessageLabels(publisher.pushed.last())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a thread reply in a direct message keeps the initials of the other person`() = runTest {
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "oneToOneChat", channelName = "Other Person")
+        )
+        manager.popNotification(
+            notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17, channelType = null, channelName = null)
+        )
+
+        val expected = ProfilePictureData.InitialsPlaceholder(6, "Other Person").backgroundColor.toArgb()
+        assertEquals(listOf(expected, expected), publisher.pushed.map { it.iconColor() })
     }
 
     @Test
@@ -409,6 +429,15 @@ class ConversationShortcutTest {
         @Suppress("UNCHECKED_CAST")
         val persons = field.get(this) as Array<Person>?
         return persons.orEmpty().toList()
+    }
+
+    /**
+     * The color of the circle of an initials icon, at the top of the icon, above the initials.
+     */
+    private fun ShortcutInfoCompat.iconColor(): Int {
+        val icon = ShortcutInfoCompat::class.java.getDeclaredField("mIcon").apply { isAccessible = true }.get(this) as IconCompat
+        val size = InitialsIcon.SIZE_PX
+        return assertNotNull(icon.loadDrawable(context)).toBitmap(size, size).getPixel(size / 2, size / 10)
     }
 
     private class FakeShortcutPublisher : ShortcutPublisher {

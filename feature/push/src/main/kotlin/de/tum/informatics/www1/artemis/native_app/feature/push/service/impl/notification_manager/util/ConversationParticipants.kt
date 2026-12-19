@@ -19,7 +19,8 @@ private const val TAG = "ConversationParticipants"
 /**
  * The people of a notification: the distinct senders of the shown messages without the app user, each with their
  * avatar. The key of each person is the author id of their messages.
- * @property icon the avatar of the other person of a one-to-one chat, else the icon of the app.
+ * @property icon the avatar of the other person of a one-to-one chat, else the initials of the other person or of the
+ * conversation, else the icon of the app.
  */
 internal data class ConversationParticipants(
     val people: List<Person>,
@@ -38,13 +39,17 @@ internal data class ConversationParticipants(
          * Loads every avatar once, from the latest message of each sender, so that all messages of a sender show the
          * same, current avatar.
          * @param userId the author id of the app user, null if unknown, then every message has a sender.
+         * @param conversationName the name of the conversation, for the initials of a conversation without avatar.
+         * @param conversationId the id of the conversation, picks the color of its initials.
          */
         suspend fun load(
             context: Context,
             artemisImageProvider: ArtemisImageProvider,
             messages: List<CommunicationMessageEntity>,
             userId: String?,
-            conversationType: CommunicationNotificationConversationType?
+            conversationType: CommunicationNotificationConversationType?,
+            conversationName: String?,
+            conversationId: Long
         ): ConversationParticipants {
             val latestOfSenders = messages
                 .filter { message -> userId == null || message.authorId != userId }
@@ -63,11 +68,27 @@ internal data class ConversationParticipants(
                     .build()
             }
 
-            val otherPersonIcon = people.singleOrNull()
+            val otherPerson = people.singleOrNull()
                 ?.takeIf { conversationType == CommunicationNotificationConversationType.ONE_TO_ONE_CHAT }
-                ?.icon
-            val icon = otherPersonIcon ?: IconCompat.createWithResource(context, R.drawable.push_notification_icon)
+            val icon = otherPerson?.icon
+                ?: initialsIcon(otherPerson, conversationName, conversationId)
+                ?: IconCompat.createWithResource(context, R.drawable.push_notification_icon)
             return ConversationParticipants(people, icon)
+        }
+
+        /**
+         * The initials and the color of the placeholder that the app shows for the other person of a one-to-one chat,
+         * else the initials of the conversation in a color of its own. A one-to-one chat whose shown messages are all
+         * from the app user has no other person, it takes the initials of its name, the other person, in the color of
+         * the conversation.
+         */
+        private fun initialsIcon(otherPerson: Person?, conversationName: String?, conversationId: Long): IconCompat? {
+            val id = otherPerson?.key?.toLongOrNull()
+            val name = otherPerson?.name?.toString()
+            if (id != null && name != null) {
+                InitialsIcon.create(id, name)?.let { icon -> return icon }
+            }
+            return conversationName?.let { name -> InitialsIcon.create(conversationId, name) }
         }
 
         private suspend fun loadIcon(
