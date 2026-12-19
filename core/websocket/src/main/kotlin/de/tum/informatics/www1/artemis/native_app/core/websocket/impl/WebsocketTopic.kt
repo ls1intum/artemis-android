@@ -23,4 +23,12 @@ object WebsocketTopic {
     fun getConversationMetaUpdateTopic(courseId: Long, userId: Long): String {
         return "/user/topic/communication/courses/$courseId/conversations/user/$userId"
     }
+
+    /**
+     * Returns the topic on which the server reports conversations of the course that the user has read, also on
+     * another device or in the browser.
+     */
+    fun getConversationReadTopic(courseId: Long, userId: Long): String {
+        return "/user/topic/communication/courses/$courseId/conversations/user/$userId/read"
+    }
 }

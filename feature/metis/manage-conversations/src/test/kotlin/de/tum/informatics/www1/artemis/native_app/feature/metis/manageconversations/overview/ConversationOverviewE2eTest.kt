@@ -37,6 +37,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.GroupChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.OneToOneChat
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.ConversationNotificationRemover
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.humanReadableName
 import de.tum.informatics.www1.artemis.native_app.feature.metistest.ConversationBaseTest
 import kotlinx.coroutines.flow.filter
@@ -358,6 +359,9 @@ class ConversationOverviewE2eTest : ConversationBaseTest() {
             serverConfigurationService = get(),
             accountService = get(),
             conversationPreferenceService = get(),
+            conversationNotificationRemover = object : ConversationNotificationRemover {
+                override suspend fun removeConversationNotifications(courseId: Long, conversationId: Long) = Unit
+            },
             websocketProvider = get(),
             networkStatusProvider = get(),
             accountDataService = get(),
