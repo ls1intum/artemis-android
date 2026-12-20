@@ -246,6 +246,45 @@ class ConversationNotificationTest {
     }
 
     @Test
+    fun `the number of a notification counts the stored messages of other persons`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        val stored = dao.getCommunication(conversation.kind, conversation.id)
+        assertEquals(1, posted(stored).number)
+
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52))
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 53))
+        assertEquals(3, posted(stored).number)
+
+        // A reply of the user from the notification is no new message.
+        manager.addSelfMessage(conversation, stored.notificationId, "5", "Markus Paulsen", null, "my answer", Clock.System.now())
+        assertEquals(3, posted(stored).number)
+    }
+
+    @Test
+    fun `without the account the number is not guessed`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        val stored = dao.getCommunication(conversation.kind, conversation.id)
+        manager.addSelfMessage(conversation, stored.notificationId, "5", "Markus Paulsen", null, "my answer", Clock.System.now())
+
+        cachedAccount = null
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52))
+
+        val posted = posted(stored)
+        assertEquals(0, posted.number)
+        // The newest message of another person cannot be told from the reply of the user, no sender is named.
+        assertEquals("random", posted.publicVersion?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+    }
+
+    @Test
+    fun `the number of a notification also counts the messages that are no longer shown`() = runTest {
+        (1..30).forEach { index ->
+            manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 100L + index))
+        }
+
+        assertEquals(30, posted(dao.getCommunication(conversation.kind, conversation.id)).number)
+    }
+
+    @Test
     fun `own replies are not added to a notification that was cleared or replaced`() = runTest {
         manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
         val old = dao.getCommunication(conversation.kind, conversation.id)
