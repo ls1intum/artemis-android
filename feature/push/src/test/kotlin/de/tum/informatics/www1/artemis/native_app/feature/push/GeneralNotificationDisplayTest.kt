@@ -35,6 +35,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -206,6 +208,24 @@ class GeneralNotificationDisplayTest {
         assertEquals("Exercise Released", public.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
         assertNull(public.extras.getCharSequence(Notification.EXTRA_TEXT))
         assertNull(public.getLargeIcon())
+    }
+
+    @Test
+    fun `an exercise notification expires at its due date`() {
+        notificationManager().cancelAll()
+
+        generalNotificationManager.popBlocking(
+            GeneralArtemisNotification(
+                courseNotificationDTO = dto(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION)
+                    .copy(parameters = parameters.copy(dueDate = (Clock.System.now() + 2.hours).toString())),
+                version = SUPPORTED_VERSION
+            )
+        )
+
+        val child = notificationManager().activeNotifications
+            .single { it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }.notification
+        // Computed right before posting, a little less than two hours.
+        assert(child.timeoutAfter in (2.hours - 1.minutes).inWholeMilliseconds..2.hours.inWholeMilliseconds) { "${child.timeoutAfter}" }
     }
 
     @Test

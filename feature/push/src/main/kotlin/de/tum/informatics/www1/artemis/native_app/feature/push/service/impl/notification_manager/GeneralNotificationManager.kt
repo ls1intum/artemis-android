@@ -15,10 +15,12 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationIcon
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.GeneralNotificationExpiry
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.toCircleShape
 import kotlinx.coroutines.runBlocking
+import kotlin.time.Clock
 
 internal class GeneralNotificationManager(
     private val context: Context,
@@ -85,6 +87,13 @@ internal class GeneralNotificationManager(
                         .build()
                 )
                 setContentIntent(NotificationTargetManager.buildOnClickIntent(context, artemisNotification))
+                // Computed right before posting. A later change of the due date does not move it, the next notification
+                // about the exercise has its own.
+                GeneralNotificationExpiry.timeoutMillis(
+                    type = notificationType,
+                    dueDate = artemisNotification.courseNotificationDTO.parameters.dueDate,
+                    now = Clock.System.now()
+                )?.let(::setTimeoutAfter)
                 setAutoCancel(true)
 
                 // In the group of its course, below the conversations. Without a course title there is no summary to
