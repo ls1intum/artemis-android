@@ -1,5 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push
 
+import kotlin.test.assertNotNull
+import androidx.core.app.NotificationCompat
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -183,6 +185,21 @@ class GeneralNotificationDisplayTest {
         val summary = summaries.single().notification
         assertEquals("communication_course_3", summary.group)
         assertEquals("Introduction to Informatics", summary.extras.getString(Notification.EXTRA_SUB_TEXT))
+    }
+
+    @Test
+    fun `the lock screen version of a general notification shows only its kind`() {
+        notificationManager().cancelAll()
+
+        generalNotificationManager.popGeneralNotification(notification(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION))
+
+        val child = notificationManager().activeNotifications
+            .single { it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }.notification
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, child.visibility)
+        val public = assertNotNull(child.publicVersion)
+        assertEquals("Exercise Released", public.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        assertNull(public.extras.getCharSequence(Notification.EXTRA_TEXT))
+        assertNull(public.getLargeIcon())
     }
 
     @Test

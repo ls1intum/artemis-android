@@ -80,6 +80,41 @@ internal object CommunicationNotificationText {
      * @param conversation the stored communication of the conversation of a thread, whose push carries no conversation
      * type, null if there is none.
      */
+    /**
+     * The title on a lock screen that hides sensitive content: who wrote in which conversation, never the message or
+     * the course. A direct message is named as such, so that the title does not name the sender twice. A channel without
+     * name is a "Conversation", not the course as in the title of the notification. Without a sender, e.g. for a hint
+     * about a conversation, only the conversation is named.
+     */
+    fun publicTitle(
+        context: Context,
+        communication: PushCommunicationEntity,
+        conversation: PushCommunicationEntity?,
+        sender: CharSequence?
+    ): String {
+        val shown = conversation ?: communication
+        val isThread = communication.kind == PushCommunicationKind.THREAD
+        val name = publicConversationName(context, shown)
+        val title = if (isThread) context.getString(R.string.conversation_title_thread, name) else name
+        if (sender.isNullOrBlank()) return title
+        if (!isThread && shown.notificationType == StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION) {
+            return context.getString(R.string.public_title_announcement, sender)
+        }
+        return context.getString(R.string.public_title_message, sender, title)
+    }
+
+    private fun publicConversationName(context: Context, communication: PushCommunicationEntity): String {
+        if (communication.notificationType == StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION) {
+            return context.getString(R.string.conversation_title_announcement)
+        }
+        return when (communication.conversationType) {
+            CommunicationNotificationConversationType.ONE_TO_ONE_CHAT -> context.getString(R.string.conversation_title_direct_message)
+            CommunicationNotificationConversationType.GROUP_CHAT -> context.getString(R.string.conversation_title_group_chat)
+            CommunicationNotificationConversationType.CHANNEL, null -> communication.containerTitle?.takeIf { it.isNotBlank() }
+                ?: context.getString(R.string.public_title_conversation)
+        }
+    }
+
     fun conversationTitle(
         context: Context,
         communication: PushCommunicationEntity,

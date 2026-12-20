@@ -65,6 +65,11 @@
     <string name="push_notification_text_tutorialGroupUnassigned">You have been unassigned from leading the tutorial group %2$s by %3$s.</string>
     <string name="push_notification_text_tutorialGroupDeleted">The tutorial group %2$s has been deleted.</string>
 
+    <string name="public_title_message">New message from %1$s: %2$s</string>
+    <string name="public_title_announcement">New announcement from %1$s</string>
+    <string name="public_title_general">Artemis</string>
+    <string name="public_title_conversation">Conversation</string>
+
     <string name="conversation_title_announcement">Announcement</string>
     <string name="conversation_title_direct_message">Direct message</string>
     <string name="conversation_title_group_chat">Group chat</string>

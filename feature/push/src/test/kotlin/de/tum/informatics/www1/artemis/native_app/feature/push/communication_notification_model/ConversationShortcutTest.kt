@@ -420,6 +420,89 @@ class ConversationShortcutTest {
         assertEquals(emptyList(), publisher.removedPrefixes)
     }
 
+    @Test
+    fun `the lock screen version names the sender and the conversation without the message`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+
+        val posted = posted(dao.getCommunication(conversation.kind, conversation.id))
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, posted.visibility)
+        assertPublicVersion(posted, "New message from Other Person: random")
+    }
+
+    @Test
+    fun `the lock screen version of a direct message names it as such`() = runTest {
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "oneToOneChat", channelName = "Other Person")
+        )
+
+        assertPublicVersion(posted(dao.getCommunication(conversation.kind, conversation.id)), "New message from Other Person: Direct message")
+    }
+
+    @Test
+    fun `the lock screen version of an announcement names its sender`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
+
+        assertPublicVersion(posted(dao.getCommunication(conversation.kind, conversation.id)), "New announcement from Other Person")
+    }
+
+    @Test
+    fun `the lock screen version of a thread names the thread`() = runTest {
+        manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
+
+        assertPublicVersion(posted(dao.getCommunication(PushCommunicationKind.THREAD, 51)), "New message from Other Person: Re: random")
+    }
+
+    @Test
+    fun `the lock screen version of a hint names only the conversation`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION, postId = null, notificationId = 90))
+
+        assertPublicVersion(activeNotifications().single().notification, "random")
+    }
+
+    @Test
+    fun `the lock screen version of a channel without name does not name the course`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelName = null))
+
+        val posted = posted(dao.getCommunication(conversation.kind, conversation.id))
+        // The notification itself names the course instead.
+        assertEquals("Test Course", NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted)?.conversationTitle?.toString())
+        assertPublicVersion(posted, "New message from Other Person: Conversation")
+    }
+
+    @Test
+    fun `the lock screen version of a group chat names it as such`() = runTest {
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "groupChat", channelName = null)
+        )
+
+        assertPublicVersion(posted(dao.getCommunication(conversation.kind, conversation.id)), "New message from Other Person: Group chat")
+    }
+
+    @Test
+    fun `the lock screen version of the summary does not name the course`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+
+        val summary = context.getSystemService(NotificationManager::class.java).activeNotifications
+            .single { it.tag != null }.notification
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, summary.visibility)
+        val public = assertNotNull(summary.publicVersion)
+        assertEquals("Artemis", public.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        assertNull(public.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
+    }
+
+    /**
+     * The public version shows [title] and nothing of the message: no text, no image, no actions.
+     */
+    private fun assertPublicVersion(notification: Notification, title: String) {
+        val public = assertNotNull(notification.publicVersion)
+        assertEquals(title, public.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        assertNull(public.extras.getCharSequence(Notification.EXTRA_TEXT))
+        assertNull(public.extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
+        assertNull(public.extras.getParcelableArray(Notification.EXTRA_MESSAGES))
+        assertNull(public.getLargeIcon())
+        assertEquals(0, public.actions?.size ?: 0)
+    }
+
     private fun assertConversation(notification: Notification, shortcutId: String) {
         assertEquals(shortcutId, notification.shortcutId)
         assertEquals(shortcutId, notification.locusId?.id)
