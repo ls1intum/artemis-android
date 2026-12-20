@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.feature.push.generalNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationParameters
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.GeneralArtemisNotification
@@ -19,15 +20,15 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.CourseTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.ExerciseTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.LectureTarget
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.GeneralNotificationManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.popBlocking
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
+import kotlin.test.assertEquals
+import kotlin.time.Clock
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import kotlin.test.assertEquals
-import kotlin.time.Clock
 
 /**
  * A tap on a general notification opens the screen the notification is about, and unknown types show the
@@ -212,7 +213,7 @@ class GeneralNotificationTargetTest {
 
     @Test
     fun `general notification of an unknown type shows the outdated app notification`() {
-        GeneralNotificationManager(context).popGeneralNotification(
+        generalNotificationManager(context).popBlocking(
             notification(UnknownNotificationType)
         )
 
@@ -221,7 +222,7 @@ class GeneralNotificationTargetTest {
 
     @Test
     fun `general notification of a known type is shown`() {
-        GeneralNotificationManager(context).popGeneralNotification(
+        generalNotificationManager(context).popBlocking(
             notification(GeneralNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION)
         )
 

@@ -131,6 +131,14 @@ internal class CommunicationNotificationManagerImpl(
 
     override suspend fun receptionScope(): String? = mutex.withLock { openScopeLocked() }
 
+    override suspend fun postUnderAdmittedScope(receivedScope: String?, post: () -> Unit): Boolean = mutex.withLock {
+        // The same admission as for a push of a communication, see popNotification.
+        val accountScope = admitScopeLocked() ?: return@withLock false
+        if (accountScope != receivedScope) return@withLock false
+        post()
+        true
+    }
+
     override suspend fun popNotification(
         artemisNotification: ArtemisNotification<CommunicationNotificationType>,
         receivedScope: String?

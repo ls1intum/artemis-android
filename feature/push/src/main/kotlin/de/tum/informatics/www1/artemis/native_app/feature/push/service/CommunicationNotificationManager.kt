@@ -18,6 +18,15 @@ interface CommunicationNotificationManager {
     )
 
     /**
+     * Posts a notification that is not stored, e.g. a general notification, only for the account that the push was
+     * received for. It runs serialised with the cleanup of an account, so that such a notification never appears after a
+     * logout or for another account. [post] must not suspend.
+     * @param receivedScope the [receptionScope] when the push was received.
+     * @return false if the push was dropped and [post] did not run.
+     */
+    suspend fun postUnderAdmittedScope(receivedScope: String?, post: () -> Unit): Boolean
+
+    /**
      * The account that a push received now belongs to, taken before the push is processed, which can take a while.
      * @return null if a push received now is dropped.
      */
