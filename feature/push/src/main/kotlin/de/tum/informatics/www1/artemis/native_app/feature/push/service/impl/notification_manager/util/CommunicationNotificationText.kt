@@ -11,8 +11,10 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import io.noties.markwon.AbstractMarkwonPlugin
 import io.noties.markwon.Markwon
 import io.noties.markwon.MarkwonVisitor
+import org.commonmark.node.AbstractVisitor
 import org.commonmark.node.Code
 import org.commonmark.node.HtmlBlock
+import org.commonmark.node.Image
 import org.commonmark.node.SoftLineBreak
 
 /**
@@ -50,6 +52,20 @@ internal object CommunicationNotificationText {
     /**
      * Creates a renderer that only produces text: core markdown without images, tables or html styling.
      */
+    /**
+     * @return the address of the first image of the message as it is written in the markdown, null if it has none.
+     */
+    fun firstImagePath(markdown: String, markwon: Markwon): String? {
+        val document = synchronized(this) { markwon.parse(markdown) }
+        var path: String? = null
+        document.accept(object : AbstractVisitor() {
+            override fun visit(image: Image) {
+                if (path == null) path = image.destination?.takeIf { it.isNotBlank() }
+            }
+        })
+        return path
+    }
+
     fun createPlainTextMarkwon(context: Context): Markwon = Markwon.builder(context)
         .usePlugin(PlainTextPlugin)
         .build()

@@ -4,7 +4,10 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.core.app.NotificationCompat
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ApplicationProvider
 import coil3.request.ErrorResult
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
@@ -23,11 +26,15 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.BaseCommunicationNotificationReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationText
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImageFiles
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.every
+import java.io.File
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -36,11 +43,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
+import org.junit.Before
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.GraphicsMode
 import kotlin.time.Clock
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -92,6 +101,16 @@ class ConversationNotificationTest {
     @After
     fun tearDown() {
         databaseProvider.database.close()
+    }
+
+    /**
+     * FileProvider keeps the folders of its first use for the whole process, Robolectric gives every test its own cache
+     * folder.
+     */
+    @Before
+    fun forgetFileProviderFolders() {
+        val cache = FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.get(null) as HashMap<*, *>
+        synchronized(cache) { cache.clear() }
     }
 
     @Test
@@ -360,6 +379,142 @@ class ConversationNotificationTest {
     /**
      * The notifications of the communications, without the summaries of their courses (see NotificationGroupSummaryTest).
      */
+    @Test
+    fun `the first image of a message is found`() {
+        val markwon = CommunicationNotificationText.createPlainTextMarkwon(context)
+        assertEquals(
+            "/api/core/files/markdown/a.png",
+            CommunicationNotificationText.firstImagePath("Look ![a](/api/core/files/markdown/a.png) and ![b](/b.png)", markwon)
+        )
+        assertNull(CommunicationNotificationText.firstImagePath("No image, only a [link](/api/core/files/a.png)", markwon))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `the image of a message is shown in the notification`() = runTest {
+        val requested = mutableListOf<String>()
+        val manager = managerWithImages { path -> requested += path; bitmap() }
+
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "Look ![screenshot](/api/core/files/markdown/a.png)")
+        )
+
+        val message = messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.single()
+        assertEquals(listOf("/api/core/files/markdown/a.png"), requested)
+        assertEquals("image/jpeg", message.dataMimeType)
+        assertTrue(assertNotNull(imageFile(message)).isFile)
+        // Not on the lock screen.
+        assertNull(posted(dao.getCommunication(conversation.kind, conversation.id)).publicVersion?.extras?.getParcelableArray(Notification.EXTRA_MESSAGES))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a message of only an image has a text`() = runTest {
+        val manager = managerWithImages { bitmap() }
+
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "![](/api/core/files/markdown/a.png)")
+        )
+
+        val message = messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.single()
+        assertEquals("Image", message.text.toString())
+    }
+
+    @Test
+    fun `a message whose image cannot be loaded shows its text only`() = runTest {
+        val manager = managerWithImages { null }
+
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "Look ![screenshot](https://example.com/a.png)")
+        )
+
+        val message = messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.single()
+        assertNull(message.dataUri)
+        assertEquals("Look screenshot", message.text.toString())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `the image file is deleted with its notification and with the account`() = runTest {
+        val manager = managerWithImages { bitmap() }
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "![a](/api/core/files/markdown/a.png)")
+        )
+        val first = assertNotNull(imageFile(messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.single()))
+
+        manager.deleteCommunication(conversation)
+        assertFalse(first.exists())
+
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52, text = "![a](/api/core/files/markdown/a.png)")
+        )
+        val second = assertNotNull(imageFile(messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.single()))
+
+        manager.clearForLogout()
+        assertFalse(second.exists())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `an older build of the same messages neither replaces the notification nor deletes the newer image`() = runBlocking {
+        val firstLoadStarted = CompletableDeferred<Unit>()
+        val releaseFirstLoad = CompletableDeferred<Unit>()
+        var loads = 0
+        val manager = managerWithImages {
+            loads += 1
+            if (loads == 2) {
+                firstLoadStarted.complete(Unit)
+                releaseFirstLoad.await()
+            }
+            bitmap()
+        }
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "![a](/api/core/files/markdown/a.png)")
+        )
+
+        // The older build waits in its download while the newer one is posted.
+        val older = launch(Dispatchers.Default) { manager.repopNotification(conversation) }
+        withTimeout(5_000) { firstLoadStarted.await() }
+        manager.repopNotification(conversation)
+        val shownFile = assertNotNull(imageFile(messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.single()))
+        releaseFirstLoad.complete(Unit)
+        older.join()
+
+        val stillShown = assertNotNull(imageFile(messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.single()))
+        assertEquals(shownFile, stillShown)
+        assertTrue(shownFile.isFile)
+        // Only the shown file is left of this notification, the older build deleted its own.
+        assertEquals(listOf(shownFile), imageFolder().walkTopDown().filter { it.isFile }.toList())
+    }
+
+    private fun managerWithImages(load: suspend (String) -> Bitmap?) = CommunicationNotificationManagerImpl(
+        context = context,
+        dbProvider = databaseProvider,
+        artemisImageProvider = artemisImageProvider,
+        accountDataService = accountDataService,
+        accountService = mockk { every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "ge12abc")) },
+        serverConfigurationService = mockk { every { serverUrl } returns flowOf("https://artemis.example.com") },
+        shortcutPublisher = mockk(relaxed = true) {
+            every { push(any()) } returns true
+            every { find(any()) } returns null
+        },
+        notificationImages = NotificationImages { path -> load(path) }
+    )
+
+    private fun bitmap(): Bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+
+    private fun imageFolder() = File(context.cacheDir, NotificationImageFiles.FOLDER)
+
+    /**
+     * The file behind the content uri of the file provider of the app, whose path "cache" is the cache folder.
+     */
+    private fun imageFile(message: NotificationCompat.MessagingStyle.Message): File? {
+        val uri = message.dataUri ?: return null
+        assertEquals("${context.packageName}.fileprovider", uri.authority)
+        val relative = uri.path.orEmpty().removePrefix("/cache/")
+        return File(context.cacheDir, relative)
+    }
+
     private fun activeNotifications() =
         context.getSystemService(NotificationManager::class.java).activeNotifications.filter { it.tag == null }
 

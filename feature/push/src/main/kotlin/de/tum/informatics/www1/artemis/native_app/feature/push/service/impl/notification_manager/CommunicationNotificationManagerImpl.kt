@@ -4,12 +4,14 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
+import androidx.core.content.FileProvider
 import androidx.core.content.LocusIdCompat
 import androidx.room.withTransaction
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
@@ -47,6 +49,8 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationIcon
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationParticipants
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationShortcuts
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImageFiles
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.notificationAccountScope
@@ -63,6 +67,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.security.MessageDigest
 import kotlin.time.Instant
 
@@ -97,6 +102,8 @@ internal class CommunicationNotificationManagerImpl(
      * Runs work that must not be bound to its caller, see [onNotificationTapped].
      */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val notificationImages: NotificationImages = NotificationImages.of(serverConfigurationService, accountService),
+    private val imageFiles: NotificationImageFiles = NotificationImageFiles(File(context.cacheDir, NotificationImageFiles.FOLDER)),
 ) : CommunicationNotificationManager, BaseNotificationManager {
 
     private val markwon by lazy { CommunicationNotificationText.createPlainTextMarkwon(context) }
@@ -123,6 +130,18 @@ internal class CommunicationNotificationManagerImpl(
      * pushes the second one adds the message again.
      */
     private val storedMessageIds = mutableMapOf<PushCommunicationKey, MutableSet<Long>>()
+
+    /**
+     * Per notification, guarded by [mutex]: the number of the latest build that was started and of the latest build that
+     * was posted, and the image file the posted notification shows. Two builds of the same messages can run at the same
+     * time, e.g. a push and a silent update, the older one must not replace the notification or delete the image of the
+     * newer one.
+     */
+    private val startedBuilds = mutableMapOf<Int, Long>()
+
+    private val postedBuilds = mutableMapOf<Int, Long>()
+
+    private val postedImages = mutableMapOf<Int, File>()
 
     val mutableFlags: Int
         get() = if (Build.VERSION.SDK_INT >= 31) {
@@ -339,6 +358,8 @@ internal class CommunicationNotificationManagerImpl(
         }
         latestPriorityClasses.clear()
         storedMessageIds.clear()
+        postedImages.clear()
+        scopeStore.activeScope?.let(imageFiles::deleteAccount)
         // Remembered first, so that a removal that fails or is interrupted by the end of the process is retried.
         scopeStore.activeScope?.let { obsoleteScope -> scopeStore.obsoleteScopes += obsoleteScope }
         removeObsoleteShortcutsLocked()
@@ -552,15 +573,27 @@ internal class CommunicationNotificationManagerImpl(
             userId = account?.id?.toString(),
             conversationType = communication.conversationType ?: conversation?.conversationType
         )
-        val style = buildMessagingStyle(communication, conversation, shownMessages, participants, account)
+        val notificationId = communication.notificationId
+        val build = mutex.withLock {
+            val next = (startedBuilds[notificationId] ?: 0L) + 1
+            startedBuilds[notificationId] = next
+            next
+        }
+        val image = prepareMessageImage(notificationId, shownMessages, accountScope)
+        val style = buildMessagingStyle(communication, conversation, shownMessages, participants, account, image)
 
         mutex.withLock {
-            if (activeScopeLocked() != accountScope) return@withLock
             val current = readCommunication(communication.key)
             val isUnchanged = current != null &&
                     current.first.notificationId == communication.notificationId &&
                     current.second.lastOrNull()?.id == messages.lastOrNull()?.id
-            if (isUnchanged) {
+            val isNewestBuild = build > (postedBuilds[notificationId] ?: 0L)
+            if (activeScopeLocked() != accountScope || !isUnchanged || !isNewestBuild) {
+                // Only this build uses its file.
+                image?.file?.delete()
+                return@withLock
+            }
+            if (current != null) {
                 val latest = current.first
                 val priorityClass = priorityClassLocked(latest)
                 // Published right before the post, so that a removal of the conversation cannot come in between.
@@ -589,7 +622,42 @@ internal class CommunicationNotificationManagerImpl(
                 if (courseId > 0L) {
                     CommunicationNotificationSummary.show(context, courseId, communication.courseTitle)
                 }
+                postedBuilds[notificationId] = build
+                val previousImage = if (image != null) postedImages.put(notificationId, image.file) else postedImages.remove(notificationId)
+                previousImage?.takeIf { it != image?.file }?.delete()
+                imageFiles.prune(
+                    now = System.currentTimeMillis(),
+                    inUse = postedImages.values,
+                    shownNotificationIds = activeNotifications.activeNotifications().map { it.id }.toSet()
+                )
             }
+        }
+    }
+
+    /**
+     * The image of a message, written to a file that the system reads through the file provider of the app.
+     */
+    private class MessageImage(val messageId: Long, val file: File, val uri: Uri)
+
+    /**
+     * Loads the first image of the newest shown message that has one. Only images of the server are loaded.
+     * @return null if no message has an image or it could not be loaded, the message then shows its text only.
+     */
+    private suspend fun prepareMessageImage(
+        notificationId: Int,
+        messages: List<CommunicationMessageEntity>,
+        accountScope: String
+    ): MessageImage? {
+        val (message, path) = messages.asReversed().firstNotNullOfOrNull { message ->
+            CommunicationNotificationText.firstImagePath(message.text, markwon)?.let { path -> message to path }
+        } ?: return null
+        val bitmap = notificationImages.load(path) ?: return null
+        val file = imageFiles.write(accountScope, notificationId, bitmap) ?: return null
+        return try {
+            MessageImage(message.id, file, FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
+        } catch (_: IllegalArgumentException) {
+            file.delete()
+            null
         }
     }
 
@@ -817,6 +885,7 @@ internal class CommunicationNotificationManagerImpl(
         communications.forEach { communication ->
             latestPriorityClasses.remove(communication.key)
             storedMessageIds.remove(communication.key)
+            postedImages.remove(communication.notificationId)?.delete()
         }
 
         val notificationManager = NotificationManagerCompat.from(context)
@@ -869,7 +938,8 @@ internal class CommunicationNotificationManagerImpl(
         conversation: PushCommunicationEntity?,
         messages: List<CommunicationMessageEntity>,
         participants: ConversationParticipants,
-        account: Account?
+        account: Account?,
+        image: MessageImage? = null
     ): NotificationCompat.MessagingStyle {
         val userId = account?.id?.toString()
         val userName = account?.humanReadableName?.takeIf { it.isNotBlank() }
@@ -881,14 +951,19 @@ internal class CommunicationNotificationManagerImpl(
 
         val style = NotificationCompat.MessagingStyle(user)
         messages.forEach { message ->
+            val hasImage = image?.messageId == message.id
+            val text = getChannelManagementText(communication)
+                ?: CommunicationNotificationText.toPlainText(message.text, markwon)
             style.addMessage(
                 NotificationCompat.MessagingStyle.Message(
-                    getChannelManagementText(communication)
-                        ?: CommunicationNotificationText.toPlainText(message.text, markwon),
+                    // The system shows the text where it cannot show the image, a message of only an image needs one.
+                    text.ifBlank { if (hasImage) context.getString(R.string.push_notification_message_image) else text },
                     message.date.toEpochMilliseconds(),
                     // A message without a sender is a message of the user.
                     participants.senderOf(message)
-                )
+                ).apply {
+                    if (hasImage) setData("image/jpeg", image.uri)
+                }
             )
         }
 
