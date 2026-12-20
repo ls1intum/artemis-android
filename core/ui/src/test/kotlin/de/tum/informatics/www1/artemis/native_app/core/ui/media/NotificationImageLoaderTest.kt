@@ -1,0 +1,154 @@
+package de.tum.informatics.www1.artemis.native_app.core.ui.media
+
+import android.graphics.Bitmap
+import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import kotlinx.coroutines.test.runTest
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okio.Buffer
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.experimental.categories.Category
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+
+@Category(UnitTest::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class NotificationImageLoaderTest {
+
+    private val serverUrl = "https://artemis.example.org/"
+
+    private val server = MockWebServer()
+
+    private val otherServer = MockWebServer()
+
+    @Before
+    fun setUp() {
+        server.start()
+        otherServer.start()
+    }
+
+    @After
+    fun tearDown() {
+        server.close()
+        otherServer.close()
+    }
+
+    @Test
+    fun `files of the server are resolved`() {
+        assertEquals(
+            "https://artemis.example.org/api/core/files/markdown/a.png",
+            NotificationImageLoader.resolve("/api/core/files/markdown/a.png", serverUrl)
+        )
+        assertEquals(
+            "https://artemis.example.org/api/core/files/markdown/a.png",
+            NotificationImageLoader.resolve("https://artemis.example.org/api/core/files/markdown/a.png", serverUrl)
+        )
+        // An encoded name of a file stays as it is.
+        assertEquals(
+            "https://artemis.example.org/api/core/files/markdown/my%20file.png",
+            NotificationImageLoader.resolve("/api/core/files/markdown/my%20file.png", serverUrl)
+        )
+    }
+
+    @Test
+    fun `images of other sites and other paths are not loaded`() {
+        listOf(
+            "https://example.com/api/core/files/a.png",
+            "http://artemis.example.org/api/core/files/a.png",
+            "https://artemis.example.org:8443/api/core/files/a.png",
+            "//example.com/api/core/files/a.png",
+            "https://artemis.example.org@example.com/api/core/files/a.png",
+            "data:image/png;base64,AAAA",
+            "javascript:alert(1)",
+            "/api/core/courses/3",
+            "/api/core/files/../courses/3",
+            "/api/core/files/markdown/../../courses",
+            "/api/core/files/markdown%2F..%2F..%2Fcourses",
+            "/api/core/files/markdown%5Ca.png",
+            "/api/core/files\\markdown\\a.png",
+            "",
+            "   "
+        ).forEach { raw ->
+            assertNull(NotificationImageLoader.resolve(raw, serverUrl), raw)
+        }
+    }
+
+    @Test
+    fun `an image is loaded with the cookie and scaled down`() = runTest {
+        server.enqueue(MockResponse.Builder().body(Buffer().write(png(2048, 1024))).build())
+        val url = server.url("/api/core/files/a.png").toString()
+
+        val bitmap = assertNotNull(NotificationImageLoader.load(url, server.url("/").toString(), "token"))
+
+        assertEquals(1024, bitmap.width)
+        assertEquals(512, bitmap.height)
+        assertEquals("jwt=token", server.takeRequest().headers["Cookie"])
+    }
+
+    @Test
+    fun `a redirect on the server is followed`() = runTest {
+        server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "/api/core/files/b.png").build())
+        server.enqueue(MockResponse.Builder().body(Buffer().write(png(10, 10))).build())
+
+        val bitmap = NotificationImageLoader.load(server.url("/api/core/files/a.png").toString(), server.url("/").toString(), "token")
+
+        assertNotNull(bitmap)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `a redirect to another site is not followed`() = runTest {
+        server.enqueue(
+            MockResponse.Builder().code(302).addHeader("Location", otherServer.url("/a.png").toString()).build()
+        )
+        otherServer.enqueue(MockResponse.Builder().body(Buffer().write(png(10, 10))).build())
+
+        assertNull(NotificationImageLoader.load(server.url("/api/core/files/a.png").toString(), server.url("/").toString(), "token"))
+        assertEquals(0, otherServer.requestCount)
+    }
+
+    @Test
+    fun `too many redirects are not followed`() = runTest {
+        repeat(5) { server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "/api/core/files/a.png").build()) }
+
+        assertNull(NotificationImageLoader.load(server.url("/api/core/files/a.png").toString(), server.url("/").toString(), "token"))
+        assertEquals(4, server.requestCount)
+    }
+
+    @Test
+    fun `a file larger than the limit is not loaded`() = runTest {
+        val large = ByteArray((NotificationImageLoader.MAX_BYTES + 1).toInt())
+        // Once with its length announced, once without.
+        server.enqueue(MockResponse.Builder().body(Buffer().write(large)).build())
+        server.enqueue(MockResponse.Builder().chunkedBody(Buffer().write(large), 64 * 1024).build())
+        val url = server.url("/api/core/files/a.png").toString()
+
+        assertNull(NotificationImageLoader.load(url, server.url("/").toString(), "token"))
+        assertNull(NotificationImageLoader.load(url, server.url("/").toString(), "token"))
+    }
+
+    @Test
+    fun `a failed request or a file that is no image gives no image`() = runTest {
+        server.enqueue(MockResponse.Builder().code(404).build())
+        server.enqueue(MockResponse.Builder().body("no image").build())
+        val url = server.url("/api/core/files/a.png").toString()
+
+        assertNull(NotificationImageLoader.load(url, server.url("/").toString(), "token"))
+        assertNull(NotificationImageLoader.load(url, server.url("/").toString(), "token"))
+    }
+
+    private fun png(width: Int, height: Int): ByteArray {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val out = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        return out.toByteArray()
+    }
+}

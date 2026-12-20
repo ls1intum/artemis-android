@@ -1,0 +1,127 @@
+package de.tum.informatics.www1.artemis.native_app.core.ui.media
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.core.graphics.scale
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okio.Buffer
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.cancellation.CancellationException
+
+/**
+ * Loads an image of the Artemis server for a notification: an image in a message or the icon of a course. Only files of
+ * the server are loaded, never images of other sites, which could track who read a message. The login cookie is only
+ * sent to the server, redirects are only followed on the server, the download is bounded in time and size and the
+ * image is scaled down, so that a large file cannot exhaust the memory of the app while it posts a notification.
+ */
+object NotificationImageLoader {
+
+    const val MAX_BYTES: Long = 5L * 1024 * 1024
+
+    const val MAX_SIZE_PX: Int = 1024
+
+    private const val MAX_REDIRECTS = 3
+
+    private const val TIMEOUT_SECONDS = 10L
+
+    private const val FILES_PATH = "/api/core/files/"
+
+    /**
+     * @return the address of the image on the server, null if [raw] does not name a file of the server, e.g. an image
+     * of another site, another port or scheme, or a path that leaves the files of the server.
+     */
+    fun resolve(raw: String, serverUrl: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || trimmed.startsWith("//") || trimmed.contains('\\')) return null
+        val server = serverUrl.toHttpUrlOrNull() ?: return null
+        val url = server.resolve(trimmed) ?: return null
+        if (!sameMediaOrigin(serverUrl, url.toString())) return null
+        // An encoded separator or a step up could leave the files once the server decodes the path.
+        val rawPath = url.encodedPath
+        val hasHiddenSeparator = rawPath.contains("%2f", ignoreCase = true) || rawPath.contains("%5c", ignoreCase = true)
+        val leavesFiles = url.pathSegments.any { segment -> segment == ".." || segment == "." } ||
+                trimmed.split('/', '?', '#').any { segment -> segment == ".." || segment == "." }
+        if (hasHiddenSeparator || leavesFiles) return null
+        if (!rawPath.startsWith(FILES_PATH)) return null
+        return url.toString()
+    }
+
+    /**
+     * @param imageUrl an address returned by [resolve].
+     * @return the image scaled to at most [MAX_SIZE_PX], null if it could not be loaded.
+     */
+    suspend fun load(
+        imageUrl: String,
+        serverUrl: String,
+        authToken: String,
+        client: OkHttpClient = httpClient(serverUrl, authToken)
+    ): Bitmap? = try {
+        loadBytes(imageUrl, serverUrl, client)?.let(::decode)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: IOException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
+    private fun httpClient(serverUrl: String, authToken: String): OkHttpClient = mediaHttpClient(serverUrl, authToken)
+        .newBuilder()
+        // Redirects are followed below, only as long as they stay on the server.
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .callTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .build()
+
+    private suspend fun loadBytes(imageUrl: String, serverUrl: String, client: OkHttpClient): ByteArray? {
+        var url = imageUrl
+        repeat(MAX_REDIRECTS + 1) {
+            val request = Request.Builder().url(url).get().build()
+            val result = withMediaResponse(client, request) { response ->
+                if (response.isRedirect) {
+                    val location = response.header("Location") ?: return@withMediaResponse Redirect(null)
+                    val next = response.request.url.resolve(location)?.toString()
+                    return@withMediaResponse Redirect(next?.takeIf { sameMediaOrigin(serverUrl, it) })
+                }
+                if (!response.isSuccessful) return@withMediaResponse Body(null)
+                val body = response.body ?: return@withMediaResponse Body(null)
+                if (body.contentLength() > MAX_BYTES) return@withMediaResponse Body(null)
+                // The length is not always known in advance, the read stops once the limit is passed.
+                val buffer = Buffer()
+                val source = body.source()
+                while (source.read(buffer, 8192) != -1L) {
+                    if (buffer.size > MAX_BYTES) return@withMediaResponse Body(null)
+                }
+                Body(buffer.readByteArray())
+            }
+            when (result) {
+                is Body -> return result.bytes
+                is Redirect -> url = result.url ?: return null
+            }
+        }
+        return null
+    }
+
+    private fun decode(bytes: ByteArray): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sampleSize = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sampleSize * 2) >= MAX_SIZE_PX) sampleSize *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
+        val longestSide = maxOf(bitmap.width, bitmap.height)
+        if (longestSide <= MAX_SIZE_PX) return bitmap
+        val factor = MAX_SIZE_PX.toFloat() / longestSide
+        return bitmap.scale((bitmap.width * factor).toInt().coerceAtLeast(1), (bitmap.height * factor).toInt().coerceAtLeast(1))
+    }
+
+    private sealed interface Result
+
+    private class Redirect(val url: String?) : Result
+
+    private class Body(val bytes: ByteArray?) : Result
+}
