@@ -124,7 +124,8 @@ class ConversationNotificationTest {
 
         val style = messagingStyle(posted(stored))
         assertEquals(listOf("first", "second", "mention"), style.messages.map { it.text.toString() })
-        assertEquals("Test Course/random", style.conversationTitle.toString())
+        // The title names the channel only, the course is in the header of the group of the course.
+        assertEquals("random", style.conversationTitle.toString())
         // The notification of a conversation opens the conversation itself.
         assertEquals(-1L, stored.target.postId)
         assertEquals(11L, stored.target.conversationId)
@@ -139,7 +140,7 @@ class ConversationNotificationTest {
         assertEquals(listOf(stored.notificationId), activeNotifications().map { it.id })
         val style = messagingStyle(posted(stored))
         assertEquals(2, style.messages.size)
-        assertEquals("Re: Test Course/random", style.conversationTitle.toString())
+        assertEquals("Re: random", style.conversationTitle.toString())
     }
 
     @Test
@@ -228,7 +229,7 @@ class ConversationNotificationTest {
     @Test
     fun `own replies are shown as messages of the user`() = runTest {
         manager.popNotification(
-            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "oneToOneChat")
+            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "oneToOneChat", channelName = "Other Person")
         )
         val stored = dao.getCommunication(conversation.kind, conversation.id)
 
@@ -238,7 +239,7 @@ class ConversationNotificationTest {
         assertEquals("Markus Paulsen", style.user.name.toString())
         assertEquals("5", style.user.key)
         assertFalse(style.isGroupConversation)
-        assertEquals("Test Course", style.conversationTitle.toString())
+        assertEquals("Other Person", style.conversationTitle.toString())
         assertEquals("Other Person", style.messages.first().person?.name.toString())
         assertEquals("my answer", style.messages.last().text.toString())
         assertNull(style.messages.last().person)
@@ -345,6 +346,7 @@ class ConversationNotificationTest {
         notificationId: Long = 1,
         text: String = "text",
         channelType: String = "channel",
+        channelName: String = "random",
         authorImageUrl: String? = null
     ) = CourseNotificationDTO(
         notificationType = type,
@@ -355,7 +357,7 @@ class ConversationNotificationTest {
         parameters = CourseNotificationParameters(
             courseTitle = "Test Course",
             postMarkdownContent = text,
-            channelName = "random",
+            channelName = channelName,
             channelType = channelType,
             postId = postId,
             authorId = 6L,
@@ -382,6 +384,7 @@ class ConversationNotificationTest {
         notificationId: Long = postId ?: 1,
         text: String = "text",
         channelType: String = "channel",
+        channelName: String = "random",
         authorImageUrl: String? = null
     ) = CommunicationArtemisNotification(
         courseNotificationDTO = dto(
@@ -393,6 +396,7 @@ class ConversationNotificationTest {
             notificationId = notificationId,
             text = text,
             channelType = channelType,
+            channelName = channelName,
             authorImageUrl = authorImageUrl
         ),
         version = 1

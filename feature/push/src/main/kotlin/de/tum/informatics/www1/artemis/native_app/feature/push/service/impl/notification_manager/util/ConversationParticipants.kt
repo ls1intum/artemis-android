@@ -8,7 +8,6 @@ import coil3.request.ErrorResult
 import coil3.request.SuccessResult
 import coil3.toBitmap
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
-import de.tum.informatics.www1.artemis.native_app.feature.push.R
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.CommunicationMessageEntity
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.CommunicationNotificationConversationType
 import kotlinx.coroutines.Dispatchers
@@ -68,7 +67,7 @@ internal data class ConversationParticipants(
                 ?.takeIf { conversationType == CommunicationNotificationConversationType.ONE_TO_ONE_CHAT }
             val icon = otherPerson?.icon
                 ?: otherPerson?.let(::initialsIcon)
-                ?: appIcon(context)
+                ?: ConversationIcon.appIcon(context)
             return ConversationParticipants(people, icon)
         }
 
@@ -79,16 +78,6 @@ internal data class ConversationParticipants(
             val id = person.key?.toLongOrNull() ?: return null
             val name = person.name?.toString() ?: return null
             return InitialsIcon.create(id, name)
-        }
-
-        /**
-         * The launcher icon in color, the white glyph of the status bar would be a blank circle in the shade. The glyph
-         * is only left for a host without launcher icon, e.g. the tests of this library.
-         */
-        private fun appIcon(context: Context): IconCompat {
-            val launcherIcon = context.applicationInfo.icon
-            val resId = if (launcherIcon != 0) launcherIcon else R.drawable.push_notification_icon
-            return IconCompat.createWithResource(context, resId)
         }
 
         private suspend fun loadIcon(

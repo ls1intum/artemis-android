@@ -7,8 +7,6 @@ import androidx.core.content.LocusIdCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.net.toUri
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
-import de.tum.informatics.www1.artemis.native_app.feature.push.R
-import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.CommunicationNotificationConversationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationEntity
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKind
 import io.ktor.http.Url
@@ -56,19 +54,25 @@ internal class ConversationShortcuts(
     ): String? {
         val target = communication.target
         val id = shortcutId(accountScope, target.courseId, target.conversationId)
+        // The push of a reply carries no conversation type. Without its stored conversation, a thread keeps the shortcut
+        // published for its conversation before, which knows its labels and icon. Rebuilt from the reply, a direct
+        // message would be renamed to the course and an announcement would lose its megaphone.
+        if (communication.kind == PushCommunicationKind.THREAD && conversation == null && publisher.find(id) != null) {
+            return id
+        }
         val deeplink = CommunicationDeeplinks.ToCourseCommunication.inAppLink(target.courseId, target.conversationId)
         val intent = Intent(Intent.ACTION_VIEW, deeplink.toUri())
             // Explicit, so that no other app can receive the tap on the shortcut.
             .setClassName(context, NotificationTargetManager.MAIN_ACTIVITY_CLASS_NAME)
 
-        val labels = labelsOf(id, communication, participants, conversation)
+        val labels = labelsOf(conversation ?: communication, participants)
         val builder = ShortcutInfoCompat.Builder(context, id)
             .setShortLabel(labels.short)
         labels.long?.let { long -> builder.setLongLabel(long) }
 
         val shortcut = builder
             .setIntent(intent)
-            .setIcon(participants.icon)
+            .setIcon(ConversationIcon.of(context, conversation ?: communication, participants))
             .setPersons(participants.people.toTypedArray())
             .setLongLived(true)
             .setLocusId(LocusIdCompat(id))
@@ -86,50 +90,15 @@ internal class ConversationShortcuts(
     )
 
     /**
-     * The push of a reply carries no conversation type, so a thread takes the labels from its conversation: from the
-     * stored conversation, else from the shortcut published for it before. Otherwise a reply in a direct message would
-     * rename its shortcut to the course.
+     * Both labels are the title of the notification, the system shows either of them, e.g. as the title of the
+     * notification of the conversation and in its settings.
      */
-    private fun labelsOf(
-        id: String,
-        communication: PushCommunicationEntity,
-        participants: ConversationParticipants,
-        conversation: PushCommunicationEntity?
-    ): Labels {
-        if (communication.kind != PushCommunicationKind.THREAD) return labelsOf(communication, participants)
-        if (conversation != null) return labelsOf(conversation, participants)
-        val existing = publisher.find(id)
-        if (existing != null) return Labels(existing.shortLabel, existing.longLabel)
-        return labelsOf(communication, participants)
-    }
-
     private fun labelsOf(communication: PushCommunicationEntity, participants: ConversationParticipants): Labels {
-        val otherPersonName = if (communication.conversationType == CommunicationNotificationConversationType.ONE_TO_ONE_CHAT) {
-            otherPersonName(communication, participants)
-        } else {
-            null
-        }
-        if (otherPersonName != null) {
-            // The system lists conversations by their label, the title of a direct message would only name the course.
-            return Labels(
-                short = otherPersonName,
-                long = context.getString(R.string.conversation_shortcut_long_label_one_to_one, otherPersonName, communication.courseTitle)
-            )
-        }
         // A thread would title the shortcut as a reply, the shortcut stands for the whole conversation.
         val conversation = communication.copy(kind = PushCommunicationKind.CONVERSATION)
-        return Labels(short = CommunicationNotificationText.conversationTitle(context, conversation), long = null)
+        val title = CommunicationNotificationText.conversationTitle(context, conversation, participants)
+        return Labels(short = title, long = title)
     }
-
-    /**
-     * The stored conversation name of a direct message is the other person, the sender is the fallback.
-     * @return null if neither is known, then the course titles the shortcut.
-     */
-    private fun otherPersonName(
-        communication: PushCommunicationEntity,
-        participants: ConversationParticipants
-    ): String? = communication.containerTitle?.takeIf { it.isNotBlank() }
-        ?: participants.people.singleOrNull()?.name?.toString()?.takeIf { it.isNotBlank() }
 
     fun remove(accountScope: String, courseId: Long, conversationId: Long) {
         publisher.remove(listOf(shortcutId(accountScope, courseId, conversationId)))

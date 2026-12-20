@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.service.notification.StatusBarNotification
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -29,7 +30,6 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ReplyPostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationText
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.InitialsIcon
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
@@ -129,10 +129,11 @@ class ConversationShortcutTest {
 
         assertTrue(shortcut.isLongLived())
         assertEquals(listOf("Other Person"), shortcut.persons().map { it.name.toString() })
-        // The title of the notification is the course, the shortcut is named after the other person.
-        assertEquals("Test Course", CommunicationNotificationText.conversationTitle(context, stored))
+        // The notification and the shortcut are named after the other person, the course names the group.
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted)
+        assertEquals("Other Person", style?.conversationTitle?.toString())
         assertEquals("Other Person", shortcut.shortLabel.toString())
-        assertEquals("Other Person (Test Course)", shortcut.longLabel.toString())
+        assertEquals("Other Person", shortcut.longLabel.toString())
         val intent = shortcut.intent
         assertEquals(Intent.ACTION_VIEW, intent.action)
         assertEquals(CommunicationDeeplinks.ToCourseCommunication.inAppLink(3, 11), intent.data.toString())
@@ -158,17 +159,18 @@ class ConversationShortcutTest {
 
         assertEquals(listOf("Other Person", "Third Person"), publisher.pushed.map { it.shortLabel.toString() })
         assertEquals(
-            listOf("Other Person (Test Course)", "Third Person (Test Course)"),
+            listOf("Other Person", "Third Person"),
             publisher.pushed.map { it.longLabel.toString() }
         )
     }
 
     @Test
-    fun `group chats and course channels keep the conversation title as label`() = runTest {
+    fun `a group chat is labelled as a group chat instead of its members`() = runTest {
         manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "groupChat"))
 
-        val stored = dao.getCommunication(conversation.kind, conversation.id)
-        assertEquals(CommunicationNotificationText.conversationTitle(context, stored), publisher.pushed.single().shortLabel.toString())
+        val shortcut = publisher.pushed.single()
+        assertEquals("Group chat", shortcut.shortLabel.toString())
+        assertEquals("Group chat", shortcut.longLabel.toString())
     }
 
     @Test
@@ -180,6 +182,8 @@ class ConversationShortcutTest {
             val posted = posted(dao.getCommunication(PushCommunicationKind.CONVERSATION, 11L + index))
             assertNull(posted.shortcutId)
             assertNull(posted.locusId)
+            // Without shortcut, the large icon shows the kind of the conversation.
+            assertNotNull(posted.getLargeIcon())
         }
     }
 
@@ -227,8 +231,13 @@ class ConversationShortcutTest {
 
         manager.popNotification(threadReply())
 
-        assertEquals(2, publisher.pushed.size)
-        assertDirectMessageLabels(publisher.pushed.last())
+        // The shortcut is kept as it is, rebuilt from the reply it would lose the name and the icon of the person.
+        assertEquals(1, publisher.pushed.size)
+        assertDirectMessageLabels(publisher.pushed.single())
+        val thread = posted(dao.getCommunication(PushCommunicationKind.THREAD, 51))
+        assertEquals(conversationShortcutId, thread.shortcutId)
+        // The icon comes from the kept shortcut, no large icon built from the reply replaces it.
+        assertNull(thread.getLargeIcon())
     }
 
     @Test
@@ -236,14 +245,14 @@ class ConversationShortcutTest {
         manager.popNotification(threadReply(channelName = "random"))
 
         val shortcut = publisher.pushed.single()
-        assertEquals("Test Course/random", shortcut.shortLabel.toString())
-        assertNull(shortcut.longLabel)
+        assertEquals("random", shortcut.shortLabel.toString())
+        assertEquals("random", shortcut.longLabel.toString())
     }
 
     private fun assertDirectMessageLabels(shortcut: ShortcutInfoCompat) {
         assertEquals(conversationShortcutId, shortcut.id)
         assertEquals("Other Person", shortcut.shortLabel.toString())
-        assertEquals("Other Person (Test Course)", shortcut.longLabel.toString())
+        assertEquals("Other Person", shortcut.longLabel.toString())
     }
 
     /**
@@ -309,16 +318,25 @@ class ConversationShortcutTest {
     }
 
     @Test
-    fun `announcements and channel management are no conversations`() = runTest {
+    fun `an announcement is a conversation`() = runTest {
         manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
+
+        val posted = posted(dao.getCommunication(conversation.kind, conversation.id))
+        assertConversation(posted, conversationShortcutId)
+        val shortcut = publisher.pushed.single()
+        assertEquals("Announcement", shortcut.shortLabel.toString())
+        // Every message of an announcement shows its sender and avatar.
+        assertTrue(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted)?.isGroupConversation == true)
+    }
+
+    @Test
+    fun `channel management is no conversation`() = runTest {
         manager.popNotification(notification(StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION, postId = null, notificationId = 90))
 
         val shown = activeNotifications()
-        assertEquals(2, shown.size)
-        shown.forEach { notification ->
-            assertNull(notification.notification.shortcutId)
-            assertNull(notification.notification.category)
-        }
+        assertEquals(1, shown.size)
+        assertNull(shown.single().notification.shortcutId)
+        assertNull(shown.single().notification.category)
         assertEquals(emptyList(), publisher.pushed)
     }
 

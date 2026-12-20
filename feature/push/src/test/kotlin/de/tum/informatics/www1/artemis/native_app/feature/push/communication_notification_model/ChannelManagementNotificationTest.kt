@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model
 
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
@@ -121,8 +122,10 @@ class ChannelManagementNotificationTest {
             .single { it.id == stored.notificationId }
             .notification
         assertTrue(posted.actions.isNullOrEmpty())
-        val text = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted)?.messages?.single()?.text
-        assertEquals("pushtest-loeschen was deleted.", text.toString())
+        // A hint about a conversation is a normal notification with a long text, titled with the conversation.
+        assertNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted))
+        assertEquals("pushtest-loeschen was deleted.", posted.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString())
+        assertEquals("pushtest-loeschen was deleted.", posted.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     }
 
     private fun managementKey(id: Long) = PushCommunicationKey(PushCommunicationKind.CHANNEL_MANAGEMENT, id)

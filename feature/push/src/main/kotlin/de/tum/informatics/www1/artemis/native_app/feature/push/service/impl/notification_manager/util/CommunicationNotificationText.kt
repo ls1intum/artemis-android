@@ -73,35 +73,51 @@ internal object CommunicationNotificationText {
         }
     }
 
-    fun conversationTitle(context: Context, communication: PushCommunicationEntity): String {
-        val isAnnouncement =
-            communication.notificationType == StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION
-        val containerTitle = if (isAnnouncement) {
-            context.getString(R.string.push_notification_title_newAnnouncement)
-        } else {
-            communication.containerTitle
+    /**
+     * The title of a notification names only its conversation, the course is in the header of the group of its course
+     * and Android shows the sender of each message itself: "Announcement", the other person of a one-to-one chat,
+     * "Group chat" instead of the list of its members, else the channel. A thread is titled as a reply to it.
+     * @param conversation the stored communication of the conversation of a thread, whose push carries no conversation
+     * type, null if there is none.
+     */
+    fun conversationTitle(
+        context: Context,
+        communication: PushCommunicationEntity,
+        participants: ConversationParticipants,
+        conversation: PushCommunicationEntity? = null
+    ): String {
+        val title = conversationName(context, conversation ?: communication, participants)
+        if (communication.kind == PushCommunicationKind.THREAD) {
+            return context.getString(R.string.conversation_title_thread, title)
         }
-
-        // A mention in a top-level message is not a reply, only the notifications of threads are titled as replies.
-        val isThread = communication.kind == PushCommunicationKind.THREAD
-        if (isThread) {
-            return context.getString(
-                R.string.conversation_title_conversation_thread,
-                communication.courseTitle,
-                containerTitle
-            )
-        }
-
-        // In a direct message the conversation name is the other participant, who is also shown as the
-        // sender of every message. Repeating the name in the title adds no information.
-        if (communication.conversationType == CommunicationNotificationConversationType.ONE_TO_ONE_CHAT) {
-            return communication.courseTitle
-        }
-
-        return context.getString(
-            R.string.conversation_title_conversation,
-            communication.courseTitle,
-            containerTitle
-        )
+        return title
     }
+
+    private fun conversationName(
+        context: Context,
+        communication: PushCommunicationEntity,
+        participants: ConversationParticipants
+    ): String {
+        if (communication.notificationType == StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION) {
+            return context.getString(R.string.conversation_title_announcement)
+        }
+        return when (communication.conversationType) {
+            CommunicationNotificationConversationType.ONE_TO_ONE_CHAT -> otherPersonName(communication, participants)
+                ?: context.getString(R.string.conversation_title_direct_message)
+
+            CommunicationNotificationConversationType.GROUP_CHAT -> context.getString(R.string.conversation_title_group_chat)
+
+            CommunicationNotificationConversationType.CHANNEL,
+            null -> communication.containerTitle?.takeIf { it.isNotBlank() } ?: communication.courseTitle
+        }
+    }
+
+    /**
+     * The stored conversation name of a direct message is the other person, the sender is the fallback.
+     */
+    private fun otherPersonName(
+        communication: PushCommunicationEntity,
+        participants: ConversationParticipants
+    ): String? = communication.containerTitle?.takeIf { it.isNotBlank() }
+        ?: participants.people.singleOrNull()?.name?.toString()?.takeIf { it.isNotBlank() }
 }

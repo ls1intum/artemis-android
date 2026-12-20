@@ -33,6 +33,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationPriorityClass
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.isConversation
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.sortKey
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.priorityClass
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
@@ -43,6 +44,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ActiveNotificationsProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationText
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationIcon
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationParticipants
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationShortcuts
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
@@ -317,12 +319,16 @@ internal class CommunicationNotificationManagerImpl(
     private suspend fun clearScopeLocked() {
         val communications = dbProvider.pushCommunicationDao.getCommunications()
         deleteCommunicationsLocked(communications)
-        // A summary is only cancelled with its last shown notification, none of the account may stay.
-        communications
-            .map { it.target.courseId }
-            .filter { courseId -> courseId > 0L }
-            .toSet()
-            .forEach { courseId -> CommunicationNotificationSummary.cancel(context, courseId) }
+        // A summary is only cancelled with its last shown notification, none of the account may stay. The system cancels
+        // the general notifications of a course with its summary, they are not stored.
+        CommunicationNotificationSummary.withGroupLock {
+            val courseIds = communications.map { it.target.courseId } +
+                    CommunicationNotificationSummary.shownCourseIds(activeNotifications.activeNotifications())
+            courseIds
+                .filter { courseId -> courseId > 0L }
+                .toSet()
+                .forEach { courseId -> CommunicationNotificationSummary.cancel(context, courseId) }
+        }
         latestPriorityClasses.clear()
         storedMessageIds.clear()
         // Remembered first, so that a removal that fails or is interrupted by the end of the process is retried.
@@ -538,7 +544,7 @@ internal class CommunicationNotificationManagerImpl(
             userId = account?.id?.toString(),
             conversationType = communication.conversationType ?: conversation?.conversationType
         )
-        val style = buildMessagingStyle(communication, shownMessages, participants, account)
+        val style = buildMessagingStyle(communication, conversation, shownMessages, participants, account)
 
         mutex.withLock {
             if (activeScopeLocked() != accountScope) return@withLock
@@ -555,14 +561,18 @@ internal class CommunicationNotificationManagerImpl(
                 } else {
                     null
                 }
-                val notification = buildCommunicationNotification(latest, style, silent, priorityClass, shortcutId)
+                val notification = buildCommunicationNotification(
+                    communication = latest,
+                    conversation = conversation,
+                    style = style,
+                    participants = participants,
+                    silent = silent,
+                    priorityClass = priorityClass,
+                    shortcutId = shortcutId
+                )
                 popNotification(context, notification, communication.notificationId)
                 val courseId = communication.target.courseId
-                if (priorityClass.isConversation) {
-                    // The notification may have been in the group of its course before, e.g. as an announcement. The
-                    // system may still list that version for a moment, it no longer counts as a notification of the group.
-                    cancelSummaryIfEmpty(courseId, cancelledIds = setOf(communication.notificationId))
-                } else if (courseId > 0L) {
+                if (courseId > 0L) {
                     CommunicationNotificationSummary.show(context, courseId, communication.courseTitle)
                 }
             }
@@ -601,21 +611,44 @@ internal class CommunicationNotificationManagerImpl(
     }
 
     /**
+     * @param conversation the stored communication of the conversation of a thread, null if there is none.
      * @param shortcutId the shortcut of the conversation, without it the system does not show the notification as a
      * conversation.
      */
     private fun buildCommunicationNotification(
         communication: PushCommunicationEntity,
+        conversation: PushCommunicationEntity?,
         style: NotificationCompat.MessagingStyle,
+        participants: ConversationParticipants,
         silent: Boolean,
         priorityClass: NotificationPriorityClass,
         shortcutId: String?
     ): Notification {
         return NotificationCompat.Builder(context, priorityClass.notificationChannel.id)
-            .setStyle(style)
+            .apply {
+                // The shortcut gives a conversation its icon. Without one, e.g. for a hint or a shortcut the system
+                // rejected, the large icon shows the kind of the conversation. A thread whose conversation is no longer
+                // stored keeps the shortcut published before, its icon must not be replaced by one built from the reply.
+                if (shortcutId == null) {
+                    setLargeIcon(ConversationIcon.of(context, conversation ?: communication, participants).toIcon(context))
+                }
+            }
+            .apply {
+                if (priorityClass.isConversation) {
+                    setStyle(style)
+                } else {
+                    // A hint about a conversation, e.g. being added to a channel, is a normal notification with the
+                    // conversation as its title and image.
+                    val text = style.messages.lastOrNull()?.text?.toString().orEmpty()
+                    setContentTitle(style.conversationTitle)
+                    setContentText(text)
+                    setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                }
+            }
             .setSmallIcon(R.drawable.push_notification_icon)
             .setAutoCancel(true)
             .setSilent(silent)
+            .setSortKey(priorityClass.sortKey)
             .apply {
                 if (priorityClass.isConversation) setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 if (shortcutId != null) {
@@ -632,10 +665,10 @@ internal class CommunicationNotificationManagerImpl(
                 }
             )
             .apply {
-                // A conversation stands on its own, expanded, and is sorted by the system among the conversations. In
-                // the group of its course it would be collapsed to one line.
+                // Every notification of a course, also a conversation, is in the group of its course, which names the
+                // course in its header. The sort key orders the group by priority.
                 val courseId = communication.target.courseId
-                if (courseId > 0L && !priorityClass.isConversation) setGroup(CommunicationNotificationSummary.groupKey(courseId))
+                if (courseId > 0L) setGroup(CommunicationNotificationSummary.groupKey(courseId))
             }
             .setDeleteIntent(
                 constructDeletionIntent(
@@ -766,27 +799,30 @@ internal class CommunicationNotificationManagerImpl(
     /**
      * Cancels the summary if no notification of the course is shown anymore, regardless of what is stored: stored
      * communications can outlive their notifications and must not keep a summary without notifications.
-     * [cancelledIds] were just cancelled or just posted outside the group and are ignored, the system may still list
-     * them for a moment as they were.
+     * [cancelledIds] were just cancelled and are ignored, the system may still list them for a moment.
      */
     private fun cancelSummaryIfEmpty(courseId: Long, cancelledIds: Set<Int>) {
         if (courseId <= 0L) return
         val groupKey = CommunicationNotificationSummary.groupKey(courseId)
-        val hasShownChild = activeNotifications.activeNotifications().any { shown ->
-            shown.tag == null &&
-                    shown.id !in cancelledIds &&
-                    shown.notification.group == groupKey &&
-                    shown.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
+        CommunicationNotificationSummary.withGroupLock {
+            val hasShownChild = activeNotifications.activeNotifications().any { shown ->
+                shown.tag == null &&
+                        shown.id !in cancelledIds &&
+                        shown.notification.group == groupKey &&
+                        shown.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
+            }
+            if (!hasShownChild) CommunicationNotificationSummary.cancel(context, courseId)
         }
-        if (!hasShownChild) CommunicationNotificationSummary.cancel(context, courseId)
     }
 
     /**
+     * @param conversation the stored communication of the conversation of a thread, null if there is none.
      * @param messages the messages to show.
      * @param account the account of the app user, null if not known.
      */
     private fun buildMessagingStyle(
         communication: PushCommunicationEntity,
+        conversation: PushCommunicationEntity?,
         messages: List<CommunicationMessageEntity>,
         participants: ConversationParticipants,
         account: Account?
@@ -812,12 +848,12 @@ internal class CommunicationNotificationManagerImpl(
             )
         }
 
-        style.isGroupConversation = when (communication.conversationType) {
-            CommunicationNotificationConversationType.ONE_TO_ONE_CHAT -> false
-            else -> true
-        }
+        // Only a one-to-one chat has a single other person. An announcement, a channel and a group chat show the sender
+        // and the avatar of each message. A thread takes the type of its stored conversation.
+        val conversationType = (conversation ?: communication).conversationType
+        style.isGroupConversation = conversationType != CommunicationNotificationConversationType.ONE_TO_ONE_CHAT
 
-        style.conversationTitle = CommunicationNotificationText.conversationTitle(context, communication)
+        style.conversationTitle = CommunicationNotificationText.conversationTitle(context, communication, participants, conversation)
 
         return style
     }

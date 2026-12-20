@@ -9,8 +9,11 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.test.core.app.ApplicationProvider
 import coil3.request.ErrorResult
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.ui.material.colors.CourseColors
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.profile_picture.ProfilePictureData
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationIcon
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationParticipants
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.InitialsIcon
 import io.mockk.coEvery
@@ -29,7 +32,8 @@ import kotlin.time.Clock
 
 /**
  * A direct message whose other person has no profile picture is shown with the initials and the color of the
- * placeholder of the app, every other conversation without avatar with the icon of the app.
+ * placeholder of the app, every other conversation without avatar with the icon of the app. Announcements, channels
+ * and group chats show a symbol of their kind.
  */
 @Category(UnitTest::class)
 @RunWith(RobolectricTestRunner::class)
@@ -77,6 +81,52 @@ class ConversationInitialsIconTest {
 
         assertEquals(IconCompat.TYPE_RESOURCE, participants.icon.type)
     }
+
+    @Test
+    fun `announcements, channels and group chats show a symbol on the circle of the app color`() = runTest {
+        val participants = load(CommunicationNotificationConversationType.ONE_TO_ONE_CHAT)
+        listOf(
+            communication(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, "channel"),
+            communication(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, "channel"),
+            communication(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, "groupChat"),
+            // The push of a channel event carries no conversation type.
+            communication(StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION, null)
+        ).forEach { communication ->
+            val icon = ConversationIcon.of(context, communication, participants)
+            assertEquals(IconCompat.TYPE_BITMAP, icon.type)
+            val bitmap = bitmapOf(icon)
+            assertEquals(
+                CourseColors.artemisDefaultColor.toArgb(),
+                bitmap.getPixel(InitialsIcon.SIZE_PX / 2, InitialsIcon.SIZE_PX / 30),
+                communication.conversationTypeString
+            )
+            assertTrue(bitmap.hasWhitePixel(), "The symbol is drawn in white")
+        }
+    }
+
+    @Test
+    fun `a direct message shows the other person`() = runTest {
+        val participants = load(CommunicationNotificationConversationType.ONE_TO_ONE_CHAT)
+        val icon = ConversationIcon.of(
+            context,
+            communication(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, "oneToOneChat"),
+            participants
+        )
+
+        assertEquals(participants.icon, icon)
+    }
+
+    private fun communication(type: StandalonePostCommunicationNotificationType, conversationType: String?) =
+        PushCommunicationEntity(
+            kind = PushCommunicationKind.CONVERSATION,
+            parentId = 11,
+            notificationId = 1,
+            notificationTypeString = type.name,
+            courseTitle = "Test Course",
+            containerTitle = "random",
+            targetString = "{}",
+            conversationTypeString = conversationType
+        )
 
     private suspend fun load(
         conversationType: CommunicationNotificationConversationType,
