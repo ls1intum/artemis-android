@@ -227,7 +227,8 @@ internal object CommunicationNotificationSummary {
             val sender = message.person?.name
             val conversationTitle = messaging.conversationTitle
             if (conversationTitle != null) {
-                conversationTitle to (if (sender != null) "$sender: ${message.text}" else message.text)
+                // The title of a direct message, also of a thread in it, names its only other person already.
+                conversationTitle to (if (sender != null && messaging.isGroupConversation) "$sender: ${message.text}" else message.text)
             } else {
                 (sender ?: messaging.user.name) to message.text
             }

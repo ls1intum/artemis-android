@@ -24,6 +24,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationCategory
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationPriorityClass
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationStatus
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ReplyPostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.sortKey
 import de.tum.informatics.www1.artemis.native_app.feature.push.PushCommunicationDatabaseProvider
@@ -441,6 +442,27 @@ class NotificationGroupSummaryTest {
     }
 
     @Test
+    fun `the summary names the sender of a direct message once`() = runTest {
+        val post = StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION
+        manager.popNotification(
+            notification(courseId = 3, channelId = 11, postId = 51, type = post, channelType = "oneToOneChat", channelName = "Other Person")
+        )
+        ShadowSystemClock.advanceBy(1, TimeUnit.SECONDS)
+        manager.popNotification(
+            notification(courseId = 3, channelId = 11, postId = 51, type = ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, replyId = 17)
+        )
+        // A channel names its sender, also if it is called like the sender.
+        ShadowSystemClock.advanceBy(1, TimeUnit.SECONDS)
+        manager.popNotification(notification(courseId = 3, channelId = 12, postId = 52, type = post, channelName = "Other Person"))
+
+        val lines = assertNotNull(summary(3).notification.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES))
+        assertEquals(
+            setOf("Other Person: text", "Re: Other Person: text", "Other Person: Other Person: text"),
+            lines.map { it.toString() }.toSet()
+        )
+    }
+
+    @Test
     fun `the summary lists at most five notifications but counts all of them`() = runTest {
         (1L..6L).forEach { index ->
             manager.popNotification(notification(courseId = 3, channelId = 10 + index, postId = 50 + index))
@@ -703,7 +725,10 @@ class NotificationGroupSummaryTest {
         channelId: Long,
         postId: Long?,
         type: CommunicationNotificationType = StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION,
-        notificationId: Long = postId ?: 1
+        notificationId: Long = postId ?: 1,
+        channelType: String = "channel",
+        channelName: String = "random",
+        replyId: Long? = null
     ) = CommunicationArtemisNotification(
         courseNotificationDTO = CourseNotificationDTO(
             notificationType = type,
@@ -714,13 +739,17 @@ class NotificationGroupSummaryTest {
             parameters = CourseNotificationParameters(
                 courseTitle = "Test Course",
                 postMarkdownContent = "text",
-                channelName = "random",
-                channelType = "channel",
+                channelName = channelName,
+                channelType = channelType,
                 postId = postId,
                 authorId = 6L,
                 authorName = "Other Person",
                 channelId = channelId,
-                channelModerator = "Other Person"
+                channelModerator = "Other Person",
+                replyId = replyId,
+                replyMarkdownContent = if (replyId != null) "text" else null,
+                replyAuthorId = if (replyId != null) 6L else null,
+                replyAuthorName = if (replyId != null) "Other Person" else null
             ),
             status = NotificationStatus.UNSEEN
         ),
