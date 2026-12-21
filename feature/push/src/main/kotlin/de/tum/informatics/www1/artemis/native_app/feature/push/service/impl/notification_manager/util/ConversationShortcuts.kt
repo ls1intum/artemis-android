@@ -15,6 +15,12 @@ import java.security.MessageDigest
 private const val TAG = "ConversationShortcuts"
 
 /**
+ * Marks the shortcuts of conversations that accept text shared from other apps, see the share target in
+ * res/xml/shortcuts.xml of the app.
+ */
+internal const val SHARE_CONVERSATION_CATEGORY = "de.tum.cit.aet.artemis.SHARE_CONVERSATION"
+
+/**
  * Tells the notifications and shortcuts of different accounts and servers apart, the same ids of courses and
  * conversations exist on every server. It is hashed, so that neither the user nor the server appears in the ids that
  * the system stores and shows to other apps, e.g. launchers. The username comes with the login, unlike the account
@@ -69,6 +75,13 @@ internal class ConversationShortcuts(
         val builder = ShortcutInfoCompat.Builder(context, id)
             .setShortLabel(labels.short)
         labels.long?.let { long -> builder.setLongLabel(long) }
+
+        // Shared text becomes a new top-level message, so only conversations that the user can post in are offered. A
+        // thread knows that only from its stored conversation.
+        val shareSource = if (communication.kind == PushCommunicationKind.THREAD) conversation else communication
+        if (shareSource != null && shareSource.kind == PushCommunicationKind.CONVERSATION && shareSource.supportsReply) {
+            builder.setCategories(setOf(SHARE_CONVERSATION_CATEGORY))
+        }
 
         val shortcut = builder
             .setIntent(intent)

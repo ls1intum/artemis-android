@@ -90,6 +90,7 @@ class MainActivity : AppCompatActivity(),
     private val accountService: AccountService = get()
     private val oidcAuthService: OidcAuthService = get()
     private val communicationNotificationManager: CommunicationNotificationManager = get()
+    private val shareToConversationIntake = ShareToConversationIntake(get(), get(), get())
 
     override val visibleMetisContexts: MutableStateFlow<List<VisibleMetisContext>> =
         MutableStateFlow(
@@ -110,6 +111,10 @@ class MainActivity : AppCompatActivity(),
     private var wrongServerRequest by mutableStateOf<WrongServerRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // A share from another app is replaced before anything reads the intent, see ShareToConversationIntake.
+        intent?.let { received ->
+            intent = shareToConversationIntake.sanitise(this, received, isRecreated = savedInstanceState != null)
+        }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
@@ -261,18 +266,20 @@ class MainActivity : AppCompatActivity(),
     }
 
     override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        CommunicationNotificationTap.consume(intent)?.let(communicationNotificationManager::onNotificationTapped)
-        if (oidcAuthService.handleRedirectUri(intent.data)) {
-            intent.data = null
+        // A share from another app is replaced before anything reads the intent, see ShareToConversationIntake.
+        val sanitised = shareToConversationIntake.sanitise(this, intent, isRecreated = false)
+        super.onNewIntent(sanitised)
+        setIntent(sanitised)
+        CommunicationNotificationTap.consume(sanitised)?.let(communicationNotificationManager::onNotificationTapped)
+        if (oidcAuthService.handleRedirectUri(sanitised.data)) {
+            sanitised.data = null
             return
         }
 
         // MainActivity is singleTask, so a deep link that arrives while it is running, e.g. from a notification,
         // ends up here and is not handled by the navigation on its own.
-        IncomingLinkNormalizer.normalizeIntent(intent)
-        val uri = intent.data ?: return
+        IncomingLinkNormalizer.normalizeIntent(sanitised)
+        val uri = sanitised.data ?: return
         nextPendingDeepLinkId += 1
         pendingDeepLink.value = PendingDeepLink(id = nextPendingDeepLinkId, uri = uri)
     }

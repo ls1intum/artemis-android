@@ -6,6 +6,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ser
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.impl.CreatePostServiceImpl
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.network.MetisModificationService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.network.impl.MetisModificationServiceImpl
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.MetisStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.ReplyTextStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.impl.MetisStorageServiceImpl
@@ -31,6 +32,8 @@ val conversationModule = module {
 
     single<CreatePostService> { CreatePostServiceImpl(androidContext()) }
 
+    single { PendingConversationShares() }
+
     workerOf(::SendConversationPostWorker)
     workerOf(::CreateClientSidePostWorker)
 
@@ -39,6 +42,7 @@ val conversationModule = module {
             params[0],
             params[1],
             params[2],
+            get(),
             get(),
             get(),
             get(),

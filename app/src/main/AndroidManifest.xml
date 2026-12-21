@@ -49,6 +49,19 @@
                     android:scheme="de.tum.cit.ase.artemis"
                     android:host="oauth2callback" />
             </intent-filter>
+
+            <!-- Text shared from other apps, directly to a conversation through its shortcut, see res/xml/shortcuts.xml. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <activity

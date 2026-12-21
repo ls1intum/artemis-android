@@ -32,6 +32,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.InitialsIcon
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.SHARE_CONVERSATION_CATEGORY
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.notificationAccountScope
 import io.mockk.coEvery
@@ -234,6 +235,8 @@ class ConversationShortcutTest {
         // The shortcut is kept as it is, rebuilt from the reply it would lose the name and the icon of the person.
         assertEquals(1, publisher.pushed.size)
         assertDirectMessageLabels(publisher.pushed.single())
+        // It stays a share target as well.
+        assertEquals(setOf(SHARE_CONVERSATION_CATEGORY), publisher.pushed.single().categories)
         val thread = posted(dao.getCommunication(PushCommunicationKind.THREAD, 51))
         assertEquals(conversationShortcutId, thread.shortcutId)
         // The icon comes from the kept shortcut, no large icon built from the reply replaces it.
@@ -247,6 +250,49 @@ class ConversationShortcutTest {
         val shortcut = publisher.pushed.single()
         assertEquals("random", shortcut.shortLabel.toString())
         assertEquals("random", shortcut.longLabel.toString())
+    }
+
+    @Test
+    fun `conversations that accept messages are share targets`() = runTest {
+        listOf("channel" to 11L, "groupChat" to 12L, "oneToOneChat" to 13L).forEach { (channelType, channelId) ->
+            manager.popNotification(
+                notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = channelId * 10, channelId = channelId, channelType = channelType)
+            )
+
+            assertEquals(setOf(SHARE_CONVERSATION_CATEGORY), publisher.pushed.last().categories)
+        }
+    }
+
+    @Test
+    fun `an announcement is no share target`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
+
+        assertNull(publisher.pushed.single().categories)
+    }
+
+    @Test
+    fun `a thread reply takes the share target from its stored conversation`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        manager.popNotification(threadReply())
+
+        assertEquals(setOf(SHARE_CONVERSATION_CATEGORY), publisher.pushed.last().categories)
+    }
+
+    @Test
+    fun `a thread reply in an announcement is no share target`() = runTest {
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
+        manager.popNotification(threadReply())
+
+        assertEquals(2, publisher.pushed.size)
+        assertNull(publisher.pushed.last().categories)
+    }
+
+    @Test
+    fun `a thread reply without stored conversation is no share target`() = runTest {
+        // The reply alone does not tell whether the conversation accepts new messages, e.g. an announcement.
+        manager.popNotification(threadReply(channelName = "random"))
+
+        assertNull(publisher.pushed.single().categories)
     }
 
     private fun assertDirectMessageLabels(shortcut: ShortcutInfoCompat) {

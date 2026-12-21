@@ -15,6 +15,7 @@ import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService.
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
 import de.tum.informatics.www1.artemis.native_app.feature.push.PushCommunicationDatabaseProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
@@ -128,6 +129,8 @@ class NotificationScopeTest {
 
     private val scopeStore = NotificationScopeStore(context)
 
+    private val pendingConversationShares = PendingConversationShares()
+
     private val manager = createManager()
 
     private fun createManager() = CommunicationNotificationManagerImpl(
@@ -138,7 +141,8 @@ class NotificationScopeTest {
         accountService = accountService,
         serverConfigurationService = serverConfigurationService,
         shortcutPublisher = publisher,
-        scopeStore = scopeStore
+        scopeStore = scopeStore,
+        pendingConversationShares = pendingConversationShares
     )
 
     private val trackerJob = Job()
@@ -158,6 +162,7 @@ class NotificationScopeTest {
         manager.popNotification(post(postId = 51))
         assertEquals(1, shownCommunications().size)
         assertEquals(1, publisher.pushed.size)
+        pendingConversationShares.add(PendingConversationShares.Key("artemis.example.com", 3, 11), "Shared", "https://artemis.example.com/", "ge12abc")
         val jobService: PushNotificationJobService = mockk {
             coEvery { scheduleUnsubscribeFromNotifications("firebase") } coAnswers {
                 // The local cleanup comes first, the unsubscription may never run, e.g. without network.
@@ -168,6 +173,8 @@ class NotificationScopeTest {
         unsubscribeFromNotifications(manager, configurationService(firebaseToken = "firebase"), jobService)
 
         assertCleared()
+        // Text shared to a conversation of the account is dropped as well.
+        assertEquals(emptyMap(), pendingConversationShares.entries.value)
         coVerify(exactly = 1) { jobService.scheduleUnsubscribeFromNotifications("firebase") }
     }
 

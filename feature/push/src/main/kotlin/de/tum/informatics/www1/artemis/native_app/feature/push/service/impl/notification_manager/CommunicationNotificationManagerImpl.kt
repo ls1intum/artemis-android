@@ -18,6 +18,7 @@ import de.tum.informatics.www1.artemis.native_app.core.datastore.ArtemisNotifica
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.humanReadableName
 import de.tum.informatics.www1.artemis.native_app.feature.push.PushCommunicationDatabaseProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.R
@@ -89,6 +90,10 @@ internal class CommunicationNotificationManagerImpl(
      * The account that the stored communications and shortcuts belong to, and the login session that was closed.
      */
     private val scopeStore: NotificationScopeStore = NotificationScopeStore(context),
+    /**
+     * The text shared to conversations of the account, dropped together with its shortcuts.
+     */
+    private val pendingConversationShares: PendingConversationShares = PendingConversationShares(),
     /**
      * The notifications that are really shown, the stored communications can outlive them.
      */
@@ -282,6 +287,7 @@ internal class CommunicationNotificationManagerImpl(
             val signedIn = signedIn()
             // Once started, the cleanup completes, see clearScopeLocked.
             withContext(NonCancellable) {
+                pendingConversationShares.clear()
                 clearScopeLocked()
                 // The account stays signed in until the logout completes, its pushes must not be shown meanwhile.
                 scopeStore.closedSession = signedIn?.session

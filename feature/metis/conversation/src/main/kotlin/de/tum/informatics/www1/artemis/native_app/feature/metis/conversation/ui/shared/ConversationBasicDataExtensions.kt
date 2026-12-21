@@ -25,3 +25,13 @@ internal fun isReplyEnabled(conversationDataState: DataState<Conversation>): Boo
 
     return isReplyEnabled
 }
+
+/**
+ * Whether the user may post a new top-level message in the conversation. The server accepts messages in an
+ * announcement channel only from its moderators and from users with moderation rights in the course.
+ */
+internal fun Conversation.allowsTopLevelMessages(): Boolean =
+    when (this) {
+        is ChannelChat -> !isArchived && (!isAnnouncementChannel || hasChannelModerationRights || isChannelModerator)
+        else -> true
+    }

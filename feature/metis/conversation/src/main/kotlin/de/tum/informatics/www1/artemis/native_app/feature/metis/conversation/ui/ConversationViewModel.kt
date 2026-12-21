@@ -7,6 +7,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ser
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.upload.UploadContentTooLargeException
 import android.widget.Toast
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.core.content.ContextCompat.getString
 import androidx.lifecycle.SavedStateHandle
@@ -35,6 +36,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.sav
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.CreatePostService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.model.FileValidationConstants.isImage
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.network.MetisModificationService
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.MetisStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.ReplyTextStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.StoredReplyDraft
@@ -52,6 +54,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.InitialReplyTextProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.autocomplete.AutoCompletionUseCase
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.util.MarkdownEditEngine
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.allowsTopLevelMessages
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.thread.ConversationThreadUseCase
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisContext
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisCrudAction
@@ -134,6 +137,7 @@ internal open class ConversationViewModel(
     faqRepository: FaqRepository,
     accountDataService: AccountDataService,
     private val metisService: MetisService,
+    private val pendingConversationShares: PendingConversationShares,
     private val coroutineContext: CoroutineContext = EmptyCoroutineContext
 ) : MetisViewModel(
     courseService,
@@ -321,6 +325,11 @@ internal open class ConversationViewModel(
     private val draftRevisionByKey = mutableMapOf<ReplyDraftKey, String?>()
     private val dirtyDraftRevisions = mutableMapOf<ReplyDraftKey, String>()
     private val pendingDraftWrites = mutableMapOf<ReplyDraftKey, Job>()
+
+    /**
+     * The latest accepted send of each top-level draft, which completes once the draft was cleared after it.
+     */
+    private val acceptedTopLevelSends = mutableMapOf<ReplyDraftKey, Job>()
     private val replyDraftStorageMutex = Mutex()
 
     val serverUrl = serverUrlStateFlow(serverConfigurationService)
@@ -641,6 +650,65 @@ internal open class ConversationViewModel(
                 }
             }
         }
+
+        // Text shared from another app to this conversation, both when the share opens the conversation and while it
+        // is open already.
+        viewModelScope.launch(coroutineContext) {
+            serverConfigurationService.host
+                .flatMapLatest { host ->
+                    val shareKey = PendingConversationShares.Key(host, courseId, conversationId)
+                    pendingConversationShares.entries.map { entries -> shareKey.takeIf { it in entries } }
+                }
+                .filterNotNull()
+                .collect(::consumeSharedText)
+        }
+    }
+
+    /**
+     * Appends the text shared to the conversation to its top-level draft, once the conversation is known. The text is
+     * dropped if the conversation cannot be loaded, the user may not post in it, or another account is signed in now.
+     * Nothing is sent, the user decides about the draft.
+     */
+    private suspend fun consumeSharedText(shareKey: PendingConversationShares.Key) {
+        val loaded = conversation.first { it is DataState.Success || it is DataState.Failure }
+        val entry = pendingConversationShares.take(shareKey) ?: return
+        val loadedConversation = (loaded as? DataState.Success)?.data ?: return
+        if (!loadedConversation.allowsTopLevelMessages()) return
+        // Taken from the queue, the text must reach the draft even if the user leaves the conversation meanwhile.
+        withContext(NonCancellable) {
+            appendSharedText(ReplyDraftKey(shareKey.serverHost, null), entry)
+        }
+    }
+
+    /**
+     * The same path as an attachment, so that typed input and pending writes keep their order.
+     */
+    private suspend fun appendSharedText(key: ReplyDraftKey, entry: PendingConversationShares.Entry) {
+        while (true) {
+            // A send accepted before clears its draft first, the shared text must not bring the sent text back.
+            acceptedTopLevelSends[key]?.join()
+            val revisionBeforeRead = draftRevisionByKey[key]
+            // While a write is pending, the storage still holds the draft before it, and the input is newer.
+            val isDirtyBeforeRead = dirtyDraftRevisions.containsKey(key)
+            val stored = replyTextStorageService.observeStoredReplyDraft(
+                key.serverHost, courseId, conversationId, null
+            ).first()
+            val isDone = replyDraftStorageMutex.withLock {
+                if (acceptedTopLevelSends[key]?.isActive == true) return@withLock false
+                // Checked last, so that no other account signs in before the draft changes.
+                val signedIn = accountService.authenticationData.first() as? AccountService.AuthenticationData.LoggedIn
+                val serverUrl = serverConfigurationService.serverUrl.first()
+                if (signedIn?.username != entry.username || serverUrl != entry.serverUrl) return@withLock true
+
+                val isUnchanged = !dirtyDraftRevisions.containsKey(key) && draftRevisionByKey[key] == revisionBeforeRead
+                if (!isDirtyBeforeRead && isUnchanged) reconcileDraft(key, stored)
+                val latestText = draftTextByKey[key] ?: TextFieldValue(stored.text)
+                val combined = PendingConversationShares.appendToDraft(latestText.text, entry.text)
+                if (combined != null) updateReplyDraft(key, TextFieldValue(combined, TextRange(combined.length)))
+                true
+            }
+            if (isDone) return
+        }
     }
 
     /**
@@ -788,10 +856,12 @@ internal open class ConversationViewModel(
     fun createPost(): MetisModificationTask {
         val sent = captureReplyForSend()
         createPostService.createPost(courseId, conversationId, sent.draft.text)
-        return viewModelScope.async(coroutineContext, start = CoroutineStart.UNDISPATCHED) {
+        val finished = viewModelScope.async(coroutineContext, start = CoroutineStart.UNDISPATCHED) {
             withContext(NonCancellable) { finishAcceptedSend(sent) }
             null
         }
+        sent.key?.let { key -> acceptedTopLevelSends[key] = finished }
+        return finished
     }
 
     fun retryCreatePost(standalonePostId: StandalonePostId) {

@@ -1,0 +1,488 @@
+package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui
+
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.lifecycle.viewModelScope
+import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
+import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
+import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
+import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
+import de.tum.informatics.www1.artemis.native_app.device.test.NetworkStatusProviderStub
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.CreatePostService
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.MetisStorageService
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.ReplyTextStorageService
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.StoredReplyDraft
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.allowsTopLevelMessages
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.StandalonePostId
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.GroupChat
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.OneToOneChat
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.Test
+import org.junit.experimental.categories.Category
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.UUID
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * Text shared from another app to conversation 2 of course 1 becomes part of its top-level draft, nothing is sent.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@Category(UnitTest::class)
+@RunWith(RobolectricTestRunner::class)
+class ConversationSharedTextTest {
+
+    private val shares = PendingConversationShares()
+
+    private val shareKey = PendingConversationShares.Key("artemis.example", 1, 2)
+
+    private fun share(text: String, username: String = "user", serverUrl: String = "https://artemis.example/") {
+        shares.add(shareKey, text, serverUrl, username)
+    }
+
+    @Test
+    fun `a share that opens the conversation is appended to its draft`() = runTest {
+        share("Shared")
+        val fixture = Fixture(this, shares)
+        try {
+            assertEquals("Shared", fixture.viewModel.newMessageText.value.text)
+            assertEquals("Shared", fixture.storage.text(null))
+            assertEquals(emptyMap(), shares.entries.value)
+            // The caret follows the shared text.
+            assertEquals(6, fixture.viewModel.newMessageText.value.selection.start)
+            verify(exactly = 0) { fixture.createPost.createPost(any(), any(), any()) }
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a share to the open conversation is appended after its stored draft`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.storage.updateStoredReplyText("artemis.example", 1, 2, null, "Draft")
+            runCurrent()
+
+            share("Shared")
+            runCurrent()
+
+            assertEquals("Draft\n\nShared", fixture.viewModel.newMessageText.value.text)
+            assertEquals("Draft\n\nShared", fixture.storage.text(null))
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `input typed before the share is kept in front of it`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.viewModel.updateInitialReplyText(TextFieldValue("Typed"))
+            share("Shared")
+            runCurrent()
+
+            assertEquals("Typed\n\nShared", fixture.viewModel.newMessageText.value.text)
+            assertEquals("Typed\n\nShared", fixture.storage.text(null))
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `input typed while its write is pending is kept in front of the share`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.storage.pauseWrites()
+            fixture.viewModel.updateInitialReplyText(TextFieldValue("Typed"))
+            share("Shared")
+            runCurrent()
+            fixture.storage.resumeWrites()
+            runCurrent()
+
+            assertEquals("Typed\n\nShared", fixture.viewModel.newMessageText.value.text)
+            assertEquals("Typed\n\nShared", fixture.storage.text(null))
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `input typed after the share continues the draft`() = runTest {
+        share("Shared")
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.viewModel.updateInitialReplyText(TextFieldValue("Shared and typed"))
+            runCurrent()
+
+            assertEquals("Shared and typed", fixture.viewModel.newMessageText.value.text)
+            assertEquals("Shared and typed", fixture.storage.text(null))
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a send accepted after the share sends and clears the combined draft`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.viewModel.updateInitialReplyText(TextFieldValue("Typed"))
+            share("Shared")
+            runCurrent()
+
+            val send = fixture.viewModel.createPost()
+            runCurrent()
+
+            assertNull(send.await())
+            verify(exactly = 1) { fixture.createPost.createPost(1, 2, "Typed\n\nShared") }
+            assertEquals("", fixture.storage.text(null))
+            assertEquals("", fixture.viewModel.newMessageText.value.text)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a share during an accepted send does not bring the sent text back`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.storage.pauseWrites()
+            fixture.viewModel.updateInitialReplyText(TextFieldValue("Typed"))
+            val send = fixture.viewModel.createPost()
+            share("Shared")
+            runCurrent()
+            fixture.storage.resumeWrites()
+            runCurrent()
+
+            assertNull(send.await())
+            verify(exactly = 1) { fixture.createPost.createPost(1, 2, "Typed") }
+            assertEquals("Shared", fixture.storage.text(null))
+            assertEquals("Shared", fixture.viewModel.newMessageText.value.text)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a taken share reaches the draft when the conversation is left meanwhile`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.storage.pauseWrites()
+            fixture.viewModel.updateInitialReplyText(TextFieldValue("Typed"))
+            share("Shared")
+            runCurrent()
+            assertEquals(emptyMap(), shares.entries.value)
+
+            fixture.disposeViewModel()
+            fixture.storage.resumeWrites()
+            runCurrent()
+
+            assertEquals("Typed\n\nShared", fixture.storage.text(null))
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a share is dropped when the account changes while the draft is busy`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.storage.pauseWrites()
+            fixture.viewModel.updateInitialReplyText(TextFieldValue("Typed"))
+            share("Shared")
+            runCurrent()
+
+            fixture.authentication.value = AccountService.AuthenticationData.LoggedIn("token", "other")
+            fixture.storage.resumeWrites()
+            runCurrent()
+
+            assertEquals("Typed", fixture.storage.text(null))
+            assertEquals("Typed", fixture.viewModel.newMessageText.value.text)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a share while a thread is open goes to the top-level draft`() = runTest {
+        val fixture = Fixture(this, shares, initialPostId = StandalonePostId.ServerSideId(42))
+        try {
+            fixture.viewModel.updateInitialReplyText(TextFieldValue("Thread reply"))
+            share("Shared")
+            runCurrent()
+
+            assertEquals("Thread reply", fixture.viewModel.newMessageText.value.text)
+            assertEquals("Shared", fixture.storage.text(null))
+            assertEquals("Thread reply", fixture.storage.text(42))
+
+            fixture.viewModel.updateOpenedThread(null)
+            runCurrent()
+            assertEquals("Shared", fixture.viewModel.newMessageText.value.text)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a share to a conversation without new messages is dropped`() = runTest {
+        val closed = listOf(
+            ChannelChat(id = 2, isArchived = true),
+            ChannelChat(id = 2, isArchived = true, isChannelModerator = true),
+            ChannelChat(id = 2, isAnnouncementChannel = true)
+        )
+        for (conversation in closed) {
+            share("Shared")
+            val fixture = Fixture(this, shares, conversation = conversation)
+            try {
+                assertEquals("", fixture.viewModel.newMessageText.value.text)
+                assertEquals("", fixture.storage.text(null))
+                assertEquals(emptyMap(), shares.entries.value)
+            } finally { fixture.close() }
+        }
+    }
+
+    @Test
+    fun `a share to an announcement channel is appended for its moderators`() = runTest {
+        val moderated = listOf(
+            ChannelChat(id = 2, isAnnouncementChannel = true, isChannelModerator = true),
+            ChannelChat(id = 2, isAnnouncementChannel = true, hasChannelModerationRights = true)
+        )
+        for (conversation in moderated) {
+            share("Shared")
+            val fixture = Fixture(this, shares, conversation = conversation)
+            try {
+                assertEquals("Shared", fixture.storage.text(null))
+            } finally { fixture.close() }
+        }
+    }
+
+    @Test
+    fun `a share is dropped when the conversation cannot be loaded`() = runTest {
+        share("Shared")
+        val fixture = Fixture(this, shares, conversation = null)
+        try {
+            // The conversation is retried a few times before it fails.
+            advanceTimeBy(10_000)
+            runCurrent()
+
+            assertEquals("", fixture.storage.text(null))
+            assertEquals(emptyMap(), shares.entries.value)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a share of another account is dropped`() = runTest {
+        share("Shared", username = "other")
+        val fixture = Fixture(this, shares)
+        try {
+            assertEquals("", fixture.storage.text(null))
+            assertEquals(emptyMap(), shares.entries.value)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a share is dropped when the account changed before the conversation took it`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.authentication.value = AccountService.AuthenticationData.LoggedIn("token", "other")
+            runCurrent()
+
+            share("Shared")
+            runCurrent()
+
+            assertEquals("", fixture.storage.text(null))
+            assertEquals(emptyMap(), shares.entries.value)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a share is dropped when the user signed out before the conversation took it`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.authentication.value = AccountService.AuthenticationData.NotLoggedIn
+            runCurrent()
+
+            share("Shared")
+            runCurrent()
+
+            assertEquals("", fixture.storage.text(null))
+            assertEquals(emptyMap(), shares.entries.value)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a share of the same server under another address is dropped`() = runTest {
+        share("Shared", serverUrl = "https://artemis.example/other/")
+        val fixture = Fixture(this, shares)
+        try {
+            assertEquals("", fixture.storage.text(null))
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `the draft grows to at most 5000 chars without splitting a character`() = runTest {
+        val emoji = "\uD83D\uDE00"
+        val fixture = Fixture(this, shares)
+        try {
+            val draft = "a".repeat(4990)
+            fixture.viewModel.updateInitialReplyText(TextFieldValue(draft))
+            // 4990 chars and the empty line leave room for 8 chars, the 8th is the first half of the emoji.
+            share("b".repeat(7) + emoji + "c")
+            runCurrent()
+
+            assertEquals(draft + "\n\n" + "b".repeat(7), fixture.storage.text(null))
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a full draft stays as it is`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            val draft = "a".repeat(4998)
+            fixture.viewModel.updateInitialReplyText(TextFieldValue(draft))
+            share("Shared")
+            runCurrent()
+
+            assertEquals(draft, fixture.storage.text(null))
+            assertEquals(emptyMap(), shares.entries.value)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a share is taken by the conversation it was shared to only`() = runTest {
+        shares.add(shareKey.copy(conversationId = 3), "Elsewhere", "https://artemis.example/", "user")
+        val fixture = Fixture(this, shares)
+        try {
+            assertEquals("", fixture.storage.text(null))
+            assertEquals(setOf(shareKey.copy(conversationId = 3)), shares.entries.value.keys)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `only conversations that accept new messages allow top-level messages`() {
+        assertTrue(OneToOneChat(id = 2).allowsTopLevelMessages())
+        assertTrue(GroupChat(id = 2).allowsTopLevelMessages())
+        assertTrue(ChannelChat(id = 2).allowsTopLevelMessages())
+        assertFalse(ChannelChat(id = 2, isArchived = true).allowsTopLevelMessages())
+        assertFalse(ChannelChat(id = 2, isAnnouncementChannel = true).allowsTopLevelMessages())
+        assertTrue(ChannelChat(id = 2, isAnnouncementChannel = true, isChannelModerator = true).allowsTopLevelMessages())
+        assertTrue(ChannelChat(id = 2, isAnnouncementChannel = true, hasChannelModerationRights = true).allowsTopLevelMessages())
+    }
+
+    private class DraftStorage : ReplyTextStorageService {
+        private val values = MutableStateFlow<Map<Long?, StoredReplyDraft>>(emptyMap())
+        private var writeGate: CompletableDeferred<Unit>? = null
+
+        fun pauseWrites() {
+            writeGate = CompletableDeferred()
+        }
+
+        fun resumeWrites() {
+            writeGate?.complete(Unit)
+        }
+
+        fun text(postId: Long?) = values.value[postId]?.text.orEmpty()
+
+        override suspend fun getStoredReplyText(serverHost: String, courseId: Long, conversationId: Long, postId: Long?) = text(postId)
+
+        override fun observeStoredReplyDraft(serverHost: String, courseId: Long, conversationId: Long, postId: Long?) =
+            values.map { it[postId] ?: StoredReplyDraft("") }
+
+        override suspend fun updateStoredReplyText(serverHost: String, courseId: Long, conversationId: Long, postId: Long?, text: String) {
+            updateStoredReplyDraft(serverHost, courseId, conversationId, postId, StoredReplyDraft(text, UUID.randomUUID().toString()))
+        }
+
+        override suspend fun updateStoredReplyDraft(serverHost: String, courseId: Long, conversationId: Long, postId: Long?, draft: StoredReplyDraft) {
+            writeGate?.await()
+            values.value = values.value + (postId to draft)
+        }
+
+        override suspend fun clearStoredReplyDraftAfterSend(
+            serverHost: String,
+            courseId: Long,
+            conversationId: Long,
+            postId: Long?,
+            sentDraft: StoredReplyDraft
+        ): StoredReplyDraft {
+            val current = values.value[postId] ?: StoredReplyDraft("")
+            if (current == sentDraft) updateStoredReplyText(serverHost, courseId, conversationId, postId, "")
+            return values.value[postId] ?: StoredReplyDraft("")
+        }
+    }
+
+    /**
+     * @param conversation the conversation that the server returns, null if it cannot be loaded.
+     */
+    private class Fixture(
+        scope: TestScope,
+        shares: PendingConversationShares,
+        conversation: Conversation? = OneToOneChat(id = 2, members = emptyList()),
+        initialPostId: StandalonePostId? = null
+    ) {
+        val storage = DraftStorage()
+        val createPost = mockk<CreatePostService>(relaxed = true)
+        val authentication = MutableStateFlow<AccountService.AuthenticationData>(
+            AccountService.AuthenticationData.LoggedIn("token", "user")
+        )
+        val viewModel: ConversationViewModel
+
+        init {
+            val dispatcher = StandardTestDispatcher(scope.testScheduler)
+            Dispatchers.setMain(dispatcher)
+            viewModel = ConversationViewModel(
+                courseId = 1,
+                conversationId = 2,
+                initialPostId = initialPostId,
+                websocketProvider = mockk<WebsocketProvider>(relaxed = true) {
+                    every { connectionState } returns emptyFlow()
+                    every { isConnected } returns flowOf(false)
+                },
+                metisModificationService = mockk(relaxed = true),
+                metisStorageService = mockk<MetisStorageService>(relaxed = true) {
+                    every { getLatestKnownPost(any(), any(), any()) } returns flowOf(null)
+                },
+                savedPostService = mockk(relaxed = true),
+                serverConfigurationService = mockk<ServerConfigurationService> {
+                    every { serverUrl } returns flowOf("https://artemis.example/")
+                    every { host } returns flowOf("artemis.example")
+                },
+                accountService = mockk<AccountService> {
+                    every { authenticationData } returns authentication
+                },
+                networkStatusProvider = NetworkStatusProviderStub(),
+                conversationService = mockk<ConversationService>(relaxed = true) {
+                    coEvery { getConversations(any(), any(), any()) } returns if (conversation != null) {
+                        NetworkResponse.Response(listOf(conversation))
+                    } else {
+                        NetworkResponse.Failure(RuntimeException("403 Forbidden"))
+                    }
+                },
+                replyTextStorageService = storage,
+                courseService = mockk(relaxed = true) { every { onArtemisContextChanged } returns emptyFlow() },
+                createPostService = createPost,
+                faqRepository = mockk(relaxed = true),
+                accountDataService = mockk(relaxed = true) { every { onArtemisContextChanged } returns emptyFlow() },
+                metisService = mockk(relaxed = true) {
+                    coEvery { getPosts(any(), any(), any(), any(), any()) } returns NetworkResponse.Response(emptyList())
+                },
+                pendingConversationShares = shares,
+                coroutineContext = dispatcher
+            )
+            scope.runCurrent()
+        }
+
+        fun disposeViewModel() {
+            viewModel.forwardMessageUseCase.viewModelScope.cancel()
+            viewModel.viewModelScope.cancel()
+        }
+
+        fun close() {
+            disposeViewModel()
+            Dispatchers.resetMain()
+        }
+    }
+}
