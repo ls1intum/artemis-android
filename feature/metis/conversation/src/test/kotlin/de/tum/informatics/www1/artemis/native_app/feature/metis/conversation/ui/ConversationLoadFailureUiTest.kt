@@ -88,6 +88,7 @@ class ConversationLoadFailureUiTest : BaseComposeTest() {
         accountDataService = AccountDataServiceStub(Account(id = 20)),
         metisService = metisService,
         pendingConversationShares = PendingConversationShares(),
+        applicationContext = RuntimeEnvironment.getApplication(),
         coroutineContext = testDispatcher
     )
 

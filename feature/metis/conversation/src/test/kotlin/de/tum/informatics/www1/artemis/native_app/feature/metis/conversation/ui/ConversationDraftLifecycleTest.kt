@@ -40,6 +40,7 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
@@ -212,6 +213,7 @@ class ConversationDraftLifecycleTest {
                     coEvery { getPosts(any(), any(), any(), any(), any()) } returns NetworkResponse.Response(emptyList())
                 },
                 pendingConversationShares = PendingConversationShares(),
+                applicationContext = RuntimeEnvironment.getApplication(),
                 coroutineContext = dispatcher
             )
             scope.runCurrent()

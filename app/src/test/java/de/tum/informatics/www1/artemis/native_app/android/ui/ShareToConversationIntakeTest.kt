@@ -3,7 +3,10 @@ package de.tum.informatics.www1.artemis.native_app.android.ui
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ProviderInfo
+import android.net.Uri
 import android.os.BadParcelableException
+import android.os.Parcelable
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
@@ -25,10 +28,11 @@ import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * Text shared from another app to the shortcut of conversation 11 of course 3.
+ * Text and images shared from another app to the shortcut of conversation 11 of course 3.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = NavigationBoundaryTestApplication::class)
@@ -76,6 +80,20 @@ class ShareToConversationIntakeTest {
             if (id != null) putExtra(Intent.EXTRA_SHORTCUT_ID, id)
         }
 
+    private val imageUri = "content://media/external/images/media/5".toUri()
+
+    private fun shareImage(
+        stream: Parcelable? = imageUri,
+        text: CharSequence? = null,
+        type: String? = "image/png",
+        id: String? = shortcutId
+    ): Intent = share(text, id, type).apply {
+        if (stream != null) putExtra(Intent.EXTRA_STREAM, stream)
+    }
+
+    private fun entry(text: String, image: Uri? = null) =
+        PendingConversationShares.Entry(text, image, serverUrl, "ge12abc")
+
     private fun sanitise(intent: Intent, isRecreated: Boolean = false) = intake.sanitise(context, intent, isRecreated)
 
     @Test
@@ -83,17 +101,17 @@ class ShareToConversationIntakeTest {
         val result = sanitise(share(text = "  Shared text \n"))
 
         assertConversationLink(result)
-        assertEquals(mapOf(key to PendingConversationShares.Entry("Shared text", serverUrl, "ge12abc")), shares.entries.value)
+        assertEquals(mapOf(key to listOf(entry("Shared text"))), shares.entries.value)
     }
 
     @Test
-    fun `a second share while the app runs is appended`() {
+    fun `a second share while the app runs waits behind the first`() {
         sanitise(share(text = "First"))
         // onNewIntent of the running activity.
         val result = sanitise(share(text = "Second"), isRecreated = false)
 
         assertConversationLink(result)
-        assertEquals("First\n\nSecond", shares.entries.value[key]?.text)
+        assertEquals(listOf(entry("First"), entry("Second")), shares.entries.value[key])
     }
 
     @Test
@@ -120,7 +138,7 @@ class ShareToConversationIntakeTest {
         )
         invalid.forEach { (case, intent) ->
             assertAppOpened(sanitise(intent), case)
-            assertEquals(case, emptyMap<PendingConversationShares.Key, PendingConversationShares.Entry>(), shares.entries.value)
+            assertEquals(case, emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.entries.value)
         }
     }
 
@@ -129,7 +147,7 @@ class ShareToConversationIntakeTest {
         authentication.value = AccountService.AuthenticationData.NotLoggedIn
 
         assertAppOpened(sanitise(share()), "logged out")
-        assertEquals(emptyMap<PendingConversationShares.Key, PendingConversationShares.Entry>(), shares.entries.value)
+        assertEquals(emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.entries.value)
     }
 
     @Test
@@ -146,7 +164,7 @@ class ShareToConversationIntakeTest {
         unreadable.forEach { intent ->
             assertAppOpened(sanitise(intent), "bad parcel")
         }
-        assertEquals(emptyMap<PendingConversationShares.Key, PendingConversationShares.Entry>(), shares.entries.value)
+        assertEquals(emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.entries.value)
     }
 
     @Test
@@ -155,13 +173,13 @@ class ShareToConversationIntakeTest {
 
         sanitise(share(text = "a".repeat(4999) + emoji))
 
-        assertEquals("a".repeat(4999), shares.entries.value[key]?.text)
+        assertEquals("a".repeat(4999), shares.entries.value[key]?.single()?.text)
     }
 
     @Test
     fun `a recreated activity replaces the share without handing over its text again`() {
         assertConversationLink(sanitise(share(), isRecreated = true))
-        assertEquals(emptyMap<PendingConversationShares.Key, PendingConversationShares.Entry>(), shares.entries.value)
+        assertEquals(emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.entries.value)
     }
 
     @Test
@@ -169,7 +187,7 @@ class ShareToConversationIntakeTest {
         val relaunched = share().addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
 
         assertConversationLink(sanitise(relaunched))
-        assertEquals(emptyMap<PendingConversationShares.Key, PendingConversationShares.Entry>(), shares.entries.value)
+        assertEquals(emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.entries.value)
     }
 
     @Test
@@ -200,6 +218,79 @@ class ShareToConversationIntakeTest {
         val view = Intent(Intent.ACTION_VIEW, "artemis://courses/3".toUri()).putExtra("extra", 1)
 
         assertSame(view, sanitise(view))
+    }
+
+    @Test
+    fun `a shared image opens the conversation and is handed over`() {
+        val types = listOf("image/png", "image/jpeg", "image/gif", "image/*", "IMAGE/PNG")
+        types.forEach { type ->
+            assertConversationLink(sanitise(shareImage(type = type)))
+            assertEquals(type, entry("", imageUri), shares.take(key))
+        }
+    }
+
+    @Test
+    fun `text that comes along with an image is handed over with it`() {
+        assertConversationLink(sanitise(shareImage(text = " Caption ")))
+        assertEquals(mapOf(key to listOf(entry("Caption", imageUri))), shares.entries.value)
+    }
+
+    @Test
+    fun `an invalid image only opens the app`() {
+        registerOwnProvider("own.files")
+        val invalid = mapOf(
+            "svg" to shareImage(type = "image/svg+xml"),
+            "any type" to shareImage(type = "*/*"),
+            "pdf" to shareImage(type = "application/pdf"),
+            "no stream" to shareImage(stream = null, text = "Caption"),
+            "stream no uri" to shareImage(stream = Intent()),
+            "file" to shareImage(stream = "file:///data/data/${context.packageName}/files/secret.png".toUri()),
+            "web address" to shareImage(stream = "https://artemis.example.com/image.png".toUri()),
+            "no authority" to shareImage(stream = "content:///image.png".toUri()),
+            "only a user" to shareImage(stream = "content://10@/image.png".toUri()),
+            "own files" to shareImage(stream = "content://own.files/secret.png".toUri()),
+            "own files of a user" to shareImage(stream = "content://0@own.files/secret.png".toUri()),
+            "own files encoded" to shareImage(stream = "content://0%40own.files/secret.png".toUri()),
+            "no shortcut" to shareImage(id = null)
+        )
+        invalid.forEach { (case, intent) ->
+            assertAppOpened(sanitise(intent), case)
+            assertEquals(case, emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.entries.value)
+        }
+    }
+
+    @Test
+    fun `an image is not handed over again by a recreated activity or the recents`() {
+        assertConversationLink(sanitise(shareImage(), isRecreated = true))
+        assertConversationLink(sanitise(shareImage().addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)))
+        assertEquals(emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.entries.value)
+    }
+
+    @Test
+    fun `an image that cannot be read from the share only opens the app`() {
+        @Suppress("DEPRECATION")
+        val unreadable = object : Intent(shareImage()) {
+            @Deprecated("Deprecated in Java")
+            override fun <T : Parcelable?> getParcelableExtra(name: String?): T = throw BadParcelableException("unknown class")
+            override fun <T : Any?> getParcelableExtra(name: String?, clazz: Class<T>): T = throw BadParcelableException("unknown class")
+        }
+
+        assertAppOpened(sanitise(unreadable), "bad parcel")
+    }
+
+    @Test
+    fun `a stream that comes along with text is ignored`() {
+        assertConversationLink(sanitise(share().putExtra(Intent.EXTRA_STREAM, imageUri)))
+        assertEquals(mapOf(key to listOf(entry("Shared"))), shares.entries.value)
+    }
+
+    private fun registerOwnProvider(authority: String) {
+        shadowOf(context.packageManager).addOrUpdateProvider(ProviderInfo().apply {
+            this.authority = authority
+            packageName = context.packageName
+            name = "OwnProvider"
+            applicationInfo = context.applicationInfo
+        })
     }
 
     private fun assertConversationLink(intent: Intent) {

@@ -460,6 +460,7 @@ class ConversationAttachmentRoutingTest {
                 },
                 metisService = metisService,
                 pendingConversationShares = PendingConversationShares(),
+                applicationContext = RuntimeEnvironment.getApplication(),
                 coroutineContext = dispatcher
             )
             scope.runCurrent()

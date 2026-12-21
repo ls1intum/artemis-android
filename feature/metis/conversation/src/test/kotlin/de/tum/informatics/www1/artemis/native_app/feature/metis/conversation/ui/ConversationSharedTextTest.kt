@@ -1,6 +1,8 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui
 
+import android.net.Uri
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.core.net.toUri
 import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
@@ -9,6 +11,7 @@ import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigura
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.device.test.NetworkStatusProviderStub
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.CreatePostService
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.model.FileUploadResponse
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.MetisStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.ReplyTextStorageService
@@ -43,18 +46,30 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowToast
+import java.io.ByteArrayInputStream
+import java.io.IOException
+import java.util.Base64
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Text shared from another app to conversation 2 of course 1 becomes part of its top-level draft, nothing is sent.
+ * Text and images shared from another app to conversation 2 of course 1 become part of its top-level draft, nothing is
+ * sent.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Category(UnitTest::class)
 @RunWith(RobolectricTestRunner::class)
+// The other mode does not detect the format of an image.
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ConversationSharedTextTest {
 
     private val shares = PendingConversationShares()
@@ -373,6 +388,271 @@ class ConversationSharedTextTest {
         assertTrue(ChannelChat(id = 2, isAnnouncementChannel = true, hasChannelModerationRights = true).allowsTopLevelMessages())
     }
 
+    @Test
+    fun `a shared image is uploaded and appended after its text`() = runTest {
+        val image = image("Holiday photo.jpeg")
+        shareImage(image, "Caption")
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.awaitDraft("Caption\n\n![Holiday-photo.png](https://artemis.example/api/files/1)")
+
+            assertEquals(listOf(Upload("Holiday-photo.png", "https://artemis.example/", "token")), fixture.uploads)
+            assertEquals(emptyMap(), shares.entries.value)
+            verify(exactly = 0) { fixture.createPost.createPost(any(), any(), any()) }
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `an image shared to the open conversation follows typed input`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.viewModel.updateInitialReplyText(TextFieldValue("Typed"))
+            shareImage(image("a.png"))
+
+            fixture.awaitDraft("Typed\n\n![a.png](https://artemis.example/api/files/1)")
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `input typed during the upload is kept in front of the image`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.pauseUploads()
+            shareImage(image("a.png"))
+            fixture.awaitUploads(1)
+            fixture.storage.pauseWrites()
+            fixture.viewModel.updateInitialReplyText(TextFieldValue("Typed"))
+            fixture.resumeUploads()
+            runCurrent()
+            fixture.storage.resumeWrites()
+
+            fixture.awaitDraft("Typed\n\n![a.png](https://artemis.example/api/files/1)")
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a send during the upload does not bring the sent text back`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.pauseUploads()
+            fixture.viewModel.updateInitialReplyText(TextFieldValue("Typed"))
+            shareImage(image("a.png"))
+            fixture.awaitUploads(1)
+            fixture.storage.pauseWrites()
+            val send = fixture.viewModel.createPost()
+            fixture.resumeUploads()
+            runCurrent()
+            fixture.storage.resumeWrites()
+
+            fixture.awaitDraft("![a.png](https://artemis.example/api/files/1)")
+            assertNull(send.await())
+            verify(exactly = 1) { fixture.createPost.createPost(1, 2, "Typed") }
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `shares keep their order and an identical one during the upload is not lost`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.pauseUploads()
+            val image = image("a.png")
+            shareImage(image, "Same")
+            fixture.awaitUploads(1)
+            shareImage(image, "Same")
+            share("Last")
+            runCurrent()
+            assertEquals("Same", fixture.storage.text(null))
+            assertEquals(1, fixture.uploads.size)
+
+            fixture.resumeUploads()
+
+            fixture.awaitDraft(
+                "Same\n\n![a.png](https://artemis.example/api/files/1)\n\n" +
+                    "Same\n\n![a.png](https://artemis.example/api/files/2)\n\nLast"
+            )
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `an image that cannot be used is reported and does not stop the next share`() = runTest {
+        val unusable = mapOf(
+            image("fake.png", "<svg xmlns='http://www.w3.org/2000/svg'/>".toByteArray()) to "Unsupported file type selected.",
+            image("empty.png", ByteArray(0)) to "Unsupported file type selected.",
+            image("large.png", ByteArray(5 * 1024 * 1024 + 1)) to "The file size exceeds the limit of 5MB.",
+            unreadableImage(SecurityException("no permission")) to UPLOAD_FAILED,
+            unreadableImage(IOException("gone")) to UPLOAD_FAILED
+        )
+        unusable.entries.forEachIndexed { index, (image, message) ->
+            val fixture = Fixture(this, shares)
+            try {
+                shareImage(image)
+                shareImage(image("next.png"))
+
+                fixture.awaitDraft("![next.png](https://artemis.example/api/files/1)")
+                assertEquals(message, ShadowToast.getTextOfLatestToast(), "case $index")
+                assertEquals(1, fixture.uploads.size)
+            } finally { fixture.close() }
+        }
+    }
+
+    @Test
+    fun `a failed upload is reported and leaves the draft`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.viewModel.updateInitialReplyText(TextFieldValue("Typed"))
+            fixture.isUploadFailing = true
+            shareImage(image("a.png"))
+
+            fixture.awaitToast(UPLOAD_FAILED)
+            assertEquals("Typed", fixture.storage.text(null))
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `an image is not cut when the draft is full`() = runTest {
+        val draft = "a".repeat(4990)
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.viewModel.updateInitialReplyText(TextFieldValue(draft))
+            shareImage(image("a.png"))
+
+            fixture.awaitToast(UPLOAD_FAILED)
+            assertEquals(draft, fixture.storage.text(null))
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `an image is not uploaded when the account changes while it is read`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            val read = CompletableDeferred<Unit>()
+            val image = "content://other.app/slow".toUri()
+            shadowOf(RuntimeEnvironment.getApplication().contentResolver).registerInputStreamSupplier(image) {
+                fixture.authentication.value = AccountService.AuthenticationData.LoggedIn("token", "other")
+                read.complete(Unit)
+                ByteArrayInputStream(PNG)
+            }
+            shareImage(image)
+            fixture.await { read.isCompleted }
+            share("Next")
+            fixture.await { shares.entries.value.isEmpty() }
+
+            assertEquals(emptyList(), fixture.uploads)
+            assertEquals("", fixture.storage.text(null))
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `an image is not appended when the account changes during the upload`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.pauseUploads()
+            shareImage(image("a.png"))
+            fixture.awaitUploads(1)
+            fixture.authentication.value = AccountService.AuthenticationData.LoggedIn("token", "other")
+            fixture.resumeUploads()
+            runCurrent()
+
+            assertEquals("", fixture.storage.text(null))
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `an image is not uploaded to a conversation without new messages`() = runTest {
+        shareImage(image("a.png"), "Caption")
+        val fixture = Fixture(this, shares, conversation = ChannelChat(id = 2, isArchived = true))
+        try {
+            assertEquals(emptyMap(), shares.entries.value)
+            assertEquals(emptyList(), fixture.uploads)
+            assertEquals("", fixture.storage.text(null))
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `an image shared while a thread is open goes to the top-level draft`() = runTest {
+        val fixture = Fixture(this, shares, initialPostId = StandalonePostId.ServerSideId(42))
+        try {
+            fixture.viewModel.updateInitialReplyText(TextFieldValue("Thread reply"))
+            shareImage(image("a.png"))
+
+            fixture.awaitDraft("![a.png](https://artemis.example/api/files/1)")
+            assertEquals("Thread reply", fixture.viewModel.newMessageText.value.text)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a share behind the one that finishes when the conversation is closed stays in the queue`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.storage.pauseWrites()
+            fixture.viewModel.updateInitialReplyText(TextFieldValue("Typed"))
+            fixture.viewModel.createPost()
+            share("First")
+            runCurrent()
+            val image = image("a.png")
+            shareImage(image)
+
+            fixture.disposeViewModel()
+            fixture.storage.resumeWrites()
+            runCurrent()
+
+            assertEquals(listOf(image), shares.entries.value[shareKey]?.map { it.image })
+            assertEquals("First", fixture.storage.text(null))
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a share is dropped when the conversation is archived during the upload before`() = runTest {
+        val fixture = Fixture(this, shares, conversation = ChannelChat(id = 2))
+        try {
+            fixture.pauseUploads()
+            shareImage(image("a.png"))
+            fixture.awaitUploads(1)
+            shareImage(image("b.png"), "Caption")
+            fixture.conversation = ChannelChat(id = 2, isArchived = true)
+            fixture.viewModel.onRequestReload()
+            runCurrent()
+            fixture.resumeUploads()
+
+            fixture.await { shares.entries.value.isEmpty() && fixture.storage.text(null).isNotEmpty() }
+            assertEquals("![a.png](https://artemis.example/api/files/1)", fixture.storage.text(null))
+            assertEquals(1, fixture.uploads.size)
+        } finally { fixture.close() }
+    }
+
+    private fun shareImage(image: Uri, text: String = "") {
+        shares.add(shareKey, text, "https://artemis.example/", "user", image)
+    }
+
+    /**
+     * An image that another app offers under [name].
+     */
+    private fun image(name: String, bytes: ByteArray = PNG): Uri {
+        val uri = Uri.Builder().scheme("content").authority("other.app").appendPath(name).build()
+        shadowOf(RuntimeEnvironment.getApplication().contentResolver)
+            .registerInputStreamSupplier(uri) { ByteArrayInputStream(bytes) }
+        return uri
+    }
+
+    private fun unreadableImage(failure: Exception): Uri {
+        val uri = "content://other.app/${failure.javaClass.simpleName}".toUri()
+        shadowOf(RuntimeEnvironment.getApplication().contentResolver).registerInputStreamSupplier(uri) { throw failure }
+        return uri
+    }
+
+    private data class Upload(val fileName: String, val serverUrl: String, val authToken: String)
+
+    private companion object {
+        const val UPLOAD_FAILED = "There has been a problem with the file upload."
+
+        /**
+         * A picture of one pixel.
+         */
+        val PNG: ByteArray = Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+        )
+    }
+
     private class DraftStorage : ReplyTextStorageService {
         private val values = MutableStateFlow<Map<Long?, StoredReplyDraft>>(emptyMap())
         private var writeGate: CompletableDeferred<Unit>? = null
@@ -418,9 +698,9 @@ class ConversationSharedTextTest {
      * @param conversation the conversation that the server returns, null if it cannot be loaded.
      */
     private class Fixture(
-        scope: TestScope,
+        private val scope: TestScope,
         shares: PendingConversationShares,
-        conversation: Conversation? = OneToOneChat(id = 2, members = emptyList()),
+        var conversation: Conversation? = OneToOneChat(id = 2, members = emptyList()),
         initialPostId: StandalonePostId? = null
     ) {
         val storage = DraftStorage()
@@ -428,6 +708,9 @@ class ConversationSharedTextTest {
         val authentication = MutableStateFlow<AccountService.AuthenticationData>(
             AccountService.AuthenticationData.LoggedIn("token", "user")
         )
+        val uploads = CopyOnWriteArrayList<Upload>()
+        var isUploadFailing = false
+        private var uploadGate: CompletableDeferred<Unit>? = null
         val viewModel: ConversationViewModel
 
         init {
@@ -441,7 +724,18 @@ class ConversationSharedTextTest {
                     every { connectionState } returns emptyFlow()
                     every { isConnected } returns flowOf(false)
                 },
-                metisModificationService = mockk(relaxed = true),
+                metisModificationService = mockk(relaxed = true) {
+                    coEvery { uploadFileOrImage(any(), any(), any(), any(), any()) } coAnswers {
+                        uploads += Upload(arg(2), arg(3), arg(4))
+                        val number = uploads.size
+                        uploadGate?.await()
+                        if (isUploadFailing) {
+                            NetworkResponse.Failure(RuntimeException("500"))
+                        } else {
+                            NetworkResponse.Response(FileUploadResponse("/api/files/$number"))
+                        }
+                    }
+                },
                 metisStorageService = mockk<MetisStorageService>(relaxed = true) {
                     every { getLatestKnownPost(any(), any(), any()) } returns flowOf(null)
                 },
@@ -455,10 +749,9 @@ class ConversationSharedTextTest {
                 },
                 networkStatusProvider = NetworkStatusProviderStub(),
                 conversationService = mockk<ConversationService>(relaxed = true) {
-                    coEvery { getConversations(any(), any(), any()) } returns if (conversation != null) {
-                        NetworkResponse.Response(listOf(conversation))
-                    } else {
-                        NetworkResponse.Failure(RuntimeException("403 Forbidden"))
+                    coEvery { getConversations(any(), any(), any()) } answers {
+                        this@Fixture.conversation?.let { NetworkResponse.Response(listOf(it)) }
+                            ?: NetworkResponse.Failure(RuntimeException("403 Forbidden"))
                     }
                 },
                 replyTextStorageService = storage,
@@ -470,10 +763,39 @@ class ConversationSharedTextTest {
                     coEvery { getPosts(any(), any(), any(), any(), any()) } returns NetworkResponse.Response(emptyList())
                 },
                 pendingConversationShares = shares,
+                applicationContext = RuntimeEnvironment.getApplication(),
                 coroutineContext = dispatcher
             )
             scope.runCurrent()
         }
+
+        fun pauseUploads() {
+            uploadGate = CompletableDeferred()
+        }
+
+        fun resumeUploads() {
+            uploadGate?.complete(Unit)
+        }
+
+        /**
+         * Images are read on Dispatchers.IO, which the test scheduler does not control.
+         */
+        fun await(condition: () -> Boolean) {
+            val deadline = System.nanoTime() + 10_000_000_000
+            while (true) {
+                scope.runCurrent()
+                ShadowLooper.idleMainLooper()
+                if (condition()) return
+                check(System.nanoTime() < deadline) { "Timeout, draft: ${storage.text(null)}, uploads: $uploads" }
+                Thread.sleep(5)
+            }
+        }
+
+        fun awaitUploads(count: Int) = await { uploads.size == count }
+
+        fun awaitDraft(text: String) = await { storage.text(null) == text }
+
+        fun awaitToast(text: String) = await { ShadowToast.getTextOfLatestToast() == text }
 
         fun disposeViewModel() {
             viewModel.forwardMessageUseCase.viewModelScope.cancel()

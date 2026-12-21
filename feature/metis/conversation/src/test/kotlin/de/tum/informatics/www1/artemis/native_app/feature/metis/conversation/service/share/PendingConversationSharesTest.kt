@@ -1,6 +1,8 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share
 
+import android.net.Uri
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import io.mockk.mockk
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import kotlin.test.assertEquals
@@ -13,49 +15,60 @@ class PendingConversationSharesTest {
 
     private val key = PendingConversationShares.Key("artemis.example", 1, 2)
 
-    private fun add(text: String, key: PendingConversationShares.Key = this.key, username: String = "user") {
-        shares.add(key, text, "https://artemis.example/", username)
+    private fun add(
+        text: String,
+        key: PendingConversationShares.Key = this.key,
+        username: String = "user",
+        image: Uri? = null
+    ) {
+        shares.add(key, text, "https://artemis.example/", username, image)
     }
+
+    private fun entry(text: String, username: String = "user", image: Uri? = null) =
+        PendingConversationShares.Entry(text, image, "https://artemis.example/", username)
+
+    private fun takeAll(): List<PendingConversationShares.Entry> = generateSequence { shares.take(key) }.toList()
 
     @Test
     fun `a share is taken exactly once`() {
         add("Shared")
 
-        assertEquals(PendingConversationShares.Entry("Shared", "https://artemis.example/", "user"), shares.take(key))
+        assertEquals(entry("Shared"), shares.take(key))
         assertNull(shares.take(key))
         assertEquals(emptyMap(), shares.entries.value)
     }
 
     @Test
-    fun `a second share before taking is appended after an empty line`() {
+    fun `shares are taken one by one in their order`() {
+        val first = mockk<Uri>()
+        val second = mockk<Uri>()
+        add("First", image = first)
+        add("", image = second)
+        add("Third")
+
+        assertEquals(listOf(entry("First", image = first), entry("", image = second), entry("Third")), takeAll())
+        assertEquals(emptyMap(), shares.entries.value)
+    }
+
+    @Test
+    fun `a share of another account replaces the waiting shares`() {
         add("First")
         add("Second")
+        add("Third", username = "other")
 
-        assertEquals("First\n\nSecond", shares.take(key)?.text)
+        assertEquals(listOf(entry("Third", username = "other")), takeAll())
     }
 
     @Test
-    fun `a share of another account replaces the waiting text`() {
-        add("First")
-        add("Second", username = "other")
+    fun `at most five shares wait for a conversation, further ones are ignored`() {
+        (1..6).forEach { add("Share $it") }
 
-        assertEquals(PendingConversationShares.Entry("Second", "https://artemis.example/", "other"), shares.take(key))
+        assertEquals((1..5).map { entry("Share $it") }, takeAll())
     }
 
     @Test
-    fun `appended shares are capped`() {
-        add("a".repeat(4990))
-        add("b".repeat(20))
-
-        val text = shares.take(key)?.text
-        assertEquals(PendingConversationShares.MAX_TEXT_LENGTH, text?.length)
-        assertEquals("a".repeat(4990) + "\n\n" + "b".repeat(8), text)
-    }
-
-    @Test
-    fun `a full share keeps its text when more is shared`() {
-        add("a".repeat(PendingConversationShares.MAX_TEXT_LENGTH))
-        add("b")
+    fun `the text of a share is capped`() {
+        add("a".repeat(PendingConversationShares.MAX_TEXT_LENGTH + 1))
 
         assertEquals("a".repeat(PendingConversationShares.MAX_TEXT_LENGTH), shares.take(key)?.text)
     }
@@ -116,5 +129,16 @@ class PendingConversationSharesTest {
         assertEquals("Shared", PendingConversationShares.appendToDraft("", "Shared"))
         assertEquals("  Shared", PendingConversationShares.appendToDraft("  ", "Shared"))
         assertNull(PendingConversationShares.appendToDraft("a".repeat(4998), "Shared"))
+    }
+
+    @Test
+    fun `markdown is appended as a whole or not at all`() {
+        val markdown = "![image.png](https://artemis.example/api/files/image.png)"
+        val room = PendingConversationShares.MAX_TEXT_LENGTH - markdown.length - 2
+
+        assertEquals(markdown, PendingConversationShares.appendWholeToDraft("", markdown))
+        assertEquals("a".repeat(room) + "\n\n" + markdown, PendingConversationShares.appendWholeToDraft("a".repeat(room), markdown))
+        assertNull(PendingConversationShares.appendWholeToDraft("a".repeat(room + 1), markdown))
+        assertNull(PendingConversationShares.appendWholeToDraft("a".repeat(5000), markdown))
     }
 }

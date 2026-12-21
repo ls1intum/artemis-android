@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share
 
+import android.net.Uri
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -7,9 +8,9 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 
 /**
- * Text shared from another app to a conversation, until the conversation appends it to its draft. Nothing is ever sent
- * on its own, the user sends the draft. Kept in memory only, so that shared text never outlives the process and
- * never reaches the disk before the user saw it in the composer.
+ * Text and images shared from another app to a conversation, until the conversation appends them to its draft. Nothing
+ * is ever sent on its own, the user sends the draft. Kept in memory only, so that shared content never outlives the
+ * process and never reaches the disk before the user saw it in the composer.
  */
 class PendingConversationShares {
 
@@ -20,47 +21,50 @@ class PendingConversationShares {
     )
 
     /**
-     * @param serverUrl the server and [username] the account that were signed in when the text was shared. The
-     * conversation only takes the text while the same account is signed in.
+     * One share.
+     * @param text empty if only an image was shared.
+     * @param image the image of the other app, readable while the activity that received the share exists.
+     * @param serverUrl the server and [username] the account that were signed in when the content was shared. The
+     * conversation only takes the content while the same account is signed in.
      */
     data class Entry(
         val text: String,
+        val image: Uri?,
         val serverUrl: String,
         val username: String
     )
 
-    private val _entries = MutableStateFlow<Map<Key, Entry>>(emptyMap())
+    private val _entries = MutableStateFlow<Map<Key, List<Entry>>>(emptyMap())
 
     /**
-     * The waiting texts, in the order in which their destinations were first shared to.
+     * The waiting shares, in the order in which their destinations were first shared to.
      */
-    val entries: StateFlow<Map<Key, Entry>> = _entries.asStateFlow()
+    val entries: StateFlow<Map<Key, List<Entry>>> = _entries.asStateFlow()
 
     /**
-     * Adds the text for the conversation. A text that is still waiting for the same conversation and account is kept,
-     * the new one is appended to it.
+     * Adds a share for the conversation behind the ones that still wait for the same conversation and account. At most
+     * [MAX_SHARES_PER_DESTINATION] wait, further ones are ignored.
      */
-    fun add(key: Key, text: String, serverUrl: String, username: String) {
+    fun add(key: Key, text: String, serverUrl: String, username: String, image: Uri? = null) {
+        val entry = Entry(truncate(text, MAX_TEXT_LENGTH), image, serverUrl, username)
         _entries.update { entries ->
-            val waiting = entries[key]?.takeIf { it.serverUrl == serverUrl && it.username == username }
-            val combined = if (waiting == null) {
-                truncate(text, MAX_TEXT_LENGTH)
-            } else {
-                appendToDraft(waiting.text, text) ?: waiting.text
-            }
+            val waiting = entries[key].orEmpty().filter { it.serverUrl == serverUrl && it.username == username }
             // A destination keeps its place, the destinations shared to first are dropped first.
-            val updated = entries + (key to Entry(combined, serverUrl, username))
+            val updated = entries + (key to (waiting + entry).take(MAX_SHARES_PER_DESTINATION))
             updated.entries.toList().takeLast(MAX_DESTINATIONS).associate { it.key to it.value }
         }
     }
 
     /**
-     * Removes and returns the text waiting for the conversation, so that only one taker gets it.
+     * Removes and returns the first share waiting for the conversation, so that only one taker gets it.
      */
-    fun take(key: Key): Entry? = _entries.getAndUpdate { entries -> entries - key }[key]
+    fun take(key: Key): Entry? = _entries.getAndUpdate { entries ->
+        val remaining = entries[key].orEmpty().drop(1)
+        if (remaining.isEmpty()) entries - key else entries + (key to remaining)
+    }[key]?.first()
 
     /**
-     * Drops all waiting texts, e.g. when the account signs out or the server changes.
+     * Drops all waiting shares, e.g. when the account signs out or the server changes.
      */
     fun clear() {
         _entries.value = emptyMap()
@@ -76,6 +80,8 @@ class PendingConversationShares {
 
         private const val MAX_DESTINATIONS = 3
 
+        private const val MAX_SHARES_PER_DESTINATION = 5
+
         /**
          * Appends [text] to [draft], separated by an empty line from a draft that is not blank. The result is at most
          * [MAX_TEXT_LENGTH] chars long, only [text] is cut for that.
@@ -87,6 +93,13 @@ class PendingConversationShares {
             if (appended.isEmpty()) return null
             return draft + separator + appended
         }
+
+        /**
+         * Appends [markdown] like [appendToDraft], but never cuts it, half of an image link would be of no use.
+         * @return null if [markdown] does not fit as a whole.
+         */
+        fun appendWholeToDraft(draft: String, markdown: String): String? =
+            appendToDraft(draft, markdown)?.takeIf { it.endsWith(markdown) }
 
         /**
          * Cuts [text] to at most [maxLength] chars without splitting a surrogate pair, which would leave half of a

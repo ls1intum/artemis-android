@@ -3,6 +3,9 @@ package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui
 import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.CancellationException
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.upload.SharedImageReader
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.upload.UnsupportedSharedImageException
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.upload.UploadContent
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.upload.UploadContentReader
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.upload.UploadContentTooLargeException
 import android.widget.Toast
@@ -87,7 +90,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -138,6 +143,7 @@ internal open class ConversationViewModel(
     accountDataService: AccountDataService,
     private val metisService: MetisService,
     private val pendingConversationShares: PendingConversationShares,
+    private val applicationContext: Context,
     private val coroutineContext: CoroutineContext = EmptyCoroutineContext
 ) : MetisViewModel(
     courseService,
@@ -651,7 +657,7 @@ internal open class ConversationViewModel(
             }
         }
 
-        // Text shared from another app to this conversation, both when the share opens the conversation and while it
+        // Content shared from another app to this conversation, both when the share opens the conversation and while it
         // is open already.
         viewModelScope.launch(coroutineContext) {
             serverConfigurationService.host
@@ -660,32 +666,73 @@ internal open class ConversationViewModel(
                     pendingConversationShares.entries.map { entries -> shareKey.takeIf { it in entries } }
                 }
                 .filterNotNull()
-                .collect(::consumeSharedText)
+                .collect(::consumeShares)
         }
     }
 
     /**
-     * Appends the text shared to the conversation to its top-level draft, once the conversation is known. The text is
-     * dropped if the conversation cannot be loaded, the user may not post in it, or another account is signed in now.
-     * Nothing is sent, the user decides about the draft.
+     * Appends everything shared to the conversation to its top-level draft, one share after the other, once the
+     * conversation is known. A share is dropped if the conversation cannot be loaded, the user may not post in it, or
+     * another account is signed in now. Nothing is sent, the user decides about the draft.
      */
-    private suspend fun consumeSharedText(shareKey: PendingConversationShares.Key) {
-        val loaded = conversation.first { it is DataState.Success || it is DataState.Failure }
-        val entry = pendingConversationShares.take(shareKey) ?: return
-        val loadedConversation = (loaded as? DataState.Success)?.data ?: return
-        if (!loadedConversation.allowsTopLevelMessages()) return
-        // Taken from the queue, the text must reach the draft even if the user leaves the conversation meanwhile.
-        withContext(NonCancellable) {
-            appendSharedText(ReplyDraftKey(shareKey.serverHost, null), entry)
+    private suspend fun consumeShares(shareKey: PendingConversationShares.Key) {
+        val draftKey = ReplyDraftKey(shareKey.serverHost, null)
+        while (true) {
+            // Read again for every share, the conversation may have been archived during the upload before.
+            val loaded = conversation.first { it is DataState.Success || it is DataState.Failure }
+            // The append before finishes even if the view model is cancelled, the next share then stays in the queue.
+            currentCoroutineContext().ensureActive()
+            val entry = pendingConversationShares.take(shareKey) ?: return
+            if ((loaded as? DataState.Success)?.data?.allowsTopLevelMessages() != true) continue
+            if (entry.text.isNotEmpty()) {
+                // Taken from the queue, the text must reach the draft even if the user leaves the conversation meanwhile.
+                withContext(NonCancellable) {
+                    appendShared(draftKey, entry) { draft -> PendingConversationShares.appendToDraft(draft, entry.text) }
+                }
+            }
+            entry.image?.let { image -> uploadSharedImage(draftKey, entry, image) }
+        }
+    }
+
+    /**
+     * Uploads the image like an attachment of the composer and appends its markdown to the draft. A failure is shown to
+     * the user and leaves the draft as it is.
+     */
+    private suspend fun uploadSharedImage(key: ReplyDraftKey, entry: PendingConversationShares.Entry, image: Uri) {
+        try {
+            val upload = withContext(Dispatchers.IO) {
+                SharedImageReader.read(applicationContext.contentResolver, image)
+            }
+            // Checked after the image was read, so that the upload starts right away with the account of the share.
+            val signedIn = accountService.authenticationData.first() as? AccountService.AuthenticationData.LoggedIn
+            val serverUrl = serverConfigurationService.serverUrl.first()
+            if (signedIn == null || signedIn.username != entry.username || serverUrl != entry.serverUrl) return
+
+            val markdown = uploadAsMarkdown(applicationContext, upload, serverUrl, signedIn.authToken)
+            val isAppended = withContext(NonCancellable) {
+                appendShared(key, entry) { draft -> PendingConversationShares.appendWholeToDraft(draft, markdown) }
+            }
+            if (!isAppended) showUploadFailure(applicationContext, R.string.conversation_vm_file_upload_failed)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            showUploadFailure(applicationContext, uploadFailureMessage(e))
         }
     }
 
     /**
      * The same path as an attachment, so that typed input and pending writes keep their order.
+     * @param combine the draft with the shared content, null if the content does not fit.
+     * @return false if the content does not fit.
      */
-    private suspend fun appendSharedText(key: ReplyDraftKey, entry: PendingConversationShares.Entry) {
+    private suspend fun appendShared(
+        key: ReplyDraftKey,
+        entry: PendingConversationShares.Entry,
+        combine: (draft: String) -> String?
+    ): Boolean {
+        var isFitting = true
         while (true) {
-            // A send accepted before clears its draft first, the shared text must not bring the sent text back.
+            // A send accepted before clears its draft first, the shared content must not bring the sent text back.
             acceptedTopLevelSends[key]?.join()
             val revisionBeforeRead = draftRevisionByKey[key]
             // While a write is pending, the storage still holds the draft before it, and the input is newer.
@@ -703,11 +750,12 @@ internal open class ConversationViewModel(
                 val isUnchanged = !dirtyDraftRevisions.containsKey(key) && draftRevisionByKey[key] == revisionBeforeRead
                 if (!isDirtyBeforeRead && isUnchanged) reconcileDraft(key, stored)
                 val latestText = draftTextByKey[key] ?: TextFieldValue(stored.text)
-                val combined = PendingConversationShares.appendToDraft(latestText.text, entry.text)
+                val combined = combine(latestText.text)
+                isFitting = combined != null
                 if (combined != null) updateReplyDraft(key, TextFieldValue(combined, TextRange(combined.length)))
                 true
             }
-            if (isDone) return
+            if (isDone) return isFitting
         }
     }
 
@@ -952,64 +1000,55 @@ internal open class ConversationViewModel(
                 val upload = withContext(Dispatchers.IO) {
                     UploadContentReader.read(context.contentResolver, fileUri)
                 }
-                val fileName = upload.fileName
-
-                val response = metisModificationService.uploadFileOrImage(
-                    context = metisContext,
-                    fileBytes = upload.bytes,
-                    fileName = fileName,
-                    serverUrl = uploadServerUrl,
-                    authToken = uploadAuthToken
-                )
-
-                when (response) {
-                    is NetworkResponse.Response -> {
-                        val fileUploadResponse = response.data
-                        val filePath = fileUploadResponse.path
-                            ?.let { if (it.startsWith("/")) it.substring(1) else it }
-                            ?: throw IllegalArgumentException(
-                                getString(
-                                    context,
-                                    R.string.conversation_vm_file_upload_failed
-                                )
-                            )
-
-                        val transformer = PostArtemisMarkdownTransformer(
-                            serverUrl = uploadServerUrl,
-                            courseId = metisContext.courseId
-                        )
-
-                        val markdown: String = transformer.transformFileUploadMessageMarkdown(
-                            isImage = isImage(fileName),
-                            fileName = fileName,
-                            filePath = filePath
-                        )
-                        onAppendMarkdown(markdown)
-                    }
-
-                    else -> {
-                        throw IllegalArgumentException(
-                            getString(
-                                context,
-                                R.string.conversation_vm_file_upload_failed
-                            ))
-                    }
-                }
+                onAppendMarkdown(uploadAsMarkdown(context, upload, uploadServerUrl, uploadAuthToken))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    val message = getString(context, if (e is UploadContentTooLargeException) {
-                        R.string.conversation_vm_file_size_exceed
-                    } else R.string.conversation_vm_file_upload_failed)
-                    Toast.makeText(
-                        context,
-                        message,
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
+                showUploadFailure(context, uploadFailureMessage(e))
             }
         }
     }
 
+    /**
+     * Uploads the content to the conversation.
+     * @return the markdown that shows or links the uploaded file.
+     */
+    private suspend fun uploadAsMarkdown(
+        context: Context,
+        upload: UploadContent,
+        serverUrl: String,
+        authToken: String
+    ): String {
+        val fileName = upload.fileName
+        val response = metisModificationService.uploadFileOrImage(
+            context = metisContext,
+            fileBytes = upload.bytes,
+            fileName = fileName,
+            serverUrl = serverUrl,
+            authToken = authToken
+        )
+        val filePath = (response as? NetworkResponse.Response)?.data?.path?.removePrefix("/")
+            ?: throw IllegalArgumentException(getString(context, R.string.conversation_vm_file_upload_failed))
+
+        return PostArtemisMarkdownTransformer(
+            serverUrl = serverUrl,
+            courseId = metisContext.courseId
+        ).transformFileUploadMessageMarkdown(
+            isImage = isImage(fileName),
+            fileName = fileName,
+            filePath = filePath
+        )
+    }
+
+    private fun uploadFailureMessage(failure: Exception): Int = when (failure) {
+        is UploadContentTooLargeException -> R.string.conversation_vm_file_size_exceed
+        is UnsupportedSharedImageException -> R.string.conversation_vm_file_type_unsupported
+        else -> R.string.conversation_vm_file_upload_failed
+    }
+
+    private suspend fun showUploadFailure(context: Context, message: Int) {
+        withContext(Dispatchers.Main) {
+            Toast.makeText(context, getString(context, message), Toast.LENGTH_SHORT).show()
+        }
+    }
 }
