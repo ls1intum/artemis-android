@@ -1,14 +1,17 @@
 package de.tum.informatics.www1.artemis.native_app.android.ui
 
 import android.content.ClipData
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ProviderInfo
 import android.net.Uri
 import android.os.BadParcelableException
 import android.os.Parcelable
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
+import de.tum.informatics.www1.artemis.native_app.android.R
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
@@ -23,6 +26,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
@@ -30,9 +34,10 @@ import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.xmlpull.v1.XmlPullParser
 
 /**
- * Text and images shared from another app to the shortcut of conversation 11 of course 3.
+ * Text, images and PDFs shared from another app to the shortcut of conversation 11 of course 3.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = NavigationBoundaryTestApplication::class)
@@ -67,6 +72,10 @@ class ShareToConversationIntakeTest {
     )
 
     private val key = PendingConversationShares.Key("artemis.example.com", 3, 11)
+
+    private companion object {
+        const val ANDROID_NAMESPACE = "http://schemas.android.com/apk/res/android"
+    }
 
     @After
     fun stopTestServices() {
@@ -240,8 +249,8 @@ class ShareToConversationIntakeTest {
         registerOwnProvider("own.files")
         val invalid = mapOf(
             "svg" to shareImage(type = "image/svg+xml"),
-            "any type" to shareImage(type = "*/*"),
-            "pdf" to shareImage(type = "application/pdf"),
+            "zip" to shareImage(type = "application/zip"),
+            "video" to shareImage(type = "video/mp4"),
             "no stream" to shareImage(stream = null, text = "Caption"),
             "stream no uri" to shareImage(stream = Intent()),
             "file" to shareImage(stream = "file:///data/data/${context.packageName}/files/secret.png".toUri()),
@@ -276,6 +285,71 @@ class ShareToConversationIntakeTest {
         }
 
         assertAppOpened(sanitise(unreadable), "bad parcel")
+    }
+
+    @Test
+    fun `a shared pdf opens the conversation and is handed over`() {
+        val pdfUri = "content://com.android.providers.downloads.documents/document/7".toUri()
+        listOf("application/pdf", "APPLICATION/PDF").forEach { type ->
+            assertConversationLink(sanitise(shareImage(stream = pdfUri, text = " Notes ", type = type)))
+            assertEquals(type, entry("Notes", pdfUri), shares.take(key))
+        }
+    }
+
+    @Test
+    fun `a pdf shared with a wildcard type is handed over`() {
+        val pdfUri = "content://com.android.providers.downloads.documents/document/7".toUri()
+        // The type is only a hint for the routing, the conversation decides by the content.
+        listOf("*/*", "application/*", "image/*").forEach { type ->
+            assertConversationLink(sanitise(shareImage(stream = pdfUri, type = type)))
+            assertEquals(type, entry("", pdfUri), shares.take(key))
+        }
+    }
+
+    @Test
+    fun `a text share without text only opens the app`() {
+        assertAppOpened(sanitise(share(text = null).putExtra(Intent.EXTRA_STREAM, imageUri)), "stream without text")
+        assertEquals(emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.entries.value)
+    }
+
+    @Test
+    fun `the manifest and the share target advertise the same explicit types`() {
+        assertEquals(ShareToConversationIntake.SHARE_MIME_TYPES, sendFilter().typesIterator().asSequence().toSet())
+        assertEquals(ShareToConversationIntake.SHARE_MIME_TYPES, shareTargetTypes())
+    }
+
+    @Test
+    fun `the manifest filter matches single, wildcard and mixed shares`() {
+        val filter = sendFilter()
+        val matching = listOf(
+            "text/plain", "image/png", "image/jpeg", "image/gif", "application/pdf", "image/*", "application/*", "*/*"
+        )
+        matching.forEach { type ->
+            assertTrue(type, filter.match(Intent.ACTION_SEND, type, null, null, setOf(Intent.CATEGORY_DEFAULT), "test") >= 0)
+        }
+        listOf("video/mp4", "audio/*", "application/zip", "image/svg+xml").forEach { type ->
+            assertTrue(type, filter.match(Intent.ACTION_SEND, type, null, null, setOf(Intent.CATEGORY_DEFAULT), "test") < 0)
+        }
+    }
+
+    private fun sendFilter(): IntentFilter =
+        shadowOf(context.packageManager)
+            .getIntentFiltersForActivity(ComponentName(context, MainActivity::class.java))
+            .single { it.hasAction(Intent.ACTION_SEND) }
+
+    private fun shareTargetTypes(): Set<String> {
+        val types = mutableSetOf<String>()
+        context.resources.getXml(R.xml.shortcuts).use { parser ->
+            var isInShareTarget = false
+            while (parser.next() != XmlPullParser.END_DOCUMENT) {
+                if (parser.eventType == XmlPullParser.START_TAG && parser.name == "share-target") isInShareTarget = true
+                if (parser.eventType == XmlPullParser.END_TAG && parser.name == "share-target") isInShareTarget = false
+                if (isInShareTarget && parser.eventType == XmlPullParser.START_TAG && parser.name == "data") {
+                    types += parser.getAttributeValue(ANDROID_NAMESPACE, "mimeType")
+                }
+            }
+        }
+        return types
     }
 
     @Test

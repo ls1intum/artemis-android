@@ -1,15 +1,9 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.upload
 
-import android.content.ContentResolver
 import android.graphics.BitmapFactory
-import android.net.Uri
-import java.io.IOException
-
-internal class UnsupportedSharedImageException : IOException()
 
 /**
- * Reads an image that another app shares. Neither the type nor the name that the other app states are trusted.
- * Blocking provider work; call on Dispatchers.IO.
+ * Checks an image that another app shares. Neither the type nor the name that the other app states are trusted.
  */
 internal object SharedImageReader {
 
@@ -26,15 +20,12 @@ internal object SharedImageReader {
     private val UNSAFE_NAME_CHARS = Regex("[^A-Za-z0-9_-]+")
 
     /**
-     * @throws UnsupportedSharedImageException if the content is no PNG, JPEG or GIF.
-     * @throws UploadContentTooLargeException if the content is larger than the limit for uploads.
+     * @return the extension of a PNG, JPEG or GIF, null for any other content.
      */
-    fun read(resolver: ContentResolver, uri: Uri): UploadContent {
-        val content = UploadContentReader.read(resolver, uri)
+    fun imageExtension(bytes: ByteArray): String? {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(content.bytes, 0, content.bytes.size, options)
-        val extension = EXTENSION_BY_MIME_TYPE[options.outMimeType] ?: throw UnsupportedSharedImageException()
-        return UploadContent(safeFileName(content.fileName, extension), content.bytes)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        return EXTENSION_BY_MIME_TYPE[options.outMimeType]
     }
 
     /**

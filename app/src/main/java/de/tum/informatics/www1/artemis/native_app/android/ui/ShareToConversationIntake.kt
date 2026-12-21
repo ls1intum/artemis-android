@@ -15,8 +15,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
 /**
- * Takes text or an image that another app shares to the shortcut of a conversation, see res/xml/shortcuts.xml. The
- * conversation appends the content to its draft, nothing is sent on its own.
+ * Takes text, an image or a PDF that another app shares to the shortcut of a conversation, see res/xml/shortcuts.xml.
+ * The conversation appends the content to its draft, nothing is sent on its own.
  *
  * Any app can send a share to the exported activity, with whatever extras, clip data and data it likes. A share is
  * therefore never handled as it is: it is replaced with an intent that the app builds itself, so that nothing else of
@@ -72,10 +72,16 @@ internal class ShareToConversationIntake(
         private const val TEXT_MIME_TYPE = "text/plain"
 
         /**
-         * The images that the server accepts, and the type of an app that does not say which image it shares. The
-         * conversation checks the content itself.
+         * The types offered to other apps in the manifest and in res/xml/shortcuts.xml: text and the files that the
+         * server accepts in a conversation.
          */
-        private val IMAGE_MIME_TYPES = setOf("image/png", "image/jpeg", "image/gif", "image/*")
+        internal val SHARE_MIME_TYPES = setOf(TEXT_MIME_TYPE, "image/png", "image/jpeg", "image/gif", "application/pdf")
+
+        /**
+         * Never offered, but the type of an app that does not say which file it shares, e.g. an image and a PDF at
+         * once. The type only routes the share, the conversation checks the content itself.
+         */
+        private val SHARE_WILDCARD_TYPES = setOf("image/*", "application/*", "*/*")
 
         private const val MAX_SHORTCUT_ID_LENGTH = 128
 
@@ -87,21 +93,20 @@ internal class ShareToConversationIntake(
         /**
          * @param accountScope the scope of the signed in account, a share to the shortcut of another account or
          * server is rejected.
-         * @return the share, null if the intent is no valid share of text or an image to a conversation of the
-         * account.
+         * @return the share, null if the intent is no valid share of text or a file to a conversation of the account.
          */
         fun parse(context: Context, intent: Intent, accountScope: String): Share? {
             if (intent.action != Intent.ACTION_SEND) return null
             val mimeType = Intent.normalizeMimeType(intent.type)
-            val isImage = mimeType in IMAGE_MIME_TYPES
-            if (!isImage && mimeType != TEXT_MIME_TYPE) return null
+            val isFile = mimeType != TEXT_MIME_TYPE && (mimeType in SHARE_MIME_TYPES || mimeType in SHARE_WILDCARD_TYPES)
+            if (!isFile && mimeType != TEXT_MIME_TYPE) return null
 
             // Reading the extras of another app unparcels them, which fails for a malformed or unknown parcelable.
             val (sharedText, shortcutId, stream) = try {
                 Triple(
                     intent.getCharSequenceExtra(Intent.EXTRA_TEXT),
                     intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID),
-                    if (isImage) IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) else null
+                    if (isFile) IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) else null
                 )
             } catch (_: RuntimeException) {
                 return null
@@ -116,7 +121,7 @@ internal class ShareToConversationIntake(
 
             val text = sharedText?.toString()?.trim().orEmpty()
             val image = stream?.takeIf { isContentOfOtherApp(context, it) }
-            val isMissing = if (isImage) image == null else text.isEmpty()
+            val isMissing = if (isFile) image == null else text.isEmpty()
             if (isMissing) return null
 
             return Share(

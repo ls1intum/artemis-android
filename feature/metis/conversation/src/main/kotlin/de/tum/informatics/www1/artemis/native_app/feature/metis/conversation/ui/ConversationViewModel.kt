@@ -3,8 +3,8 @@ package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui
 import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.CancellationException
-import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.upload.SharedImageReader
-import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.upload.UnsupportedSharedImageException
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.upload.SharedFileReader
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.upload.UnsupportedSharedFileException
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.upload.UploadContent
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.upload.UploadContentReader
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.upload.UploadContentTooLargeException
@@ -690,20 +690,20 @@ internal open class ConversationViewModel(
                     appendShared(draftKey, entry) { draft -> PendingConversationShares.appendToDraft(draft, entry.text) }
                 }
             }
-            entry.image?.let { image -> uploadSharedImage(draftKey, entry, image) }
+            entry.image?.let { file -> uploadSharedFile(draftKey, entry, file) }
         }
     }
 
     /**
-     * Uploads the image like an attachment of the composer and appends its markdown to the draft. A failure is shown to
-     * the user and leaves the draft as it is.
+     * Uploads the image or PDF like an attachment of the composer and appends its markdown to the draft. A failure is
+     * shown to the user and leaves the draft as it is.
      */
-    private suspend fun uploadSharedImage(key: ReplyDraftKey, entry: PendingConversationShares.Entry, image: Uri) {
+    private suspend fun uploadSharedFile(key: ReplyDraftKey, entry: PendingConversationShares.Entry, file: Uri) {
         try {
             val upload = withContext(Dispatchers.IO) {
-                SharedImageReader.read(applicationContext.contentResolver, image)
+                SharedFileReader.read(applicationContext.contentResolver, file)
             }
-            // Checked after the image was read, so that the upload starts right away with the account of the share.
+            // Checked after the file was read, so that the upload starts right away with the account of the share.
             val signedIn = accountService.authenticationData.first() as? AccountService.AuthenticationData.LoggedIn
             val serverUrl = serverConfigurationService.serverUrl.first()
             if (signedIn == null || signedIn.username != entry.username || serverUrl != entry.serverUrl) return
@@ -1042,7 +1042,7 @@ internal open class ConversationViewModel(
 
     private fun uploadFailureMessage(failure: Exception): Int = when (failure) {
         is UploadContentTooLargeException -> R.string.conversation_vm_file_size_exceed
-        is UnsupportedSharedImageException -> R.string.conversation_vm_file_type_unsupported
+        is UnsupportedSharedFileException -> R.string.conversation_vm_file_type_unsupported
         else -> R.string.conversation_vm_file_upload_failed
     }
 

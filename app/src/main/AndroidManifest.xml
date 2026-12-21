@@ -50,7 +50,7 @@
                     android:host="oauth2callback" />
             </intent-filter>
 
-            <!-- Text and images shared from other apps, directly to a conversation through its shortcut, see res/xml/shortcuts.xml. -->
+            <!-- Text, images and PDFs shared from other apps, directly to a conversation through its shortcut, see res/xml/shortcuts.xml. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
 
@@ -60,6 +60,7 @@
                 <data android:mimeType="image/png" />
                 <data android:mimeType="image/jpeg" />
                 <data android:mimeType="image/gif" />
+                <data android:mimeType="application/pdf" />
             </intent-filter>
 
             <meta-data

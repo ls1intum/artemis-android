@@ -403,6 +403,19 @@ class ConversationSharedTextTest {
     }
 
     @Test
+    fun `a shared pdf is uploaded and appended as a link`() = runTest {
+        shareImage(image("Report final.png", PDF), "Notes")
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.awaitDraft("Notes\n\n[Report-final.pdf](https://artemis.example/api/files/1)")
+
+            assertEquals(listOf(Upload("Report-final.pdf", "https://artemis.example/", "token")), fixture.uploads)
+            assertEquals(emptyMap(), shares.entries.value)
+            verify(exactly = 0) { fixture.createPost.createPost(any(), any(), any()) }
+        } finally { fixture.close() }
+    }
+
+    @Test
     fun `an image shared to the open conversation follows typed input`() = runTest {
         val fixture = Fixture(this, shares)
         try {
@@ -651,6 +664,8 @@ class ConversationSharedTextTest {
         val PNG: ByteArray = Base64.getDecoder().decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
         )
+
+        val PDF: ByteArray = "%PDF-1.4\n%%EOF\n".toByteArray()
     }
 
     private class DraftStorage : ReplyTextStorageService {
