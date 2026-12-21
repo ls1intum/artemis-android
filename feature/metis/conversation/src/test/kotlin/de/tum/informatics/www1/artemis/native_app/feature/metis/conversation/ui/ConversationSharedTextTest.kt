@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
+import de.tum.informatics.www1.artemis.native_app.core.datastore.LoginSession
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.device.test.NetworkStatusProviderStub
@@ -55,6 +56,8 @@ import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.util.Base64
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -76,8 +79,13 @@ class ConversationSharedTextTest {
 
     private val shareKey = PendingConversationShares.Key("artemis.example", 1, 2)
 
-    private fun share(text: String, username: String = "user", serverUrl: String = "https://artemis.example/") {
-        shares.add(shareKey, text, serverUrl, username)
+    private fun share(
+        text: String,
+        username: String = "user",
+        serverUrl: String = "https://artemis.example/",
+        session: String = LoginSession.of("token")
+    ) {
+        shares.add(shareKey, text, serverUrl, username, session)
     }
 
     @Test
@@ -87,7 +95,7 @@ class ConversationSharedTextTest {
         try {
             assertEquals("Shared", fixture.viewModel.newMessageText.value.text)
             assertEquals("Shared", fixture.storage.text(null))
-            assertEquals(emptyMap(), shares.entries.value)
+            assertEquals(emptyMap(), shares.state.value.entries)
             // The caret follows the shared text.
             assertEquals(6, fixture.viewModel.newMessageText.value.selection.start)
             verify(exactly = 0) { fixture.createPost.createPost(any(), any(), any()) }
@@ -196,7 +204,7 @@ class ConversationSharedTextTest {
             fixture.viewModel.updateInitialReplyText(TextFieldValue("Typed"))
             share("Shared")
             runCurrent()
-            assertEquals(emptyMap(), shares.entries.value)
+            assertEquals(emptyMap(), shares.state.value.entries)
 
             fixture.disposeViewModel()
             fixture.storage.resumeWrites()
@@ -255,7 +263,7 @@ class ConversationSharedTextTest {
             try {
                 assertEquals("", fixture.viewModel.newMessageText.value.text)
                 assertEquals("", fixture.storage.text(null))
-                assertEquals(emptyMap(), shares.entries.value)
+                assertEquals(emptyMap(), shares.state.value.entries)
             } finally { fixture.close() }
         }
     }
@@ -285,7 +293,7 @@ class ConversationSharedTextTest {
             runCurrent()
 
             assertEquals("", fixture.storage.text(null))
-            assertEquals(emptyMap(), shares.entries.value)
+            assertEquals(emptyMap(), shares.state.value.entries)
         } finally { fixture.close() }
     }
 
@@ -295,7 +303,7 @@ class ConversationSharedTextTest {
         val fixture = Fixture(this, shares)
         try {
             assertEquals("", fixture.storage.text(null))
-            assertEquals(emptyMap(), shares.entries.value)
+            assertEquals(emptyMap(), shares.state.value.entries)
         } finally { fixture.close() }
     }
 
@@ -310,7 +318,7 @@ class ConversationSharedTextTest {
             runCurrent()
 
             assertEquals("", fixture.storage.text(null))
-            assertEquals(emptyMap(), shares.entries.value)
+            assertEquals(emptyMap(), shares.state.value.entries)
         } finally { fixture.close() }
     }
 
@@ -325,7 +333,7 @@ class ConversationSharedTextTest {
             runCurrent()
 
             assertEquals("", fixture.storage.text(null))
-            assertEquals(emptyMap(), shares.entries.value)
+            assertEquals(emptyMap(), shares.state.value.entries)
         } finally { fixture.close() }
     }
 
@@ -363,17 +371,17 @@ class ConversationSharedTextTest {
             runCurrent()
 
             assertEquals(draft, fixture.storage.text(null))
-            assertEquals(emptyMap(), shares.entries.value)
+            assertEquals(emptyMap(), shares.state.value.entries)
         } finally { fixture.close() }
     }
 
     @Test
     fun `a share is taken by the conversation it was shared to only`() = runTest {
-        shares.add(shareKey.copy(conversationId = 3), "Elsewhere", "https://artemis.example/", "user")
+        shares.add(shareKey.copy(conversationId = 3), "Elsewhere", "https://artemis.example/", "user", LoginSession.of("token"))
         val fixture = Fixture(this, shares)
         try {
             assertEquals("", fixture.storage.text(null))
-            assertEquals(setOf(shareKey.copy(conversationId = 3)), shares.entries.value.keys)
+            assertEquals(setOf(shareKey.copy(conversationId = 3)), shares.state.value.entries.keys)
         } finally { fixture.close() }
     }
 
@@ -397,7 +405,7 @@ class ConversationSharedTextTest {
             fixture.awaitDraft("Caption\n\n![Holiday-photo.png](https://artemis.example/api/files/1)")
 
             assertEquals(listOf(Upload("Holiday-photo.png", "https://artemis.example/", "token")), fixture.uploads)
-            assertEquals(emptyMap(), shares.entries.value)
+            assertEquals(emptyMap(), shares.state.value.entries)
             verify(exactly = 0) { fixture.createPost.createPost(any(), any(), any()) }
         } finally { fixture.close() }
     }
@@ -410,7 +418,7 @@ class ConversationSharedTextTest {
             fixture.awaitDraft("Notes\n\n[Report-final.pdf](https://artemis.example/api/files/1)")
 
             assertEquals(listOf(Upload("Report-final.pdf", "https://artemis.example/", "token")), fixture.uploads)
-            assertEquals(emptyMap(), shares.entries.value)
+            assertEquals(emptyMap(), shares.state.value.entries)
             verify(exactly = 0) { fixture.createPost.createPost(any(), any(), any()) }
         } finally { fixture.close() }
     }
@@ -548,7 +556,7 @@ class ConversationSharedTextTest {
             shareImage(image)
             fixture.await { read.isCompleted }
             share("Next")
-            fixture.await { shares.entries.value.isEmpty() }
+            fixture.await { shares.state.value.entries.isEmpty() }
 
             assertEquals(emptyList(), fixture.uploads)
             assertEquals("", fixture.storage.text(null))
@@ -575,7 +583,7 @@ class ConversationSharedTextTest {
         shareImage(image("a.png"), "Caption")
         val fixture = Fixture(this, shares, conversation = ChannelChat(id = 2, isArchived = true))
         try {
-            assertEquals(emptyMap(), shares.entries.value)
+            assertEquals(emptyMap(), shares.state.value.entries)
             assertEquals(emptyList(), fixture.uploads)
             assertEquals("", fixture.storage.text(null))
         } finally { fixture.close() }
@@ -609,7 +617,7 @@ class ConversationSharedTextTest {
             fixture.storage.resumeWrites()
             runCurrent()
 
-            assertEquals(listOf(image), shares.entries.value[shareKey]?.map { it.image })
+            assertEquals(listOf(image), shares.state.value.entries[shareKey]?.map { it.files.single() })
             assertEquals("First", fixture.storage.text(null))
         } finally { fixture.close() }
     }
@@ -627,15 +635,321 @@ class ConversationSharedTextTest {
             runCurrent()
             fixture.resumeUploads()
 
-            fixture.await { shares.entries.value.isEmpty() && fixture.storage.text(null).isNotEmpty() }
+            fixture.await { shares.state.value.entries.isEmpty() && fixture.storage.text(null).isNotEmpty() }
             assertEquals("![a.png](https://artemis.example/api/files/1)", fixture.storage.text(null))
             assertEquals(1, fixture.uploads.size)
         } finally { fixture.close() }
     }
 
-    private fun shareImage(image: Uri, text: String = "") {
-        shares.add(shareKey, text, "https://artemis.example/", "user", image)
+    @Test
+    fun `several shared files are uploaded one after another in their order`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.pauseUploads()
+            shareFiles(listOf(image("a.png"), image("b.pdf", PDF), image("c.png")), "Caption")
+            fixture.awaitUploads(1)
+            // The next file waits for the upload before.
+            Thread.sleep(100)
+            fixture.await { true }
+            assertEquals(1, fixture.uploads.size)
+            fixture.resumeUploads()
+
+            fixture.awaitDraft("Caption\n\n${link(1)}\n\n${link(2, "b.pdf")}\n\n${link(3, "c.png")}")
+            assertEquals(listOf("a.png", "b.pdf", "c.png"), fixture.uploads.map { it.fileName })
+            assertNull(ShadowToast.getLatestToast())
+        } finally { fixture.close() }
     }
+
+    @Test
+    fun `a file that cannot be used does not stop the next file of the share`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            shareFiles(listOf(image("fake.png", "<svg/>".toByteArray()), image("a.png")))
+
+            fixture.awaitDraft(link(1))
+            fixture.awaitToast("1 of 2 files could not be added. Unsupported file type selected.")
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a file whose uri cannot be opened fails alone`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            shareFiles(listOf(image("a.png"), unreadableImage(SecurityException("no permission")), image("b.png")))
+
+            fixture.awaitDraft("${link(1)}\n\n${link(2, "b.png")}")
+            fixture.awaitToast("1 of 3 files could not be added. $UPLOAD_FAILED")
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `failed files of a multi-share are reported once with their count`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            shareFiles(
+                listOf(image("fake.png", "<svg/>".toByteArray()), image("large.png", ByteArray(5 * 1024 * 1024 + 1)), image("a.png"), image("b.png"))
+            )
+
+            fixture.awaitDraft("${link(1)}\n\n${link(2, "b.png")}")
+            fixture.awaitToast("2 of 4 files could not be added.")
+            assertEquals(1, ShadowToast.shownToastCount())
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a multi-share whose files all fail for one reason names it`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            shareFiles(listOf(image("large.png", ByteArray(5 * 1024 * 1024 + 1)), image("larger.png", ByteArray(6 * 1024 * 1024))))
+
+            fixture.awaitToast("2 of 2 files could not be added. The file size exceeds the limit of 5MB.")
+            assertEquals(1, ShadowToast.shownToastCount())
+            assertEquals("", fixture.storage.text(null))
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a cut multi-share tells the user that only ten files were taken`() = runTest {
+        // What the intake hands over for twelve shared files.
+        val files = (1..12).map { image("$it.png") }
+        val fixture = Fixture(this, shares)
+        try {
+            shareFiles(files)
+
+            fixture.awaitToast("Only the first 10 files were taken.")
+            assertEquals((1..10).map { "$it.png" }, fixture.uploads.map { it.fileName })
+            assertEquals(1, ShadowToast.shownToastCount())
+        } finally { fixture.close() }
+
+        val withFailure = Fixture(this, shares)
+        try {
+            shareFiles(listOf(image("fake.png", "<svg/>".toByteArray())) + files.drop(1))
+
+            withFailure.awaitToast("1 of 10 files could not be added. Unsupported file type selected. Only the first 10 files were taken.")
+        } finally { withFailure.close() }
+    }
+
+    @Test
+    fun `the rest of a multi-share is skipped and reported once a file does not fit`() = runTest {
+        // Room for the first link and its empty line, not for the second.
+        val draft = "a".repeat(PendingConversationShares.MAX_TEXT_LENGTH - 2 * (link(1).length + 2) + 1)
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.viewModel.updateInitialReplyText(TextFieldValue(draft))
+            shareFiles(listOf(image("a.png"), image("b.png"), image("c.png")))
+
+            fixture.awaitToast("2 of 3 files could not be added. The draft is full.")
+            assertEquals(draft + "\n\n" + link(1), fixture.storage.text(null))
+            // The second was uploaded before it did not fit, the third is not uploaded in vain.
+            assertEquals(listOf("a.png", "b.png"), fixture.uploads.map { it.fileName })
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `the rest of a multi-share is skipped when the channel is archived on the server`() = runTest {
+        val fixture = Fixture(this, shares, conversation = ChannelChat(id = 2))
+        try {
+            fixture.pauseUploads()
+            shareFiles(listOf(image("a.png"), image("b.png"), image("c.png")))
+            fixture.awaitUploads(1)
+            // Without a reload, only the server knows.
+            fixture.conversation = ChannelChat(id = 2, isArchived = true)
+            fixture.resumeUploads()
+
+            fixture.awaitToast("2 of 3 files could not be added. You can no longer post in this conversation.")
+            assertEquals(link(1), fixture.storage.text(null))
+            assertEquals(1, fixture.uploads.size)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `the rest of a multi-share is skipped with the upload failure text when the permission cannot be fetched`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.pauseUploads()
+            shareFiles(listOf(image("a.png"), image("b.png"), image("c.png")))
+            fixture.awaitUploads(1)
+            fixture.onFetch = { NetworkResponse.Failure(IOException("offline")) }
+            fixture.resumeUploads()
+
+            fixture.awaitToast("2 of 3 files could not be added. $UPLOAD_FAILED")
+            assertEquals(link(1), fixture.storage.text(null))
+            assertEquals(1, fixture.uploads.size)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `the rest of a multi-share is not uploaded when the account changes, and nothing is shown`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.pauseUploads()
+            shareFiles(listOf(image("a.png"), image("b.png"), image("c.png")))
+            fixture.awaitUploads(1)
+            fixture.authentication.value = AccountService.AuthenticationData.LoggedIn("token", "other")
+            fixture.resumeUploads()
+            fixture.settle(shares, shareKey)
+
+            assertEquals(1, fixture.uploads.size)
+            assertEquals("", fixture.storage.text(null))
+            assertNull(ShadowToast.getLatestToast())
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a taken share is dropped after a logout even if the same account signs in again`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.pauseUploads()
+            shareFiles(listOf(image("a.png"), image("b.png")))
+            fixture.awaitUploads(1)
+            fixture.authentication.value = AccountService.AuthenticationData.NotLoggedIn
+            shares.clear()
+            fixture.authentication.value = AccountService.AuthenticationData.LoggedIn("new token", "user")
+            fixture.resumeUploads()
+            fixture.settle(shares, shareKey)
+
+            assertEquals(1, fixture.uploads.size)
+            assertEquals("", fixture.storage.text(null))
+            assertNull(ShadowToast.getLatestToast())
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a taken share is dropped after a logout even if the new login returns the same token`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.pauseUploads()
+            shareFiles(listOf(image("a.png"), image("b.png")))
+            fixture.awaitUploads(1)
+            fixture.authentication.value = AccountService.AuthenticationData.NotLoggedIn
+            shares.clear()
+            fixture.authentication.value = AccountService.AuthenticationData.LoggedIn("token", "user")
+            fixture.resumeUploads()
+            fixture.settle(shares, shareKey)
+
+            assertEquals(1, fixture.uploads.size)
+            assertEquals("", fixture.storage.text(null))
+            assertNull(ShadowToast.getLatestToast())
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a share is dropped after the token expired and the same account signed in again`() = runTest {
+        // Shared with the expired login, without a logout in between.
+        share("Shared")
+        shareImage(image("a.png"))
+        val fixture = Fixture(this, shares, token = "new token")
+        try {
+            fixture.settle(shares, shareKey)
+
+            assertEquals("", fixture.storage.text(null))
+            assertEquals(emptyList(), fixture.uploads)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a share that arrived during the logout is dropped after the next login`() = runTest {
+        shares.clear()
+        // Still with the token of the login that is being closed.
+        share("Shared")
+        shareImage(image("a.png"))
+        val fixture = Fixture(this, shares, token = "new token")
+        try {
+            fixture.settle(shares, shareKey)
+
+            assertEquals("", fixture.storage.text(null))
+            assertEquals(emptyList(), fixture.uploads)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a read that fails after a logout uploads nothing more and shows nothing`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            val failing = "content://other.app/failing".toUri()
+            shadowOf(RuntimeEnvironment.getApplication().contentResolver).registerInputStreamSupplier(failing) {
+                fixture.authentication.value = AccountService.AuthenticationData.NotLoggedIn
+                throw IOException("gone")
+            }
+            shareFiles(listOf(failing, image("a.png")))
+            fixture.settle(shares, shareKey)
+
+            assertEquals(emptyList(), fixture.uploads)
+            assertEquals("", fixture.storage.text(null))
+            assertNull(ShadowToast.getLatestToast())
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a permission fetch that fails after a logout uploads nothing more and shows nothing`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.onFetch = {
+                fixture.onFetch = null
+                fixture.authentication.value = AccountService.AuthenticationData.NotLoggedIn
+                NetworkResponse.Failure(IOException("offline"))
+            }
+            shareFiles(listOf(image("a.png"), image("b.png")))
+            fixture.settle(shares, shareKey)
+
+            assertEquals(emptyList(), fixture.uploads)
+            assertEquals("", fixture.storage.text(null))
+            assertNull(ShadowToast.getLatestToast())
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `cancelling between two files keeps the next queued share`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            val isReading = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val slow = "content://other.app/slow".toUri()
+            shadowOf(RuntimeEnvironment.getApplication().contentResolver).registerInputStreamSupplier(slow) {
+                isReading.countDown()
+                release.await(10, TimeUnit.SECONDS)
+                ByteArrayInputStream(PNG)
+            }
+            shareFiles(listOf(image("a.png"), slow))
+            share("Next")
+            fixture.await { isReading.count == 0L }
+            fixture.awaitDraft(link(1))
+
+            fixture.disposeViewModel()
+            release.countDown()
+            Thread.sleep(100)
+            fixture.await { true }
+
+            assertEquals(1, fixture.uploads.size)
+            assertEquals(link(1), fixture.storage.text(null))
+            assertEquals(listOf("Next"), shares.state.value.entries[shareKey]?.map { it.text })
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `cancelling during the append of an uploaded file still appends it`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.storage.pauseWrites()
+            fixture.viewModel.updateInitialReplyText(TextFieldValue("Typed"))
+            shareImage(image("a.png"))
+            fixture.awaitUploads(1)
+
+            fixture.disposeViewModel()
+            fixture.storage.resumeWrites()
+
+            fixture.awaitDraft("Typed\n\n${link(1)}")
+        } finally { fixture.close() }
+    }
+
+    private fun shareImage(image: Uri, text: String = "") = shareFiles(listOf(image), text)
+
+    private fun shareFiles(files: List<Uri>, text: String = "", session: String = LoginSession.of("token")) {
+        shares.add(shareKey, text, "https://artemis.example/", "user", session, files)
+    }
+
+    private fun link(number: Int, name: String = "a.png") =
+        if (name.endsWith(".pdf")) "[$name](https://artemis.example/api/files/$number)" else "![$name](https://artemis.example/api/files/$number)"
 
     /**
      * An image that another app offers under [name].
@@ -716,14 +1030,20 @@ class ConversationSharedTextTest {
         private val scope: TestScope,
         shares: PendingConversationShares,
         var conversation: Conversation? = OneToOneChat(id = 2, members = emptyList()),
-        initialPostId: StandalonePostId? = null
+        initialPostId: StandalonePostId? = null,
+        token: String = "token"
     ) {
         val storage = DraftStorage()
         val createPost = mockk<CreatePostService>(relaxed = true)
         val authentication = MutableStateFlow<AccountService.AuthenticationData>(
-            AccountService.AuthenticationData.LoggedIn("token", "user")
+            AccountService.AuthenticationData.LoggedIn(token, "user")
         )
         val uploads = CopyOnWriteArrayList<Upload>()
+
+        /**
+         * Answers the next fetch of the conversations instead of the server if it returns a response.
+         */
+        var onFetch: (() -> NetworkResponse<List<Conversation>>?)? = null
         var isUploadFailing = false
         private var uploadGate: CompletableDeferred<Unit>? = null
         val viewModel: ConversationViewModel
@@ -765,6 +1085,7 @@ class ConversationSharedTextTest {
                 networkStatusProvider = NetworkStatusProviderStub(),
                 conversationService = mockk<ConversationService>(relaxed = true) {
                     coEvery { getConversations(any(), any(), any()) } answers {
+                        onFetch?.invoke()?.let { return@answers it }
                         this@Fixture.conversation?.let { NetworkResponse.Response(listOf(it)) }
                             ?: NetworkResponse.Failure(RuntimeException("403 Forbidden"))
                     }
@@ -811,6 +1132,16 @@ class ConversationSharedTextTest {
         fun awaitDraft(text: String) = await { storage.text(null) == text }
 
         fun awaitToast(text: String) = await { ShadowToast.getTextOfLatestToast() == text }
+
+        /**
+         * Waits until the conversation took everything shared before, then shares text of no current login and waits
+         * until it was taken as well, so that everything before has ended.
+         */
+        fun settle(shares: PendingConversationShares, key: PendingConversationShares.Key) {
+            await { shares.state.value.entries.isEmpty() }
+            shares.add(key, "Next", "https://artemis.example/", "user", "settle")
+            await { shares.state.value.entries.isEmpty() }
+        }
 
         fun disposeViewModel() {
             viewModel.forwardMessageUseCase.viewModelScope.cancel()

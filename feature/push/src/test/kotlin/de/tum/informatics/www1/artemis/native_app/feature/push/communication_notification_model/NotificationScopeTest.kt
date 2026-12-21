@@ -162,7 +162,7 @@ class NotificationScopeTest {
         manager.popNotification(post(postId = 51))
         assertEquals(1, shownCommunications().size)
         assertEquals(1, publisher.pushed.size)
-        pendingConversationShares.add(PendingConversationShares.Key("artemis.example.com", 3, 11), "Shared", "https://artemis.example.com/", "ge12abc")
+        pendingConversationShares.add(PendingConversationShares.Key("artemis.example.com", 3, 11), "Shared", "https://artemis.example.com/", "ge12abc", "session")
         val jobService: PushNotificationJobService = mockk {
             coEvery { scheduleUnsubscribeFromNotifications("firebase") } coAnswers {
                 // The local cleanup comes first, the unsubscription may never run, e.g. without network.
@@ -174,7 +174,7 @@ class NotificationScopeTest {
 
         assertCleared()
         // Text shared to a conversation of the account is dropped as well.
-        assertEquals(emptyMap(), pendingConversationShares.entries.value)
+        assertEquals(emptyMap(), pendingConversationShares.state.value.entries)
         coVerify(exactly = 1) { jobService.scheduleUnsubscribeFromNotifications("firebase") }
     }
 

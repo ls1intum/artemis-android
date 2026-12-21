@@ -14,6 +14,7 @@ import androidx.test.core.app.ApplicationProvider
 import de.tum.informatics.www1.artemis.native_app.android.R
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
+import de.tum.informatics.www1.artemis.native_app.core.datastore.LoginSession
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
@@ -100,8 +101,28 @@ class ShareToConversationIntakeTest {
         if (stream != null) putExtra(Intent.EXTRA_STREAM, stream)
     }
 
-    private fun entry(text: String, image: Uri? = null) =
-        PendingConversationShares.Entry(text, image, serverUrl, "ge12abc")
+    private fun entry(text: String, image: Uri? = null) = entry(text, listOfNotNull(image))
+
+    private fun entry(text: String, files: List<Uri>, isCut: Boolean = false) =
+        PendingConversationShares.Entry(text, files, isCut, serverUrl, "ge12abc", LoginSession.of("token"), 0)
+
+    private fun files(count: Int): List<Uri> = (1..count).map { "content://media/external/images/media/$it".toUri() }
+
+    private fun shareFiles(
+        streams: List<Parcelable?> = files(3),
+        text: CharSequence? = null,
+        type: String? = "image/*",
+        id: String? = shortcutId
+    ): Intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+        if (type != null) setType(type)
+        if (text != null) putExtra(Intent.EXTRA_TEXT, text)
+        if (id != null) putExtra(Intent.EXTRA_SHORTCUT_ID, id)
+        putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(streams))
+    }
+
+    private fun assertNothingHandedOver(case: String) {
+        assertEquals(case, emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.state.value.entries)
+    }
 
     private fun sanitise(intent: Intent, isRecreated: Boolean = false) = intake.sanitise(context, intent, isRecreated)
 
@@ -110,7 +131,7 @@ class ShareToConversationIntakeTest {
         val result = sanitise(share(text = "  Shared text \n"))
 
         assertConversationLink(result)
-        assertEquals(mapOf(key to listOf(entry("Shared text"))), shares.entries.value)
+        assertEquals(mapOf(key to listOf(entry("Shared text"))), shares.state.value.entries)
     }
 
     @Test
@@ -120,7 +141,7 @@ class ShareToConversationIntakeTest {
         val result = sanitise(share(text = "Second"), isRecreated = false)
 
         assertConversationLink(result)
-        assertEquals(listOf(entry("First"), entry("Second")), shares.entries.value[key])
+        assertEquals(listOf(entry("First"), entry("Second")), shares.state.value.entries[key])
     }
 
     @Test
@@ -147,7 +168,7 @@ class ShareToConversationIntakeTest {
         )
         invalid.forEach { (case, intent) ->
             assertAppOpened(sanitise(intent), case)
-            assertEquals(case, emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.entries.value)
+            assertEquals(case, emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.state.value.entries)
         }
     }
 
@@ -156,7 +177,7 @@ class ShareToConversationIntakeTest {
         authentication.value = AccountService.AuthenticationData.NotLoggedIn
 
         assertAppOpened(sanitise(share()), "logged out")
-        assertEquals(emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.entries.value)
+        assertEquals(emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.state.value.entries)
     }
 
     @Test
@@ -173,7 +194,7 @@ class ShareToConversationIntakeTest {
         unreadable.forEach { intent ->
             assertAppOpened(sanitise(intent), "bad parcel")
         }
-        assertEquals(emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.entries.value)
+        assertEquals(emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.state.value.entries)
     }
 
     @Test
@@ -182,13 +203,13 @@ class ShareToConversationIntakeTest {
 
         sanitise(share(text = "a".repeat(4999) + emoji))
 
-        assertEquals("a".repeat(4999), shares.entries.value[key]?.single()?.text)
+        assertEquals("a".repeat(4999), shares.state.value.entries[key]?.single()?.text)
     }
 
     @Test
     fun `a recreated activity replaces the share without handing over its text again`() {
         assertConversationLink(sanitise(share(), isRecreated = true))
-        assertEquals(emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.entries.value)
+        assertEquals(emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.state.value.entries)
     }
 
     @Test
@@ -196,7 +217,7 @@ class ShareToConversationIntakeTest {
         val relaunched = share().addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
 
         assertConversationLink(sanitise(relaunched))
-        assertEquals(emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.entries.value)
+        assertEquals(emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.state.value.entries)
     }
 
     @Test
@@ -241,7 +262,7 @@ class ShareToConversationIntakeTest {
     @Test
     fun `text that comes along with an image is handed over with it`() {
         assertConversationLink(sanitise(shareImage(text = " Caption ")))
-        assertEquals(mapOf(key to listOf(entry("Caption", imageUri))), shares.entries.value)
+        assertEquals(mapOf(key to listOf(entry("Caption", imageUri))), shares.state.value.entries)
     }
 
     @Test
@@ -264,7 +285,7 @@ class ShareToConversationIntakeTest {
         )
         invalid.forEach { (case, intent) ->
             assertAppOpened(sanitise(intent), case)
-            assertEquals(case, emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.entries.value)
+            assertEquals(case, emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.state.value.entries)
         }
     }
 
@@ -272,7 +293,7 @@ class ShareToConversationIntakeTest {
     fun `an image is not handed over again by a recreated activity or the recents`() {
         assertConversationLink(sanitise(shareImage(), isRecreated = true))
         assertConversationLink(sanitise(shareImage().addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)))
-        assertEquals(emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.entries.value)
+        assertEquals(emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.state.value.entries)
     }
 
     @Test
@@ -309,7 +330,7 @@ class ShareToConversationIntakeTest {
     @Test
     fun `a text share without text only opens the app`() {
         assertAppOpened(sanitise(share(text = null).putExtra(Intent.EXTRA_STREAM, imageUri)), "stream without text")
-        assertEquals(emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.entries.value)
+        assertEquals(emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.state.value.entries)
     }
 
     @Test
@@ -319,16 +340,154 @@ class ShareToConversationIntakeTest {
     }
 
     @Test
-    fun `the manifest filter matches single, wildcard and mixed shares`() {
+    fun `the manifest filter matches single, multiple, wildcard and mixed shares`() {
         val filter = sendFilter()
         val matching = listOf(
             "text/plain", "image/png", "image/jpeg", "image/gif", "application/pdf", "image/*", "application/*", "*/*"
         )
-        matching.forEach { type ->
-            assertTrue(type, filter.match(Intent.ACTION_SEND, type, null, null, setOf(Intent.CATEGORY_DEFAULT), "test") >= 0)
+        listOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE).forEach { action ->
+            matching.forEach { type ->
+                assertTrue("$action $type", filter.match(action, type, null, null, setOf(Intent.CATEGORY_DEFAULT), "test") >= 0)
+            }
+            listOf("video/mp4", "audio/*", "application/zip", "image/svg+xml").forEach { type ->
+                assertTrue("$action $type", filter.match(action, type, null, null, setOf(Intent.CATEGORY_DEFAULT), "test") < 0)
+            }
         }
-        listOf("video/mp4", "audio/*", "application/zip", "image/svg+xml").forEach { type ->
-            assertTrue(type, filter.match(Intent.ACTION_SEND, type, null, null, setOf(Intent.CATEGORY_DEFAULT), "test") < 0)
+    }
+
+    @Test
+    fun `several shared files are handed over in their order`() {
+        val files = files(3) + "content://com.android.providers.downloads.documents/document/7".toUri()
+        listOf("image/*", "*/*", "application/*", "image/png", "application/pdf").forEach { type ->
+            assertConversationLink(sanitise(shareFiles(streams = files, type = type)))
+            assertEquals(type, entry("", files), shares.take(key))
+        }
+    }
+
+    @Test
+    fun `text that comes along with several files is handed over with them`() {
+        assertConversationLink(sanitise(shareFiles(text = " Caption ")))
+        assertEquals(entry("Caption", files(3)), shares.take(key))
+
+        // Some apps share one text per file.
+        val texts = shareFiles().putCharSequenceArrayListExtra(Intent.EXTRA_TEXT, arrayListOf<CharSequence>(" First ", " ", "Second"))
+        assertConversationLink(sanitise(texts))
+        assertEquals(entry("First\n\nSecond", files(3)), shares.take(key))
+    }
+
+    @Test
+    fun `all files of a long multi-share are handed over to the queue`() {
+        assertConversationLink(sanitise(shareFiles(streams = files(12))))
+
+        // The queue keeps the first ten and knows that there were more.
+        assertEquals(entry("", files(10), isCut = true), shares.take(key))
+    }
+
+    @Test
+    fun `a multi-share with one own or file uri only opens the app`() {
+        registerOwnProvider("own.files")
+        val invalid = mapOf(
+            "own files" to "content://own.files/secret.png".toUri(),
+            "own files of a user" to "content://0@own.files/secret.png".toUri(),
+            "file" to "file:///data/data/${context.packageName}/files/secret.png".toUri(),
+            "web address" to "https://artemis.example.com/image.png".toUri(),
+            "no authority" to "content:///image.png".toUri()
+        )
+        invalid.forEach { (case, uri) ->
+            assertAppOpened(sanitise(shareFiles(streams = files(2) + uri + files(1))), case)
+            assertNothingHandedOver(case)
+        }
+    }
+
+    @Test
+    fun `an own uri beyond the tenth file also rejects the share`() {
+        registerOwnProvider("own.files")
+
+        assertAppOpened(sanitise(shareFiles(streams = files(10) + "content://own.files/secret.png".toUri())), "eleventh")
+        assertNothingHandedOver("eleventh")
+    }
+
+    @Test
+    @Config(sdk = [30, 34])
+    fun `a stream list with a null, a non-uri element or another type only opens the app`() {
+        val invalid = mapOf(
+            "null element" to shareFiles(streams = files(2) + null),
+            "non-uri element" to shareFiles(streams = files(2) + Intent()),
+            "empty list" to shareFiles(streams = emptyList()),
+            "single uri" to shareFiles(streams = emptyList()).putExtra(Intent.EXTRA_STREAM, imageUri),
+            "string list" to shareFiles(streams = emptyList())
+                .putStringArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(imageUri.toString())),
+            "no stream" to shareFiles(text = "Caption").apply { removeExtra(Intent.EXTRA_STREAM) },
+            "other type" to shareFiles(type = "video/mp4"),
+            "no shortcut" to shareFiles(id = null)
+        )
+        invalid.forEach { (case, intent) ->
+            assertAppOpened(sanitise(intent), case)
+            assertNothingHandedOver(case)
+        }
+    }
+
+    @Test
+    fun `a text list with a non-text element only opens the app`() {
+        val invalid = mapOf(
+            "null element" to shareFiles().putCharSequenceArrayListExtra(Intent.EXTRA_TEXT, arrayListOf<CharSequence?>("a", null)),
+            "number element" to shareFiles().putExtra(Intent.EXTRA_TEXT, arrayListOf<Any>("a", 5))
+        )
+        invalid.forEach { (case, intent) ->
+            assertAppOpened(sanitise(intent), case)
+            assertNothingHandedOver(case)
+        }
+    }
+
+    @Test
+    fun `a multi-share whose stream list cannot be unparcelled only opens the app`() {
+        @Suppress("DEPRECATION")
+        val unreadable = object : Intent(shareFiles()) {
+            @Deprecated("Deprecated in Java")
+            override fun <T : Parcelable?> getParcelableArrayListExtra(name: String?): ArrayList<T> =
+                throw BadParcelableException("unknown class")
+            override fun <T : Any?> getParcelableArrayListExtra(name: String?, clazz: Class<out T>): ArrayList<T> =
+                throw BadParcelableException("unknown class")
+        }
+
+        assertAppOpened(sanitise(unreadable), "bad parcel")
+        assertNothingHandedOver("bad parcel")
+    }
+
+    @Test
+    fun `a share is stamped with the login session of the signed in account`() {
+        authentication.value = AccountService.AuthenticationData.LoggedIn("other token", "ge12abc")
+        sanitise(share())
+        sanitise(shareFiles())
+
+        assertEquals(listOf(LoginSession.of("other token"), LoginSession.of("other token")), shares.state.value.entries[key]?.map { it.session })
+    }
+
+    @Test
+    fun `a multi-share is not handed over again by a recreated activity or the recents`() {
+        assertConversationLink(sanitise(shareFiles(), isRecreated = true))
+        assertConversationLink(sanitise(shareFiles().addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)))
+        assertNothingHandedOver("redelivered")
+    }
+
+    @Test
+    fun `nothing but the app-built intent is left of a multi-share`() {
+        val hostile = listOf(shareFiles(), shareFiles(id = null)).map { intent ->
+            intent
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra("push_communication_tap_kind", "CONVERSATION")
+                .putExtra("push_communication_tap_id", 11L)
+                .putExtra("push_communication_tap_notification_id", 7)
+                .putExtra("push_communication_tap_course_id", 3L)
+                .apply { clipData = ClipData.newRawUri("file", "content://other.app/secret".toUri()) }
+        }
+
+        val (valid, invalid) = hostile.map { sanitise(it) }
+        assertConversationLink(valid)
+        assertAppOpened(invalid, "hostile without shortcut")
+        listOf(valid, invalid).forEach { result ->
+            assertNull(CommunicationNotificationTap.consume(result))
+            assertEquals(0, result.flags)
         }
     }
 
@@ -336,6 +495,7 @@ class ShareToConversationIntakeTest {
         shadowOf(context.packageManager)
             .getIntentFiltersForActivity(ComponentName(context, MainActivity::class.java))
             .single { it.hasAction(Intent.ACTION_SEND) }
+            .also { assertTrue(it.hasAction(Intent.ACTION_SEND_MULTIPLE)) }
 
     private fun shareTargetTypes(): Set<String> {
         val types = mutableSetOf<String>()
@@ -355,7 +515,7 @@ class ShareToConversationIntakeTest {
     @Test
     fun `a stream that comes along with text is ignored`() {
         assertConversationLink(sanitise(share().putExtra(Intent.EXTRA_STREAM, imageUri)))
-        assertEquals(mapOf(key to listOf(entry("Shared"))), shares.entries.value)
+        assertEquals(mapOf(key to listOf(entry("Shared"))), shares.state.value.entries)
     }
 
     private fun registerOwnProvider(authority: String) {

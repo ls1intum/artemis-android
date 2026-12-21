@@ -15,6 +15,7 @@ import androidx.room.withTransaction
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ArtemisNotificationManager
+import de.tum.informatics.www1.artemis.native_app.core.datastore.LoginSession
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
@@ -64,7 +65,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.security.MessageDigest
 import kotlin.time.Instant
 
 private const val TAG = "CommunicationNotificationManagerImpl"
@@ -231,7 +231,7 @@ internal class CommunicationNotificationManagerImpl(
         val serverUrl = serverConfigurationService.serverUrl.first()
         return SignedIn(
             scope = notificationAccountScope(authenticationData.username, serverUrl),
-            session = sha256(authenticationData.authToken)
+            session = LoginSession.of(authenticationData.authToken)
         )
     }
 
@@ -358,11 +358,6 @@ internal class CommunicationNotificationManagerImpl(
             }
         }
     }
-
-    private fun sha256(value: String): String =
-        MessageDigest.getInstance("SHA-256")
-            .digest(value.toByteArray(Charsets.UTF_8))
-            .joinToString(separator = "") { byte -> "%02x".format(byte) }
 
     /**
      * A second push for a stored message adds no message and does not alert again. If one post falls into two classes,

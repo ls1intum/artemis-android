@@ -9,7 +9,9 @@ internal object SharedImageReader {
 
     private const val MAX_NAME_LENGTH = 64
 
-    private const val FALLBACK_NAME = "image"
+    private const val IMAGE_FALLBACK_NAME = "image"
+
+    private const val FILE_FALLBACK_NAME = "file"
 
     private val EXTENSION_BY_MIME_TYPE = mapOf(
         "image/png" to "png",
@@ -29,14 +31,15 @@ internal object SharedImageReader {
     }
 
     /**
-     * The name becomes part of a request header and of markdown, only chars without a meaning in either are kept.
+     * The name becomes part of a request header and of markdown, only chars without a meaning in either are kept. A
+     * name without any such char is replaced by one that fits the type, "image" or "file".
      */
     internal fun safeFileName(name: String, extension: String): String {
         val safeName = name.substringBeforeLast('.')
             .replace(UNSAFE_NAME_CHARS, "-")
             .take(MAX_NAME_LENGTH)
             .trim('-')
-            .ifEmpty { FALLBACK_NAME }
+            .ifEmpty { if (extension in EXTENSION_BY_MIME_TYPE.values) IMAGE_FALLBACK_NAME else FILE_FALLBACK_NAME }
         return "$safeName.$extension"
     }
 }

@@ -38,4 +38,6 @@ dependencies {
 
     implementation(libs.auth0.java.jwt)
     implementation(project(":core:common"))
+
+    testImplementation(project(":core:common-test"))
 }

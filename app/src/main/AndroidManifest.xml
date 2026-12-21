@@ -50,9 +50,10 @@
                     android:host="oauth2callback" />
             </intent-filter>
 
-            <!-- Text, images and PDFs shared from other apps, directly to a conversation through its shortcut, see res/xml/shortcuts.xml. -->
+            <!-- Text, images and PDFs shared from other apps, one or several at once, directly to a conversation through its shortcut, see res/xml/shortcuts.xml. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
 
                 <category android:name="android.intent.category.DEFAULT" />
 

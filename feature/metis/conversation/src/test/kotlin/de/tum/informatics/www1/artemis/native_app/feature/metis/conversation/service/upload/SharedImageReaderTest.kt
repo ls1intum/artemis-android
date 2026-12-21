@@ -26,4 +26,13 @@ class SharedImageReaderTest {
 
         names.forEach { (name, expected) -> assertEquals(expected, SharedImageReader.safeFileName(name, "jpg")) }
     }
+
+    @Test
+    fun `a file without a usable name is named after its type`() {
+        assertEquals("image.png", SharedImageReader.safeFileName("", "png"))
+        assertEquals("image.gif", SharedImageReader.safeFileName(".gif", "gif"))
+        assertEquals("file.pdf", SharedImageReader.safeFileName("", "pdf"))
+        assertEquals("file.pdf", SharedImageReader.safeFileName("\uD83D\uDE00.pdf", "pdf"))
+        assertEquals("Report.pdf", SharedImageReader.safeFileName("Report.png", "pdf"))
+    }
 }

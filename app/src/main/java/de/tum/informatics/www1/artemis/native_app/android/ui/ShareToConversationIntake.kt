@@ -4,9 +4,11 @@ import android.content.Context
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
+import android.os.Parcelable
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
+import de.tum.informatics.www1.artemis.native_app.core.datastore.LoginSession
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
@@ -15,7 +17,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
 /**
- * Takes text, an image or a PDF that another app shares to the shortcut of a conversation, see res/xml/shortcuts.xml.
+ * Takes text, images or PDFs that another app shares to the shortcut of a conversation, see res/xml/shortcuts.xml.
  * The conversation appends the content to its draft, nothing is sent on its own.
  *
  * Any app can send a share to the exported activity, with whatever extras, clip data and data it likes. A share is
@@ -32,7 +34,7 @@ internal class ShareToConversationIntake(
         val courseId: Long,
         val conversationId: Long,
         val text: String,
-        val image: Uri?
+        val files: List<Uri>
     )
 
     /**
@@ -42,7 +44,7 @@ internal class ShareToConversationIntake(
      * to the conversation, any other share opens the app.
      */
     fun sanitise(context: Context, intent: Intent, isRecreated: Boolean): Intent {
-        if (intent.action != Intent.ACTION_SEND) return intent
+        if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return intent
 
         val (authentication, serverUrl) = runBlocking {
             accountService.authenticationData.first() to serverConfigurationService.serverUrl.first()
@@ -60,7 +62,8 @@ internal class ShareToConversationIntake(
                 text = share.text,
                 serverUrl = serverUrl,
                 username = signedIn.username,
-                image = share.image
+                session = LoginSession.of(signedIn.authToken),
+                files = share.files
             )
         }
 
@@ -93,20 +96,26 @@ internal class ShareToConversationIntake(
         /**
          * @param accountScope the scope of the signed in account, a share to the shortcut of another account or
          * server is rejected.
-         * @return the share, null if the intent is no valid share of text or a file to a conversation of the account.
+         * @return the share, null if the intent is no valid share of text or files to a conversation of the account.
          */
         fun parse(context: Context, intent: Intent, accountScope: String): Share? {
-            if (intent.action != Intent.ACTION_SEND) return null
+            val isMultiple = intent.action == Intent.ACTION_SEND_MULTIPLE
+            if (intent.action != Intent.ACTION_SEND && !isMultiple) return null
             val mimeType = Intent.normalizeMimeType(intent.type)
             val isFile = mimeType != TEXT_MIME_TYPE && (mimeType in SHARE_MIME_TYPES || mimeType in SHARE_WILDCARD_TYPES)
             if (!isFile && mimeType != TEXT_MIME_TYPE) return null
 
-            // Reading the extras of another app unparcels them, which fails for a malformed or unknown parcelable.
-            val (sharedText, shortcutId, stream) = try {
+            // Reading the extras of another app unparcels them, which fails for a malformed or unknown parcelable. A list
+            // with an element of the wrong type fails in the same way.
+            val (sharedText, shortcutId, streams) = try {
                 Triple(
-                    intent.getCharSequenceExtra(Intent.EXTRA_TEXT),
+                    if (isMultiple) readTexts(intent) else intent.getCharSequenceExtra(Intent.EXTRA_TEXT),
                     intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID),
-                    if (isFile) IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) else null
+                    when {
+                        !isFile -> emptyList()
+                        isMultiple -> readStreams(intent)
+                        else -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+                    }
                 )
             } catch (_: RuntimeException) {
                 return null
@@ -120,16 +129,48 @@ internal class ShareToConversationIntake(
             val conversationId = match.groupValues[3].toLongOrNull() ?: return null
 
             val text = sharedText?.toString()?.trim().orEmpty()
-            val image = stream?.takeIf { isContentOfOtherApp(context, it) }
-            val isMissing = if (isFile) image == null else text.isEmpty()
+            // No app shares its own content along with that of Artemis or the disk, one such file rejects the share.
+            if (!streams.all { isContentOfOtherApp(context, it) }) return null
+            val isMissing = if (isFile) streams.isEmpty() else text.isEmpty()
             if (isMissing) return null
 
             return Share(
                 courseId = courseId,
                 conversationId = conversationId,
                 text = PendingConversationShares.truncate(text, PendingConversationShares.MAX_TEXT_LENGTH),
-                image = image
+                files = streams
             )
+        }
+
+        /**
+         * All files of the share in their order, the queue removes duplicates and keeps the first ones.
+         * @throws IllegalArgumentException if an element is no URI, the typed getter does not check the elements on
+         * every version.
+         */
+        private fun readStreams(intent: Intent): List<Uri> {
+            // A value that is no list is read as null.
+            val streams: List<Any?> =
+                IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Parcelable::class.java) ?: return emptyList()
+            return streams.map { stream ->
+                require(stream is Uri)
+                stream
+            }
+        }
+
+        /**
+         * The text of the share, or its texts separated by empty lines if it has one per file.
+         * @throws IllegalArgumentException if an element of the texts is no text.
+         */
+        private fun readTexts(intent: Intent): CharSequence? {
+            intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.let { return it }
+            val texts: List<Any?> = intent.getCharSequenceArrayListExtra(Intent.EXTRA_TEXT) ?: return null
+            return texts
+                .map { text ->
+                    require(text is CharSequence)
+                    text.trim()
+                }
+                .filter { it.isNotEmpty() }
+                .joinToString(separator = "\n\n")
         }
 
         /**

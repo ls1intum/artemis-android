@@ -3,10 +3,17 @@ package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.se
 import android.net.Uri
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.experimental.categories.Category
+import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @Category(UnitTest::class)
 class PendingConversationSharesTest {
@@ -19,13 +26,20 @@ class PendingConversationSharesTest {
         text: String,
         key: PendingConversationShares.Key = this.key,
         username: String = "user",
-        image: Uri? = null
+        files: List<Uri> = emptyList(),
+        session: String = "session"
     ) {
-        shares.add(key, text, "https://artemis.example/", username, image)
+        shares.add(key, text, "https://artemis.example/", username, session, files)
     }
 
-    private fun entry(text: String, username: String = "user", image: Uri? = null) =
-        PendingConversationShares.Entry(text, image, "https://artemis.example/", username)
+    private fun entry(
+        text: String,
+        username: String = "user",
+        files: List<Uri> = emptyList(),
+        isCut: Boolean = false,
+        session: String = "session",
+        generation: Long = 0
+    ) = PendingConversationShares.Entry(text, files, isCut, "https://artemis.example/", username, session, generation)
 
     private fun takeAll(): List<PendingConversationShares.Entry> = generateSequence { shares.take(key) }.toList()
 
@@ -35,19 +49,19 @@ class PendingConversationSharesTest {
 
         assertEquals(entry("Shared"), shares.take(key))
         assertNull(shares.take(key))
-        assertEquals(emptyMap(), shares.entries.value)
+        assertEquals(emptyMap(), shares.state.value.entries)
     }
 
     @Test
     fun `shares are taken one by one in their order`() {
         val first = mockk<Uri>()
         val second = mockk<Uri>()
-        add("First", image = first)
-        add("", image = second)
+        add("First", files = listOf(first))
+        add("", files = listOf(second))
         add("Third")
 
-        assertEquals(listOf(entry("First", image = first), entry("", image = second), entry("Third")), takeAll())
-        assertEquals(emptyMap(), shares.entries.value)
+        assertEquals(listOf(entry("First", files = listOf(first)), entry("", files = listOf(second)), entry("Third")), takeAll())
+        assertEquals(emptyMap(), shares.state.value.entries)
     }
 
     @Test
@@ -78,7 +92,7 @@ class PendingConversationSharesTest {
         val keys = (1L..4L).map { PendingConversationShares.Key("artemis.example", 1, it) }
         keys.forEach { add("To ${it.conversationId}", key = it) }
 
-        assertEquals(keys.drop(1), shares.entries.value.keys.toList())
+        assertEquals(keys.drop(1), shares.state.value.entries.keys.toList())
         assertNull(shares.take(keys.first()))
     }
 
@@ -109,8 +123,89 @@ class PendingConversationSharesTest {
 
         shares.clear()
 
-        assertEquals(emptyMap(), shares.entries.value)
+        assertEquals(emptyMap(), shares.state.value.entries)
         assertNull(shares.take(key))
+    }
+
+    @Test
+    fun `the files of a share keep their order`() {
+        val files = List(3) { mockk<Uri>() }
+        add("", files = files)
+
+        assertEquals(files, shares.take(key)?.files)
+    }
+
+    @Test
+    fun `the queue removes duplicates before it keeps the first ten files`() {
+        val files = List(11) { mockk<Uri>() }
+        // Eleven files, but only ten distinct ones.
+        add("", files = listOf(files[0]) + files.take(10) + files[1])
+
+        assertEquals(entry("", files = files.take(10)), shares.take(key))
+    }
+
+    @Test
+    fun `a share of more than ten distinct files is marked as cut, one of exactly ten is not`() {
+        val files = List(PendingConversationShares.MAX_FILES_PER_SHARE + 1) { mockk<Uri>() }
+        add("", files = files.take(PendingConversationShares.MAX_FILES_PER_SHARE))
+        add("", files = files)
+
+        assertEquals(
+            listOf(entry("", files = files.take(10)), entry("", files = files.take(10), isCut = true)),
+            takeAll()
+        )
+    }
+
+    @Test
+    fun `an entry added before clear is of an old generation, one added after it is current`() {
+        add("Before")
+        val before = shares.take(key)!!
+        shares.clear()
+        add("After")
+        val after = shares.take(key)!!
+
+        assertFalse(shares.isCurrentGeneration(before))
+        assertTrue(shares.isCurrentGeneration(after))
+        assertEquals(1, after.generation - before.generation)
+    }
+
+    @Test
+    fun `waiting entries of an old login session do not take the place of a new share`() {
+        (1..5).forEach { add("A $it", session = "a") }
+        add("B", session = "b")
+
+        assertEquals(listOf(entry("B", session = "b")), takeAll())
+    }
+
+    @Test
+    fun `concurrent adds, takes and a clear neither lose nor duplicate an entry`() = runBlocking {
+        val keys = (1L..3L).map { PendingConversationShares.Key("artemis.example", 1, it) }
+        val taken = ConcurrentLinkedQueue<PendingConversationShares.Entry>()
+        repeat(50) { round ->
+            val adders = keys.map { key ->
+                launch(Dispatchers.Default) {
+                    (1..5).forEach { add("$round ${key.conversationId} $it", key = key) }
+                }
+            }
+            val takers = keys.map { key ->
+                launch(Dispatchers.Default) {
+                    repeat(10) { shares.take(key)?.let(taken::add) }
+                }
+            }
+            val clearer = launch(Dispatchers.Default) { if (round % 10 == 0) shares.clear() }
+            (adders + takers + clearer).joinAll()
+            keys.forEach { key -> generateSequence { shares.take(key) }.forEach(taken::add) }
+        }
+
+        val texts = taken.map { it.text }
+        // Nothing is taken twice, and without a clear every share of a round is taken once.
+        assertEquals(texts.size, texts.toSet().size)
+        (0 until 50).filter { it % 10 != 0 }.forEach { round ->
+            val expected = keys.flatMap { key -> (1..5).map { "$round ${key.conversationId} $it" } }.toSet()
+            assertEquals(expected, texts.filter { it.startsWith("$round ") }.toSet(), "round $round")
+        }
+        // An entry carries the generation that was current when it was added, never a later one.
+        taken.forEach { assertTrue(it.generation <= shares.state.value.generation) }
     }
 
     @Test
