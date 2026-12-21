@@ -47,11 +47,12 @@ val pushModule = module {
     }
 
     single<NotificationManager> { NotificationManagerImpl(get(), get()) }
+    single<NotificationImages> { NotificationImages.of(serverConfigurationService = get(), accountService = get()) }
     single {
         GeneralNotificationManager(
             context = androidContext(),
             communicationNotificationManager = get(),
-            notificationImages = NotificationImages.of(serverConfigurationService = get(), accountService = get())
+            notificationImages = get()
         )
     }
     single<ShortcutPublisher> { ShortcutPublisher.system(androidContext()) }
