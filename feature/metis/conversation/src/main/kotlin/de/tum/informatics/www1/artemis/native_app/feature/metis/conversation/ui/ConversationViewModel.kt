@@ -40,6 +40,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.sav
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.CreatePostService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.model.FileValidationConstants.isImage
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.network.MetisModificationService
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.ArtemisShareLink
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.MetisStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.ReplyTextStorageService
@@ -686,13 +687,34 @@ internal open class ConversationViewModel(
             val entry = pendingConversationShares.take(shareKey) ?: return
             if ((loaded as? DataState.Success)?.data?.allowsTopLevelMessages() != true) continue
             if (entry.text.isNotEmpty()) {
-                // Taken from the queue, the text must reach the draft even if the user leaves the conversation meanwhile.
-                val result = withContext(NonCancellable) {
-                    appendShared(draftKey, entry) { draft -> PendingConversationShares.appendToDraft(draft, entry.text) }
-                }
+                val result = appendSharedText(draftKey, entry)
                 if (result == AppendResult.INVALIDATED) continue
             }
             if (entry.files.isNotEmpty()) uploadSharedFiles(draftKey, entry)
+        }
+    }
+
+    /**
+     * Appends the shared text to the draft. A text that is nothing but a link to an exercise, a lecture, an FAQ or a
+     * channel of this course on the server of the share becomes the reference that the composer's picker inserts. If
+     * the reference is not found in time or does not fit the draft as a whole, the link is appended as it is.
+     * Taken from the queue, the text reaches the draft even if the user leaves the conversation meanwhile.
+     */
+    private suspend fun appendSharedText(key: ReplyDraftKey, entry: PendingConversationShares.Entry): AppendResult {
+        val target = ArtemisShareLink.parse(entry.text, entry.serverUrl)?.takeIf { it.courseId == courseId }
+        val reference = try {
+            target?.let { autoCompletionUseCase.resolveReference(it) }
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) {
+                appendShared(key, entry) { draft -> PendingConversationShares.appendToDraft(draft, entry.text) }
+            }
+            throw e
+        }
+        return withContext(NonCancellable) {
+            appendShared(key, entry) { draft ->
+                reference?.let { PendingConversationShares.appendWholeToDraft(draft, it) }
+                    ?: PendingConversationShares.appendToDraft(draft, entry.text)
+            }
         }
     }
 

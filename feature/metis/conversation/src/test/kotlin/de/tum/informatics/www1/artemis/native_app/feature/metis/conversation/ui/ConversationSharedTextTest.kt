@@ -4,13 +4,25 @@ import android.net.Uri
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.core.net.toUri
 import androidx.lifecycle.viewModelScope
+import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextImpl
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.LoginSession
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
+import de.tum.informatics.www1.artemis.native_app.core.model.Course
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.FileUploadExercise
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.ModelingExercise
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.ProgrammingExercise
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.QuizExercise
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.TextExercise
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.UnknownExercise
+import de.tum.informatics.www1.artemis.native_app.core.model.lecture.Lecture
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.device.test.NetworkStatusProviderStub
+import de.tum.informatics.www1.artemis.native_app.feature.faq.repository.data.Faq
+import de.tum.informatics.www1.artemis.native_app.feature.faq.repository.data.FaqState
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.CreatePostService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.model.FileUploadResponse
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
@@ -31,9 +43,12 @@ import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -942,6 +957,194 @@ class ConversationSharedTextTest {
         } finally { fixture.close() }
     }
 
+    @Test
+    fun `a shared exercise url becomes the reference the picker inserts`() = runTest {
+        val fixture = referenceFixture()
+        try {
+            for (exerciseId in 11..15) share("$SERVER/courses/1/exercises/$exerciseId")
+            runCurrent()
+
+            assertEquals(
+                listOf(
+                    "[file-upload]Upload(/courses/1/exercises/11)[/file-upload]",
+                    "[modeling]Model(/courses/1/exercises/12)[/modeling]",
+                    "[programming]Code(/courses/1/exercises/13)[/programming]",
+                    "[quiz]Quiz(/courses/1/exercises/14)[/quiz]",
+                    "[text]Essay(/courses/1/exercises/15)[/text]"
+                ).joinToString("\n\n"),
+                fixture.storage.text(null)
+            )
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `shared lecture, faq and channel urls become their references`() = runTest {
+        val fixture = referenceFixture()
+        try {
+            share("$SERVER/courses/1/lectures/7")
+            share("$SERVER/courses/1/faq?faqId=3")
+            share("$SERVER/courses/1/communication?conversationId=9")
+            share("$SERVER/courses/1/messages?conversationId=9")
+            runCurrent()
+
+            assertEquals(
+                listOf(
+                    "[lecture]Intro(/courses/1/lectures/7)[/lecture]",
+                    "[faq]How?(/courses/1/faq?faqId=3)[/faq]",
+                    "[channel]general(9)[/channel]",
+                    "[channel]general(9)[/channel]"
+                ).joinToString("\n\n"),
+                fixture.storage.text(null)
+            )
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a url of an unknown exercise type, a disabled faq or a non-channel stays a url`() = runTest {
+        val fixture = referenceFixture(course = loadedCourse(faqEnabled = false))
+        try {
+            val urls = listOf(
+                "$SERVER/courses/1/exercises/16",
+                "$SERVER/courses/1/faq?faqId=3",
+                "$SERVER/courses/1/messages?conversationId=2",
+                "$SERVER/courses/1/messages?conversationId=4"
+            )
+            urls.forEach { share(it) }
+            runCurrent()
+
+            assertEquals(urls.joinToString("\n\n"), fixture.storage.text(null))
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a url of an exercise the course does not list stays a url`() = runTest {
+        val fixture = referenceFixture()
+        try {
+            val urls = listOf(
+                "$SERVER/courses/1/exercises/99",
+                "$SERVER/courses/1/lectures/8",
+                "$SERVER/courses/1/faq?faqId=5",
+                "$SERVER/courses/1/communication?conversationId=10"
+            )
+            urls.forEach { share(it) }
+            runCurrent()
+
+            assertEquals(urls.joinToString("\n\n"), fixture.storage.text(null))
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a url of another course stays a url`() = runTest {
+        val fixture = referenceFixture()
+        try {
+            share("$SERVER/courses/5/exercises/11")
+            runCurrent()
+
+            assertEquals("$SERVER/courses/5/exercises/11", fixture.storage.text(null))
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `an exercise url resolves while the faqs and the conversation list are still loading`() = runTest {
+        val fixture = referenceFixture(faqs = flow { awaitCancellation() })
+        try {
+            fixture.pauseConversationList()
+            share("$SERVER/courses/1/exercises/13")
+            runCurrent()
+
+            assertEquals("[programming]Code(/courses/1/exercises/13)[/programming]", fixture.storage.text(null))
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a url stays a url when its source fails or does not load within five seconds`() = runTest {
+        val failing = referenceFixture(faqs = flowOf(DataState.Failure(RuntimeException("500"))))
+        try {
+            share("$SERVER/courses/1/faq?faqId=3")
+            runCurrent()
+
+            assertEquals("$SERVER/courses/1/faq?faqId=3", failing.storage.text(null))
+        } finally { failing.close() }
+
+        val loading = referenceFixture(course = CompletableDeferred())
+        try {
+            share("$SERVER/courses/1/exercises/13")
+            runCurrent()
+            advanceTimeBy(4_999)
+            runCurrent()
+            assertEquals("", loading.storage.text(null))
+
+            advanceTimeBy(2)
+            runCurrent()
+            assertEquals("$SERVER/courses/1/exercises/13", loading.storage.text(null))
+        } finally { loading.close() }
+    }
+
+    @Test
+    fun `cancelling during the resolution keeps the url in the draft and the next share in the queue`() = runTest {
+        val fixture = referenceFixture(course = CompletableDeferred())
+        try {
+            share("$SERVER/courses/1/exercises/13")
+            share("Next")
+            runCurrent()
+            assertEquals("", fixture.storage.text(null))
+
+            fixture.disposeViewModel()
+            runCurrent()
+
+            assertEquals("$SERVER/courses/1/exercises/13", fixture.storage.text(null))
+            assertEquals(listOf("Next"), shares.state.value.entries[shareKey]?.map { it.text })
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a reference that does not fit the draft falls back to the url`() = runTest {
+        val fixture = referenceFixture()
+        try {
+            val url = "$SERVER/courses/1/exercises/13"
+            // Room for the url, not for the longer reference.
+            val draft = "a".repeat(PendingConversationShares.MAX_TEXT_LENGTH - 2 - url.length)
+            fixture.viewModel.updateInitialReplyText(TextFieldValue(draft))
+            share(url)
+            runCurrent()
+
+            assertEquals(draft + "\n\n" + url, fixture.storage.text(null))
+        } finally { fixture.close() }
+    }
+
+    /**
+     * Course 1 with an exercise of every type, a lecture, an FAQ and, next to the conversation, the channel 9 and the
+     * group chat 4.
+     */
+    private fun TestScope.referenceFixture(
+        course: CompletableDeferred<NetworkResponse<Course>> = loadedCourse(),
+        faqs: Flow<DataState<List<Faq>>> = flowOf(DataState.Success(listOf(Faq(3, "How?", "Like this.", emptyList(), FaqState.ACCEPTED))))
+    ) = Fixture(
+        this,
+        shares,
+        course = course,
+        faqs = faqs,
+        otherConversations = listOf(ChannelChat(id = 9, name = "general"), GroupChat(id = 4))
+    )
+
+    private fun loadedCourse(faqEnabled: Boolean = true) = CompletableDeferred<NetworkResponse<Course>>(
+        NetworkResponse.Response(
+            Course(
+                id = 1,
+                faqEnabled = faqEnabled,
+                exercises = listOf(
+                    FileUploadExercise(id = 11, title = "Upload"),
+                    ModelingExercise(id = 12, title = "Model"),
+                    ProgrammingExercise(id = 13, title = "Code"),
+                    QuizExercise(id = 14, title = "Quiz"),
+                    TextExercise(id = 15, title = "Essay"),
+                    UnknownExercise(id = 16, title = "Unknown")
+                ),
+                lectures = listOf(Lecture(id = 7, title = "Intro"))
+            )
+        )
+    )
+
     private fun shareImage(image: Uri, text: String = "") = shareFiles(listOf(image), text)
 
     private fun shareFiles(files: List<Uri>, text: String = "", session: String = LoginSession.of("token")) {
@@ -970,6 +1173,8 @@ class ConversationSharedTextTest {
     private data class Upload(val fileName: String, val serverUrl: String, val authToken: String)
 
     private companion object {
+        const val SERVER = "https://artemis.example"
+
         const val UPLOAD_FAILED = "There has been a problem with the file upload."
 
         /**
@@ -1031,7 +1236,10 @@ class ConversationSharedTextTest {
         shares: PendingConversationShares,
         var conversation: Conversation? = OneToOneChat(id = 2, members = emptyList()),
         initialPostId: StandalonePostId? = null,
-        token: String = "token"
+        token: String = "token",
+        course: CompletableDeferred<NetworkResponse<Course>>? = null,
+        faqs: Flow<DataState<List<Faq>>>? = null,
+        otherConversations: List<Conversation> = emptyList()
     ) {
         val storage = DraftStorage()
         val createPost = mockk<CreatePostService>(relaxed = true)
@@ -1046,6 +1254,7 @@ class ConversationSharedTextTest {
         var onFetch: (() -> NetworkResponse<List<Conversation>>?)? = null
         var isUploadFailing = false
         private var uploadGate: CompletableDeferred<Unit>? = null
+        private var conversationListGate: CompletableDeferred<Unit>? = null
         val viewModel: ConversationViewModel
 
         init {
@@ -1084,16 +1293,28 @@ class ConversationSharedTextTest {
                 },
                 networkStatusProvider = NetworkStatusProviderStub(),
                 conversationService = mockk<ConversationService>(relaxed = true) {
-                    coEvery { getConversations(any(), any(), any()) } answers {
-                        onFetch?.invoke()?.let { return@answers it }
-                        this@Fixture.conversation?.let { NetworkResponse.Response(listOf(it)) }
+                    coEvery { getConversations(any(), any(), any()) } coAnswers {
+                        conversationListGate?.await()
+                        onFetch?.invoke()?.let { return@coAnswers it }
+                        this@Fixture.conversation?.let { NetworkResponse.Response(listOf(it) + otherConversations) }
                             ?: NetworkResponse.Failure(RuntimeException("403 Forbidden"))
                     }
                 },
                 replyTextStorageService = storage,
-                courseService = mockk(relaxed = true) { every { onArtemisContextChanged } returns emptyFlow() },
+                courseService = mockk(relaxed = true) {
+                    if (course == null) {
+                        every { onArtemisContextChanged } returns emptyFlow()
+                    } else {
+                        every { onArtemisContextChanged } returns flowOf(
+                            ArtemisContextImpl.LoggedIn("https://artemis.example/", token, "user")
+                        )
+                        coEvery { getCourseWithContent(1) } coAnswers { course.await() }
+                    }
+                },
                 createPostService = createPost,
-                faqRepository = mockk(relaxed = true),
+                faqRepository = mockk(relaxed = true) {
+                    if (faqs != null) every { getFaqs() } returns faqs
+                },
                 accountDataService = mockk(relaxed = true) { every { onArtemisContextChanged } returns emptyFlow() },
                 metisService = mockk(relaxed = true) {
                     coEvery { getPosts(any(), any(), any(), any(), any()) } returns NetworkResponse.Response(emptyList())
@@ -1111,6 +1332,14 @@ class ConversationSharedTextTest {
 
         fun resumeUploads() {
             uploadGate?.complete(Unit)
+        }
+
+        /**
+         * Holds back the answers of the server to every later fetch of the conversations, e.g. of the conversation list
+         * that references are resolved from.
+         */
+        fun pauseConversationList() {
+            conversationListGate = CompletableDeferred()
         }
 
         /**
