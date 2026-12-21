@@ -15,6 +15,7 @@ import org.commonmark.node.AbstractVisitor
 import org.commonmark.node.Code
 import org.commonmark.node.HtmlBlock
 import org.commonmark.node.Image
+import org.commonmark.node.Node
 import org.commonmark.node.SoftLineBreak
 
 /**
@@ -25,13 +26,21 @@ internal object CommunicationNotificationText {
     /**
      * Notifications cannot render markdown, so the message is converted to the text a user would see
      * in the app: Artemis specific references are resolved first, then the markdown markup is removed.
+     * @param shownImagePath the path of the image the message shows, as [firstImagePath] returned it. Its description is
+     * left out, the image is shown instead.
      */
-    fun toPlainText(markdown: String, markwon: Markwon): String {
-        val transformed = NotificationMarkdownTransformer.transformMarkdown(markdown)
+    fun toPlainText(markdown: String, markwon: Markwon, shownImagePath: String? = null): String {
+        val transformer = NotificationMarkdownTransformer(shownImagePath)
+        val transformed = transformer.transformMarkdown(markdown)
         // Rendering is serialized, notifications can be built concurrently (push messages and reply workers).
         // parse and render are called directly, because toMarkdown falls back to the raw input for an empty result.
         val rendered = synchronized(this) {
-            markwon.render(markwon.parse(transformed))
+            val document = markwon.parse(transformed)
+            // Only an image the parser reads as one is left out, not text that looks like one, e.g. in code.
+            if (shownImagePath != null) {
+                firstImage(document)?.takeIf { image -> image.destination == shownImagePath }?.unlink()
+            }
+            markwon.render(document)
         }
         return rendered.toString().trim()
     }
@@ -40,7 +49,17 @@ internal object CommunicationNotificationText {
      * Shows user mentions with the full name, as the conversation does, instead of the login.
      * The name is escaped, so markdown characters in it are shown as text and cannot join the following text.
      */
-    private object NotificationMarkdownTransformer : ArtemisMarkdownTransformer() {
+    private class NotificationMarkdownTransformer(private val shownImagePath: String?) : ArtemisMarkdownTransformer() {
+        /**
+         * An uploaded file is shown by its name. An upload that may be the shown image keeps its markdown, so that the
+         * parser decides whether it is an image: one whose markdown is exactly one image of that path, a name with
+         * brackets means the pattern took in more.
+         */
+        override fun transformFileUploadMessageMarkdown(isImage: Boolean, fileName: String, filePath: String): String {
+            val isExactlyOneImage = fileName.none { it == '[' || it == ']' || it == '`' || it == '\n' }
+            return if (isImage && filePath == shownImagePath && isExactlyOneImage) "![$fileName]($filePath)" else fileName
+        }
+
         private val markdownPunctuation = Regex("""[\\`*_{}\[\]()<>#+\-.!|~&]""")
 
         override fun transformUserMentionMarkdown(text: String, fullName: String, userName: String): String {
@@ -50,22 +69,29 @@ internal object CommunicationNotificationText {
     }
 
     /**
-     * Creates a renderer that only produces text: core markdown without images, tables or html styling.
-     */
-    /**
      * @return the address of the first image of the message as it is written in the markdown, null if it has none.
      */
     fun firstImagePath(markdown: String, markwon: Markwon): String? {
         val document = synchronized(this) { markwon.parse(markdown) }
-        var path: String? = null
-        document.accept(object : AbstractVisitor() {
-            override fun visit(image: Image) {
-                if (path == null) path = image.destination?.takeIf { it.isNotBlank() }
-            }
-        })
-        return path
+        return firstImage(document)?.destination
     }
 
+    /**
+     * @return the first image with a destination.
+     */
+    private fun firstImage(document: Node): Image? {
+        var first: Image? = null
+        document.accept(object : AbstractVisitor() {
+            override fun visit(image: Image) {
+                if (first == null && !image.destination.isNullOrBlank()) first = image
+            }
+        })
+        return first
+    }
+
+    /**
+     * Creates a renderer that only produces text: core markdown without images, tables or html styling.
+     */
     fun createPlainTextMarkwon(context: Context): Markwon = Markwon.builder(context)
         .usePlugin(PlainTextPlugin)
         .build()

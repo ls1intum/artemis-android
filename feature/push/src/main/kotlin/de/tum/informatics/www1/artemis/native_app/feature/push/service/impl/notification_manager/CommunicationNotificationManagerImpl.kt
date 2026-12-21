@@ -602,11 +602,20 @@ internal class CommunicationNotificationManagerImpl(
             conversationType = communication.conversationType ?: conversation?.conversationType
         )
         val notificationId = communication.notificationId
-        val image = prepareMessageImage(notificationId, shownMessages, accountScope)
-        // The file belongs to this build until the notification that shows it is posted, also if the build is cancelled.
+        val prepared = prepareMessageImage(notificationId, shownMessages, accountScope)
+        // The file belongs to this build until the notification that shows it is posted, also if the build is cancelled
+        // or fails.
         var isImagePublished = false
         try {
-            val style = buildMessagingStyle(communication, conversation, shownMessages, participants, account, image)
+            // The system keeps only the latest messages, an image with a caption takes two of them. The oldest message
+            // makes room, so that the system does not drop an image without its caption. The image of a message that
+            // makes room is not shown.
+            val imageMessage = prepared?.let { shownMessages.find { message -> message.id == it.messageId } }
+            val hasCaption = imageMessage != null &&
+                    CommunicationNotificationText.toPlainText(imageMessage.text, markwon, prepared.path).isNotBlank()
+            val styledMessages = if (hasCaption && shownMessages.size >= MAX_SHOWN_MESSAGES) shownMessages.drop(1) else shownMessages
+            val image = prepared?.takeIf { styledMessages.any { message -> message.id == it.messageId } }
+            val style = buildMessagingStyle(communication, conversation, styledMessages, participants, account, image)
             mutex.withLock {
                 val current = readCommunication(communication.key)
                 val isUnchanged = current != null &&
@@ -658,14 +667,14 @@ internal class CommunicationNotificationManagerImpl(
             }
         } finally {
             // Discarded, e.g. older than the shown notification, for another account or cancelled.
-            if (!isImagePublished) image?.file?.delete()
+            if (!isImagePublished) prepared?.file?.delete()
         }
     }
 
     /**
      * The image of a message, written to a file that the system reads through the file provider of the app.
      */
-    private class MessageImage(val messageId: Long, val file: File, val uri: Uri)
+    private class MessageImage(val messageId: Long, val path: String, val file: File, val uri: Uri)
 
     /**
      * Loads the first image of the newest shown message that has one. Only images of the server are loaded.
@@ -682,7 +691,7 @@ internal class CommunicationNotificationManagerImpl(
         val bitmap = notificationImages.load(path) ?: return null
         val file = imageFiles.write(accountScope, notificationId, bitmap) ?: return null
         return try {
-            MessageImage(message.id, file, FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
+            MessageImage(message.id, path, file, FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
         } catch (_: IllegalArgumentException) {
             file.delete()
             null
@@ -981,23 +990,27 @@ internal class CommunicationNotificationManagerImpl(
         val style = NotificationCompat.MessagingStyle(user)
         messages.forEach { message ->
             val hasImage = image?.messageId == message.id
+            // The shown image needs no description in the text.
             val text = getChannelManagementText(communication)
-                ?: CommunicationNotificationText.toPlainText(message.text, markwon)
-            style.addMessage(
-                NotificationCompat.MessagingStyle.Message(
-                    // The system shows the text where it cannot show the image, a message of only an image needs one, also
-                    // if its image could not be loaded.
-                    text.ifBlank {
-                        val isImageMessage = hasImage || CommunicationNotificationText.firstImagePath(message.text, markwon) != null
-                        if (isImageMessage) context.getString(R.string.push_notification_message_image) else text
-                    },
-                    message.date.toEpochMilliseconds(),
-                    // A message without a sender is a message of the user.
-                    participants.senderOf(message)
-                ).apply {
-                    if (hasImage) setData("image/jpeg", image.uri)
-                }
-            )
+                ?: CommunicationNotificationText.toPlainText(message.text, markwon, image?.path?.takeIf { hasImage })
+            val imageText = context.getString(R.string.push_notification_message_image)
+            // A message without a sender is a message of the user.
+            val sender = participants.senderOf(message)
+            val time = message.date.toEpochMilliseconds()
+            if (hasImage) {
+                // The system shows only the image of a message with one, its text is only shown where the image
+                // cannot be. The text therefore follows as its own message, below the image like a caption.
+                style.addMessage(
+                    NotificationCompat.MessagingStyle.Message(imageText, time, sender).setData("image/jpeg", image.uri)
+                )
+                if (text.isNotBlank()) style.addMessage(NotificationCompat.MessagingStyle.Message(text, time, sender))
+            } else {
+                // A message of only an image whose image could not be loaded still needs a text.
+                val isImageMessage = CommunicationNotificationText.firstImagePath(message.text, markwon) != null
+                style.addMessage(
+                    NotificationCompat.MessagingStyle.Message(text.ifBlank { if (isImageMessage) imageText else text }, time, sender)
+                )
+            }
         }
 
         // Only a one-to-one chat has a single other person. An announcement, a channel and a group chat show the sender

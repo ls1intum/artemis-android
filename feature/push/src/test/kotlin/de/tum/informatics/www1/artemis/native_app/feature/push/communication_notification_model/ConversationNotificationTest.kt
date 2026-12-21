@@ -390,6 +390,47 @@ class ConversationNotificationTest {
             CommunicationNotificationText.firstImagePath("Look ![a](/api/core/files/markdown/a.png) and ![b](/b.png)", markwon)
         )
         assertNull(CommunicationNotificationText.firstImagePath("No image, only a [link](/api/core/files/a.png)", markwon))
+        // The description of the shown image is left out, also of an image that is no uploaded file.
+        assertEquals(
+            "Look b",
+            CommunicationNotificationText.toPlainText(
+                "![a](/api/core/files/markdown/a.png) Look ![b](/api/core/files/markdown/b.png)",
+                markwon,
+                shownImagePath = "/api/core/files/markdown/a.png"
+            )
+        )
+        assertEquals("Look", CommunicationNotificationText.toPlainText("Look ![a](/api/core/files/a%20b.png)", markwon, "/api/core/files/a%20b.png"))
+        assertEquals("Look a", CommunicationNotificationText.toPlainText("Look ![a](/api/core/files/markdown/a.png)", markwon))
+        // No text is lost where the file pattern of uploads takes in more than the shown image.
+        assertTrue(
+            CommunicationNotificationText.toPlainText(
+                "![a](/api/core/files/a%20b.png) Keep this text ![b](/api/core/files/b.png)",
+                markwon,
+                "/api/core/files/a%20b.png"
+            ).contains("Keep this text")
+        )
+        // An image in code or an escaped one is text, the shown image is the one that follows.
+        assertEquals(
+            "![a](/api/core/files/b.png) Keep this text",
+            CommunicationNotificationText.toPlainText(
+                "`![a](/api/core/files/b.png)` Keep this text ![b](/api/core/files/b.png)",
+                markwon,
+                "/api/core/files/b.png"
+            )
+        )
+        assertEquals(
+            "!a Keep this text",
+            CommunicationNotificationText.toPlainText(
+                "\\![a](/api/core/files/b.png) Keep this text ![b](/api/core/files/b.png)",
+                markwon,
+                "/api/core/files/b.png"
+            )
+        )
+        // Characters of the private use area are text like any other.
+        assertEquals(
+            "\uE000999\uE001 Look",
+            CommunicationNotificationText.toPlainText("\uE000999\uE001 Look ![a](/api/core/files/a.png)", markwon, "/api/core/files/a.png")
+        )
     }
 
     @Test
@@ -402,10 +443,16 @@ class ConversationNotificationTest {
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "Look ![screenshot](/api/core/files/markdown/a.png)")
         )
 
-        val message = messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.single()
+        // The system shows only the image of a message with one, so its text follows as a message of its own.
+        val (message, caption) = messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages
         assertEquals(listOf("/api/core/files/markdown/a.png"), requested)
         assertEquals("image/jpeg", message.dataMimeType)
         assertTrue(assertNotNull(imageFile(message)).isFile)
+        assertEquals("Image", message.text.toString())
+        assertEquals("Look", caption.text.toString())
+        assertNull(caption.dataUri)
+        assertEquals(message.person?.name, caption.person?.name)
+        assertEquals(message.timestamp, caption.timestamp)
         // Not on the lock screen.
         assertNull(posted(dao.getCommunication(conversation.kind, conversation.id)).publicVersion?.extras?.getParcelableArray(Notification.EXTRA_MESSAGES))
     }
@@ -421,6 +468,54 @@ class ConversationNotificationTest {
 
         val message = messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.single()
         assertEquals("Image", message.text.toString())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `an image with a caption is kept when the system keeps only the latest messages`() = runTest {
+        val manager = managerWithImages { bitmap() }
+
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 1, text = "Look ![a](/api/core/files/markdown/a.png)")
+        )
+        (2L..25L).forEach { postId ->
+            manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = postId, text = "Text $postId"))
+        }
+        val full = messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages
+        // 25 messages with the image and its caption would be 26 entries. The oldest message makes room, here the one
+        // with the image.
+        assertEquals(24, full.size)
+        assertNull(full.firstOrNull { it.dataUri != null })
+        assertEquals("Text 2", full.first().text.toString())
+        // Its image file is not kept either.
+        assertEquals(emptyList(), imageFolder().walk().filter { it.isFile }.toList())
+
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 26, text = "See ![b](/api/core/files/markdown/b.png)")
+        )
+        val messages = messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages
+        assertEquals(25, messages.size)
+        assertEquals("image/jpeg", messages[23].dataMimeType)
+        assertEquals("See", messages[24].text.toString())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a build that fails after writing its image leaves no file`() = runTest {
+        val manager = managerWithImages { bitmap() }
+
+        // The reference to a channel with an id beyond any number cannot be read.
+        runCatching {
+            manager.popNotification(
+                notification(
+                    StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION,
+                    postId = 51,
+                    text = "![a](/api/core/files/markdown/a.png) [channel]x(999999999999999999999999)[/channel]"
+                )
+            )
+        }
+
+        assertEquals(emptyList(), imageFolder().walk().filter { it.isFile }.toList())
     }
 
     @Test
@@ -494,7 +589,7 @@ class ConversationNotificationTest {
         manager.popNotification(
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "![a](/api/core/files/markdown/a.png)")
         )
-        val first = assertNotNull(imageFile(messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.single()))
+        val first = assertNotNull(imageFile(messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.first()))
 
         manager.deleteCommunication(conversation)
         assertFalse(first.exists())
@@ -502,7 +597,7 @@ class ConversationNotificationTest {
         manager.popNotification(
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52, text = "![a](/api/core/files/markdown/a.png)")
         )
-        val second = assertNotNull(imageFile(messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.single()))
+        val second = assertNotNull(imageFile(messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.first()))
 
         manager.clearForLogout()
         assertFalse(second.exists())
@@ -530,11 +625,11 @@ class ConversationNotificationTest {
         val older = launch(Dispatchers.Default) { manager.repopNotification(conversation) }
         withTimeout(5_000) { firstLoadStarted.await() }
         manager.repopNotification(conversation)
-        val shownFile = assertNotNull(imageFile(messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.single()))
+        val shownFile = assertNotNull(imageFile(messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.first()))
         releaseFirstLoad.complete(Unit)
         older.join()
 
-        val stillShown = assertNotNull(imageFile(messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.single()))
+        val stillShown = assertNotNull(imageFile(messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.first()))
         assertEquals(shownFile, stillShown)
         assertTrue(shownFile.isFile)
         // Only the shown file is left of this notification, the older build deleted its own.
