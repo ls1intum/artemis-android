@@ -1,20 +1,20 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model
 
-import java.util.concurrent.TimeUnit
-import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
 import android.app.Notification
-import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Looper
+import android.os.SystemClock
 import android.service.notification.StatusBarNotification
+import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
+import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
+import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
-import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
-import de.tum.informatics.www1.artemis.native_app.feature.push.PushCommunicationDatabaseProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
@@ -26,6 +26,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationStatus
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.sortKey
+import de.tum.informatics.www1.artemis.native_app.feature.push.PushCommunicationDatabaseProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
@@ -38,31 +39,25 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import io.mockk.coEvery
-import io.mockk.every
 import io.mockk.mockk
+import io.mockk.every
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
-import kotlin.time.Clock
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.After
+import org.junit.Before
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
@@ -72,6 +67,14 @@ import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowSystemClock
+import java.util.concurrent.TimeUnit
+import kotlin.time.Clock
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * The notifications of a course form one group with a summary that opens the communication of the course.
@@ -123,6 +126,12 @@ class NotificationGroupSummaryTest {
         },
         scope = CoroutineScope(managerJob + Dispatchers.IO)
     )
+
+    /**
+     * The summaries remember recent posts and cancels for a few seconds, not across tests.
+     */
+    @Before
+    fun forgetRecentGroupChanges() = CommunicationNotificationSummary.forgetRecent()
 
     @After
     fun tearDown() {
@@ -267,8 +276,9 @@ class NotificationGroupSummaryTest {
     @Test
     fun `stored communications without a shown notification do not keep a summary`() = runTest {
         manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
-        // A reboot clears the tray without delete intents, the stored communication stays.
+        // A reboot clears the tray without delete intents, the stored communication stays. It also ends the process.
         notificationManager().cancelAll()
+        CommunicationNotificationSummary.forgetRecent()
         manager.popNotification(notification(courseId = 3, channelId = 12, postId = 52))
         assertEquals(2, dao.getCommunications().size)
         assertEquals(1, children().size)
@@ -521,6 +531,83 @@ class NotificationGroupSummaryTest {
     }
 
     @Test
+    fun `a notification posted right before a removal is not taken with the summary`() {
+        val provider = ActiveNotificationsProvider.system(context)
+        val first = groupChild("first")
+        notificationManager().notify(1, first)
+        CommunicationNotificationSummary.reconcile(context, 3, provider, courseTitle = "Test Course", posted = 1 to first)
+        // The system lists the second notification only a moment after it was posted.
+        val beforeSecond = activeNotifications()
+        val stale = ActiveNotificationsProvider { beforeSecond }
+
+        val second = groupChild("second")
+        notificationManager().notify(2, second)
+        CommunicationNotificationSummary.reconcile(context, 3, stale, courseTitle = "Test Course", posted = 2 to second)
+        notificationManager().cancel(1)
+        CommunicationNotificationSummary.reconcile(context, 3, stale, cancelledIds = setOf(1))
+
+        assertEquals("1 new notification", summary(3).notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals(listOf(2), children().map { it.id })
+    }
+
+    @Test
+    fun `a notification posted after its course was removed is kept by the late cleanup`() {
+        val provider = ActiveNotificationsProvider.system(context)
+        val first = groupChild("first")
+        notificationManager().notify(1, first)
+        CommunicationNotificationSummary.reconcile(context, 3, provider, courseTitle = "Test Course", posted = 1 to first)
+
+        // The summary is dismissed, which removes the course. The app learns of it before the next post, but cleans up
+        // only after it, while the system does not list the next post yet.
+        removeCourseFromTray(3)
+        val removedAt = SystemClock.elapsedRealtime()
+        ShadowSystemClock.advanceBy(100, TimeUnit.MILLISECONDS)
+        val stale = ActiveNotificationsProvider { emptyList() }
+        val second = groupChild("second")
+        notificationManager().notify(2, second)
+        CommunicationNotificationSummary.reconcile(context, 3, stale, courseTitle = "Test Course", posted = 2 to second)
+        CommunicationNotificationSummary.reconcile(context, 3, stale, groupRemovedAt = removedAt)
+
+        assertEquals("1 new notification", summary(3).notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals(listOf(2), children().map { it.id })
+    }
+
+    @Test
+    fun `a message posted after its course was removed survives the late cleanup of the course`() = runTest {
+        // The system lists a post only a moment later.
+        var hiddenIds = emptySet<Int>()
+        val staleManager = CommunicationNotificationManagerImpl(
+            context = context,
+            dbProvider = databaseProvider,
+            artemisImageProvider = mockk(relaxed = true),
+            accountDataService = accountDataService,
+            accountService = mockk { every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "ge12abc")) },
+            serverConfigurationService = mockk { every { serverUrl } returns flowOf("https://artemis.example.com") },
+            shortcutPublisher = mockk(relaxed = true) {
+                every { push(any()) } returns true
+                every { find(any()) } returns null
+            },
+            activeNotifications = ActiveNotificationsProvider { activeNotifications().filter { it.id !in hiddenIds } },
+            scope = CoroutineScope(managerJob + Dispatchers.IO)
+        )
+        staleManager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        // The summary is dismissed, the app learns of it, then a message arrives before the cleanup runs.
+        removeCourseFromTray(3)
+        val removedAt = SystemClock.elapsedRealtime()
+        ShadowSystemClock.advanceBy(100, TimeUnit.MILLISECONDS)
+        staleManager.popNotification(notification(courseId = 3, channelId = 12, postId = 52))
+        val newer = dao.getCommunication(PushCommunicationKind.CONVERSATION, 12)
+        hiddenIds = setOf(newer.notificationId)
+
+        staleManager.deleteCourseCommunications(3, removedAt)
+
+        assertNull(dao.findCommunication(PushCommunicationKind.CONVERSATION, 11))
+        assertNotNull(dao.findCommunication(PushCommunicationKind.CONVERSATION, 12))
+        assertEquals(listOf(newer.notificationId), children().map { it.id })
+        assertNotNull(summary(3))
+    }
+
+    @Test
     fun `a tap from another app removes no notification`() = runBlocking {
         manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
         popGeneralNotification(courseId = 3)
@@ -538,6 +625,14 @@ class NotificationGroupSummaryTest {
         assertEquals(setOf(conversation.notificationId, general.id), children().map { it.id }.toSet())
         assertEquals("2 new notifications", summary(3).notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     }
+
+    private fun groupChild(text: String): Notification =
+        NotificationCompat.Builder(context, ArtemisNotificationChannel.MiscNotificationChannel.id)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Title")
+            .setContentText(text)
+            .setGroup("communication_course_3")
+            .build()
 
     private fun generalChild() = children().single { it.notification.channelId == ArtemisNotificationChannel.MiscNotificationChannel.id }
 

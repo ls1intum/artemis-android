@@ -2,8 +2,10 @@ package de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.not
 
 import android.app.Notification
 import android.content.Context
+import android.os.SystemClock
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.text.bold
@@ -29,6 +31,26 @@ internal object CommunicationNotificationSummary {
     /** As many lines as the system shows for an inbox style. */
     private const val MAX_LINES = 5
 
+    /**
+     * How long a post or cancel is remembered. The system lists a post or cancel only once it has processed it, a bit
+     * later than it was made.
+     */
+    private const val PENDING_MILLIS = 5_000L
+
+    /**
+     * Guarded by the group lock: the notifications posted into a group and the ids cancelled in the last
+     * [PENDING_MILLIS], with the elapsed time of the post or cancel.
+     */
+    private val recentPosts = mutableMapOf<Int, Pair<Long, Notification>>()
+
+    private val recentCancels = mutableMapOf<Int, Long>()
+
+    /**
+     * Guarded by the group lock: the title of each course whose summary was posted, for a change that names no title
+     * while the system does not list the summary yet.
+     */
+    private val courseTitles = mutableMapOf<Long, String>()
+
     fun groupKey(courseId: Long): String = "communication_course_$courseId"
 
     private fun summaryTag(courseId: Long): String = "$SUMMARY_TAG_PREFIX$courseId"
@@ -53,7 +75,11 @@ internal object CommunicationNotificationSummary {
      * posted or updated with a line per notification. Takes the group lock, call it in the same lock as the post or
      * cancel it follows. The system reports a post or cancel only a little later, so [posted] and [cancelledIds] name
      * what just changed.
+     * They are remembered for a few seconds, so that a later change of the group sees them as well.
      * @param courseTitle the title of the course, null to keep the one of the shown summary.
+     * @param groupRemovedAt the elapsed time at which the app learned that the system removed the group, e.g.
+     * because its summary was tapped or dismissed: what was posted before is gone with it, what was posted later is kept.
+     * A post between the removal and this time is taken for removed too, the system does not tell when it removed it.
      */
     fun reconcile(
         context: Context,
@@ -61,40 +87,88 @@ internal object CommunicationNotificationSummary {
         activeNotifications: ActiveNotificationsProvider,
         courseTitle: String? = null,
         posted: Pair<Int, Notification>? = null,
-        cancelledIds: Set<Int> = emptySet()
+        cancelledIds: Set<Int> = emptySet(),
+        groupRemovedAt: Long? = null
     ) = withGroupLock {
         if (courseId <= 0L) return@withGroupLock
         val groupKey = groupKey(courseId)
+        val now = SystemClock.elapsedRealtime()
+        recentPosts.values.removeAll { (time, _) -> now - time > PENDING_MILLIS }
+        recentCancels.values.removeAll { time -> now - time > PENDING_MILLIS }
+        if (groupRemovedAt != null) forgetPosts(groupKey, postedUntil = groupRemovedAt)
+        cancelledIds.forEach { id ->
+            recentPosts.remove(id)
+            recentCancels[id] = now
+        }
+        if (posted != null) {
+            recentCancels.remove(posted.first)
+            recentPosts[posted.first] = now to posted.second
+        }
+
         val shown = activeNotifications.activeNotifications()
+        val pending = recentPosts.filterValues { (_, notification) -> notification.group == groupKey }
         val children = shown
             .filter { notification ->
                 notification.tag == null &&
-                        notification.id !in cancelledIds &&
-                        notification.id != posted?.first &&
+                        notification.id !in recentCancels &&
+                        notification.id !in pending &&
                         notification.notification.group == groupKey &&
                         notification.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
             }
-            .map { notification -> notification.notification } + listOfNotNull(posted?.second)
+            .map { notification -> notification.notification } + pending.values.map { (_, notification) -> notification }
         if (children.isEmpty()) {
             cancel(context, courseId)
             return@withGroupLock
         }
-        val title = courseTitle ?: shown
+        val title = courseTitle ?: courseTitles[courseId] ?: shown
             .firstOrNull { notification -> notification.tag == summaryTag(courseId) }
             ?.notification?.extras?.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
             // Without a title there is nothing to name the group with, the system then groups it itself.
             ?: return@withGroupLock
+        courseTitles[courseId] = title
         show(context, courseId, title, children)
     }
 
     /**
-     * Removes a notification that is not stored, a general notification, from the group of its course.
+     * Removes a general notification, which is not stored, and brings the summary of its course in line. Only called
+     * for a notification the app named itself, see GeneralNotificationTapToken.
      */
     fun removeChild(context: Context, courseId: Long, notificationId: Int, activeNotifications: ActiveNotificationsProvider) =
         withGroupLock {
             NotificationManagerCompat.from(context).cancel(notificationId)
             reconcile(context, courseId, activeNotifications, cancelledIds = setOf(notificationId))
         }
+
+    /**
+     * @return the ids posted into the group of the course after the elapsed time [since], which the system may not
+     * list yet.
+     */
+    fun postedAfter(courseId: Long, since: Long): Set<Int> = withGroupLock {
+        val groupKey = groupKey(courseId)
+        recentPosts
+            .filterValues { (time, notification) -> time > since && notification.group == groupKey }
+            .keys
+            .toSet()
+    }
+
+    /**
+     * The process of a test runs many tests, each with its own notifications and clock.
+     */
+    @VisibleForTesting
+    fun forgetRecent() = withGroupLock {
+        recentPosts.clear()
+        recentCancels.clear()
+        courseTitles.clear()
+    }
+
+    /**
+     * @param postedUntil forgets only what was posted until this elapsed time, all if null.
+     */
+    private fun forgetPosts(groupKey: String, postedUntil: Long? = null) {
+        recentPosts.values.removeAll { (time, notification) ->
+            notification.group == groupKey && (postedUntil == null || time <= postedUntil)
+        }
+    }
 
     /**
      * Posts or updates the summary of the course. Tapping it opens the communication of the course.
@@ -168,7 +242,11 @@ internal object CommunicationNotificationSummary {
         }
     }
 
-    fun cancel(context: Context, courseId: Long) {
+    /**
+     * Cancels the summary, and with it all notifications of its group.
+     */
+    fun cancel(context: Context, courseId: Long) = withGroupLock {
+        forgetPosts(groupKey(courseId))
         NotificationManagerCompat.from(context).cancel(summaryTag(courseId), SUMMARY_ID)
     }
 }

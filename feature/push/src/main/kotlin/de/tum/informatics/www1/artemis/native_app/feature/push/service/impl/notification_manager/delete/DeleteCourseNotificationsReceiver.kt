@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import android.util.Log
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import kotlinx.coroutines.CoroutineScope
@@ -42,11 +43,12 @@ class DeleteCourseNotificationsReceiver : BroadcastReceiver(), KoinComponent {
         val courseId = intent.getLongExtra(COURSE_ID, 0)
         if (courseId <= 0L) return
 
+        val removedAt = SystemClock.elapsedRealtime()
         val communicationNotificationManager: CommunicationNotificationManager = get()
         val pendingResult = goAsync()
         receiverScope.launch {
             try {
-                communicationNotificationManager.deleteCourseCommunications(courseId)
+                communicationNotificationManager.deleteCourseCommunications(courseId, removedAt)
             } catch (e: Exception) {
                 Log.e(TAG, "Could not delete the notifications of the course", e)
             } finally {

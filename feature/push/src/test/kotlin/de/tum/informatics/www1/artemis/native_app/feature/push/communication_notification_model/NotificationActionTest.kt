@@ -31,6 +31,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mute.MuteConversationReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.ReplyReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.UpdateReplyNotificationWorker
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -83,6 +84,12 @@ class NotificationActionTest {
             )
         }
     }
+
+    /**
+     * The summaries remember recent posts and cancels for a few seconds, not across tests.
+     */
+    @Before
+    fun forgetRecentGroupChanges() = CommunicationNotificationSummary.forgetRecent()
 
     @After
     fun tearDown() {

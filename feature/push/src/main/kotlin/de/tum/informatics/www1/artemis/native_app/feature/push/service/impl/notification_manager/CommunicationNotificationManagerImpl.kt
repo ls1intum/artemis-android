@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -894,23 +895,25 @@ internal class CommunicationNotificationManagerImpl(
         deleteCommunicationsLocked(communications)
     }
 
-    override suspend fun deleteCourseCommunications(courseId: Long) = mutex.withLock {
+    override suspend fun deleteCourseCommunications(courseId: Long, removedAt: Long) = mutex.withLock {
         // Only what the system removed with the summary is deleted. A notification that is shown again, e.g. because
-        // a message arrived between the tap and this cleanup, belongs to a newer message and is kept.
-        val shownIds = shownNotificationIds()
+        // a message arrived between the tap and this cleanup, belongs to a newer message and is kept, also while the
+        // system does not list it yet.
+        val shownIds = shownNotificationIds() + CommunicationNotificationSummary.postedAfter(courseId, since = removedAt)
         val communications = dbProvider.pushCommunicationDao.getCommunications().filter { communication ->
             communication.target.courseId == courseId && communication.notificationId !in shownIds
         }
         deleteCommunicationsLocked(communications)
         // Also when nothing is stored for the course anymore, the dismissed summary must not stay.
-        CommunicationNotificationSummary.reconcile(context, courseId, activeNotifications)
+        CommunicationNotificationSummary.reconcile(context, courseId, activeNotifications, groupRemovedAt = removedAt)
     }
 
     override fun onNotificationTapped(tap: CommunicationNotificationTap.Tap) {
+        val tappedAt = SystemClock.elapsedRealtime()
         scope.launch {
             when (tap) {
                 is CommunicationNotificationTap.Tap.Communication -> deleteCommunication(tap.key, tap.notificationId)
-                is CommunicationNotificationTap.Tap.Course -> deleteCourseCommunications(tap.courseId)
+                is CommunicationNotificationTap.Tap.Course -> deleteCourseCommunications(tap.courseId, removedAt = tappedAt)
                 is CommunicationNotificationTap.Tap.General -> {
                     // Another app can start the activity with any extras, only a tap the app named itself counts.
                     if (GeneralNotificationTapToken.isValid(context, tap.courseId, tap.notificationId, tap.token)) {
