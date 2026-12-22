@@ -58,6 +58,14 @@ internal object CommunicationNotificationSummary {
             // The system removes an auto cancel summary together with the last notification of the group that is tapped.
             .setAutoCancel(true)
             .setContentIntent(NotificationTargetManager.getCourseCommunicationContentIntent(context, courseId))
+            // A lock screen that hides sensitive content does not name the course.
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                NotificationCompat.Builder(context, ArtemisNotificationChannel.CommunicationNotificationChannel.id)
+                    .setSmallIcon(R.drawable.push_notification_icon)
+                    .setContentTitle(context.getString(R.string.public_title_general))
+                    .build()
+            )
             .setDeleteIntent(DeleteCourseNotificationsReceiver.buildPendingIntent(context, courseId))
             .build()
 

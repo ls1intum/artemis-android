@@ -53,6 +53,16 @@ internal class GeneralNotificationManager(private val context: Context) : BaseNo
                 setLargeIcon(ConversationIcon.appIcon(context).toIcon(context))
 
                 setSmallIcon(R.drawable.push_notification_icon)
+
+                // A lock screen that hides sensitive content shows only the kind of the notification, e.g. "Exercise
+                // Released", not which exercise or course.
+                setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                setPublicVersion(
+                    NotificationCompat.Builder(context, ArtemisNotificationChannel.MiscNotificationChannel.id)
+                        .setSmallIcon(R.drawable.push_notification_icon)
+                        .setContentTitle(notificationContent.title)
+                        .build()
+                )
                 setContentIntent(NotificationTargetManager.buildOnClickIntent(context, artemisNotification))
                 setAutoCancel(true)
 
