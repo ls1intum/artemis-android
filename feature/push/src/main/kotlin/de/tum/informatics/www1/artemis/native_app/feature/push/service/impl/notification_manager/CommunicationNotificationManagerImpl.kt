@@ -568,7 +568,13 @@ internal class CommunicationNotificationManagerImpl(
                     participants = participants,
                     silent = silent,
                     priorityClass = priorityClass,
-                    shortcutId = shortcutId
+                    shortcutId = shortcutId,
+                    // All stored messages of other persons, also those that are no longer shown, so that the number at
+                    // the app icon tells how many messages are new. Replies of the user from the notification do not
+                    // count. Without the account they cannot be told apart, the number is then left to the launcher.
+                    incomingMessageCount = account?.id?.toString()?.let { userId ->
+                        current.second.count { message -> message.authorId != userId }
+                    }
                 )
                 popNotification(context, notification, communication.notificationId)
                 val courseId = communication.target.courseId
@@ -621,8 +627,10 @@ internal class CommunicationNotificationManagerImpl(
         style: NotificationCompat.MessagingStyle,
         priorityClass: NotificationPriorityClass
     ): Notification {
-        // The newest message of another person, a message of the user has no sender.
+        // The newest message of another person, a message of the user has no sender. Without the account, the user has
+        // no key and every message has a sender, the newest one may be the user's own, so no sender is named.
         val sender = style.messages.lastOrNull { message -> message.person != null }?.person?.name
+            ?.takeIf { style.user.key != null }
         val title = CommunicationNotificationText.publicTitle(
             context = context,
             communication = communication,
@@ -642,7 +650,8 @@ internal class CommunicationNotificationManagerImpl(
         participants: ConversationParticipants,
         silent: Boolean,
         priorityClass: NotificationPriorityClass,
-        shortcutId: String?
+        shortcutId: String?,
+        incomingMessageCount: Int?
     ): Notification {
         return NotificationCompat.Builder(context, priorityClass.notificationChannel.id)
             .apply {
@@ -669,6 +678,10 @@ internal class CommunicationNotificationManagerImpl(
             .setAutoCancel(true)
             .setSilent(silent)
             .setSortKey(priorityClass.sortKey)
+            .apply {
+                // Launchers that show a number at the app icon add up the numbers of all notifications.
+                if (incomingMessageCount != null) setNumber(incomingMessageCount.coerceAtLeast(1))
+            }
             // A lock screen that hides sensitive content shows who wrote in which conversation, not the message.
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(buildPublicVersion(communication, conversation, style, priorityClass))
