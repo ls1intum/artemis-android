@@ -24,6 +24,8 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.Communica
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.PushNotificationHandlerImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.GeneralNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.NotificationManagerImpl
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ActiveNotificationsProvider
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import io.mockk.coEvery
@@ -31,12 +33,6 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
-import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.minutes
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -47,7 +43,14 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Every general notification type the server can push must lead to a visible notification: Hermes sends Android
@@ -301,7 +304,18 @@ class GeneralNotificationDisplayTest {
             )
         )
 
-        val shown = notificationManager().activeNotifications.single().notification
-        assertNull(shown.group)
+        val shown = notificationManager().activeNotifications.single()
+        assertNull(shown.notification.group)
+
+        // Marking it as read removes it, also without a group.
+        val markAsRead = shadowOf(shown.notification.actions.single { it.title.toString() == "Mark as read" }.actionIntent).savedIntent
+        assertEquals(shown.id, markAsRead.getIntExtra("notification_id", 0))
+        CommunicationNotificationSummary.removeChild(
+            context,
+            markAsRead.getLongExtra("course_id", 0),
+            markAsRead.getIntExtra("notification_id", 0),
+            ActiveNotificationsProvider.system(context)
+        )
+        assertEquals(0, notificationManager().activeNotifications.size)
     }
 }

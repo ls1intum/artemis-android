@@ -13,6 +13,8 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.getNotificationPlaceholders
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.sortKey
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.GeneralNotificationDismissReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationIcon
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.GeneralNotificationExpiry
@@ -63,6 +65,10 @@ internal class GeneralNotificationManager(
             placeholders
         )
 
+        // Known before the notification is built, its intents name it.
+        val notificationId = ArtemisNotificationManager.getNextNotificationId(context)
+        val isInCourseGroup = courseTitle != null
+
         val notification = NotificationCompat.Builder(context, ArtemisNotificationChannel.MiscNotificationChannel.id)
             .apply {
                 setContentTitle(notificationContent.title)
@@ -86,7 +92,47 @@ internal class GeneralNotificationManager(
                         .setContentTitle(notificationContent.title)
                         .build()
                 )
-                setContentIntent(NotificationTargetManager.buildOnClickIntent(context, artemisNotification))
+                setContentIntent(
+                    NotificationTargetManager.buildOnClickIntent(context, artemisNotification) {
+                        if (isInCourseGroup) CommunicationNotificationTap.putGeneral(this, courseId, notificationId, action = "open")
+                    }
+                )
+                if (courseId > 0L && !NotificationTargetManager.opensCourse(artemisNotification)) {
+                    addAction(
+                        NotificationCompat.Action.Builder(
+                            R.drawable.push_notification_icon,
+                            context.getString(R.string.push_notification_action_open_course),
+                            NotificationTargetManager.getCourseContentIntent(context, courseId) {
+                                // Tells the app which notification to remove, the action does not remove it.
+                                CommunicationNotificationTap.putGeneral(this, courseId, notificationId, action = "course")
+                            }
+                        ).build()
+                    )
+                }
+                addAction(
+                    NotificationCompat.Action.Builder(
+                        R.drawable.baseline_mark_chat_read_24,
+                        context.getString(R.string.push_notification_action_mark_as_read),
+                        GeneralNotificationDismissReceiver.buildPendingIntent(
+                            context,
+                            courseId,
+                            notificationId,
+                            GeneralNotificationDismissReceiver.ACTION_MARK_AS_READ
+                        )
+                    )
+                        .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+                        .setShowsUserInterface(false)
+                        .build()
+                )
+                // Also sent when the notification expires, see setTimeoutAfter.
+                setDeleteIntent(
+                    GeneralNotificationDismissReceiver.buildPendingIntent(
+                        context,
+                        courseId,
+                        notificationId,
+                        GeneralNotificationDismissReceiver.ACTION_DISMISSED
+                    )
+                )
                 // Computed right before posting. A later change of the due date does not move it, the next notification
                 // about the exercise has its own.
                 GeneralNotificationExpiry.timeoutMillis(
@@ -104,8 +150,6 @@ internal class GeneralNotificationManager(
                 }
             }
             .build()
-
-        val notificationId = runBlocking { ArtemisNotificationManager.getNextNotificationId(context) }
 
         communicationNotificationManager.postUnderAdmittedScope(receivedScope) {
             if (courseTitle == null) {

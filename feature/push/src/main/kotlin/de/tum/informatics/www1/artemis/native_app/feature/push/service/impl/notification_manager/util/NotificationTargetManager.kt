@@ -27,9 +27,13 @@ internal object NotificationTargetManager {
     private val MainActivity
         get() = Class.forName(MAIN_ACTIVITY_CLASS_NAME)
 
+    /**
+     * @param configureIntent adds information about the tapped notification to the intent that is opened.
+     */
     fun buildOnClickIntent(
         context: Context,
-        notification: ArtemisNotification<*>
+        notification: ArtemisNotification<*>,
+        configureIntent: Intent.() -> Unit = {}
     ): PendingIntent {
         try {
             val uriString: String? =
@@ -62,12 +66,22 @@ internal object NotificationTargetManager {
                 }
 
             return if (uriString != null) {
-                getDeeplinkIntent(context, uriString)
-            } else buildOpenAppIntent(context)
+                getDeeplinkIntent(context, uriString, configureIntent)
+            } else buildOpenAppIntent(context, configureIntent)
         } catch (e: Exception) {
-            return buildOpenAppIntent(context)
+            return buildOpenAppIntent(context, configureIntent)
         }
     }
+
+    /**
+     * @return whether tapping the notification opens the course anyway, then it needs no action that opens it.
+     */
+    fun opensCourse(notification: ArtemisNotification<*>): Boolean =
+        runCatching { NotificationTargetGenerator.generateTarget(notification.courseNotificationDTO) is CourseTarget }
+            .getOrDefault(false)
+
+    fun getCourseContentIntent(context: Context, courseId: Long, configureIntent: Intent.() -> Unit): PendingIntent =
+        getDeeplinkIntent(context, CourseDeeplinks.ToCourse.inAppLink(courseId), configureIntent)
 
     /**
      * @return the deep link to open for the target, or null if the app should just be opened.

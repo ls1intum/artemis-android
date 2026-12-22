@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util
 
+import android.app.Notification
 import android.content.Context
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -41,6 +42,37 @@ internal object CommunicationNotificationSummary {
         .mapNotNull { notification -> notification.tag?.takeIf { tag -> tag.startsWith(SUMMARY_TAG_PREFIX) } }
         .mapNotNull { tag -> tag.removePrefix(SUMMARY_TAG_PREFIX).toLongOrNull() }
         .toSet()
+
+    /**
+     * Cancels the summary if no notification of the course is shown anymore, regardless of what is stored: stored
+     * communications can outlive their notifications and must not keep a summary without notifications.
+     * [cancelledIds] were just cancelled and are ignored, the system may still list them for a moment.
+     */
+    fun cancelIfEmpty(
+        context: Context,
+        courseId: Long,
+        activeNotifications: ActiveNotificationsProvider,
+        cancelledIds: Set<Int> = emptySet()
+    ) = withGroupLock {
+        if (courseId <= 0L) return@withGroupLock
+        val groupKey = groupKey(courseId)
+        val hasShownChild = activeNotifications.activeNotifications().any { shown ->
+            shown.tag == null &&
+                    shown.id !in cancelledIds &&
+                    shown.notification.group == groupKey &&
+                    shown.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
+        }
+        if (!hasShownChild) cancel(context, courseId)
+    }
+
+    /**
+     * Removes a notification that is not stored, a general notification, from the group of its course.
+     */
+    fun removeChild(context: Context, courseId: Long, notificationId: Int, activeNotifications: ActiveNotificationsProvider) =
+        withGroupLock {
+            NotificationManagerCompat.from(context).cancel(notificationId)
+            cancelIfEmpty(context, courseId, activeNotifications, cancelledIds = setOf(notificationId))
+        }
 
     /**
      * Posts or updates the summary of the course. Tapping it opens the communication of the course.
