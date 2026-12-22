@@ -15,10 +15,13 @@ import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavOptionsBuilder
 import androidx.navigation.toRoute
+import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.ui.navigation.DefaultTransition
 import de.tum.informatics.www1.artemis.native_app.core.ui.navigation.animatedComposable
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.ServerNotificationStorageService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.markPushNotificationSetupSkippedIfDisabled
 import de.tum.informatics.www1.artemis.native_app.feature.push.ui.PushNotificationSettingsScreen
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
@@ -82,6 +85,8 @@ fun NavGraphBuilder.loginNavGraph(
         val scope = rememberCoroutineScope()
         val serverNotificationStorageService: ServerNotificationStorageService = koinInject()
         val serverConfigurationService: ServerConfigurationService = koinInject()
+        val pushNotificationConfigurationService: PushNotificationConfigurationService = koinInject()
+        val accountService: AccountService = koinInject()
 
         var currentContent by rememberSaveable { mutableStateOf(LoginScreenContent.LOGIN) }
 
@@ -128,9 +133,16 @@ fun NavGraphBuilder.loginNavGraph(
                         isInitialNotificationSettingsScreen = true,
                         onDone = {
                             scope.launch {
-                                serverNotificationStorageService.setHasDisplayed(
-                                    serverConfigurationService.serverUrl.first()
-                                )
+                                val serverUrl = serverConfigurationService.serverUrl.first()
+                                serverNotificationStorageService.setHasDisplayed(serverUrl)
+                                // Without a known user nothing is stored; such a user counts as skipped anyway.
+                                val authenticationData = accountService.authenticationData.first()
+                                if (authenticationData is AccountService.AuthenticationData.LoggedIn) {
+                                    pushNotificationConfigurationService.markPushNotificationSetupSkippedIfDisabled(
+                                        serverUrl = serverUrl,
+                                        username = authenticationData.username
+                                    )
+                                }
                                 onFinishedLoginFlowImpl()
                             }
                         }

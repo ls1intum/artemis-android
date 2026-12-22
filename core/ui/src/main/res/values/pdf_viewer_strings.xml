@@ -9,6 +9,7 @@
 
     <string name="file_downloading_toast">Downloading to Downloads folder...</string>
     <string name="pdf_view_share_title">Share PDF using</string>
+    <string name="pdf_view_share_error">The PDF could not be shared</string>
 
     <string name="pdf_view_error_loading">Error while loading PDF</string>
     <string name="file_error_no_internet">Error: No internet connection</string>

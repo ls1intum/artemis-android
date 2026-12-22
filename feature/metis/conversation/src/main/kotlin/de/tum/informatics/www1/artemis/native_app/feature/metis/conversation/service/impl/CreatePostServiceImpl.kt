@@ -92,7 +92,7 @@ internal class CreatePostServiceImpl(private val context: Context) : CreatePostS
             courseId = courseId,
             conversationId = conversationId,
             content = content,
-            postType = BaseCreatePostWorker.PostType.POST,
+            postType = BaseCreatePostWorker.PostType.ANSWER_POST,
             parentPostId = parentPostId,
             clientSidePostId = clientSidePostId,
             forwardedSourcePostList = forwardedSourcePostList,

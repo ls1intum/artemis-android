@@ -4,8 +4,7 @@ import androidx.core.net.toUri
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
-import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.ui.courseNotificationScreen
-import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.ui.navigateToCourseNotification
+import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.ui.list.CourseNotificationListSheet
 import de.tum.informatics.www1.artemis.native_app.feature.courseregistration.courseRegistration
 import de.tum.informatics.www1.artemis.native_app.feature.courseregistration.navigateToCourseRegistration
 import de.tum.informatics.www1.artemis.native_app.feature.courseview.ui.course_overview.course
@@ -128,8 +127,12 @@ fun NavGraphBuilder.rootNavGraph(
             navController.navigateToFaqDetail(faqId) {}
         },
         onNavigateBack = navController::navigateUp,
-        onNavigateNotificationSection = { courseId ->
-            navController.navigateToCourseNotification(courseId)
+        notificationSheet = { courseId, onDismissRequest ->
+            CourseNotificationListSheet(
+                courseId = courseId,
+                navController = navController,
+                onDismissRequest = onDismissRequest
+            )
         },
     )
 
@@ -178,7 +181,6 @@ fun NavGraphBuilder.rootNavGraph(
         onSkipUpdate = onSkipUpdate,
     )
 
-    courseNotificationScreen(navController = navController)
 }
 
 /**

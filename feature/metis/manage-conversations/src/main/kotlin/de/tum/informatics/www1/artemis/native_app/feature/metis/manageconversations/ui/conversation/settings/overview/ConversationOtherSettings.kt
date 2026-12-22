@@ -31,7 +31,19 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.common.ArtemisSection
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.R
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.GroupChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.OneToOneChat
+
+/**
+ * Whether the user may leave the conversation, following the rule of the iOS app: only members can leave, never a
+ * one-to-one chat, and not a channel they created (the server refuses to deregister the creator) or a course-wide
+ * channel (every course member belongs to it).
+ */
+internal fun canLeaveConversation(conversation: Conversation): Boolean = when (conversation) {
+    is OneToOneChat -> false
+    is GroupChat -> conversation.isMember
+    is ChannelChat -> conversation.isMember && !conversation.isCreator && !conversation.isCourseWide
+}
 
 @Composable
 internal fun ConversationOtherSettings(
@@ -58,7 +70,8 @@ internal fun ConversationOtherSettings(
     val isTutorialGroupChannel = (conversation as? ChannelChat)?.tutorialGroupId != null ||
             (conversation as? ChannelChat)?.tutorialGroupTitle != null
     val canDeleteChannels = isChannel && !isTutorialGroupChannel && hasChannelModerationRights && isChannelModerator && isCreator
-    val hasButtons = conversation !is ChannelChat || canDeleteChannels || hasChannelModerationRights
+    val canLeave = canLeaveConversation(conversation)
+    val hasButtons = canLeave || canDeleteChannels || hasChannelModerationRights
 
     if (!hasButtons || conversation is OneToOneChat) {
         return
@@ -68,7 +81,7 @@ internal fun ConversationOtherSettings(
         modifier = modifier,
         title = stringResource(id = R.string.conversation_settings_section_other)
     ) {
-        if (!isChannel) {
+        if (canLeave) {
             OutlinedButton(
                 modifier = buttonModifier,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -76,7 +89,15 @@ internal fun ConversationOtherSettings(
             ) {
                 Icon(imageVector = Icons.AutoMirrored.Filled.Logout, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(text = stringResource(id = R.string.conversation_settings_section_other_leave_conversation))
+                Text(
+                    text = stringResource(
+                        id = if (isChannel) {
+                            R.string.conversation_settings_section_other_leave_channel
+                        } else {
+                            R.string.conversation_settings_section_other_leave_conversation
+                        }
+                    )
+                )
             }
         }
 
@@ -151,8 +172,9 @@ internal fun ConversationOtherSettings(
         }
     }
 
-    if (displayLeaveConversationDialog && conversation !is ChannelChat) {
+    if (displayLeaveConversationDialog && canLeave) {
         LeaveConversationDialog(
+            conversation = conversation,
             onLeaveConversation = {
                 displayLeaveConversationDialog = false
                 onLeaveConversation()
@@ -217,13 +239,32 @@ private fun DeleteChannelDialog(
 
 @Composable
 private fun LeaveConversationDialog(
+    conversation: Conversation,
     onLeaveConversation: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val title = if (conversation is ChannelChat) {
+        stringResource(id = R.string.conversation_settings_dialog_leave_channel_title)
+    } else {
+        stringResource(id = R.string.conversation_settings_dialog_leave_conversation_title)
+    }
+
+    val text = when {
+        conversation !is ChannelChat -> stringResource(id = R.string.conversation_settings_dialog_leave_conversation_message)
+        conversation.isPublic -> stringResource(id = R.string.conversation_settings_dialog_leave_channel_message_public, conversation.name)
+        else -> stringResource(id = R.string.conversation_settings_dialog_leave_channel_message_private, conversation.name)
+    }
+
+    val confirmButtonText = if (conversation is ChannelChat) {
+        stringResource(id = R.string.conversation_settings_dialog_leave_channel_positive)
+    } else {
+        stringResource(id = R.string.conversation_settings_dialog_leave_conversation_positive)
+    }
+
     MarkdownTextAlertDialog(
-        title = stringResource(id = R.string.conversation_settings_dialog_leave_conversation_title),
-        text = stringResource(id = R.string.conversation_settings_dialog_leave_conversation_message),
-        confirmButtonText = stringResource(id = R.string.conversation_settings_dialog_leave_conversation_positive),
+        title = title,
+        text = text,
+        confirmButtonText = confirmButtonText,
         dismissButtonText = stringResource(id = R.string.conversation_settings_dialog_leave_conversation_negative),
         onPressPositiveButton = onLeaveConversation,
         onDismissRequest = onDismiss

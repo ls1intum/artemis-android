@@ -32,6 +32,7 @@ dependencies {
 
     implementation(libs.androidx.dataStore.core)
     implementation(libs.androidx.dataStore.preferences)
+    implementation(libs.auth0.java.jwt)
 
     testImplementation(project(":feature:login"))
     testImplementation(project(":feature:login-test"))
