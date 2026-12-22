@@ -31,7 +31,8 @@ internal class NotificationManagerImpl(
         when (artemisNotification) {
             is GeneralArtemisNotification -> {
                 generalNotificationManager.popGeneralNotification(
-                    artemisNotification = artemisNotification
+                    artemisNotification = artemisNotification,
+                    receivedScope = receivedScope
                 )
             }
 

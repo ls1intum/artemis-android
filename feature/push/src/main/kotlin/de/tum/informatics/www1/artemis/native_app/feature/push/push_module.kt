@@ -21,6 +21,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mark_as_read.MarkConversationAsReadWorker
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mute.MuteConversationWorker
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.UpdateReplyNotificationWorker
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.network.NotificationSettingsService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.network.impl.NotificationSettingsServiceImpl
@@ -46,7 +47,14 @@ val pushModule = module {
     }
 
     single<NotificationManager> { NotificationManagerImpl(get(), get()) }
-    single { GeneralNotificationManager(androidContext()) }
+    single<NotificationImages> { NotificationImages.of(serverConfigurationService = get(), accountService = get()) }
+    single {
+        GeneralNotificationManager(
+            context = androidContext(),
+            communicationNotificationManager = get(),
+            notificationImages = get()
+        )
+    }
     single<ShortcutPublisher> { ShortcutPublisher.system(androidContext()) }
     single { NotificationScopeStore(androidContext()) }
     single<CommunicationNotificationManager> {

@@ -3,6 +3,7 @@ package de.tum.informatics.www1.artemis.native_app.android
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
+import android.os.Process
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -24,6 +25,11 @@ class ArtemisApplication : Application(), SingletonImageLoader.Factory, CurrentA
     override val currentActivity = MutableStateFlow<Activity?>(null)
 
     override fun onCreate() {
+        if (Process.isIsolated()) {
+            // The isolated process of the pdf previews renders files of other users and gets nothing of the app.
+            super.onCreate()
+            return
+        }
         if (getProcessName().endsWith(":lecture_media")) {
             // This process must never share SAML/JWT cookies or WebView storage with login.
             android.webkit.WebView.setDataDirectorySuffix("lecture_media")

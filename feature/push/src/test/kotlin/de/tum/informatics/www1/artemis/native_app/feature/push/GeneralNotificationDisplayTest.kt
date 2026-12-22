@@ -1,12 +1,14 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push
 
-import kotlin.test.assertNotNull
-import androidx.core.app.NotificationCompat
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.core.app.NotificationCompat
+import androidx.core.graphics.drawable.toBitmap
 import androidx.test.core.app.ApplicationProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
@@ -22,11 +24,17 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.Communica
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.PushNotificationHandlerImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.GeneralNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.NotificationManagerImpl
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.time.Clock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -37,9 +45,7 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
-import kotlin.time.Clock
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Every general notification type the server can push must lead to a visible notification: Hermes sends Android
@@ -58,7 +64,7 @@ class GeneralNotificationDisplayTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private val generalNotificationManager = GeneralNotificationManager(context)
+    private val generalNotificationManager = generalNotificationManager(context)
 
     private val parameters = CourseNotificationParameters(
         courseTitle = "Introduction to Informatics",
@@ -88,7 +94,7 @@ class GeneralNotificationDisplayTest {
         GeneralNotificationType.entries.forEach { type ->
             notificationManager().cancelAll()
 
-            generalNotificationManager.popGeneralNotification(notification(type))
+            generalNotificationManager.popBlocking(notification(type))
 
             // The summary of the group of the course is posted with it.
             val shown = notificationManager().activeNotifications
@@ -171,7 +177,7 @@ class GeneralNotificationDisplayTest {
     fun `a general notification is in the group of its course, below its conversations, with the whole text`() {
         notificationManager().cancelAll()
 
-        generalNotificationManager.popGeneralNotification(notification(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION))
+        generalNotificationManager.popBlocking(notification(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION))
 
         val (summaries, children) = notificationManager().activeNotifications
             .partition { it.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 }
@@ -191,7 +197,7 @@ class GeneralNotificationDisplayTest {
     fun `the lock screen version of a general notification shows only its kind`() {
         notificationManager().cancelAll()
 
-        generalNotificationManager.popGeneralNotification(notification(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION))
+        generalNotificationManager.popBlocking(notification(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION))
 
         val child = notificationManager().activeNotifications
             .single { it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }.notification
@@ -203,10 +209,71 @@ class GeneralNotificationDisplayTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a general notification shows the icon of its course`() {
+        notificationManager().cancelAll()
+        val requested = mutableListOf<String>()
+        val manager = generalNotificationManager(
+            context,
+            notificationImages = NotificationImages { path ->
+                requested += path
+                Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+            }
+        )
+
+        manager.popBlocking(
+            GeneralArtemisNotification(
+                courseNotificationDTO = dto(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION)
+                    .copy(parameters = parameters.copy(courseIconUrl = "/api/core/files/course/icons/3/icon.png")),
+                version = SUPPORTED_VERSION
+            )
+        )
+
+        assertEquals(listOf("/api/core/files/course/icons/3/icon.png"), requested)
+        val child = notificationManager().activeNotifications
+            .single { it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }.notification
+        val icon = assertNotNull(child.getLargeIcon()?.loadDrawable(context)).toBitmap(64, 64)
+        // Cut to a circle: red in the centre, transparent in the corner.
+        assertEquals(Color.RED, icon.getPixel(32, 32))
+        assertEquals(Color.TRANSPARENT, icon.getPixel(0, 0))
+        // Not on the lock screen.
+        assertNull(child.publicVersion?.getLargeIcon())
+    }
+
+    @Test
+    fun `a general notification without course icon shows the app icon`() {
+        notificationManager().cancelAll()
+        var requested = false
+        val manager = generalNotificationManager(context, notificationImages = NotificationImages { requested = true; null })
+
+        manager.popBlocking(notification(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION))
+
+        assertEquals(false, requested)
+        val child = notificationManager().activeNotifications
+            .single { it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }.notification
+        assertNotNull(child.getLargeIcon())
+    }
+
+    @Test
+    fun `a general notification that is not admitted is not shown`() {
+        notificationManager().cancelAll()
+        val manager = generalNotificationManager(
+            context,
+            communicationNotificationManager = mockk(relaxed = true) {
+                coEvery { postUnderAdmittedScope(any(), any()) } returns false
+            }
+        )
+
+        manager.popBlocking(notification(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION))
+
+        assertEquals(0, notificationManager().activeNotifications.size)
+    }
+
+    @Test
     fun `a general notification without course title stands on its own`() {
         notificationManager().cancelAll()
 
-        generalNotificationManager.popGeneralNotification(
+        generalNotificationManager.popBlocking(
             GeneralArtemisNotification(
                 courseNotificationDTO = dto(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION)
                     .copy(parameters = parameters.copy(courseTitle = null)),

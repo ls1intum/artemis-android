@@ -2,6 +2,7 @@ package de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.not
 
 import android.content.Context
 import androidx.core.app.NotificationCompat
+import androidx.core.graphics.drawable.IconCompat
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ArtemisNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.ArtemisNotificationBuilder
@@ -11,18 +12,29 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationPriorityClass
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.getNotificationPlaceholders
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.sortKey
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationIcon
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.toCircleShape
 import kotlinx.coroutines.runBlocking
 
-internal class GeneralNotificationManager(private val context: Context) : BaseNotificationManager {
+internal class GeneralNotificationManager(
+    private val context: Context,
+    private val communicationNotificationManager: CommunicationNotificationManager,
+    private val notificationImages: NotificationImages
+) : BaseNotificationManager {
 
     /**
-     * Pop a notification based on the decrypted payload received from the server.
+     * Pop a notification based on the decrypted payload received from the server. It is dropped after a logout or when
+     * the account changed since the push was received, like a push of a communication.
+     * @param receivedScope the account scope when the push was received, see
+     * [CommunicationNotificationManager.receptionScope].
      */
-    fun popGeneralNotification(
-        artemisNotification: ArtemisNotification<GeneralNotificationType>
+    suspend fun popGeneralNotification(
+        artemisNotification: ArtemisNotification<GeneralNotificationType>,
+        receivedScope: String?
     ) {
         val notificationType = artemisNotification.courseNotificationDTO.notificationType as? GeneralNotificationType
         if (notificationType == null) {
@@ -37,6 +49,12 @@ internal class GeneralNotificationManager(private val context: Context) : BaseNo
         val courseTitle = artemisNotification.courseNotificationDTO.parameters.courseTitle
             ?.takeIf { title -> courseId > 0L && title.isNotBlank() }
 
+        // Loaded before the notification is admitted, so that the download never holds up the cleanup of an account.
+        val courseIcon = artemisNotification.courseNotificationDTO.parameters.courseIconUrl
+            ?.takeIf { url -> url.isNotBlank() }
+            ?.let { url -> notificationImages.load(url) }
+            ?.toCircleShape()
+
         val notificationContent = ArtemisNotificationBuilder.generateNotificationContent(
             context,
             notificationType,
@@ -50,7 +68,10 @@ internal class GeneralNotificationManager(private val context: Context) : BaseNo
 
                 // The whole text when expanded, the collapsed notification shows its first line.
                 setStyle(NotificationCompat.BigTextStyle().bigText(notificationContent.body))
-                setLargeIcon(ConversationIcon.appIcon(context).toIcon(context))
+                // The icon of the course, the app icon if the course has none or it could not be loaded.
+                setLargeIcon(
+                    courseIcon?.let(IconCompat::createWithBitmap)?.toIcon(context) ?: ConversationIcon.appIcon(context).toIcon(context)
+                )
 
                 setSmallIcon(R.drawable.push_notification_icon)
 
@@ -77,13 +98,15 @@ internal class GeneralNotificationManager(private val context: Context) : BaseNo
 
         val notificationId = runBlocking { ArtemisNotificationManager.getNextNotificationId(context) }
 
-        if (courseTitle == null) {
-            popNotification(context, notification, notificationId)
-            return
-        }
-        CommunicationNotificationSummary.withGroupLock {
-            popNotification(context, notification, notificationId)
-            CommunicationNotificationSummary.show(context, courseId, courseTitle)
+        communicationNotificationManager.postUnderAdmittedScope(receivedScope) {
+            if (courseTitle == null) {
+                popNotification(context, notification, notificationId)
+            } else {
+                CommunicationNotificationSummary.withGroupLock {
+                    popNotification(context, notification, notificationId)
+                    CommunicationNotificationSummary.show(context, courseId, courseTitle)
+                }
+            }
         }
     }
 }

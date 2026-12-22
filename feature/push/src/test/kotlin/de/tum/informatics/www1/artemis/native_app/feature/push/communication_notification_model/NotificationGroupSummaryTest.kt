@@ -1,17 +1,18 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model
 
 import android.app.Notification
-import android.app.PendingIntent
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Looper
 import android.service.notification.StatusBarNotification
 import androidx.test.core.app.ApplicationProvider
-import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
+import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
+import de.tum.informatics.www1.artemis.native_app.feature.push.PushCommunicationDatabaseProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
@@ -23,26 +24,32 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationStatus
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.sortKey
-import de.tum.informatics.www1.artemis.native_app.feature.push.PushCommunicationDatabaseProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.GeneralNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.DeleteCourseNotificationsReceiver
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import io.mockk.coEvery
-import io.mockk.mockk
 import io.mockk.every
+import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -57,12 +64,6 @@ import org.koin.core.context.stopKoin
 import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import kotlin.time.Clock
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /**
  * The notifications of a course form one group with a summary that opens the communication of the course.
@@ -176,6 +177,23 @@ class NotificationGroupSummaryTest {
 
         assertNotNull(summary(3))
         assertEquals(listOf("communication_course_3"), children().map { it.notification.group })
+    }
+
+    @Test
+    fun `a general notification received before a logout is not shown after it`() = runTest {
+        val receivedScope = manager.receptionScope()
+        manager.clearForLogout()
+
+        popGeneralNotification(courseId = 3, receivedScope = receivedScope)
+
+        assertEquals(emptyList(), activeNotifications())
+    }
+
+    @Test
+    fun `a general notification of another account is not shown`() = runTest {
+        popGeneralNotification(courseId = 3, receivedScope = "0000000000000000")
+
+        assertEquals(emptyList(), activeNotifications())
     }
 
     @Test
@@ -397,12 +415,14 @@ class NotificationGroupSummaryTest {
             .forEach { notificationManager().cancel(it.tag, it.id) }
     }
 
-    private fun popGeneralNotification(courseId: Long) {
+    private suspend fun popGeneralNotification(courseId: Long) = popGeneralNotification(courseId, manager.receptionScope())
+
+    private suspend fun popGeneralNotification(courseId: Long, receivedScope: String?) {
         mockkObject(NotificationTargetManager)
         try {
             every { NotificationTargetManager.buildOnClickIntent(any(), any()) } returns
                 PendingIntent.getActivity(context, 0, Intent(), PendingIntent.FLAG_IMMUTABLE)
-            GeneralNotificationManager(context).popGeneralNotification(
+            GeneralNotificationManager(context, manager, NotificationImages { null }).popGeneralNotification(
                 GeneralArtemisNotification(
                     courseNotificationDTO = CourseNotificationDTO(
                         notificationType = GeneralNotificationType.NEW_EXERCISE_NOTIFICATION,
@@ -414,7 +434,8 @@ class NotificationGroupSummaryTest {
                         status = NotificationStatus.UNSEEN
                     ),
                     version = 1
-                )
+                ),
+                receivedScope = receivedScope
             )
         } finally {
             unmockkObject(NotificationTargetManager)
