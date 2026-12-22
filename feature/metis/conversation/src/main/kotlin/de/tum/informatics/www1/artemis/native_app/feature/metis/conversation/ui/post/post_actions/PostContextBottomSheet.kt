@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.AddReaction
@@ -24,8 +26,12 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -41,6 +47,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
 import de.tum.informatics.www1.artemis.native_app.core.ui.Spacings
@@ -54,16 +61,22 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IBasePost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IReaction
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IStandalonePost
+import de.tum.informatics.www1.artemis.native_app.core.ui.R as UiR
 
 internal const val TEST_TAG_POST_CONTEXT_BOTTOM_SHEET = "TEST_TAG_POST_CONTEXT_BOTTOM_SHEET"
 
 internal val predefinedEmojiIds = listOf("joy", "+1", "heavy_plus_sign", "rocket")
+
+internal fun testTagForMessageLinkShare(url: String) = "message_link_share_$url"
+
+internal fun testTagForMessageLinkCopy(url: String) = "message_link_copy_$url"
 
 @Composable
 internal fun PostContextBottomSheet(
     post: IBasePost,
     clientId: Long,
     postActions: PostActions,
+    onShare: (text: String) -> Unit,
     onDismissRequest: () -> Unit
 ) {
     var displayAllEmojis by remember { mutableStateOf(false) }
@@ -92,6 +105,7 @@ internal fun PostContextBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(Spacings.BottomSheetContentPadding)
         ) {
             postActions.onClickReaction?.let { onClickReaction ->
@@ -145,6 +159,30 @@ internal fun PostContextBottomSheet(
                     postActions.onCopyText()
                 }
             )
+
+            postActions.createShareText?.let { createShareText ->
+                BottomSheetActionButton(
+                    icon = Icons.Default.Share,
+                    text = stringResource(id = R.string.post_share),
+                    onClick = {
+                        // The text is taken now, so a later update of the post does not change what is shared
+                        val text = createShareText()
+                        onDismissRequest()
+                        onShare(text)
+                    }
+                )
+            }
+
+            postActions.onCopyLink?.let { onCopyLink ->
+                BottomSheetActionButton(
+                    icon = Icons.Default.Link,
+                    text = stringResource(id = UiR.string.copy_link),
+                    onClick = {
+                        onDismissRequest()
+                        onCopyLink()
+                    }
+                )
+            }
 
             if (postActions.onResolvePost != null && post is IAnswerPost) {
                 BottomSheetActionButton(
@@ -208,6 +246,70 @@ internal fun PostContextBottomSheet(
                         onDismissRequest()
                         it()
                     }
+                )
+            }
+
+            val links = remember(postActions) { postActions.findLinks() }
+            if (links.isNotEmpty()) {
+                MessageLinksSection(
+                    links = links,
+                    onShareLink = { url ->
+                        onDismissRequest()
+                        onShare(url)
+                    },
+                    onCopyLink = { url ->
+                        onDismissRequest()
+                        postActions.onCopyUrl(url)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageLinksSection(
+    links: List<String>,
+    onShareLink: (url: String) -> Unit,
+    onCopyLink: (url: String) -> Unit
+) {
+    HorizontalDivider()
+
+    Text(
+        modifier = Modifier.padding(top = 8.dp),
+        text = stringResource(id = R.string.post_links_title),
+        style = MaterialTheme.typography.labelLarge
+    )
+
+    links.fastForEach { url ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                modifier = Modifier.weight(1f),
+                text = MessageLinks.shorten(url),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            IconButton(
+                modifier = Modifier.testTag(testTagForMessageLinkShare(url)),
+                onClick = { onShareLink(url) }
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Share,
+                    contentDescription = stringResource(id = R.string.post_link_share)
+                )
+            }
+
+            IconButton(
+                modifier = Modifier.testTag(testTagForMessageLinkCopy(url)),
+                onClick = { onCopyLink(url) }
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ContentCopy,
+                    contentDescription = stringResource(id = UiR.string.copy_link)
                 )
             }
         }

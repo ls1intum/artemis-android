@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.TextFieldValue
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
@@ -45,6 +46,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IStandalonePost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.StandalonePost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.UserRole
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ConversationUser
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.OneToOneChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.pojo.AnswerPostPojo
@@ -218,6 +220,8 @@ abstract class BaseChatUITest : BaseComposeTest() {
         isAbleToPin: Boolean = false,
         isAtLeastTutorInCourse: Boolean = false,
         hasModerationRights: Boolean = false,
+        serverUrl: String = "",
+        conversationDataState: DataState<Conversation> = DataState.Success(conversation),
     ) {
         val threadUseCase = mockk<ConversationThreadUseCase>()
         val forwardMessageUseCaseMock = mockk<ForwardMessageUseCase>()
@@ -235,9 +239,10 @@ abstract class BaseChatUITest : BaseComposeTest() {
                 MetisThreadUi(
                     modifier = Modifier.fillMaxSize(),
                     courseId = course.id!!,
+                    conversationId = conversation.id,
                     clientId = clientId,
                     postDataState = DataState.Success(post),
-                    conversationDataState = DataState.Success(conversation),
+                    conversationDataState = conversationDataState,
                     postActionFlags = PostActionFlags(
                         isAbleToPin = isAbleToPin,
                         isAtLeastTutorInCourse = isAtLeastTutorInCourse,
@@ -245,7 +250,7 @@ abstract class BaseChatUITest : BaseComposeTest() {
                     ),
                     generateLinkPreviews = { _ -> linkPreviewStateFlow },
                     onRemoveLinkPreview = { _, _, _ -> CompletableDeferred<MetisModificationFailure>() },
-                    serverUrl = "",
+                    serverUrl = serverUrl,
                     forwardMessageUseCase = forwardMessageUseCaseMock,
                     isMarkedAsDeleteList = mutableStateListOf(),
                     emojiService = EmojiServiceStub,
@@ -273,6 +278,8 @@ abstract class BaseChatUITest : BaseComposeTest() {
         isAtLeastTutorInCourse: Boolean = false,
         hasModerationRights: Boolean = false,
         forwardedPosts: List<IStandalonePost?> = this.forwardedPosts,
+        serverUrl: String = "",
+        isMarkedAsDeleteList: SnapshotStateList<IBasePost> = mutableStateListOf(),
         onPinPost: (IStandalonePost) -> Deferred<MetisModificationFailure> = { CompletableDeferred() }
     ) {
         composeTestRule.setContent {
@@ -313,12 +320,13 @@ abstract class BaseChatUITest : BaseComposeTest() {
                             isAtLeastTutorInCourse = isAtLeastTutorInCourse,
                             hasModerationRights = hasModerationRights,
                         ),
-                        serverUrl = "",
+                        serverUrl = serverUrl,
                         forwardMessageUseCase = forwardMessageUseCaseMock,
                         courseId = course.id!!,
+                        conversationId = conversation.id,
                         state = rememberLazyListState(),
                         emojiService = EmojiServiceStub,
-                        isMarkedAsDeleteList = mutableStateListOf(),
+                        isMarkedAsDeleteList = isMarkedAsDeleteList,
                         bottomItem = null,
                         isReplyEnabled = true,
                         generateLinkPreviews = { _ -> linkPreviewStateFlow },

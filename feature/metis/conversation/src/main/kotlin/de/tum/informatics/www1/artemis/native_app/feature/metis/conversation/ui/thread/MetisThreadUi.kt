@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.SignalWifiOff
 import androidx.compose.material.icons.outlined.SpeakerNotesOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -115,6 +116,7 @@ internal fun MetisThreadUi(
         MetisThreadUi(
             modifier = modifier,
             courseId = viewModel.courseId,
+            conversationId = viewModel.conversationId,
             initialReplyTextProvider = viewModel,
             conversationDataState = conversationDataState,
             postDataState = postDataState,
@@ -180,6 +182,7 @@ internal fun MetisThreadUi(
 internal fun MetisThreadUi(
     modifier: Modifier,
     courseId: Long,
+    conversationId: Long,
     clientId: Long,
     postDataState: DataState<IStandalonePost>,
     conversationDataState: DataState<Conversation>,
@@ -247,6 +250,10 @@ internal fun MetisThreadUi(
                                 postActionFlags = postActionFlags,
                                 forwardMessageUseCase = forwardMessageUseCase,
                                 clientId = clientId,
+                                serverUrl = serverUrl,
+                                courseId = courseId,
+                                conversationId = conversationId,
+                                conversationName = conversationName,
                                 answerChatListItemState = answerChatListItemState,
                                 isMarkedAsDeleteList = isMarkedAsDeleteList,
                                 onRequestReactWithEmoji = actionsDelegate.react,
@@ -295,6 +302,10 @@ private fun PostAndRepliesList(
     forwardMessageUseCase: ForwardMessageUseCase,
     isMarkedAsDeleteList: SnapshotStateList<IBasePost>,
     clientId: Long,
+    serverUrl: String,
+    courseId: Long,
+    conversationId: Long,
+    conversationName: String,
     answerChatListItemState: (IAnswerPost) -> StateFlow<ChatListItem.PostItem.ThreadItem.Answer?>,
     onRequestEdit: (IBasePost) -> Unit,
     onRequestDelete: (IBasePost) -> Unit,
@@ -310,10 +321,19 @@ private fun PostAndRepliesList(
     val rememberPostActions: @Composable (ChatListItem.PostItem, () -> Unit) -> PostActions =
         { chatListItem: ChatListItem.PostItem, showForwardBottomSheet: () -> Unit ->
             val affectedPost = chatListItem.post
+            val isMarkedForDeletion by remember(affectedPost) {
+                derivedStateOf { isMarkedAsDeleteList.contains(affectedPost) }
+            }
             rememberPostActions(
                 chatListItem,
                 postActionFlags,
                 clientId,
+                serverUrl = serverUrl,
+                courseId = courseId,
+                conversationId = conversationId,
+                conversationName = conversationName,
+                isMarkedForDeletion = isMarkedForDeletion,
+                parentServerPostId = post.serverPostId,
                 onRequestEdit = { onRequestEdit(affectedPost) },
                 onRequestDelete = { onRequestDelete(affectedPost) },
                 onRequestUndoDelete = { onRequestUndoDelete(affectedPost) },

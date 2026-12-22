@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -109,6 +110,7 @@ internal fun MetisChatList(
             postActionFlags = postActionFlags,
             serverUrl = serverUrl,
             courseId = viewModel.courseId,
+            conversationId = viewModel.conversationId,
             state = state,
             isMarkedAsDeleteList = viewModel.isMarkedAsDeleteList,
             bottomItem = bottomItem,
@@ -147,6 +149,7 @@ fun MetisChatList(
     forwardMessageUseCase: ForwardMessageUseCase,
     serverUrl: String,
     courseId: Long,
+    conversationId: Long,
     state: LazyListState,
     emojiService: EmojiService = koinInject(),
     isMarkedAsDeleteList: SnapshotStateList<IBasePost>,
@@ -215,6 +218,10 @@ fun MetisChatList(
                             state = state,
                             posts = posts,
                             clientId = clientId,
+                            serverUrl = serverUrl,
+                            courseId = courseId,
+                            conversationId = conversationId,
+                            conversationName = conversationName,
                             isMarkedAsDeleteList = isMarkedAsDeleteList,
                             onClickViewPost = onClickViewPost,
                             postActionFlags = postActionFlags,
@@ -257,6 +264,10 @@ private fun ChatList(
     forwardMessageUseCase: ForwardMessageUseCase,
     isMarkedAsDeleteList: SnapshotStateList<IBasePost>,
     clientId: Long,
+    serverUrl: String,
+    courseId: Long,
+    conversationId: Long,
+    conversationName: String,
     displayUnreadIndicator: Boolean = false,        // See https://github.com/ls1intum/artemis-android/pull/375#issuecomment-2656030353 and https://github.com/ls1intum/artemis-android/issues/394#issuecomment-2911878771
     onClickViewPost: (StandalonePostId) -> Unit,
     onRequestEdit: (IStandalonePost) -> Unit,
@@ -303,11 +314,20 @@ private fun ChatList(
                         generateLinkPreviews(post.content.orEmpty())
                     }.collectAsState()
                     var displayForwardPostBottomSheet by remember(post) { mutableStateOf(false) }
+                    val isMarkedForDeletion by remember(post) {
+                        derivedStateOf { isMarkedAsDeleteList.contains(post) }
+                    }
 
                     val postActions = rememberPostActions(
                         chatListItem = chatListItem,
                         postActionFlags = postActionFlags,
                         clientId = clientId,
+                        serverUrl = serverUrl,
+                        courseId = courseId,
+                        conversationId = conversationId,
+                        conversationName = conversationName,
+                        isMarkedForDeletion = isMarkedForDeletion,
+                        parentServerPostId = null,
                         onRequestEdit = { onRequestEdit(post) },
                         onRequestDelete = {
                             onRequestDelete(post)

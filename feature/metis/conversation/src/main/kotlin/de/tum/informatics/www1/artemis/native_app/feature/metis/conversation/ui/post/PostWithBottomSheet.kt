@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import de.tum.informatics.www1.artemis.native_app.core.ui.ShareText
 import de.tum.informatics.www1.artemis.native_app.core.ui.Spacings
 import de.tum.informatics.www1.artemis.native_app.core.ui.material.colors.PostColors
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.R
@@ -138,6 +139,7 @@ internal fun PostWithBottomSheet(
             postActions = postActions,
             post = post,
             clientId = clientId,
+            onShare = { text -> ShareText.share(context, text, postActions.shareSubject) },
             onDismissRequest = {
                 displayBottomSheet = false
             }
