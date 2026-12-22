@@ -10,6 +10,7 @@ import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.storePushNotificationRegistrationSucceeded
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.network.NotificationSettingsService
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
@@ -47,9 +48,10 @@ internal class UploadPushNotificationDeviceConfigurationWorker(
             }
         }
 
+        val serverUrl = serverConfigurationService.serverUrl.first()
         val secretKeyResponse = notificationSettingsService
             .uploadPushNotificationDeviceConfigurationsToServer(
-                serverUrl = serverConfigurationService.serverUrl.first(),
+                serverUrl = serverUrl,
                 authToken = authToken,
                 firebaseToken = token,
                 appVersion = appVersionProvider.appVersion.normalized
@@ -60,6 +62,7 @@ internal class UploadPushNotificationDeviceConfigurationWorker(
             is NetworkResponse.Failure -> Result.retry()
             is NetworkResponse.Response -> {
                 notificationConfigurationService.storeAESKey(secretKeyResponse.data)
+                notificationConfigurationService.storePushNotificationRegistrationSucceeded(serverUrl, authToken)
                 Result.success()
             }
         }

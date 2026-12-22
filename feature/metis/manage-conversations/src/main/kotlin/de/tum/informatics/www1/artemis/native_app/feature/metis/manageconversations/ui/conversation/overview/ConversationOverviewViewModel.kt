@@ -28,7 +28,6 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversati
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.overview.model.ConversationsOverviewSection
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.overview.util.ConversationCollectionInitUtil
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.overview.util.ConversationOverviewUtils
-import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisCrudAction
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisPostDTO
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.ConversationWebsocketDto
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
@@ -372,61 +371,39 @@ class ConversationOverviewViewModel(
                 postUpdates.map(::ServerSentPostUpdate)
             )
                 .collect { update ->
-                    when (update) {
-                        is MarkMessagesRead -> {
-                            val affectedConversation =
-                                currentConversations[update.conversationId] ?: return@collect
-                            currentConversations[update.conversationId] =
-                                affectedConversation.withUnreadMessagesCount(0L)
+                    val effect = ConversationOverviewUpdateReducer.effectOf(
+                        update = update,
+                        cachedConversations = currentConversations,
+                        isConversationVisible = { conversationId ->
+                            visibleMetisContexts.value.any { it.isInConversation(conversationId) }
+                        }
+                    )
+
+                    when (effect) {
+                        is ConversationOverviewEffect.Put -> {
+                            currentConversations[effect.conversation.id] = effect.conversation
                         }
 
-                        is ServerSentConversationUpdate -> {
-                            val serverConversationUpdate = update.update
-
-                            when (serverConversationUpdate.action) {
-                                MetisCrudAction.CREATE, MetisCrudAction.UPDATE -> {
-                                    currentConversations[serverConversationUpdate.conversation.id] =
-                                        serverConversationUpdate.conversation
-                                }
-
-                                MetisCrudAction.DELETE -> {
-                                    currentConversations.remove(serverConversationUpdate.conversation.id)
-                                }
-                            }
+                        is ConversationOverviewEffect.Remove -> {
+                            currentConversations.remove(effect.conversationId)
                         }
 
-                        is ServerSentPostUpdate -> {
-                            val postUpdate = update.update
-                            if (postUpdate.action != MetisCrudAction.CREATE) return@collect
-
-                            Log.d(TAG, "Received post creation update: $postUpdate")
-
-                            val conversationId = postUpdate.post.conversation?.id ?: return@collect
-                            val isConversationVisible =
-                                visibleMetisContexts.value.any { it.isInConversation(conversationId) }
+                        is ConversationOverviewEffect.MarkRead -> {
                             // The user is currently looking at the conversation in the UI
-                            if (isConversationVisible) {
-                                Log.d(
-                                    TAG,
-                                    "Conversation is visible, not increasing unread messages count"
-                                )
-                                conversationService.markConversationAsRead(
-                                    courseId,
-                                    conversationId,
-                                    accountService.authToken.first(),
-                                    serverConfigurationService.serverUrl.first()
-                                )
-                                return@collect
-                            }
-
-                            val existingConversation =
-                                currentConversations[conversationId] ?: return@collect
-
-                            currentConversations[conversationId] =
-                                existingConversation.withUnreadMessagesCount(
-                                    (existingConversation.unreadMessagesCount ?: 0) + 1
-                                )
+                            Log.d(
+                                TAG,
+                                "Conversation is visible, not increasing unread messages count"
+                            )
+                            conversationService.markConversationAsRead(
+                                courseId,
+                                effect.conversationId,
+                                accountService.authToken.first(),
+                                serverConfigurationService.serverUrl.first()
+                            )
+                            return@collect
                         }
+
+                        ConversationOverviewEffect.Ignore -> return@collect
                     }
 
                     emit(currentConversations.values.toList())
