@@ -63,14 +63,17 @@ internal class NotificationImageFiles(private val root: File) {
             .orEmpty()
             .mapNotNull { message -> message.dataUri?.lastPathSegment }
 
-    private fun folderOf(accountScope: String): File = File(root, sha256(accountScope))
-
-    private fun sha256(text: String): String = MessageDigest.getInstance("SHA-256")
-        .digest(text.toByteArray())
-        .joinToString("") { byte -> "%02x".format(byte) }
+    private fun folderOf(accountScope: String): File = File(root, folderName(accountScope))
 
     companion object {
         const val FOLDER = "notification_images"
+
+        /**
+         * The name of the folder of an account, which does not reveal the account.
+         */
+        fun folderName(accountScope: String): String = MessageDigest.getInstance("SHA-256")
+            .digest(accountScope.toByteArray())
+            .joinToString("") { byte -> "%02x".format(byte) }
 
         private const val JPEG_QUALITY = 85
 
