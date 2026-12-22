@@ -44,7 +44,7 @@ fun ProvideReviewImages(session: ArtemisContext.LoggedIn, onDenied: () -> Unit, 
                     Column(Modifier.padding(12.dp)) {
                         Text(stringResource(R.string.review_link_browser_signin), style = MaterialTheme.typography.bodyMedium)
                         Row {
-                            TextButton(onClick = { openReviewBrowser(context, link); pendingBrowserLink = null }) { Text(stringResource(R.string.review_link_open_browser)) }
+                            TextButton(onClick = { if (!openReviewBrowser(context, link)) unsupportedLink = true; pendingBrowserLink = null }) { Text(stringResource(R.string.review_link_open_browser)) }
                             TextButton(onClick = { pendingBrowserLink = null }) { Text(stringResource(R.string.review_link_cancel)) }
                         }
                     }

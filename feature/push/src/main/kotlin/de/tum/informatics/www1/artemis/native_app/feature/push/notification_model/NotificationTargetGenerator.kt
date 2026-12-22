@@ -80,8 +80,8 @@ object NotificationTargetGenerator {
     }
 
     /**
-     * Plagiarism and programming exercise notifications open their exercise. The app cannot open an exam, so for an
-     * exam exercise (or a notification without exercise) the course is opened instead.
+     * Notifications about exercises that can belong to an exam open their exercise. The app cannot open an exam, so for
+     * an exam exercise (or a notification without exercise) the course is opened instead.
      */
     fun generateExerciseOrCourseTarget(courseNotificationDTO: CourseNotificationDTO): NotificationTarget {
         val params = courseNotificationDTO.parameters
@@ -110,10 +110,7 @@ object NotificationTargetGenerator {
 
             GeneralNotificationType.QUIZ_EXERCISE_STARTED_NOTIFICATION,
             GeneralNotificationType.NEW_EXERCISE_NOTIFICATION,
-            GeneralNotificationType.NEW_MANUAL_FEEDBACK_REQUEST_NOTIFICATION,
-            GeneralNotificationType.EXERCISE_UPDATED_NOTIFICATION,
-            GeneralNotificationType.EXERCISE_OPEN_FOR_PRACTICE_NOTIFICATION,
-            GeneralNotificationType.EXERCISE_ASSESSED_NOTIFICATION -> generateExerciseTarget(
+            GeneralNotificationType.EXERCISE_OPEN_FOR_PRACTICE_NOTIFICATION -> generateExerciseTarget(
                 courseNotificationDTO
             )
 
@@ -129,6 +126,9 @@ object NotificationTargetGenerator {
                 courseId = courseNotificationDTO.courseId
             )
 
+            GeneralNotificationType.EXERCISE_ASSESSED_NOTIFICATION,
+            GeneralNotificationType.EXERCISE_UPDATED_NOTIFICATION,
+            GeneralNotificationType.NEW_MANUAL_FEEDBACK_REQUEST_NOTIFICATION,
             GeneralNotificationType.PLAGIARISM_CASE_VERDICT_NOTIFICATION,
             GeneralNotificationType.NEW_PLAGIARISM_CASE_NOTIFICATION,
             GeneralNotificationType.NEW_CPC_PLAGIARISM_CASE_NOTIFICATION,

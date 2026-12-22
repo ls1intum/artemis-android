@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
@@ -59,7 +60,9 @@ abstract class MetisViewModel(
     // Deliberately derived from the account alone: the roles are answered per course id, which this
     // view model already has. Joining the loaded course would let an unrelated failure of any of the
     // requests behind it revoke the moderation actions with no error shown.
+    // A reload's loading state says nothing new about the roles, so the last known value is kept until it settles.
     val isAtLeastTutorInCourse: StateFlow<Boolean> = accountDataStateFlow
+        .filterNot { it is DataState.Loading }
         .map { accountDataState ->
             accountDataState.bind { account -> account.isAtLeastTutorInCourse(courseId) }
                 .orElse(false)
@@ -88,7 +91,9 @@ abstract class MetisViewModel(
     }
         .stateIn(viewModelScope + coroutineContext, SharingStarted.Lazily, DataState.Loading())
 
+    // Keeps the last known id while a reload is loading, so the author's post actions do not flicker.
     val clientIdOrDefault: StateFlow<Long> = clientId
+        .filterNot { it is DataState.Loading }
         .map { it.orElse(0L) }
         .stateIn(viewModelScope + coroutineContext, SharingStarted.Lazily, 0L)
 }

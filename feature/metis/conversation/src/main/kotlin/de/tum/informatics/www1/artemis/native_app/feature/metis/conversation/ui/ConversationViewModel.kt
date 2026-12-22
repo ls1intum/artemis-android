@@ -77,6 +77,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.n
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.getConversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.subscribeToConversationUpdates
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.MetisViewModel
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.connection.notConnectedBannerVisible
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -93,6 +94,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
@@ -232,10 +234,13 @@ internal open class ConversationViewModel(
         metisStorageService = metisStorageService
     )
 
-    private val hasModerationRights: StateFlow<Boolean> = conversation.map {
-        it.bind { conversation -> canDeleteOtherUsersPosts(conversation) }
-            .orElse(false)
-    }
+    // The permissions below keep their last known value while a reload is loading, so the post actions do not flicker.
+    private val hasModerationRights: StateFlow<Boolean> = conversation
+        .filterNot { it is DataState.Loading }
+        .map {
+            it.bind { conversation -> canDeleteOtherUsersPosts(conversation) }
+                .orElse(false)
+        }
         .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, false)
 
     val conversationDataStatus: StateFlow<DataStatus> = combine(
@@ -252,19 +257,39 @@ internal open class ConversationViewModel(
     }
         .stateIn(viewModelScope, SharingStarted.Eagerly, DataStatus.Outdated)
 
+    val isNotConnectedBannerVisible: StateFlow<Boolean> = websocketProvider
+        .isConnected
+        .notConnectedBannerVisible()
+        .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, false)
+
 
     val latestUpdatedConversation: StateFlow<DataState<Conversation>> = flatMapLatest(
         conversation.holdLatestLoaded(),
         clientId.filterSuccess()
     ) { conversationDataState, clientId ->
         websocketProvider.subscribeToConversationUpdates(clientId, metisContext.courseId)
+            .filter { it.conversation.id == metisContext.conversationId }
             .filter { it.action == MetisCrudAction.UPDATE }
             .map<ConversationWebsocketDto, DataState<Conversation>> { DataState.Success(it.conversation) }
             .onStart { emit(conversationDataState) }
     }
         .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly)
 
+    /**
+     * Emits when the server removes the user from this conversation (it sends DELETE on the membership topic).
+     * Deliberately cold and without replay: this view model outlives the screen, so a stored removal would close
+     * the conversation again after the user has been added back.
+     */
+    val conversationRemoved: Flow<Unit> = clientId.filterSuccess()
+        .flatMapLatest { clientId ->
+            websocketProvider.subscribeToConversationUpdates(clientId, metisContext.courseId)
+        }
+        .filter { it.conversation.id == metisContext.conversationId }
+        .filter { it.action == MetisCrudAction.DELETE }
+        .map { }
+
     private val isAbleToPin: StateFlow<Boolean> = conversation
+        .filterNot { it is DataState.Loading }
         .map { conversation ->
             conversation.bind {
                 when (it) {

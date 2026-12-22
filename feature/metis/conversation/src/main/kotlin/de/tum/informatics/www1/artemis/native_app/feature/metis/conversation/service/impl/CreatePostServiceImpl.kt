@@ -15,6 +15,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.wor
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work.CreateClientSidePostWorker
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work.SendConversationPostWorker
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 
@@ -59,7 +60,7 @@ internal class CreatePostServiceImpl(private val context: Context) : CreatePostS
         )
     }
 
-    override fun retryCreatePost(
+    override suspend fun retryCreatePost(
         courseId: Long,
         conversationId: Long,
         clientSidePostId: String,
@@ -67,6 +68,8 @@ internal class CreatePostServiceImpl(private val context: Context) : CreatePostS
         forwardedSourcePostList: List<ForwardedSourcePostContent>,
         configure: CreatePostConfigurationBlock
     ) {
+        if (!canStartNewSend(clientSidePostId)) return
+
         scheduleCreatePostWork(
             courseId = courseId,
             conversationId = conversationId,
@@ -79,7 +82,7 @@ internal class CreatePostServiceImpl(private val context: Context) : CreatePostS
         )
     }
 
-    override fun retryCreateAnswerPost(
+    override suspend fun retryCreateAnswerPost(
         courseId: Long,
         conversationId: Long,
         parentPostId: Long,
@@ -88,11 +91,13 @@ internal class CreatePostServiceImpl(private val context: Context) : CreatePostS
         forwardedSourcePostList: List<ForwardedSourcePostContent>,
         configure: CreatePostConfigurationBlock
     ) {
+        if (!canStartNewSend(clientSidePostId)) return
+
         scheduleCreatePostWork(
             courseId = courseId,
             conversationId = conversationId,
             content = content,
-            postType = BaseCreatePostWorker.PostType.POST,
+            postType = BaseCreatePostWorker.PostType.ANSWER_POST,
             parentPostId = parentPostId,
             clientSidePostId = clientSidePostId,
             forwardedSourcePostList = forwardedSourcePostList,
@@ -163,12 +168,28 @@ internal class CreatePostServiceImpl(private val context: Context) : CreatePostS
                 .getInstance(context)
                 .beginUniqueWork(
                     getWorkName(clientSidePostId),
-                    ExistingWorkPolicy.REPLACE,
+                    // Never replace a pending or running send: the server may already have received it.
+                    ExistingWorkPolicy.KEEP,
                     sendPostRequest
                 )
                 .let { configure(it, postId) }
                 .enqueue()
         }
+    }
+
+    /**
+     * A manual retry may only send again if the recorded send worker itself failed. If it is still pending or running,
+     * or if it succeeded and only a configured follow-up work failed, sending again would create a duplicate post.
+     * Without a record (WorkManager prunes finished work of every state), it is unknown whether the send succeeded, so
+     * no new send is started. [observeCreatePostWorkStatus] reports such a post as finished, so no retry is offered.
+     */
+    private suspend fun canStartNewSend(clientSidePostId: String): Boolean {
+        val sendWorkInfos = WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWorkFlow(getWorkName(clientSidePostId))
+            .first()
+            .filter { SendConversationPostWorker::class.java.name in it.tags }
+
+        return sendWorkInfos.isNotEmpty() && sendWorkInfos.all { it.state == WorkInfo.State.FAILED }
     }
 
     private fun getWorkName(clientSidePostId: String) = "UploadPost-$clientSidePostId"

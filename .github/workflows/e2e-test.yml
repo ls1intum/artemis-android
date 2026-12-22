@@ -24,7 +24,8 @@ concurrency:
   # any case. A run that overlapped another has already failed here with "container artemis-app is
   # unhealthy" after waiting out the ten minute health check.
   #
-  # Queued rather than cancelled: every one of these runs is a result somebody is waiting on.
+  # Queued rather than cancelled: a run is a result somebody is waiting on. The exceptions, runs of merged pull
+  # requests and queued runs of older develop commits, are cancelled by cancel-outdated-runs.yml.
   group: e2e-tests
   cancel-in-progress: false
   queue: max
@@ -44,6 +45,7 @@ jobs:
       # exists: will not restore from cache"), and ~/.gradle of the runner does, so the cache was saved and never
       # restored. The workspace is empty at the start of every run.
       GRADLE_USER_HOME: ${{ github.workspace }}/.gradle-home
+      GRADLE_JVM_ARGS: -Xmx3g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8
 
     steps:
       - uses: actions/checkout@v7
@@ -119,9 +121,26 @@ jobs:
             exit 1
           fi
 
+      - name: Compile the tests
+        # Compiled in a separate step, so that the Gradle and Kotlin daemons can be stopped before the tests start. The
+        # runner has 15 GB. After compiling, the daemons hold about 7 GB, which together with the test processes,
+        # Artemis and PostgreSQL ran it out of memory. The kernel then killed the Gradle daemon, which also stopped the
+        # runner service and took the runner offline.
+        run: |
+          ./gradlew compileProductionTumReleaseUnitTestSources compileProductionReleaseUnitTestSources --max-workers=4 \
+            "-Dorg.gradle.jvmargs=$GRADLE_JVM_ARGS" -Pkotlin.daemon.jvmargs=-Xmx3g \
+            -Dskip.unit-tests=true -Dskip.e2e=false -Dskip.debugVariants=true \
+            -Dskip.flavor.unrestricted=true -Dskip.flavor.beta=true
+          ./gradlew --stop
+          pkill -f KotlinCompileDaemon || true
+
       - name: Run tests
         id: run-tests
-        run: ./gradlew test --max-workers=4 -Dskip.unit-tests=true -Dskip.e2e=false -Dskip.debugVariants=true -Dskip.flavor.unrestricted=true -Dskip.flavor.beta=true
+        run: >-
+          ./gradlew test --max-workers=4
+          "-Dorg.gradle.jvmargs=$GRADLE_JVM_ARGS" -Pkotlin.daemon.jvmargs=-Xmx3g
+          -Dskip.unit-tests=true -Dskip.e2e=false -Dskip.debugVariants=true
+          -Dskip.flavor.unrestricted=true -Dskip.flavor.beta=true
         continue-on-error: true
         env:
           # The tests wait this long for the server. The default of 10s is measured against a

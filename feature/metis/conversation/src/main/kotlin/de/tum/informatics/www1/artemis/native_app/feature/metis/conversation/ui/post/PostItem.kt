@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -73,6 +74,9 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IReaction
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IStandalonePost
 import org.koin.compose.koinInject
+
+internal const val TEST_TAG_ADD_REACTION_BUTTON = "TEST_TAG_ADD_REACTION_BUTTON"
+internal const val TEST_TAG_POST_EMOJI_PICKER_BOTTOM_SHEET = "TEST_TAG_POST_EMOJI_PICKER_BOTTOM_SHEET"
 
 /**
  * Displays a post item or a placeholder for it.
@@ -271,10 +275,12 @@ private fun StandalonePostFooter(
             )
         }
     }
+    val focusManager = LocalFocusManager.current
     var showEmojiDialog by remember { mutableStateOf(false) }
 
     if (showEmojiDialog) {
         EmojiPickerModalBottomSheet(
+            modifier = Modifier.testTag(TEST_TAG_POST_EMOJI_PICKER_BOTTOM_SHEET),
             onDismiss = { showEmojiDialog = false },
             onEmojiClicked = {
                 postActions.onClickReaction?.invoke(it.emojiId, true)
@@ -314,7 +320,10 @@ private fun StandalonePostFooter(
                             minWidth = Spacings.Post.emojiHeight
                         )
                         .padding(with(LocalDensity.current) { 5.sp.toDp() })
+                        .testTag(TEST_TAG_ADD_REACTION_BUTTON)
                         .clickable(onClick = {
+                            // Release the composer first to request the keyboard to close before the emoji picker opens.
+                            focusManager.clearFocus()
                             showEmojiDialog = true
                         })
                 ) {

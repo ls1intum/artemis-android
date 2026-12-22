@@ -5,6 +5,10 @@ object ExerciseDeeplinks {
     object ToExerciseOverview : ArtemisDeeplink() {
         override val path = "courses/{courseId}/exercises"
         override val type = Type.IN_APP_AND_WEB
+
+        fun inAppLink(courseId: Long): String {
+            return "$IN_APP_HOST/courses/$courseId/exercises"
+        }
     }
 
     object ToExercise : ArtemisDeeplink() {

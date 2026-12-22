@@ -71,14 +71,15 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.sha
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.chatlist.MetisChatList
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.autocomplete.LocalReplyAutoCompleteHintProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.ConversationDataStatusButton
-import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.isReplyEnabled
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.isNewPostEnabled
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisFilter
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.StandalonePostId
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.OneToOneChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.common.ConversationIcon
-import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.humanReadableName
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.connection.NotConnectedBanner
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.localizedHumanReadableName
 import io.github.fornewid.placeholder.material3.placeholder
 
 private const val FILTER_EXERCISE = "exercise"
@@ -121,6 +122,7 @@ internal fun ConversationChatListScreen(
     val clientId by viewModel.clientId.collectAsState()
     val conversationDataState by viewModel.latestUpdatedConversation.collectAsState()
     val conversationDataStatus by viewModel.conversationDataStatus.collectAsState()
+    val isNotConnectedBannerVisible by viewModel.isNotConnectedBannerVisible.collectAsState()
 
     val chatListState: LazyListState = rememberLazyListState()
 
@@ -148,22 +150,35 @@ internal fun ConversationChatListScreen(
         onRequestSoftReload = viewModel::onRequestReload,
         onSidebarToggle  = onSidebarToggle
     ) { padding ->
-        val isReplyEnabled = isReplyEnabled(conversationDataState = conversationDataState)
+        val isNewPostEnabled = isNewPostEnabled(conversationDataState = conversationDataState)
 
         if (conversationDataState.isSuccess) {
             CompositionLocalProvider(LocalReplyAutoCompleteHintProvider provides viewModel.autoCompletionUseCase) {
-                MetisChatList(
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .imePadding()
                         .padding(top = padding.calculateTopPadding())
-                        .consumeWindowInsets(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
-                    viewModel = viewModel,
-                    onClickViewPost = onClickViewPost,
-                    isReplyEnabled = isReplyEnabled,
-                    state = chatListState,
-                    posts = posts
-                )
+                        .consumeWindowInsets(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                ) {
+                    NotConnectedBanner(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        visible = isNotConnectedBannerVisible
+                    )
+
+                    MetisChatList(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        viewModel = viewModel,
+                        onClickViewPost = onClickViewPost,
+                        isReplyEnabled = isNewPostEnabled,
+                        state = chatListState,
+                        posts = posts
+                    )
+                }
             }
         } else if (conversationDataState is DataState.Failure) {
             BasicDataStateUi(
@@ -343,7 +358,7 @@ private fun ConversationTitle(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = conversation.humanReadableName,
+                    text = conversation.localizedHumanReadableName(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleMedium
