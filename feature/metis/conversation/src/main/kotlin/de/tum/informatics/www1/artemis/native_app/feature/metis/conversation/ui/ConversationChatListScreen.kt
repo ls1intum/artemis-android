@@ -71,7 +71,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.sha
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.chatlist.MetisChatList
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.autocomplete.LocalReplyAutoCompleteHintProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.ConversationDataStatusButton
-import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.isReplyEnabled
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.isNewPostEnabled
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisFilter
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.StandalonePostId
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
@@ -79,7 +79,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.OneToOneChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.common.ConversationIcon
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.connection.NotConnectedBanner
-import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.humanReadableName
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.localizedHumanReadableName
 import io.github.fornewid.placeholder.material3.placeholder
 
 private const val FILTER_EXERCISE = "exercise"
@@ -150,7 +150,7 @@ internal fun ConversationChatListScreen(
         onRequestSoftReload = viewModel::onRequestReload,
         onSidebarToggle  = onSidebarToggle
     ) { padding ->
-        val isReplyEnabled = isReplyEnabled(conversationDataState = conversationDataState)
+        val isNewPostEnabled = isNewPostEnabled(conversationDataState = conversationDataState)
 
         if (conversationDataState.isSuccess) {
             CompositionLocalProvider(LocalReplyAutoCompleteHintProvider provides viewModel.autoCompletionUseCase) {
@@ -174,7 +174,7 @@ internal fun ConversationChatListScreen(
                             .weight(1f),
                         viewModel = viewModel,
                         onClickViewPost = onClickViewPost,
-                        isReplyEnabled = isReplyEnabled,
+                        isReplyEnabled = isNewPostEnabled,
                         state = chatListState,
                         posts = posts
                     )
@@ -358,7 +358,7 @@ private fun ConversationTitle(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = conversation.humanReadableName,
+                    text = conversation.localizedHumanReadableName(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleMedium
