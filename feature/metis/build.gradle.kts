@@ -34,6 +34,8 @@ dependencies {
     implementation(libs.androidx.dataStore.core)
     implementation(libs.androidx.dataStore.preferences)
     testImplementation(project(":feature:faq"))
+    testImplementation(libs.mockk.android)
+    testImplementation(libs.mockk.agent)
 
     kover(project(":feature:metis:shared"))
     kover(project(":feature:metis:conversation"))

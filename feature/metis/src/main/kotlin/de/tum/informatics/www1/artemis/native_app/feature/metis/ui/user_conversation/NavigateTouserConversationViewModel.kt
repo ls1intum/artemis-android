@@ -78,7 +78,11 @@ internal class NavigateToUserConversationViewModel(
                     } else {
                         val existingId = existingConversations
                             .filterIsInstance<OneToOneChat>()
-                            .firstOrNull { conv -> userIdentifier.matches(conv.partner) }
+                            .firstOrNull { conv ->
+                                // Chats without a known partner cannot belong to this user
+                                val partner = conv.partner
+                                partner != null && userIdentifier.matches(partner)
+                            }
                             ?.id
 
                         if (existingId != null) {
