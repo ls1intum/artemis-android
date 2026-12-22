@@ -63,6 +63,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.OneToOneChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.common.ConversationIcon
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.humanReadableName
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.localizedHumanReadableName
 
 internal const val TEST_TAG_CONVERSATION_LIST = "conversation list"
 internal const val TEST_TAG_HEADER_EXPAND_ICON = "expand icon"
@@ -422,7 +423,7 @@ private fun getConversationTitle(
         }
 
         is GroupChat, is OneToOneChat -> {
-            val humanReadableTitle = conversation.humanReadableName
+            val humanReadableTitle = conversation.localizedHumanReadableName()
             if (showPrefix) {
                 humanReadableTitle
             } else {

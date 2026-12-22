@@ -32,6 +32,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.chatlist.PostsDataState
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.ForwardMessageUseCase
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.PostActionFlags
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.InitialReplyTextProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.MetisReplyHandlerInputActions
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.ReplyMode
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.ReplyTextField
@@ -49,6 +50,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IStandalonePost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.StandalonePost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.UserRole
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ConversationUser
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.OneToOneChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.pojo.AnswerPostPojo
@@ -222,6 +224,7 @@ abstract class BaseChatUITest : BaseComposeTest() {
         isAbleToPin: Boolean = false,
         isAtLeastTutorInCourse: Boolean = false,
         hasModerationRights: Boolean = false,
+        conversation: Conversation = this.conversation,
         imageProvider: ArtemisImageProvider? = null,
     ) {
         val threadUseCase = mockk<ConversationThreadUseCase>()
@@ -292,6 +295,9 @@ abstract class BaseChatUITest : BaseComposeTest() {
         isAtLeastTutorInCourse: Boolean = false,
         hasModerationRights: Boolean = false,
         forwardedPosts: List<IStandalonePost?> = this.forwardedPosts,
+        isReplyEnabled: Boolean = true,
+        postsDataState: PostsDataState? = null,
+        initialReplyTextProvider: InitialReplyTextProvider = TestInitialReplyTextProvider(),
         imageProvider: ArtemisImageProvider? = null,
         onClickViewPost: (StandalonePostId) -> Unit = {},
         onPinPost: (IStandalonePost) -> Deferred<MetisModificationFailure> = { CompletableDeferred() }
@@ -327,8 +333,8 @@ abstract class BaseChatUITest : BaseComposeTest() {
                     ProvideImagesIfGiven(imageProvider) {
                         MetisChatList(
                             modifier = Modifier.fillMaxSize(),
-                            initialReplyTextProvider = remember { TestInitialReplyTextProvider() },
-                            posts = PostsDataState.Loaded.WithList(list, PostsDataState.NotLoading),
+                            initialReplyTextProvider = initialReplyTextProvider,
+                            posts = postsDataState ?: PostsDataState.Loaded.WithList(list, PostsDataState.NotLoading),
                             clientId = currentUser.id,
                             postActionFlags = PostActionFlags(
                                 isAbleToPin = isAbleToPin,
@@ -342,7 +348,7 @@ abstract class BaseChatUITest : BaseComposeTest() {
                             emojiService = EmojiServiceStub,
                             isMarkedAsDeleteList = mutableStateListOf(),
                             bottomItem = null,
-                            isReplyEnabled = true,
+                            isReplyEnabled = isReplyEnabled,
                             generateLinkPreviews = { _ -> linkPreviewStateFlow },
                             onRemoveLinkPreview = { _, _, _ -> CompletableDeferred<MetisModificationFailure>() },
                             actions = MetisReplyHandlerInputActions.empty<IStandalonePost>().copy(
