@@ -189,7 +189,11 @@ fun MetisChatList(
                                 .padding(horizontal = Spacings.ScreenHorizontalSpacing)
                                 .align(Alignment.Center),
                             hint = stringResource(id = R.string.metis_post_list_empty),
-                            secondaryHint = stringResource(id = R.string.metis_post_list_empty_secondary),
+                            secondaryHint = if (isReplyEnabled) {
+                                stringResource(id = R.string.metis_post_list_empty_secondary)
+                            } else {
+                                null
+                            },
                             imageVector = Icons.AutoMirrored.Filled.Chat,
                         )
                     }

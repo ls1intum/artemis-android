@@ -5,21 +5,27 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
+import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CourseDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.ExerciseDeeplinks
+import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.LectureDeeplinks
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.GeneralNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationTargetGenerator
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.getNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.CommunicationPostTarget
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.CourseTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.ExerciseTarget
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.LectureTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.MetisTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
 
 internal object NotificationTargetManager {
 
+    private const val MAIN_ACTIVITY_CLASS_NAME = "de.tum.informatics.www1.artemis.native_app.android.ui.MainActivity"
+
     private val MainActivity
-        get() = Class.forName("de.tum.informatics.www1.artemis.native_app.android.ui.MainActivity")
+        get() = Class.forName(MAIN_ACTIVITY_CLASS_NAME)
 
     fun buildOnClickIntent(
         context: Context,
@@ -44,6 +50,13 @@ internal object NotificationTargetManager {
                             )
                         }
                     }
+
+                    is LectureTarget -> LectureDeeplinks.ToLecture.inAppLink(
+                        notificationTarget.courseId,
+                        notificationTarget.lectureId
+                    )
+
+                    is CourseTarget -> CourseDeeplinks.ToCourse.inAppLink(notificationTarget.courseId)
 
                     else -> null
                 }
@@ -120,7 +133,10 @@ internal object NotificationTargetManager {
             Intent(
                 Intent.ACTION_VIEW,
                 Uri.parse(deeplink)
-            ).apply(configureIntent),
+            )
+                // Explicit, so that no other app can receive the tap on the notification.
+                .setClassName(context, MAIN_ACTIVITY_CLASS_NAME)
+                .apply(configureIntent),
             PendingIntent.FLAG_IMMUTABLE
         )
 

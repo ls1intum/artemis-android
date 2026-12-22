@@ -42,6 +42,7 @@ data class CourseNotificationParameters(
     val attachmentName: String? = null,
     val exerciseOrLectureName: String? = null,
     val lectureId: Long? = null,
+    val examId: Long? = null,
     val verdict: String? = null,
     val postTitle: String? = null,
     val postCreationDate: String? = null,

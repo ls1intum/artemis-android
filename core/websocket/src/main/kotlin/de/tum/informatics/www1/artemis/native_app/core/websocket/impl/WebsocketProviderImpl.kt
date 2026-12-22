@@ -11,6 +11,7 @@ import de.tum.informatics.www1.artemis.native_app.core.device.awaitInternetConne
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import io.ktor.http.URLBuilder
 import io.ktor.http.URLProtocol
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.channels.awaitClose
@@ -39,6 +40,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationStrategy
 import org.hildan.krossbow.stomp.StompClient
+import org.hildan.krossbow.stomp.StompException
 import org.hildan.krossbow.stomp.StompReceipt
 import org.hildan.krossbow.stomp.StompSession
 import org.hildan.krossbow.stomp.config.HeartBeat
@@ -47,6 +49,8 @@ import org.hildan.krossbow.stomp.conversions.kxserialization.StompSessionWithKxS
 import org.hildan.krossbow.stomp.conversions.kxserialization.json.withJsonConversions
 import org.hildan.krossbow.stomp.headers.StompSendHeaders
 import org.hildan.krossbow.stomp.subscribe
+import org.hildan.krossbow.websocket.WebSocketClient
+import org.hildan.krossbow.websocket.WebSocketException
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
@@ -67,6 +71,32 @@ class WebsocketProviderImpl(
 
     companion object {
         private const val TAG = "WebsocketProvider"
+
+        internal fun createStompClient(webSocketClient: WebSocketClient): StompClient =
+            StompClient(webSocketClient) {
+                heartBeat = HeartBeat(60.seconds, 60.seconds)
+                // Especially with the test servers, we often missed heartbeats and all websocket
+                // subscriptions were closed. To prevent this, we increase the tolerance.
+                heartBeatTolerance = HeartBeatTolerance(
+                    outgoingMargin = 5.seconds,
+                    incomingMargin = 5.seconds
+                )
+                gracefulDisconnect = false
+                connectionTimeout = 20.minutes
+                // When the web socket fails, the session hands the failure to every subscription, while the app
+                // leaves its subscriptions to wait for a new session. A subscription that is left in that moment
+                // cannot take the failure anymore, and the session would rethrow it as an uncaught exception, which
+                // crashes the app. The failure itself is already handled: onError of the web socket client reconnects.
+                defaultSessionCoroutineContext = CoroutineExceptionHandler { _, exception ->
+                    when (exception) {
+                        is WebSocketException, is StompException ->
+                            Log.w(TAG, "Websocket failure that no subscription took", exception)
+
+                        // Anything else is a bug, which still has to surface as an uncaught exception
+                        else -> throw exception
+                    }
+                }
+            }
     }
 
     private val onRequestReconnect = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -83,18 +113,7 @@ class WebsocketProviderImpl(
             }
         )
 
-    private val client =
-        StompClient(webSocketClient) {
-            heartBeat = HeartBeat(60.seconds, 60.seconds)
-            // Especially with the test servers, we often missed heartbeats and all websocket
-            // subscriptions were closed. To prevent this, we increase the tolerance.
-            heartBeatTolerance = HeartBeatTolerance(
-                outgoingMargin = 5.seconds,
-                incomingMargin = 5.seconds
-            )
-            gracefulDisconnect = false
-            connectionTimeout = 20.minutes
-        }
+    private val client = createStompClient(webSocketClient)
 
     /**
      * Connects a stomp session only if it is actually needed.
