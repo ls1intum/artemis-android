@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.core.ui.compose
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -48,6 +50,12 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.r
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.render.state.VerticalPdfReaderState
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.render.state.rememberHorizontalPdfReaderState
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.render.state.rememberVerticalPdfReaderState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ArtemisPdfView(
@@ -58,6 +66,8 @@ fun ArtemisPdfView(
     initialPage: Int? = null,
     showFilename: Boolean = true,
     onReloadSource: (() -> Unit)? = null,
+    /** Runs the copy of the document for sharing; replaceable for tests. */
+    shareDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     val context = LocalContext.current
     val store = remember(context) { MediaProgressStore(context) }
@@ -78,6 +88,7 @@ fun ArtemisPdfView(
             },
             { onReloadSource?.invoke() ?: run { attempt++ } },
             showFilename,
+            shareDispatcher,
         )
     }
 }
@@ -91,6 +102,7 @@ private fun ArtemisPdfContent(
     onPageChanged: (Int) -> Unit,
     onRetry: () -> Unit,
     showFilename: Boolean,
+    shareDispatcher: CoroutineDispatcher,
 ) {
     val isVertical = remember { mutableStateOf(true) }
     val context = LocalContext.current
@@ -109,6 +121,8 @@ private fun ArtemisPdfContent(
     var pdfState = if (isVertical.value) verticalPdfState else horizontalPdfState
 
     var showMenu by remember { mutableStateOf(false) }
+    var isSharing by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
     LaunchedEffect(pdfState, pdfState.pdfPageCount) {
         val activeState = pdfState
         if (activeState.pdfPageCount > 0) {
@@ -181,8 +195,26 @@ private fun ArtemisPdfContent(
                 },
                 sharePdf = {
                     showMenu = false
-                    pdfState.file?.let { pdfFile.share(context, it) }
+                    val file = pdfState.file
+                    if (file != null && !isSharing) {
+                        isSharing = true
+                        coroutineScope.launch {
+                            try {
+                                // Copying a large PDF must not block the main thread.
+                                val pdfUri = withContext(shareDispatcher) { pdfFile.prepareShare(context, file) }
+                                pdfFile.openShareChooser(context, pdfUri)
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (_: Exception) {
+                                // A copy can still fail after the reader was left; then nobody waits for the share.
+                                if (isActive) Toast.makeText(context, R.string.pdf_view_share_error, Toast.LENGTH_LONG).show()
+                            } finally {
+                                isSharing = false
+                            }
+                        }
+                    }
                 },
+                isShareEnabled = !isSharing,
                 toggleViewMode = {
                     showMenu = false
                     val page =
@@ -273,6 +305,7 @@ private fun PdfActionDropDownMenu(
     onDismissRequest: () -> Unit,
     downloadPdf: () -> Unit,
     sharePdf: () -> Unit,
+    isShareEnabled: Boolean,
     toggleViewMode: () -> Unit,
 ) {
     DropdownMenu(
@@ -299,6 +332,7 @@ private fun PdfActionDropDownMenu(
             },
             text = { Text(stringResource(R.string.pdf_view_share_menu_item)) },
             onClick = sharePdf,
+            enabled = isShareEnabled,
         )
         DropdownMenuItem(
             leadingIcon = {
