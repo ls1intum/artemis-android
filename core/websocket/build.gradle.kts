@@ -28,4 +28,5 @@ dependencies {
 
     implementation(libs.koin.core)
     testImplementation(project(":core:common-test"))
+    testImplementation(libs.kotlinx.coroutines.test)
 }

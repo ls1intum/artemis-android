@@ -23,6 +23,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.entiti
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.entities.StandalonePostTagEntity
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.entities.StandalonePostingEntity
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.pojo.PostPojo
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.pojo.StandalonePostSnapshot
 import kotlinx.coroutines.flow.Flow
 import kotlin.time.Instant
 import java.util.UUID
@@ -257,6 +258,62 @@ internal class MetisStorageServiceImpl(
             )
 
             if (removeAllOlderPosts) {
+                Log.d(TAG, "Deleting all posts older than ${oldestPost.creationDate} for conversation ${metisContext.conversationId}")
+                metisDao.deletePostsOlderThanThreshold(
+                    host = host,
+                    courseId = metisContext.courseId,
+                    conversationId = metisContext.conversationId,
+                    threshold = oldestPost.creationDate
+                )
+            }
+        }
+    }
+
+    override suspend fun getServerSidePostSnapshots(
+        host: String,
+        metisContext: MetisContext
+    ): List<StandalonePostSnapshot> {
+        return databaseProvider.metisDao.queryServerSidePostSnapshots(
+            host = host,
+            courseId = metisContext.courseId,
+            conversationId = metisContext.conversationId
+        )
+    }
+
+    override suspend fun insertOrUpdatePostsAndRemoveDeletedNewestPosts(
+        host: String,
+        metisContext: MetisContext,
+        posts: List<StandalonePost>,
+        firstPage: List<StandalonePost>,
+        deletionCandidates: List<StandalonePostSnapshot>,
+        removeAllOlderPosts: Boolean
+    ) {
+        val metisDao = databaseProvider.metisDao
+
+        val firstPageServerIds = firstPage.mapNotNull { it.serverPostId }.toSet()
+        // Compared in epoch seconds, as the db stores dates in this precision. Posts in the same second as the oldest post are kept.
+        val oldestFirstPageEpochSeconds = firstPage.minOfOrNull { it.creationDate.epochSeconds }
+
+        // An empty first page means that the conversation has no posts at all.
+        val deletedPosts = deletionCandidates.filter { candidate ->
+            oldestFirstPageEpochSeconds == null ||
+                (candidate.serverPostId !in firstPageServerIds && candidate.creationDate.epochSeconds > oldestFirstPageEpochSeconds)
+        }
+
+        databaseProvider.database.withTransaction {
+            insertOrUpdateImpl(posts, metisDao, host, metisContext)
+
+            for (deletedPost in deletedPosts) {
+                metisDao.deletePostInContext(
+                    host = host,
+                    courseId = metisContext.courseId,
+                    conversationId = metisContext.conversationId,
+                    clientPostId = deletedPost.clientPostId
+                )
+            }
+
+            val oldestPost = posts.minByOrNull { it.creationDate }
+            if (removeAllOlderPosts && oldestPost != null) {
                 Log.d(TAG, "Deleting all posts older than ${oldestPost.creationDate} for conversation ${metisContext.conversationId}")
                 metisDao.deletePostsOlderThanThreshold(
                     host = host,
