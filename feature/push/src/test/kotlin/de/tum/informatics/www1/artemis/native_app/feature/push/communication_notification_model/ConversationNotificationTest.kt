@@ -56,6 +56,7 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import kotlin.time.Clock
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
@@ -509,19 +510,22 @@ class ConversationNotificationTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `a build that fails after writing its image leaves no file`() = runTest {
-        val manager = managerWithImages { bitmap() }
+        var filesAtFailure = 0
+        // The shortcut is published after the image was written, and this exception is not handled by the build.
+        val manager = managerWithImages(
+            pushShortcut = {
+                filesAtFailure = imageFolder().walk().count { it.isFile }
+                throw SecurityException("The shortcut was rejected")
+            }
+        ) { bitmap() }
 
-        // The reference to a channel with an id beyond any number cannot be read.
-        runCatching {
+        assertFailsWith<SecurityException> {
             manager.popNotification(
-                notification(
-                    StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION,
-                    postId = 51,
-                    text = "![a](/api/core/files/markdown/a.png) [channel]x(999999999999999999999999)[/channel]"
-                )
+                notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "![a](/api/core/files/markdown/a.png)")
             )
         }
 
+        assertEquals(1, filesAtFailure)
         assertEquals(emptyList(), imageFolder().walk().filter { it.isFile }.toList())
     }
 
@@ -643,7 +647,10 @@ class ConversationNotificationTest {
         assertEquals(listOf(shownFile), imageFolder().walkTopDown().filter { it.isFile }.toList())
     }
 
-    private fun managerWithImages(load: suspend (String) -> Bitmap?) = CommunicationNotificationManagerImpl(
+    private fun managerWithImages(
+        pushShortcut: () -> Boolean = { true },
+        load: suspend (String) -> Bitmap?
+    ) = CommunicationNotificationManagerImpl(
         context = context,
         dbProvider = databaseProvider,
         artemisImageProvider = artemisImageProvider,
@@ -651,7 +658,7 @@ class ConversationNotificationTest {
         accountService = mockk { every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "ge12abc")) },
         serverConfigurationService = mockk { every { serverUrl } returns flowOf("https://artemis.example.com") },
         shortcutPublisher = mockk(relaxed = true) {
-            every { push(any()) } returns true
+            every { push(any()) } answers { pushShortcut() }
             every { find(any()) } returns null
         },
         notificationImages = NotificationImages { path -> load(path) }
