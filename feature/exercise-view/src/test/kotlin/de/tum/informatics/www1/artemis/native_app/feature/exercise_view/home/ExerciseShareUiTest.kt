@@ -53,6 +53,16 @@ class ExerciseShareUiTest : BaseComposeTest() {
     }
 
     @Test
+    fun `test GIVEN an exercise without a title WHEN tapping share THEN only its web link is shared`() {
+        assertOnlyWebLinkSharedFor(title = null)
+    }
+
+    @Test
+    fun `test GIVEN an exercise with a blank title WHEN tapping share THEN only its web link is shared`() {
+        assertOnlyWebLinkSharedFor(title = " ")
+    }
+
+    @Test
     fun `test GIVEN the exercise is loading THEN no share icon is shown`() {
         setupUi(DataState.Loading())
 
@@ -71,6 +81,14 @@ class ExerciseShareUiTest : BaseComposeTest() {
         setupUi(DataState.Success(exercise), serverUrl = "")
 
         composeTestRule.onNodeWithContentDescription(shareExerciseLabel).assertDoesNotExist()
+    }
+
+    private fun assertOnlyWebLinkSharedFor(title: String?) {
+        setupUi(DataState.Success(exercise.copy(title = title)))
+
+        composeTestRule.onNodeWithContentDescription(shareExerciseLabel).performClick()
+
+        assertEquals("https://artemis.tum.de/courses/1/exercises/2", sharedIntent().getStringExtra(Intent.EXTRA_TEXT))
     }
 
     private fun setupUi(exerciseDataState: DataState<Exercise>, serverUrl: String = this.serverUrl) {

@@ -48,6 +48,22 @@ class ShareTextTest {
     }
 
     @Test
+    fun `a title and a link are joined by a blank line`() {
+        assertEquals(
+            "Sort\n\nhttps://artemis.tum.de/courses/3/exercises/12",
+            ShareText.titleWithLink("Sort", "https://artemis.tum.de/courses/3/exercises/12")
+        )
+    }
+
+    @Test
+    fun `a missing or blank title shares only the link`() {
+        val webLink = "https://artemis.tum.de/courses/3"
+
+        assertEquals(webLink, ShareText.titleWithLink(null, webLink))
+        assertEquals(webLink, ShareText.titleWithLink(" ", webLink))
+    }
+
+    @Test
     fun `long text is shared in full`() {
         val text = "x".repeat(6000)
         ShareText.share(context, text)

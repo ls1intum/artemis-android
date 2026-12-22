@@ -81,6 +81,22 @@ class LectureShareUiTest : BaseComposeTest() {
     }
 
     @Test
+    fun `test GIVEN a lecture with a blank title WHEN tapping share THEN only its web link is shared`() {
+        setupUi(DataState.Success(lecture.copy(title = "")))
+
+        composeTestRule.onNodeWithContentDescription(shareLectureLabel).performClick()
+
+        assertEquals("https://artemis.tum.de/courses/1/lectures/7", sharedIntent().getStringExtra(Intent.EXTRA_TEXT))
+    }
+
+    @Test
+    fun `test GIVEN a lecture without a course and a displayed course id of 0 THEN no share icon is shown`() {
+        setupUi(DataState.Success(lecture.copy(course = null)), displayedCourseId = 0)
+
+        composeTestRule.onNodeWithContentDescription(shareLectureLabel).assertDoesNotExist()
+    }
+
+    @Test
     fun `test GIVEN the lecture is loading THEN no share icon is shown`() {
         setupUi(DataState.Loading())
 

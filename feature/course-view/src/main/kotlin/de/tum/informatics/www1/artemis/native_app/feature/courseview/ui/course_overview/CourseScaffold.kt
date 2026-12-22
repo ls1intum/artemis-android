@@ -181,7 +181,7 @@ internal fun CourseShareButton(
     IconButton(
         onClick = {
             val webLink = ArtemisWebLinks.course(serverUrl, courseId)
-            ShareText.share(context, "${course.title}\n\n$webLink")
+            ShareText.share(context, ShareText.titleWithLink(course.title, webLink))
         }
     ) {
         Icon(

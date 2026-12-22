@@ -235,7 +235,8 @@ internal fun LectureScreen(
     val attachmentDispatch =
         rememberSaveable(saver = LectureAttachmentDispatch.Saver) { LectureAttachmentDispatch() }
     val loadedLecture = (lectureDataState as? DataState.Success)?.data
-    val lectureCourseId = loadedLecture?.course?.id?.takeIf { it > 0 } ?: displayedCourseId
+    val lectureCourseId =
+        loadedLecture?.course?.id?.takeIf { it > 0 } ?: displayedCourseId?.takeIf { it > 0 }
     val pendingOpenFileAttachment =
         attachmentDispatch.resolve(
             initialResolvedAttachment,
@@ -319,7 +320,7 @@ internal fun LectureScreen(
                             onClick = {
                                 val webLink =
                                     ArtemisWebLinks.lecture(serverUrl, lectureCourseId, lectureId)
-                                ShareText.share(context, "${loadedLecture.title}\n\n$webLink")
+                                ShareText.share(context, ShareText.titleWithLink(loadedLecture.title, webLink))
                             }
                         ) {
                             Icon(

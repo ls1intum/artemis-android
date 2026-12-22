@@ -83,7 +83,7 @@ private fun ShareExerciseButton(
     IconButton(
         onClick = {
             val webLink = ArtemisWebLinks.exercise(serverUrl, courseId, exerciseId)
-            ShareText.share(context, "${exercise.title.orEmpty()}\n\n$webLink")
+            ShareText.share(context, ShareText.titleWithLink(exercise.title, webLink))
         }
     ) {
         Icon(

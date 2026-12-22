@@ -119,6 +119,51 @@ class ShareTextArtemisMarkdownTransformerTest {
     }
 
     @Test
+    fun `markdown links inside a code span and a fenced code block stay unchanged`() {
+        val markdown = "Use `[a](https://example.org/a)` here\n```\n[b](https://example.org/b)\n```\n" +
+            "~~~kotlin\nval c = \"[c](https://example.org/c)\"\n~~~\nbut [d](https://example.org/d)"
+
+        assertEquals(
+            "Use `[a](https://example.org/a)` here\n```\n[b](https://example.org/b)\n```\n" +
+                "~~~kotlin\nval c = \"[c](https://example.org/c)\"\n~~~\nbut d (https://example.org/d)",
+            share(markdown)
+        )
+    }
+
+    @Test
+    fun `markdown link inside a code span of two backticks stays unchanged`() {
+        assertEquals("``a ` [b](https://example.org/b)``", share("``a ` [b](https://example.org/b)``"))
+    }
+
+    @Test
+    fun `markdown link after an unclosed code span is still rewritten`() {
+        assertEquals("``a b (https://example.org/b)`", share("``a [b](https://example.org/b)`"))
+    }
+
+    @Test
+    fun `uploaded file with spaces in its path gets an encoded web link`() {
+        assertEquals(
+            "my notes.pdf (https://artemis.tum.de/api/core/files/a/my%20notes.pdf)",
+            share("[my notes.pdf](/api/core/files/a/my notes.pdf)")
+        )
+    }
+
+    @Test
+    fun `without a server url references, channels and uploads have no link`() {
+        val instance = ShareTextArtemisMarkdownTransformer(serverUrl = "", courseId = 3)
+
+        assertEquals("notes.pdf", instance.toShareText("[notes.pdf](/api/core/files/a/notes.pdf)"))
+        assertEquals(
+            "Sort, #general and Deadlines",
+            instance.toShareText(
+                "[programming]Sort(/courses/3/exercises/12)[/programming], [channel]general(275)[/channel] " +
+                    "and [faq]Deadlines(/courses/3/faq?faqId=5)[/faq]"
+            )
+        )
+        assertEquals(emptyList<String>(), instance.referenceWebUrls)
+    }
+
+    @Test
     fun `several references of the same type on one line stay apart`() {
         assertEquals(
             "A (https://artemis.tum.de/courses/3/exercises/1) and B (https://artemis.tum.de/courses/3/exercises/2)",

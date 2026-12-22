@@ -9,6 +9,13 @@ import android.content.Intent
  */
 object ShareText {
 
+    /**
+     * The text to share for a titled entity: the title, a blank line and the web link, or only the web link if the
+     * title is missing or blank.
+     */
+    fun titleWithLink(title: String?, webLink: String): String =
+        if (title.isNullOrBlank()) webLink else "$title\n\n$webLink"
+
     fun share(context: Context, text: String, subject: String? = null) {
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"

@@ -37,7 +37,10 @@ class CourseShareUiTest : BaseComposeTest() {
 
     private val serverUrl = "https://artemis.tum.de/"
 
-    private val sharedCourseText = "Software Engineering\n\nhttps://artemis.tum.de/courses/1"
+    // The route's course id, different from the id of the loaded course, so that the tests pin which one is linked
+    private val routeCourseId = 5L
+
+    private val sharedCourseText = "Software Engineering\n\nhttps://artemis.tum.de/courses/5"
 
     private val application: Application = ApplicationProvider.getApplicationContext()
 
@@ -85,6 +88,18 @@ class CourseShareUiTest : BaseComposeTest() {
     }
 
     @Test
+    fun `test GIVEN a course with a blank title WHEN tapping share THEN only its web link is shared`() {
+        setupUi(
+            searchConfiguration = CourseSearchConfiguration.DisabledSearch,
+            courseDataState = DataState.Success(course.copy(title = ""))
+        )
+
+        composeTestRule.onNodeWithContentDescription(shareCourseLabel).performClick()
+
+        assertSharedCourse(expectedText = "https://artemis.tum.de/courses/5")
+    }
+
+    @Test
     fun `test GIVEN the course is loading on a phone THEN no share icon is shown`() {
         setupUi(searchConfiguration = search, courseDataState = DataState.Loading())
         composeTestRule.onNodeWithContentDescription(shareCourseLabel).assertDoesNotExist()
@@ -119,7 +134,7 @@ class CourseShareUiTest : BaseComposeTest() {
                 CourseScaffold(
                     courseDataState = courseDataState,
                     serverUrl = serverUrl,
-                    courseId = 1,
+                    courseId = routeCourseId,
                     isCourseTabSelected = { false },
                     updateSelectedCourseTab = {},
                     onNavigateBack = {},
@@ -133,14 +148,14 @@ class CourseShareUiTest : BaseComposeTest() {
         }
     }
 
-    private fun assertSharedCourse() {
+    private fun assertSharedCourse(expectedText: String = sharedCourseText) {
         composeTestRule.waitForIdle()
         val chooser = shadowOf(application).nextStartedActivity
         assertNotNull("No activity was started", chooser)
         assertEquals(Intent.ACTION_CHOOSER, chooser.action)
         val sharedIntent = IntentCompat.getParcelableExtra(chooser, Intent.EXTRA_INTENT, Intent::class.java)!!
         assertEquals(Intent.ACTION_SEND, sharedIntent.action)
-        assertEquals(sharedCourseText, sharedIntent.getStringExtra(Intent.EXTRA_TEXT))
+        assertEquals(expectedText, sharedIntent.getStringExtra(Intent.EXTRA_TEXT))
         assertFalse(sharedIntent.hasExtra(Intent.EXTRA_SUBJECT))
     }
 }
