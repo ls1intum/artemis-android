@@ -1,0 +1,104 @@
+package de.tum.informatics.www1.artemis.native_app.core.common.markdown
+
+import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.experimental.categories.Category
+
+@Category(UnitTest::class)
+class ArtemisMarkdownTransformerTest {
+
+    private val transformer = object : ArtemisMarkdownTransformer() {
+        override fun transformExerciseMarkdown(title: String, url: String, type: String): String =
+            "<$type|$title|$url>"
+
+        override fun transformUserMentionMarkdown(text: String, fullName: String, userName: String): String =
+            "<user|$fullName|$userName>"
+
+        override fun transformChannelMentionMarkdown(channelName: String, conversationId: Long): String =
+            "<channel|$channelName|$conversationId>"
+
+        override fun transformFaqMarkdown(title: String, url: String): String =
+            "<faq|$title|$url>"
+    }
+
+    @Test(timeout = 5_000)
+    fun oversizedChannelIdIsLeftUnchanged() {
+        val text = "see [channel]x(99999999999999999999)[/channel] please"
+        assertEquals(text, transformer.transformMarkdown(text))
+    }
+
+    @Test(timeout = 5_000)
+    fun validChannelIdIsTransformed() {
+        assertEquals(
+            "<channel|general|42>",
+            transformer.transformMarkdown("[channel]general(42)[/channel]")
+        )
+    }
+
+    @Test(timeout = 5_000)
+    fun allExerciseTagsAreTransformed() {
+        val types = listOf("text", "quiz", "lecture", "modeling", "file-upload", "programming")
+        for (type in types) {
+            assertEquals(
+                "<$type|Exercise 1|/courses/1/exercises/2>",
+                transformer.transformMarkdown("[$type]Exercise 1(/courses/1/exercises/2)[/$type]")
+            )
+        }
+    }
+
+    @Test(timeout = 5_000)
+    fun userMentionIsTransformed() {
+        assertEquals(
+            "<user|Max Mustermann|ge12abc>",
+            transformer.transformMarkdown("[user]Max Mustermann(ge12abc)[/user]")
+        )
+    }
+
+    @Test(timeout = 5_000)
+    fun userMentionWithParenthesisedDisplayNameUsesLastGroupAsLogin() {
+        assertEquals(
+            "<user|Max (Tutor)|login>",
+            transformer.transformMarkdown("[user]Max (Tutor)(login)[/user]")
+        )
+    }
+
+    @Test(timeout = 5_000)
+    fun faqReferenceIsTransformed() {
+        assertEquals(
+            "<faq|How to submit|/courses/1/faq?faqId=3>",
+            transformer.transformMarkdown("[faq]How to submit(/courses/1/faq?faqId=3)[/faq]")
+        )
+    }
+
+    @Test(timeout = 5_000)
+    fun severalReferencesInOneMessageAreTransformed() {
+        val text = "Hi [user]Anna(anna1)[/user], see [programming]Task(/courses/1/exercises/5)[/programming], " +
+            "[faq]FAQ A(/courses/1/faq?faqId=7)[/faq] and [channel]random(9)[/channel]. " +
+            "Also [user]Ben(ben2)[/user]."
+        assertEquals(
+            "Hi <user|Anna|anna1>, see <programming|Task|/courses/1/exercises/5>, " +
+                "<faq|FAQ A|/courses/1/faq?faqId=7> and <channel|random|9>. " +
+                "Also <user|Ben|ben2>.",
+            transformer.transformMarkdown(text)
+        )
+    }
+
+    @Test(timeout = 5_000)
+    fun unterminatedExerciseReferenceWithManyDigitsFinishesQuickly() {
+        val text = "[programming]a(" + "1".repeat(40)
+        assertEquals(text, transformer.transformMarkdown(text))
+    }
+
+    @Test(timeout = 5_000)
+    fun manyUserTagsFollowedByOpeningParenthesesFinishQuickly() {
+        val text = "[user]".repeat(400) + "(".repeat(3000)
+        assertEquals(text, transformer.transformMarkdown(text))
+    }
+
+    @Test(timeout = 5_000)
+    fun manyFaqTagsFollowedByOpeningParenthesesFinishQuickly() {
+        val text = "[faq]".repeat(400) + "(".repeat(3000)
+        assertEquals(text, transformer.transformMarkdown(text))
+    }
+}
