@@ -3,6 +3,7 @@ package de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -219,15 +220,27 @@ class PdfFile(
     }
 
     override fun share(context: Context, file: File) {
+        openShareChooser(context, prepareShare(context, file))
+    }
+
+    /** Copies [file] for sharing and returns its content URI. This reads and writes files, so call it off the main thread. */
+    internal fun prepareShare(context: Context, file: File): Uri {
         // Share a copy named after the document; the cache file is named by a hash.
         val sharedFile = PdfShareFiles.prepare(context.cacheDir, file, filename)
-        val pdfUri =
+        return try {
             FileProvider.getUriForFile(
                 context,
                 "${context.packageName}.fileprovider",
                 sharedFile,
             )
+        } catch (error: Exception) {
+            sharedFile.delete()
+            throw error
+        }
+    }
 
+    /** Opens the system chooser to share the copy at [pdfUri] that [prepareShare] returned. */
+    internal fun openShareChooser(context: Context, pdfUri: Uri) {
         val shareIntent =
             Intent(Intent.ACTION_SEND).apply {
                 type = "application/pdf"
