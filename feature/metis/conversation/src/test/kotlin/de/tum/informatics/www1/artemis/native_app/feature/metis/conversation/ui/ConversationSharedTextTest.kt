@@ -59,7 +59,6 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import kotlinx.coroutines.yield
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
@@ -76,6 +75,7 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -703,15 +703,21 @@ class ConversationSharedTextTest {
     fun `a logout while the summary waits for the main thread shows nothing`() = runTest {
         val fixture = Fixture(this, shares)
         try {
-            // When the last file fails on Dispatchers.IO, a logout is queued on the main thread. It yields once, so
-            // that it runs after the conversation took the failure and before the summary is shown.
+            // The check of the login that follows the failed read queues a logout on the main thread, so that it runs
+            // after the conversation took the failure and before the summary is shown. Queued from the read itself, it
+            // would depend on whether the conversation resumes from Dispatchers.IO with or without a dispatch.
             val failing = "content://other.app/failing".toUri()
+            val hasFailed = AtomicBoolean(false)
             shadowOf(RuntimeEnvironment.getApplication().contentResolver).registerInputStreamSupplier(failing) {
-                launch(Dispatchers.Main) {
-                    yield()
-                    fixture.authentication.value = AccountService.AuthenticationData.NotLoggedIn
-                }
+                hasFailed.set(true)
                 throw SecurityException("no permission")
+            }
+            fixture.onAuthenticationRead = {
+                if (hasFailed.getAndSet(false)) {
+                    launch(Dispatchers.Main) {
+                        fixture.authentication.value = AccountService.AuthenticationData.NotLoggedIn
+                    }
+                }
             }
             shareFiles(listOf(image("a.png"), failing))
             fixture.await { fixture.authentication.value == AccountService.AuthenticationData.NotLoggedIn }
@@ -1278,6 +1284,11 @@ class ConversationSharedTextTest {
          */
         var onFetch: (() -> NetworkResponse<List<Conversation>>?)? = null
         var isUploadFailing = false
+
+        /**
+         * Runs on every read of the authentication data, before it is answered.
+         */
+        var onAuthenticationRead: (() -> Unit)? = null
         private var uploadGate: CompletableDeferred<Unit>? = null
         private var conversationListGate: CompletableDeferred<Unit>? = null
         val viewModel: ConversationViewModel
@@ -1314,7 +1325,10 @@ class ConversationSharedTextTest {
                     every { host } returns flowOf("artemis.example")
                 },
                 accountService = mockk<AccountService> {
-                    every { authenticationData } returns authentication
+                    every { authenticationData } answers {
+                        onAuthenticationRead?.invoke()
+                        authentication
+                    }
                 },
                 networkStatusProvider = NetworkStatusProviderStub(),
                 conversationService = mockk<ConversationService>(relaxed = true) {
