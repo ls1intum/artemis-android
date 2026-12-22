@@ -238,13 +238,13 @@ private fun generalContent(
         GeneralNotificationType.EXERCISE_ASSESSED_NOTIFICATION -> content(
             R.string.course_notification_list_title_exercise_assessed,
             context.getString(R.string.course_notification_list_text_exercise_assessed, exerciseType, exerciseTitle),
-            links.exercise(params.exerciseId)
+            links.exercise(params.exerciseId, params.examId)
         )
 
         GeneralNotificationType.EXERCISE_UPDATED_NOTIFICATION -> content(
             R.string.course_notification_list_title_exercise_updated,
             context.getString(R.string.course_notification_list_text_exercise_updated, exerciseTitle),
-            links.exercise(params.exerciseId)
+            links.exercise(params.exerciseId, params.examId)
         )
 
         // Like the iOS app, this opens the exercise and not the quiz participation.
@@ -268,7 +268,7 @@ private fun generalContent(
         GeneralNotificationType.NEW_MANUAL_FEEDBACK_REQUEST_NOTIFICATION -> content(
             R.string.course_notification_list_title_manual_feedback_request,
             context.getString(R.string.course_notification_list_text_manual_feedback_request, exerciseTitle),
-            links.exercise(params.exerciseId)
+            links.exercise(params.exerciseId, params.examId)
         )
 
         GeneralNotificationType.DUPLICATE_TEST_CASE_NOTIFICATION -> content(
@@ -370,10 +370,13 @@ private class Links(private val courseId: Long) {
     }
 
     /**
-     * The exercise, or the exercises of the course without one.
+     * The exercise, or the exercises of the course without one. An exercise of an exam opens the course, as the app
+     * cannot open it.
      */
-    fun exercise(exerciseId: Long?): String {
-        return if (exerciseId != null) {
+    fun exercise(exerciseId: Long?, examId: Long? = null): String {
+        return if (examId != null) {
+            course()
+        } else if (exerciseId != null) {
             ExerciseDeeplinks.ToExercise.inAppLink(courseId, exerciseId)
         } else {
             ExerciseDeeplinks.ToExerciseOverview.inAppLink(courseId)
