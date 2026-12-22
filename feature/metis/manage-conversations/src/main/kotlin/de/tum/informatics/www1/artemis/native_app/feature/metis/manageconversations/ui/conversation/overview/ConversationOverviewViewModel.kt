@@ -428,70 +428,49 @@ class ConversationOverviewViewModel(
                         return@collect
                     }
 
-                    when (update) {
-                        is ConversationsLoaded -> Unit // Handled above
+                    if (update is ServerSentConversationsRead) {
+                        update.update.conversationIds.forEach { conversationId ->
+                            val readConversation = currentConversations[conversationId] ?: return@forEach
+                            currentConversations[conversationId] = readConversation.withUnreadMessagesCount(0L)
+                        }
+                        emit(Success(currentConversations.values.toList()))
+                        return@collect
+                    }
 
-                        is MarkMessagesRead -> {
-                            val affectedConversation =
-                                currentConversations[update.conversationId] ?: return@collect
-                            currentConversations[update.conversationId] =
-                                affectedConversation.withUnreadMessagesCount(0L)
+                    val effect = ConversationOverviewUpdateReducer.effectOf(
+                        update = update,
+                        cachedConversations = currentConversations,
+                        clientId = clientId.value.orNull(),
+                        isConversationVisible = { conversationId ->
+                            visibleMetisContexts.value.any { it.isInConversation(conversationId) }
+                        }
+                    )
+
+                    when (effect) {
+                        is ConversationOverviewEffect.Put -> {
+                            currentConversations[effect.conversation.id] = effect.conversation
                         }
 
-                        is ServerSentConversationsRead -> {
-                            update.update.conversationIds.forEach { conversationId ->
-                                val readConversation = currentConversations[conversationId] ?: return@forEach
-                                currentConversations[conversationId] = readConversation.withUnreadMessagesCount(0L)
-                            }
+                        is ConversationOverviewEffect.Remove -> {
+                            currentConversations.remove(effect.conversationId)
                         }
 
-                        is ServerSentConversationUpdate -> {
-                            val serverConversationUpdate = update.update
-
-                            when (serverConversationUpdate.action) {
-                                MetisCrudAction.CREATE, MetisCrudAction.UPDATE -> {
-                                    currentConversations[serverConversationUpdate.conversation.id] =
-                                        serverConversationUpdate.conversation
-                                }
-
-                                MetisCrudAction.DELETE -> {
-                                    currentConversations.remove(serverConversationUpdate.conversation.id)
-                                }
-                            }
-                        }
-
-                        is ServerSentPostUpdate -> {
-                            val postUpdate = update.update
-                            if (postUpdate.action != MetisCrudAction.CREATE) return@collect
-
-                            Log.d(TAG, "Received post creation update: $postUpdate")
-
-                            val conversationId = postUpdate.post.conversation?.id ?: return@collect
-                            val isConversationVisible =
-                                visibleMetisContexts.value.any { it.isInConversation(conversationId) }
+                        is ConversationOverviewEffect.MarkRead -> {
                             // The user is currently looking at the conversation in the UI
-                            if (isConversationVisible) {
-                                Log.d(
-                                    TAG,
-                                    "Conversation is visible, not increasing unread messages count"
-                                )
-                                conversationService.markConversationAsRead(
-                                    courseId,
-                                    conversationId,
-                                    accountService.authToken.first(),
-                                    serverConfigurationService.serverUrl.first()
-                                )
-                                return@collect
-                            }
-
-                            val existingConversation =
-                                currentConversations[conversationId] ?: return@collect
-
-                            currentConversations[conversationId] =
-                                existingConversation.withUnreadMessagesCount(
-                                    (existingConversation.unreadMessagesCount ?: 0) + 1
-                                )
+                            Log.d(
+                                TAG,
+                                "Conversation is visible, not increasing unread messages count"
+                            )
+                            conversationService.markConversationAsRead(
+                                courseId,
+                                effect.conversationId,
+                                accountService.authToken.first(),
+                                serverConfigurationService.serverUrl.first()
+                            )
+                            return@collect
                         }
+
+                        ConversationOverviewEffect.Ignore -> return@collect
                     }
 
                     emit(Success(currentConversations.values.toList()))
@@ -508,20 +487,32 @@ class ConversationOverviewViewModel(
             is ServerSentPostUpdate -> {
                 val postUpdate = update.update
                 if (postUpdate.action != MetisCrudAction.CREATE) return
-                val conversationId = postUpdate.post.conversation?.id ?: return
-                // A message in a visible conversation is read at once.
-                if (visibleMetisContexts.value.any { it.isInConversation(conversationId) }) return
+                // The server never counts the user's own messages as unread, see ConversationOverviewUpdateReducer.
+                val authorId = postUpdate.post.author?.id
+                if (authorId != null && authorId == clientId.value.orNull()) return
+                recordNewMessage(pendingReadSync, postUpdate.post.conversation?.id ?: return)
+            }
 
-                // Only messages after a pending read change the count, the loaded list already covers the others.
-                val isReadPending =
-                    pendingReadSync.any { it is PendingReadSync.Read && conversationId in it.conversationIds }
-                if (isReadPending) {
-                    pendingReadSync += PendingReadSync.NewMessage(conversationId)
-                }
+            is ServerSentConversationUpdate -> {
+                // A new reply counts like a new post.
+                if (update.update.action != MetisCrudAction.NEW_MESSAGE) return
+                recordNewMessage(pendingReadSync, update.update.conversation.id)
             }
 
             // Like before, other updates are covered by the next loaded list.
             else -> Unit
+        }
+    }
+
+    private fun recordNewMessage(pendingReadSync: MutableList<PendingReadSync>, conversationId: Long) {
+        // A message in a visible conversation is read at once.
+        if (visibleMetisContexts.value.any { it.isInConversation(conversationId) }) return
+
+        // Only messages after a pending read change the count, the loaded list already covers the others.
+        val isReadPending =
+            pendingReadSync.any { it is PendingReadSync.Read && conversationId in it.conversationIds }
+        if (isReadPending) {
+            pendingReadSync += PendingReadSync.NewMessage(conversationId)
         }
     }
 

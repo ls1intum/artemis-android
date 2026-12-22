@@ -12,6 +12,8 @@ import de.tum.informatics.www1.artemis.native_app.core.common.test.DefaultTestTi
 import de.tum.informatics.www1.artemis.native_app.core.common.test.EndToEndTest
 import de.tum.informatics.www1.artemis.native_app.core.common.test.testServerUrl
 import de.tum.informatics.www1.artemis.native_app.core.test.test_setup.DefaultTimeoutMillis
+import de.tum.informatics.www1.artemis.native_app.feature.login.test.getAdminAccessToken
+import de.tum.informatics.www1.artemis.native_app.feature.login.test.user1Username
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.R
 import org.junit.Test
 import org.junit.experimental.categories.Category
@@ -23,6 +25,38 @@ import kotlin.test.assertEquals
 @Category(EndToEndTest::class)
 @RunWith(RobolectricTestRunner::class)
 internal class ChannelSettingsE2eTest : ConversationSettingsBaseE2eTest() {
+
+    @Test(timeout = DefaultTestTimeoutMillis)
+    fun `can leave channel created by someone else`() {
+        // The creator of a channel cannot leave it, so another user creates it and adds the logged in user.
+        val channel = runBlockingWithTestTimeout {
+            val adminAccessToken = getAdminAccessToken()
+
+            conversationService.createChannel(
+                courseId = course.id!!,
+                name = "leavechannel",
+                description = "",
+                isPublic = true,
+                isAnnouncement = false,
+                isCourseWide = false,
+                authToken = adminAccessToken,
+                serverUrl = testServerUrl
+            )
+                .orThrow("Could not create channel")
+                .also { channel ->
+                    conversationService.registerMembers(
+                        courseId = course.id!!,
+                        conversation = channel,
+                        users = listOf(user1Username),
+                        authToken = adminAccessToken,
+                        serverUrl = testServerUrl
+                    )
+                        .orThrow("Could not add the user to the channel")
+                }
+        }
+
+        canLeaveConversationTestImpl(channel)
+    }
 
     @Test(timeout = DefaultTestTimeoutMillis)
     fun `can archive channel`() {
