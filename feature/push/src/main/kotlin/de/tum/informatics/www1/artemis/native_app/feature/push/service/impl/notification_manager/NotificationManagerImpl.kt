@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager
 
+import android.app.Notification
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
@@ -47,14 +48,7 @@ internal class NotificationManagerImpl(
 
             is UnknownArtemisNotification -> {
                 // pop unknown notification
-                val notification = NotificationCompat.Builder(
-                    context,
-                    ArtemisNotificationChannel.MiscNotificationChannel.id
-                )
-                    .setContentTitle(context.getString(R.string.push_notification_unknown_title))
-                    .setContentText(context.getString(R.string.push_notification_unknown_body))
-                    .setSmallIcon(R.drawable.push_notification_icon)
-                    .build()
+                val notification = buildUnknownNotification(context)
                 sessionGate.commitIfCurrent(token) {
                     popNotification(context, notification, ArtemisNotificationManager.getNextNotificationId(context))
                 }
@@ -62,3 +56,16 @@ internal class NotificationManagerImpl(
         }
     }
 }
+
+/**
+ * The notification shown for a push the app cannot process, e.g. a notification type introduced by a newer server.
+ */
+internal fun buildUnknownNotification(context: Context): Notification =
+    NotificationCompat.Builder(
+        context,
+        ArtemisNotificationChannel.MiscNotificationChannel.id
+    )
+        .setContentTitle(context.getString(R.string.push_notification_unknown_title))
+        .setContentText(context.getString(R.string.push_notification_unknown_body))
+        .setSmallIcon(R.drawable.push_notification_icon)
+        .build()

@@ -1,9 +1,12 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work
 
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.net.toUri
 import androidx.work.WorkerParameters
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
@@ -13,11 +16,13 @@ import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.data.onSuccess
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ArtemisNotificationManager
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
+import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.R
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.network.MetisModificationService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.MetisStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.service.network.MetisService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.ui.post.util.ForwardedSourcePostContent
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work.BaseCreatePostWorker.PostType
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisContext
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.AnswerPost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.DisplayPriority
@@ -71,7 +76,14 @@ class SendConversationPostWorker(
 
         val getErrorReturnType: suspend () -> Result = if (runAttemptCount > 5) {
             {
-                popFailureNotification(session.token, postType, content)
+                popFailureNotification(
+                    token = session.token,
+                    type = postType,
+                    content = content,
+                    courseId = courseId,
+                    conversationId = conversationId,
+                    parentPostId = parentPostId
+                )
                 Result.failure()
             }
         } else {
@@ -286,7 +298,15 @@ class SendConversationPostWorker(
     /**
      * The notification shows the content of the post, so it is only posted while the session of [token] is current.
      */
-    private suspend fun popFailureNotification(token: SessionToken, type: PostType, content: String) {
+    private suspend fun popFailureNotification(
+        token: SessionToken,
+        type: PostType,
+        content: String,
+        courseId: Long,
+        conversationId: Long,
+        parentPostId: Long?
+    ) {
+        val id = ArtemisNotificationManager.getNextNotificationId(applicationContext)
 
         val title = when (type) {
             PostType.POST -> R.string.push_notification_send_post_failed_title
@@ -311,11 +331,20 @@ class SendConversationPostWorker(
                         content
                     )
                 )
+                .setContentIntent(
+                    buildSendFailureContentIntent(
+                        context = applicationContext,
+                        requestCode = id,
+                        type = type,
+                        courseId = courseId,
+                        conversationId = conversationId,
+                        parentPostId = parentPostId
+                    )
+                )
                 .setAutoCancel(true)
                 .build()
 
         sessionGate.commitIfCurrent(token) {
-            val id = ArtemisNotificationManager.getNextNotificationId(applicationContext)
             try {
                 NotificationManagerCompat
                     .from(applicationContext)
@@ -354,4 +383,37 @@ class SendConversationPostWorker(
             ).orThrow("Failed to create forwarded message")
         }
     }
+}
+
+private const val MAIN_ACTIVITY_CLASS_NAME =
+    "de.tum.informatics.www1.artemis.native_app.android.ui.MainActivity"
+
+/**
+ * Builds the intent that opens the conversation (for a post) or the thread (for an answer post)
+ * when the user taps the notification about a message that could not be sent.
+ */
+internal fun buildSendFailureContentIntent(
+    context: Context,
+    requestCode: Int,
+    type: PostType,
+    courseId: Long,
+    conversationId: Long,
+    parentPostId: Long?
+): PendingIntent {
+    val deeplink = if (type == PostType.ANSWER_POST && parentPostId != null) {
+        CommunicationDeeplinks.ToPostById.inAppLink(courseId, conversationId, parentPostId)
+    } else {
+        // Opened from the conversation overview of the course, so that back navigates there, as for push notifications.
+        CommunicationDeeplinks.ToCourseCommunication.inAppLink(courseId, conversationId)
+    }
+
+    val intent = Intent(Intent.ACTION_VIEW, deeplink.toUri())
+        .setClassName(context, MAIN_ACTIVITY_CLASS_NAME)
+
+    return PendingIntent.getActivity(
+        context,
+        requestCode,
+        intent,
+        PendingIntent.FLAG_IMMUTABLE
+    )
 }

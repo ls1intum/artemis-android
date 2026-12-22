@@ -374,6 +374,7 @@ class ConversationOverviewViewModel(
                     val effect = ConversationOverviewUpdateReducer.effectOf(
                         update = update,
                         cachedConversations = currentConversations,
+                        clientId = clientId.value.orNull(),
                         isConversationVisible = { conversationId ->
                             visibleMetisContexts.value.any { it.isInConversation(conversationId) }
                         }

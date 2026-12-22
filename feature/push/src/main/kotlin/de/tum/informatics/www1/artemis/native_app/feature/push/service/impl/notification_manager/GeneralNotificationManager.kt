@@ -11,7 +11,6 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.R
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.GeneralNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.getNotificationPlaceholders
-import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.isDisplayable
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 
 internal class GeneralNotificationManager(
@@ -27,8 +26,16 @@ internal class GeneralNotificationManager(
         token: SessionToken,
         artemisNotification: ArtemisNotification<GeneralNotificationType>
     ) {
-        // If the notification type is not displayable, we do not show it
-        if ((artemisNotification.courseNotificationDTO.notificationType as? GeneralNotificationType)?.isDisplayable() == false) {
+        val notificationType = artemisNotification.courseNotificationDTO.notificationType as? GeneralNotificationType
+        if (notificationType == null) {
+            // A general notification type this app version does not know, e.g. one introduced by a newer server.
+            sessionGate.commitIfCurrent(token) {
+                popNotification(
+                    context,
+                    buildUnknownNotification(context),
+                    ArtemisNotificationManager.getNextNotificationId(context)
+                )
+            }
             return
         }
 
@@ -36,7 +43,7 @@ internal class GeneralNotificationManager(
 
         val notificationContent = ArtemisNotificationBuilder.generateNotificationContent(
             context,
-            artemisNotification.courseNotificationDTO.notificationType as GeneralNotificationType,
+            notificationType,
             placeholders
         )
 

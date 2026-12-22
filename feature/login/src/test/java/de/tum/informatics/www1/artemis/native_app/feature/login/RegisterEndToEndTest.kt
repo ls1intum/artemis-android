@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasParent
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.SavedStateHandle
@@ -20,6 +21,7 @@ import de.tum.informatics.www1.artemis.native_app.core.data.service.Api
 import de.tum.informatics.www1.artemis.native_app.core.model.account.User
 import de.tum.informatics.www1.artemis.native_app.core.test.BaseComposeTest
 import de.tum.informatics.www1.artemis.native_app.core.test.coreTestModules
+import de.tum.informatics.www1.artemis.native_app.core.test.test_setup.DefaultTimeoutMillis
 import de.tum.informatics.www1.artemis.native_app.core.test.test_setup.course_creation.ktorProvider
 import de.tum.informatics.www1.artemis.native_app.core.test.test_setup.generateId
 import de.tum.informatics.www1.artemis.native_app.feature.login.register.RegisterUi
@@ -90,6 +92,14 @@ class RegisterEndToEndTest : BaseComposeTest() {
                 viewModel = viewModel,
                 onRegistered = { }
             )
+        }
+
+        // The form is only shown once the server profile info has been loaded
+        composeTestRule.waitUntil(DefaultTimeoutMillis) {
+            composeTestRule
+                .onAllNodesWithTag(TEST_TAG_TEXT_FIELD_FIRST_NAME)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
         }
 
         val performTextInput = { testTag: String, input: String ->
