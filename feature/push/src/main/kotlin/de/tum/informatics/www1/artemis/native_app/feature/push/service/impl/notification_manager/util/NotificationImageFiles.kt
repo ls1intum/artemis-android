@@ -1,6 +1,8 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util
 
+import android.app.Notification
 import android.graphics.Bitmap
+import androidx.core.app.NotificationCompat
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -38,18 +40,28 @@ internal class NotificationImageFiles(private val root: File) {
     }
 
     /**
-     * Deletes files that are older than a week and no longer in use, e.g. left over when the process ended. Files in
-     * [inUse] and files of a notification in [shownNotificationIds] are kept, a build in progress has a newer file.
+     * Deletes files that are older than a week and no longer in use, e.g. left over when the process ended or replaced
+     * after a restart. Files in [inUse] and the files that the [shown] notifications show are kept, a build in
+     * progress has a newer file.
      */
-    fun prune(now: Long, inUse: Collection<File>, shownNotificationIds: Set<Int>) {
+    fun prune(now: Long, inUse: Collection<File>, shown: List<Notification>) {
+        val keptNames = inUse.map { file -> file.name }.toSet() + shown.flatMap(::shownFileNames)
         root.listFiles()?.forEach { folder ->
             folder.listFiles()?.forEach { file ->
-                val notificationId = file.name.substringBefore('-').toIntOrNull()
                 val isOld = now - file.lastModified() > MAX_AGE_MILLIS
-                if (isOld && file !in inUse && notificationId !in shownNotificationIds) file.delete()
+                if (isOld && file.name !in keptNames) file.delete()
             }
         }
     }
+
+    /**
+     * The names of the files whose content uris the messages of the notification show.
+     */
+    private fun shownFileNames(notification: Notification): List<String> =
+        NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)
+            ?.messages
+            .orEmpty()
+            .mapNotNull { message -> message.dataUri?.lastPathSegment }
 
     private fun folderOf(accountScope: String): File = File(root, sha256(accountScope))
 

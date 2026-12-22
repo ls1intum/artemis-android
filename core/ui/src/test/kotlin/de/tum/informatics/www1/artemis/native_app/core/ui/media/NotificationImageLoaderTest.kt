@@ -14,9 +14,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @Category(UnitTest::class)
 @RunWith(RobolectricTestRunner::class)
@@ -113,6 +115,28 @@ class NotificationImageLoaderTest {
 
         assertNull(NotificationImageLoader.load(server.url("/api/core/files/a.png").toString(), server.url("/").toString(), "token"))
         assertEquals(0, otherServer.requestCount)
+    }
+
+    @Test
+    fun `redirects share the time of the download`() = runTest {
+        repeat(3) {
+            server.enqueue(
+                MockResponse.Builder().code(302).addHeader("Location", "/api/core/files/a.png").headersDelay(400, TimeUnit.MILLISECONDS).build()
+            )
+        }
+        server.enqueue(MockResponse.Builder().body(Buffer().write(png(10, 10))).build())
+
+        val started = System.nanoTime()
+        val bitmap = NotificationImageLoader.load(
+            server.url("/api/core/files/a.png").toString(),
+            server.url("/").toString(),
+            "token",
+            timeoutMillis = 1_000
+        )
+
+        // Each request alone is shorter than the timeout, all of them together are not.
+        assertNull(bitmap)
+        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) < 1_500)
     }
 
     @Test

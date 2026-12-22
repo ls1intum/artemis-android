@@ -439,6 +439,41 @@ class NotificationChannelSelectionTest {
     }
 
     @Test
+    fun `the alert of a mention is kept when the build that took it over is cancelled`() = runBlocking {
+        val mentionLoading = CompletableDeferred<Unit>()
+        val releaseMention = CompletableDeferred<Unit>()
+        val announcementLoading = CompletableDeferred<Unit>()
+        val releaseAnnouncement = CompletableDeferred<Unit>()
+        suspendImageLoads(mentionLoading to releaseMention, announcementLoading to releaseAnnouncement)
+
+        val mention = launch(Dispatchers.IO) {
+            manager.popNotification(mention(postId = 51, authorImageUrl = "/images/author.png"))
+        }
+        val announcement = launch(Dispatchers.IO) {
+            withTimeout(5_000) { mentionLoading.await() }
+            manager.popNotification(
+                notification(
+                    StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION,
+                    postId = 51,
+                    authorImageUrl = "/images/author.png"
+                )
+            )
+        }
+        try {
+            // The newer build, which would give the alert in place of the mention, is cancelled while it is prepared.
+            withTimeout(5_000) { announcementLoading.await() }
+            announcement.cancelAndJoin()
+            releaseMention.complete(Unit)
+            withTimeout(5_000) { mention.join() }
+
+            val shown = posted(stored())
+            assertEquals(Notification.GROUP_ALERT_ALL, shown.groupAlertBehavior)
+        } finally {
+            releaseAndJoin(listOf(releaseMention, releaseAnnouncement), listOf(mention, announcement))
+        }
+    }
+
+    @Test
     fun `a reply to a mention that turned out to be an announcement sends nothing`() = runTest {
         val createPostService: CreatePostService = mockk(relaxed = true)
         startKoin {

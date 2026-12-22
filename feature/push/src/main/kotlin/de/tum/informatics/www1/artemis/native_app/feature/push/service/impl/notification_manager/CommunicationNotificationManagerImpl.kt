@@ -143,6 +143,12 @@ internal class CommunicationNotificationManagerImpl(
 
     private val postedImages = mutableMapOf<Int, File>()
 
+    /**
+     * Guarded by [mutex]: the notifications whose alert is still to be given. The first build of them that is posted
+     * alerts, whichever it is; one that is discarded or cancelled leaves the alert to the others.
+     */
+    private val pendingAlerts = mutableSetOf<Int>()
+
     val mutableFlags: Int
         get() = if (Build.VERSION.SDK_INT >= 31) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
@@ -214,7 +220,7 @@ internal class CommunicationNotificationManagerImpl(
         if (pop == null) return
 
         if (pop.messages.isEmpty()) return
-        popCommunicationNotification(pop.communication, pop.messages, pop.silent, pop.accountScope)
+        popCommunicationNotification(pop)
     }
 
     /**
@@ -359,6 +365,7 @@ internal class CommunicationNotificationManagerImpl(
         latestPriorityClasses.clear()
         storedMessageIds.clear()
         postedImages.clear()
+        pendingAlerts.clear()
         scopeStore.activeScope?.let(imageFiles::deleteAccount)
         // Remembered first, so that a removal that fails or is interrupted by the end of the process is retried.
         scopeStore.activeScope?.let { obsoleteScope -> scopeStore.obsoleteScopes += obsoleteScope }
@@ -449,12 +456,33 @@ internal class CommunicationNotificationManagerImpl(
      * A notification to post after the mutex is released.
      * @param accountScope the account that the notification was admitted for.
      */
-    private class PendingPop(
+    /**
+     * The messages to post, read while holding [mutex], which is also held while the pop is created.
+     */
+    private inner class PendingPop(
         val communication: PushCommunicationEntity,
         val messages: List<CommunicationMessageEntity>,
-        val silent: Boolean,
+        silent: Boolean,
         val accountScope: String
-    )
+    ) {
+        /**
+         * The number of the build, counted when its messages are read, so that the builds of a notification are
+         * ordered like their messages, whichever of them takes longer to prepare.
+         */
+        val build: Long = ((startedBuilds[communication.notificationId] ?: 0L) + 1).also { next ->
+            startedBuilds[communication.notificationId] = next
+        }
+
+        /**
+         * A newer build replaces an older one that is still being prepared, which is then discarded. If an alert is
+         * still to be given, the newer one may give it in place of the older one.
+         */
+        val silent: Boolean = silent && communication.notificationId !in pendingAlerts
+
+        init {
+            if (!this.silent) pendingAlerts += communication.notificationId
+        }
+    }
 
     /**
      * The cached account of the signed-in user, null if nobody is signed in. The account service waits for a login,
@@ -502,7 +530,7 @@ internal class CommunicationNotificationManagerImpl(
         }
 
         if (pop != null) {
-            popCommunicationNotification(pop.communication, pop.messages, pop.silent, pop.accountScope)
+            popCommunicationNotification(pop)
         }
     }
 
@@ -511,7 +539,7 @@ internal class CommunicationNotificationManagerImpl(
             val accountScope = activeScopeLocked() ?: return@withLock null
             readCommunication(key)?.let { PendingPop(it.first, it.second, silent = true, accountScope) }
         } ?: return
-        popCommunicationNotification(pop.communication, pop.messages, pop.silent, pop.accountScope)
+        popCommunicationNotification(pop)
     }
 
     /**
@@ -549,12 +577,12 @@ internal class CommunicationNotificationManagerImpl(
      * the account or the server changed or the login session was closed in the meantime.
      * @param accountScope the account that the notification was admitted for.
      */
-    private suspend fun popCommunicationNotification(
-        communication: PushCommunicationEntity,
-        messages: List<CommunicationMessageEntity>,
-        silent: Boolean,
-        accountScope: String
-    ) {
+    private suspend fun popCommunicationNotification(pop: PendingPop) {
+        val communication = pop.communication
+        val messages = pop.messages
+        val silent = pop.silent
+        val accountScope = pop.accountScope
+        val build = pop.build
         // The user of the style is the user of the app, messages they sent themselves are shown as theirs.
         val account = cachedAccount()
         // Only the latest messages are shown, the others do not need to be prepared.
@@ -574,63 +602,63 @@ internal class CommunicationNotificationManagerImpl(
             conversationType = communication.conversationType ?: conversation?.conversationType
         )
         val notificationId = communication.notificationId
-        val build = mutex.withLock {
-            val next = (startedBuilds[notificationId] ?: 0L) + 1
-            startedBuilds[notificationId] = next
-            next
-        }
         val image = prepareMessageImage(notificationId, shownMessages, accountScope)
-        val style = buildMessagingStyle(communication, conversation, shownMessages, participants, account, image)
-
-        mutex.withLock {
-            val current = readCommunication(communication.key)
-            val isUnchanged = current != null &&
-                    current.first.notificationId == communication.notificationId &&
-                    current.second.lastOrNull()?.id == messages.lastOrNull()?.id
-            val isNewestBuild = build > (postedBuilds[notificationId] ?: 0L)
-            if (activeScopeLocked() != accountScope || !isUnchanged || !isNewestBuild) {
-                // Only this build uses its file.
-                image?.file?.delete()
-                return@withLock
-            }
-            if (current != null) {
-                val latest = current.first
-                val priorityClass = priorityClassLocked(latest)
-                // Published right before the post, so that a removal of the conversation cannot come in between.
-                val shortcutId = if (priorityClass.isConversation) {
-                    publishShortcutLocked(latest, participants, accountScope)
-                } else {
-                    null
-                }
-                val notification = buildCommunicationNotification(
-                    communication = latest,
-                    conversation = conversation,
-                    style = style,
-                    participants = participants,
-                    silent = silent,
-                    priorityClass = priorityClass,
-                    shortcutId = shortcutId,
-                    // All stored messages of other persons, also those that are no longer shown, so that the number at
-                    // the app icon tells how many messages are new. Replies of the user from the notification do not
-                    // count. Without the account they cannot be told apart, the number is then left to the launcher.
-                    incomingMessageCount = account?.id?.toString()?.let { userId ->
-                        current.second.count { message -> message.authorId != userId }
+        // The file belongs to this build until the notification that shows it is posted, also if the build is cancelled.
+        var isImagePublished = false
+        try {
+            val style = buildMessagingStyle(communication, conversation, shownMessages, participants, account, image)
+            mutex.withLock {
+                val current = readCommunication(communication.key)
+                val isUnchanged = current != null &&
+                        current.first.notificationId == communication.notificationId &&
+                        current.second.lastOrNull()?.id == messages.lastOrNull()?.id
+                val isNewestBuild = build > (postedBuilds[notificationId] ?: 0L)
+                if (activeScopeLocked() != accountScope || !isUnchanged || !isNewestBuild) return@withLock
+                if (current != null) {
+                    val latest = current.first
+                    val priorityClass = priorityClassLocked(latest)
+                    // Published right before the post, so that a removal of the conversation cannot come in between.
+                    val shortcutId = if (priorityClass.isConversation) {
+                        publishShortcutLocked(latest, participants, accountScope)
+                    } else {
+                        null
                     }
-                )
-                popNotification(context, notification, communication.notificationId)
-                val courseId = communication.target.courseId
-                if (courseId > 0L) {
-                    CommunicationNotificationSummary.show(context, courseId, communication.courseTitle)
+                    // The alert of these messages is given once, by whichever of their builds is posted first.
+                    val alerts = !silent && pendingAlerts.remove(notificationId)
+                    val notification = buildCommunicationNotification(
+                        communication = latest,
+                        conversation = conversation,
+                        style = style,
+                        participants = participants,
+                        silent = !alerts,
+                        priorityClass = priorityClass,
+                        shortcutId = shortcutId,
+                        // All stored messages of other persons, also those that are no longer shown, so that the number at
+                        // the app icon tells how many messages are new. Replies of the user from the notification do not
+                        // count. Without the account they cannot be told apart, the number is then left to the launcher.
+                        incomingMessageCount = account?.id?.toString()?.let { userId ->
+                            current.second.count { message -> message.authorId != userId }
+                        }
+                    )
+                    popNotification(context, notification, communication.notificationId)
+                    val courseId = communication.target.courseId
+                    if (courseId > 0L) {
+                        CommunicationNotificationSummary.show(context, courseId, communication.courseTitle)
+                    }
+                    postedBuilds[notificationId] = build
+                    val previousImage = if (image != null) postedImages.put(notificationId, image.file) else postedImages.remove(notificationId)
+                    isImagePublished = image != null
+                    previousImage?.takeIf { it != image?.file }?.delete()
+                    imageFiles.prune(
+                        now = System.currentTimeMillis(),
+                        inUse = postedImages.values,
+                        shown = activeNotifications.activeNotifications().map { it.notification } + notification
+                    )
                 }
-                postedBuilds[notificationId] = build
-                val previousImage = if (image != null) postedImages.put(notificationId, image.file) else postedImages.remove(notificationId)
-                previousImage?.takeIf { it != image?.file }?.delete()
-                imageFiles.prune(
-                    now = System.currentTimeMillis(),
-                    inUse = postedImages.values,
-                    shownNotificationIds = activeNotifications.activeNotifications().map { it.id }.toSet()
-                )
             }
+        } finally {
+            // Discarded, e.g. older than the shown notification, for another account or cancelled.
+            if (!isImagePublished) image?.file?.delete()
         }
     }
 
@@ -886,6 +914,7 @@ internal class CommunicationNotificationManagerImpl(
             latestPriorityClasses.remove(communication.key)
             storedMessageIds.remove(communication.key)
             postedImages.remove(communication.notificationId)?.delete()
+            pendingAlerts.remove(communication.notificationId)
         }
 
         val notificationManager = NotificationManagerCompat.from(context)
@@ -956,8 +985,12 @@ internal class CommunicationNotificationManagerImpl(
                 ?: CommunicationNotificationText.toPlainText(message.text, markwon)
             style.addMessage(
                 NotificationCompat.MessagingStyle.Message(
-                    // The system shows the text where it cannot show the image, a message of only an image needs one.
-                    text.ifBlank { if (hasImage) context.getString(R.string.push_notification_message_image) else text },
+                    // The system shows the text where it cannot show the image, a message of only an image needs one, also
+                    // if its image could not be loaded.
+                    text.ifBlank {
+                        val isImageMessage = hasImage || CommunicationNotificationText.firstImagePath(message.text, markwon) != null
+                        if (isImageMessage) context.getString(R.string.push_notification_message_image) else text
+                    },
                     message.date.toEpochMilliseconds(),
                     // A message without a sender is a message of the user.
                     participants.senderOf(message)

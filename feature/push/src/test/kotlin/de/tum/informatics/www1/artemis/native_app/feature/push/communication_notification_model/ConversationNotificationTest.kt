@@ -34,10 +34,11 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.every
-import java.io.File
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -50,6 +51,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.util.concurrent.CountDownLatch
 import kotlin.time.Clock
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -431,6 +434,57 @@ class ConversationNotificationTest {
         val message = messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.single()
         assertNull(message.dataUri)
         assertEquals("Look screenshot", message.text.toString())
+    }
+
+    @Test
+    fun `a message of only an image that cannot be loaded has a text`() = runTest {
+        val manager = managerWithImages { null }
+
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "![](/api/core/files/markdown/a.png)")
+        )
+
+        val message = messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.single()
+        assertNull(message.dataUri)
+        assertEquals("Image", message.text.toString())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a build that is cancelled after writing its image leaves no file`() = runBlocking {
+        val holdsMutex = CountDownLatch(1)
+        val releaseMutex = CountDownLatch(1)
+        lateinit var manager: CommunicationNotificationManagerImpl
+        lateinit var busy: Job
+        manager = managerWithImages {
+            // Another operation takes the lock of the manager while the image is loaded, so that the build waits for it
+            // after writing its file.
+            busy = launch(Dispatchers.IO) {
+                manager.postUnderAdmittedScope(manager.receptionScope()) {
+                    holdsMutex.countDown()
+                    releaseMutex.await()
+                }
+            }
+            withTimeout(5_000) { while (holdsMutex.count > 0L) delay(10) }
+            bitmap()
+        }
+        val build = launch(Dispatchers.IO) {
+            manager.popNotification(
+                notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "![a](/api/core/files/markdown/a.png)")
+            )
+        }
+        try {
+            withTimeout(5_000) {
+                while (imageFolder().walkTopDown().none { it.isFile && it.extension == "jpg" }) delay(10)
+            }
+        } finally {
+            build.cancel()
+            releaseMutex.countDown()
+            build.join()
+            busy.join()
+        }
+
+        assertEquals(emptyList(), imageFolder().walkTopDown().filter { it.isFile }.toList())
     }
 
     @Test

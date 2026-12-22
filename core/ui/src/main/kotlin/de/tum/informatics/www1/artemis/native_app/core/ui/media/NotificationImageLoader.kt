@@ -51,15 +51,18 @@ object NotificationImageLoader {
 
     /**
      * @param imageUrl an address returned by [resolve].
+     * @param timeoutMillis the time for the whole download, redirects included.
      * @return the image scaled to at most [MAX_SIZE_PX], null if it could not be loaded.
      */
     suspend fun load(
         imageUrl: String,
         serverUrl: String,
         authToken: String,
-        client: OkHttpClient = httpClient(serverUrl, authToken)
+        client: OkHttpClient = httpClient(serverUrl, authToken),
+        timeoutMillis: Long = TimeUnit.SECONDS.toMillis(TIMEOUT_SECONDS)
     ): Bitmap? = try {
-        loadBytes(imageUrl, serverUrl, client)?.let(::decode)
+        loadBytes(imageUrl, serverUrl, client, deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis))
+            ?.let(::decode)
     } catch (e: CancellationException) {
         throw e
     } catch (_: IOException) {
@@ -76,11 +79,15 @@ object NotificationImageLoader {
         .callTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .build()
 
-    private suspend fun loadBytes(imageUrl: String, serverUrl: String, client: OkHttpClient): ByteArray? {
+    private suspend fun loadBytes(imageUrl: String, serverUrl: String, client: OkHttpClient, deadlineNanos: Long): ByteArray? {
         var url = imageUrl
         repeat(MAX_REDIRECTS + 1) {
+            // Every request gets only the time that is left, so that redirects do not add up their timeouts.
+            val remainingNanos = deadlineNanos - System.nanoTime()
+            if (remainingNanos <= 0L) return null
             val request = Request.Builder().url(url).get().build()
-            val result = withMediaResponse(client, request) { response ->
+            val timedClient = client.newBuilder().callTimeout(remainingNanos, TimeUnit.NANOSECONDS).build()
+            val result = withMediaResponse(timedClient, request) { response ->
                 if (response.isRedirect) {
                     val location = response.header("Location") ?: return@withMediaResponse Redirect(null)
                     val next = response.request.url.resolve(location)?.toString()
