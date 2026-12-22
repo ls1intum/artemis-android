@@ -31,6 +31,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.chatlist.PostsDataState
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.ForwardMessageUseCase
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.PostActionFlags
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.InitialReplyTextProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.MetisReplyHandlerInputActions
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.ReplyMode
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.ReplyTextField
@@ -286,6 +287,7 @@ abstract class BaseChatUITest : BaseComposeTest() {
         forwardedPosts: List<IStandalonePost?> = this.forwardedPosts,
         isReplyEnabled: Boolean = true,
         postsDataState: PostsDataState? = null,
+        initialReplyTextProvider: InitialReplyTextProvider = TestInitialReplyTextProvider(),
         onPinPost: (IStandalonePost) -> Deferred<MetisModificationFailure> = { CompletableDeferred() },
         onClickViewPost: (StandalonePostId) -> Unit = {},
         onSwipeToReply: ((StandalonePostId) -> Unit)? = null,
@@ -323,7 +325,7 @@ abstract class BaseChatUITest : BaseComposeTest() {
                     val forwardMessageUseCaseMock = mockk<ForwardMessageUseCase>()
                     MetisChatList(
                         modifier = Modifier.fillMaxSize(),
-                        initialReplyTextProvider = remember { TestInitialReplyTextProvider() },
+                        initialReplyTextProvider = initialReplyTextProvider,
                         posts = postsDataState ?: PostsDataState.Loaded.WithList(list, PostsDataState.NotLoading),
                         clientId = currentUser.id,
                         postActionFlags = PostActionFlags(

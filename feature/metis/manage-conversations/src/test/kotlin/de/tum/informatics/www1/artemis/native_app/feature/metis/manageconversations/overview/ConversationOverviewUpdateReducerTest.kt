@@ -1,6 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.overview
 
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.model.account.User
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.overview.ConversationOverviewEffect
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.overview.ConversationOverviewUpdateReducer
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.overview.MarkMessagesRead
@@ -25,6 +26,8 @@ class ConversationOverviewUpdateReducerTest {
 
     private val conversationId = 275L
 
+    private val clientId = 1L
+
     private val cachedConversation = OneToOneChat(
         id = conversationId,
         unreadMessagesCount = 2L,
@@ -48,10 +51,14 @@ class ConversationOverviewUpdateReducerTest {
     private fun membershipUpdate(action: MetisCrudAction, conversation: Conversation = reducedConversation) =
         ServerSentConversationUpdate(ConversationWebsocketDto(conversation = conversation, action = action))
 
-    private fun postUpdate(action: MetisCrudAction, conversation: Conversation? = reducedConversation) =
+    private fun postUpdate(
+        action: MetisCrudAction,
+        conversation: Conversation? = reducedConversation,
+        author: User? = null
+    ) =
         ServerSentPostUpdate(
             MetisPostDTO(
-                post = StandalonePost(id = 1L, conversation = conversation),
+                post = StandalonePost(id = 1L, author = author, conversation = conversation),
                 action = action
             )
         )
@@ -61,6 +68,7 @@ class ConversationOverviewUpdateReducerTest {
         val effect = ConversationOverviewUpdateReducer.effectOf(
             update = membershipUpdate(MetisCrudAction.NEW_MESSAGE),
             cachedConversations = cache,
+            clientId = clientId,
             isConversationVisible = notVisible
         )
 
@@ -75,6 +83,7 @@ class ConversationOverviewUpdateReducerTest {
         val effect = ConversationOverviewUpdateReducer.effectOf(
             update = membershipUpdate(MetisCrudAction.NEW_MESSAGE),
             cachedConversations = mapOf(conversationId to cachedConversation.copy(unreadMessagesCount = null)),
+            clientId = clientId,
             isConversationVisible = notVisible
         )
 
@@ -89,6 +98,7 @@ class ConversationOverviewUpdateReducerTest {
         val effect = ConversationOverviewUpdateReducer.effectOf(
             update = membershipUpdate(MetisCrudAction.NEW_MESSAGE),
             cachedConversations = cache,
+            clientId = clientId,
             isConversationVisible = visible
         )
 
@@ -100,6 +110,7 @@ class ConversationOverviewUpdateReducerTest {
         val effect = ConversationOverviewUpdateReducer.effectOf(
             update = membershipUpdate(MetisCrudAction.NEW_MESSAGE),
             cachedConversations = emptyMap(),
+            clientId = clientId,
             isConversationVisible = notVisible
         )
 
@@ -112,6 +123,7 @@ class ConversationOverviewUpdateReducerTest {
         val effect = ConversationOverviewUpdateReducer.effectOf(
             update = membershipUpdate(MetisCrudAction.NEW_MESSAGE),
             cachedConversations = emptyMap(),
+            clientId = clientId,
             isConversationVisible = visible
         )
 
@@ -124,6 +136,7 @@ class ConversationOverviewUpdateReducerTest {
             val effect = ConversationOverviewUpdateReducer.effectOf(
                 update = membershipUpdate(action, cachedConversation),
                 cachedConversations = emptyMap(),
+                clientId = clientId,
                 isConversationVisible = notVisible
             )
 
@@ -136,6 +149,7 @@ class ConversationOverviewUpdateReducerTest {
         val effect = ConversationOverviewUpdateReducer.effectOf(
             update = membershipUpdate(MetisCrudAction.DELETE),
             cachedConversations = cache,
+            clientId = clientId,
             isConversationVisible = notVisible
         )
 
@@ -147,6 +161,7 @@ class ConversationOverviewUpdateReducerTest {
         val effect = ConversationOverviewUpdateReducer.effectOf(
             update = postUpdate(MetisCrudAction.CREATE),
             cachedConversations = cache,
+            clientId = clientId,
             isConversationVisible = notVisible
         )
 
@@ -161,10 +176,50 @@ class ConversationOverviewUpdateReducerTest {
         val effect = ConversationOverviewUpdateReducer.effectOf(
             update = postUpdate(MetisCrudAction.CREATE),
             cachedConversations = cache,
+            clientId = clientId,
             isConversationVisible = visible
         )
 
         assertEquals(ConversationOverviewEffect.MarkRead(conversationId), effect)
+    }
+
+    @Test
+    fun `an own post for a hidden conversation is ignored`() {
+        val effect = ConversationOverviewUpdateReducer.effectOf(
+            update = postUpdate(MetisCrudAction.CREATE, author = User(id = clientId)),
+            cachedConversations = cache,
+            clientId = clientId,
+            isConversationVisible = notVisible
+        )
+
+        assertEquals(ConversationOverviewEffect.Ignore, effect)
+    }
+
+    @Test
+    fun `an own post for a visible conversation still marks it as read`() {
+        val effect = ConversationOverviewUpdateReducer.effectOf(
+            update = postUpdate(MetisCrudAction.CREATE, author = User(id = clientId)),
+            cachedConversations = cache,
+            clientId = clientId,
+            isConversationVisible = visible
+        )
+
+        assertEquals(ConversationOverviewEffect.MarkRead(conversationId), effect)
+    }
+
+    @Test
+    fun `a post of another user increments the unread count`() {
+        val effect = ConversationOverviewUpdateReducer.effectOf(
+            update = postUpdate(MetisCrudAction.CREATE, author = User(id = 2L)),
+            cachedConversations = cache,
+            clientId = clientId,
+            isConversationVisible = notVisible
+        )
+
+        assertEquals(
+            ConversationOverviewEffect.Put(cachedConversation.copy(unreadMessagesCount = 3L)),
+            effect
+        )
     }
 
     @Test
@@ -173,6 +228,7 @@ class ConversationOverviewUpdateReducerTest {
             val effect = ConversationOverviewUpdateReducer.effectOf(
                 update = postUpdate(action),
                 cachedConversations = cache,
+                clientId = clientId,
                 isConversationVisible = notVisible
             )
 
@@ -185,6 +241,7 @@ class ConversationOverviewUpdateReducerTest {
         val effect = ConversationOverviewUpdateReducer.effectOf(
             update = postUpdate(MetisCrudAction.CREATE, conversation = null),
             cachedConversations = cache,
+            clientId = clientId,
             isConversationVisible = visible
         )
 
@@ -196,6 +253,7 @@ class ConversationOverviewUpdateReducerTest {
         val effect = ConversationOverviewUpdateReducer.effectOf(
             update = MarkMessagesRead(conversationId),
             cachedConversations = cache,
+            clientId = clientId,
             isConversationVisible = notVisible
         )
 
@@ -210,6 +268,7 @@ class ConversationOverviewUpdateReducerTest {
         val effect = ConversationOverviewUpdateReducer.effectOf(
             update = MarkMessagesRead(conversationId),
             cachedConversations = emptyMap(),
+            clientId = clientId,
             isConversationVisible = notVisible
         )
 
