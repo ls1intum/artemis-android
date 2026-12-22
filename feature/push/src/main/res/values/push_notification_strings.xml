@@ -8,6 +8,7 @@
     <string name="push_notification_messaging_user_fallback_name">You</string>
     <string name="push_notification_message_image">Image</string>
     <string name="push_notification_message_pdf">PDF</string>
+    <string name="push_notification_action_open_course">Open course</string>
 
     <!-- Notification Type Titles -->
     <string name="push_notification_title_addChannel">Added to Channel</string>

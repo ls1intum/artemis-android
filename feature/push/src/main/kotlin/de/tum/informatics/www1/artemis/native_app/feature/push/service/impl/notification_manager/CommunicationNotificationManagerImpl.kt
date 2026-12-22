@@ -50,6 +50,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationIcon
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationParticipants
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationShortcuts
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.GeneralNotificationTapToken
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImageFiles
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationPdfPreviews
@@ -656,10 +657,13 @@ internal class CommunicationNotificationManagerImpl(
                             current.second.count { message -> message.authorId != userId }
                         }
                     )
-                    popNotification(context, notification, communication.notificationId)
-                    val courseId = communication.target.courseId
-                    if (courseId > 0L) {
-                        CommunicationNotificationSummary.show(context, courseId, communication.courseTitle)
+                    // Posted in the group lock, so that a removal from the group cannot cancel the summary in between.
+                    CommunicationNotificationSummary.withGroupLock {
+                        popNotification(context, notification, communication.notificationId)
+                        val courseId = communication.target.courseId
+                        if (courseId > 0L) {
+                            CommunicationNotificationSummary.show(context, courseId, communication.courseTitle)
+                        }
                     }
                     postedBuilds[notificationId] = build
                     val previousImage = if (image != null) postedImages.put(notificationId, image.file) else postedImages.remove(notificationId)
@@ -936,7 +940,7 @@ internal class CommunicationNotificationManagerImpl(
         }
         deleteCommunicationsLocked(communications)
         // Also when nothing is stored for the course anymore, the dismissed summary must not stay.
-        cancelSummaryIfEmpty(courseId, cancelledIds = emptySet())
+        CommunicationNotificationSummary.cancelIfEmpty(context, courseId, activeNotifications)
     }
 
     override fun onNotificationTapped(tap: CommunicationNotificationTap.Tap) {
@@ -944,6 +948,12 @@ internal class CommunicationNotificationManagerImpl(
             when (tap) {
                 is CommunicationNotificationTap.Tap.Communication -> deleteCommunication(tap.key, tap.notificationId)
                 is CommunicationNotificationTap.Tap.Course -> deleteCourseCommunications(tap.courseId)
+                is CommunicationNotificationTap.Tap.General -> {
+                    // Another app can start the activity with any extras, only a tap the app named itself counts.
+                    if (GeneralNotificationTapToken.isValid(context, tap.courseId, tap.notificationId, tap.token)) {
+                        CommunicationNotificationSummary.removeChild(context, tap.courseId, tap.notificationId, activeNotifications)
+                    }
+                }
             }
         }
     }
@@ -976,7 +986,9 @@ internal class CommunicationNotificationManagerImpl(
             .map { it.target.courseId }
             .filter { courseId -> courseId > 0L }
             .toSet()
-            .forEach { courseId -> cancelSummaryIfEmpty(courseId, cancelledIds) }
+            .forEach { courseId ->
+                CommunicationNotificationSummary.cancelIfEmpty(context, courseId, activeNotifications, cancelledIds = cancelledIds)
+            }
     }
 
     /**
@@ -986,25 +998,6 @@ internal class CommunicationNotificationManagerImpl(
         .filter { it.tag == null }
         .map { it.id }
         .toSet()
-
-    /**
-     * Cancels the summary if no notification of the course is shown anymore, regardless of what is stored: stored
-     * communications can outlive their notifications and must not keep a summary without notifications.
-     * [cancelledIds] were just cancelled and are ignored, the system may still list them for a moment.
-     */
-    private fun cancelSummaryIfEmpty(courseId: Long, cancelledIds: Set<Int>) {
-        if (courseId <= 0L) return
-        val groupKey = CommunicationNotificationSummary.groupKey(courseId)
-        CommunicationNotificationSummary.withGroupLock {
-            val hasShownChild = activeNotifications.activeNotifications().any { shown ->
-                shown.tag == null &&
-                        shown.id !in cancelledIds &&
-                        shown.notification.group == groupKey &&
-                        shown.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
-            }
-            if (!hasShownChild) CommunicationNotificationSummary.cancel(context, courseId)
-        }
-    }
 
     /**
      * @param conversation the stored communication of the conversation of a thread, null if there is none.
