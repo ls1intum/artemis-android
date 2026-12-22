@@ -218,14 +218,6 @@ private fun PostHeadline(
                 isGrayscale = isDeleting
             )
 
-            if (postStatus == CreatePostStatus.FAILED) {
-                Text(
-                    text = stringResource(id = R.string.post_sending_failed),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-
             HeadlineAuthorInfo(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -237,6 +229,14 @@ private fun PostHeadline(
                 expanded = expanded,
                 isAnswerPost = isAnswerPost,
                 isGrayscale = isDeleting
+            )
+        }
+
+        if (postStatus == CreatePostStatus.FAILED) {
+            Text(
+                text = stringResource(id = R.string.post_sending_failed),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.error
             )
         }
 
