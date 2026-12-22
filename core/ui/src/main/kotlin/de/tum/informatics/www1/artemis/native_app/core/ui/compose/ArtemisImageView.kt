@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.core.ui.compose
 
+import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -27,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,15 +39,24 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import coil3.Image as CoilImage
 import coil3.compose.AsyncImagePainter
+import coil3.toBitmap
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
 import de.tum.informatics.www1.artemis.native_app.core.ui.Spacings
 import de.tum.informatics.www1.artemis.native_app.core.ui.compose.util.detectTransformGesturesIfZoomed
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.LocalArtemisImageProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.ImageFile
-import java.io.File
+import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.ImageShareFiles
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+const val TEST_TAG_IMAGE_VIEW_MENU = "image_view_menu"
 
 @Composable
 fun ArtemisImageView(
@@ -54,11 +65,12 @@ fun ArtemisImageView(
     dismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val file = File(context.cacheDir, imageFile.filename)
+    val coroutineScope = rememberCoroutineScope()
 
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var showMenu by remember { mutableStateOf(false) }
+    var isSharing by remember { mutableStateOf(false) }
 
     val artemisImageProvider = LocalArtemisImageProvider.current
     val painter = artemisImageProvider.rememberArtemisAsyncImagePainterByUrl(imageUrl = imageFile.url)
@@ -139,7 +151,7 @@ fun ArtemisImageView(
 
                 FloatingActionButton(
                     onClick = { showMenu = !showMenu },
-                    modifier = Modifier
+                    modifier = Modifier.testTag(TEST_TAG_IMAGE_VIEW_MENU)
                 ) {
                     Icon(imageVector = Icons.Default.MoreHoriz, contentDescription = null)
                 }
@@ -154,8 +166,19 @@ fun ArtemisImageView(
                     },
                     shareImage = {
                         showMenu = false
-                        imageFile.share(context, file)
-                    }
+                        val loadedImage = (painterState as? AsyncImagePainter.State.Success)?.result?.image
+                        if (loadedImage != null && !isSharing) {
+                            isSharing = true
+                            coroutineScope.launch {
+                                try {
+                                    writeAndShareImage(context, imageFile, loadedImage)
+                                } finally {
+                                    isSharing = false
+                                }
+                            }
+                        }
+                    },
+                    isShareEnabled = painterState is AsyncImagePainter.State.Success && !isSharing
                 )
             }
         }
@@ -169,6 +192,7 @@ private fun ImageActionDropDownMenu(
     onDismissRequest: () -> Unit,
     downloadImage: () -> Unit,
     shareImage: () -> Unit,
+    isShareEnabled: Boolean,
 ) {
     DropdownMenu(
         modifier = modifier,
@@ -193,7 +217,27 @@ private fun ImageActionDropDownMenu(
                 )
             },
             text = { Text(stringResource(R.string.image_view_share_menu_item)) },
-            onClick = shareImage
+            onClick = shareImage,
+            enabled = isShareEnabled
         )
     }
+}
+
+/**
+ * Writes the loaded image to its own file in the cache directory, which the app's file provider exposes, and opens the
+ * share sheet with it.
+ */
+private suspend fun writeAndShareImage(context: Context, imageFile: ImageFile, image: CoilImage) {
+    val file = try {
+        withContext(Dispatchers.IO) {
+            ImageShareFiles.write(context.cacheDir, imageFile.filename, image.toBitmap())
+        }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        Toast.makeText(context, R.string.image_view_share_error, Toast.LENGTH_LONG).show()
+        return
+    }
+
+    imageFile.share(context, file)
 }

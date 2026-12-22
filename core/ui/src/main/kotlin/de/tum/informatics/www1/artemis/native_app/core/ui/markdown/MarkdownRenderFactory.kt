@@ -1,6 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.core.ui.markdown
 
 import android.content.Context
+import android.text.util.Linkify
 import coil.ImageLoader
 import coil.request.Disposable
 import coil.request.ImageRequest
@@ -18,7 +19,13 @@ import io.noties.markwon.html.HtmlPlugin
 import io.noties.markwon.image.AsyncDrawable
 import io.noties.markwon.image.coil.CoilImagesPlugin
 import io.noties.markwon.linkify.LinkifyPlugin
+import org.commonmark.node.AbstractVisitor
+import org.commonmark.node.CustomNode
+import org.commonmark.node.Image
+import org.commonmark.node.Link
+import org.commonmark.node.Node
 import org.commonmark.node.SoftLineBreak
+import org.commonmark.node.Text
 
 private const val DEFAULT_IMAGE_HEIGHT = 800
 private const val LINK_TYPE_HINT_ICON_HEIGHT = 52
@@ -35,12 +42,15 @@ object MarkdownRenderFactory {
         val textThemingPlugin = createTextThemingPlugin(context)
         val softLineBreakPlugin = createSoftLineBreakPlugin()
         val linkResolverPlugin: AbstractMarkwonPlugin? = createLinkResolverPlugin(linkResolver)
+        val noLinkifyInImagesAndLinksPlugin = createNoLinkifyInImagesAndLinksPlugin()
 
         return Markwon.builder(context)
             .usePlugin(HtmlPlugin.create())
             .usePlugin(StrikethroughPlugin.create())
             .usePlugin(TablePlugin.create(context))
-            .usePlugin(LinkifyPlugin.create())
+            // Like the web client and iOS, only web and e-mail addresses become links, never phone numbers.
+            .usePlugin(LinkifyPlugin.create(Linkify.EMAIL_ADDRESSES or Linkify.WEB_URLS))
+            .usePlugin(noLinkifyInImagesAndLinksPlugin)
             .usePlugin(textThemingPlugin)
             .usePlugin(softLineBreakPlugin)
             .apply {
@@ -101,6 +111,49 @@ object MarkdownRenderFactory {
         }
     }
 
+    /**
+     * LinkifyPlugin links every text node, including the alt text of an image (which lies under the image span,
+     * so tapping the image opened the link) and the label of a Markdown link. Text inside images and links is
+     * replaced by [UnlinkifiedText] before rendering, which is appended without running Linkify.
+     */
+    private fun createNoLinkifyInImagesAndLinksPlugin() = object : AbstractMarkwonPlugin() {
+        override fun beforeRender(node: Node) {
+            val textsToReplace = mutableListOf<Text>()
+            node.accept(object : AbstractVisitor() {
+                private var imageOrLinkDepth = 0
+
+                override fun visit(image: Image) {
+                    imageOrLinkDepth++
+                    visitChildren(image)
+                    imageOrLinkDepth--
+                }
+
+                override fun visit(link: Link) {
+                    imageOrLinkDepth++
+                    visitChildren(link)
+                    imageOrLinkDepth--
+                }
+
+                override fun visit(text: Text) {
+                    if (imageOrLinkDepth > 0) {
+                        textsToReplace.add(text)
+                    }
+                }
+            })
+
+            for (text in textsToReplace) {
+                text.insertBefore(UnlinkifiedText(text.literal))
+                text.unlink()
+            }
+        }
+
+        override fun configureVisitor(builder: MarkwonVisitor.Builder) {
+            builder.on(UnlinkifiedText::class.java) { visitor, unlinkifiedText ->
+                visitor.builder().append(unlinkifiedText.literal)
+            }
+        }
+    }
+
     private fun createTextThemingPlugin(context: Context) =
         object : AbstractMarkwonPlugin() {
             override fun configureTheme(builder: MarkwonTheme.Builder) {
@@ -125,3 +178,8 @@ object MarkdownRenderFactory {
         }
     }
 }
+
+/**
+ * Text that is rendered like a commonmark [Text] node, but without the text added listeners (and thus Linkify).
+ */
+private class UnlinkifiedText(val literal: String) : CustomNode()
