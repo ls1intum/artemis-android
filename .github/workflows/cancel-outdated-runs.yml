@@ -1,16 +1,17 @@
 name: Cancel Outdated Runs
 
 on:
-  # pull_request_target rather than pull_request: it takes this file from the default branch, so it also works for
-  # branches that do not contain it yet, and its token may cancel runs of pull requests from forks. That is safe
-  # only because nothing of the pull request is checked out or executed here. Keep it that way.
-  pull_request_target:
-    types: [closed]
+  # Every merge is a push to develop, so this event covers merged pull requests as well. pull_request_target, the
+  # obvious choice for them, is blocked by default on public repositories, and pull_request has no write access for
+  # pull requests from forks.
   push:
     branches: [develop]
 
 permissions:
   actions: write
+  # To find the pull request of the merge commit
+  contents: read
+  pull-requests: read
 
 env:
   GH_TOKEN: ${{ github.token }}
@@ -18,7 +19,6 @@ env:
 jobs:
   merged-pull-request:
     name: Cancel unfinished runs of the merged PR
-    if: github.event_name == 'pull_request_target' && github.event.pull_request.merged
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
@@ -27,12 +27,23 @@ jobs:
         # Nobody waits for these results anymore, and the E2E runs are serialised repository wide, so each one left
         # in the queue delays every other pull request. Only runs triggered by pull requests are selected: the run
         # that the merge itself starts on develop has the event "push" and is kept.
-        env:
-          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
+          pull_request=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            --jq 'map(select(.merged_at != null and .merge_commit_sha == env.GITHUB_SHA))[0]
+              | select(. != null)
+              | "\(.number) \(.head.repo.full_name) \(.head.ref)"')
+
+          if [ -z "$pull_request" ]; then
+            echo "$GITHUB_SHA is not the merge commit of a pull request."
+            exit 0
+          fi
+
+          read -r number HEAD_REPO head_branch <<< "$pull_request"
+          export HEAD_REPO
+          echo "Merged pull request: #$number ($HEAD_REPO, $head_branch)"
+
           runs=$(gh api --method GET --paginate "repos/$GITHUB_REPOSITORY/actions/runs" \
-            -f event=pull_request -f branch="$HEAD_BRANCH" -f per_page=100 \
+            -f event=pull_request -f branch="$head_branch" -f per_page=100 \
             --jq '.workflow_runs[]
               | select(.status != "completed" and .head_repository.full_name == env.HEAD_REPO)
               | "\(.id) \(.name)"')
@@ -51,7 +62,6 @@ jobs:
 
   superseded-develop-e2e:
     name: Cancel queued E2E runs of older develop commits
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
