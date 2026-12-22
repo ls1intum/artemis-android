@@ -30,16 +30,21 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationText
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImageFiles
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationPdfPreviews
 import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.spyk
+import io.mockk.verify
 import io.mockk.every
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -442,6 +447,199 @@ class ConversationNotificationTest {
     }
 
     @Test
+    fun `the first pdf of a message is found`() {
+        val markwon = CommunicationNotificationText.createPlainTextMarkwon(context)
+        assertEquals("/api/core/files/attachments/a.pdf", CommunicationNotificationText.firstPdfPath("See [a.pdf](/api/core/files/attachments/a.pdf)", markwon))
+        // The first link to a pdf of the files, whatever the case of its extension and with a query or fragment.
+        assertEquals(
+            "/api/core/files/b.PDF?download=1#page=2",
+            CommunicationNotificationText.firstPdfPath(
+                "[x.txt](/api/core/files/x.txt) [b.pdf](/api/core/files/b.PDF?download=1#page=2) [c.pdf](/api/core/files/c.pdf)",
+                markwon
+            )
+        )
+        listOf(
+            // An image, a pdf of another site, a file that is no pdf, a pdf only by its query, a link in code.
+            "![a](/api/core/files/a.pdf)",
+            "[a.pdf](https://example.com/api/core/files/a.pdf)",
+            "[a.pdf](/api/core/files/a.png)",
+            "[a.pdf](/api/core/files/a?name=a.pdf)",
+            "`[a.pdf](/api/core/files/a.pdf)`",
+            "[a.pdf](/api/core/courses/a.pdf)",
+            "No pdf"
+        ).forEach { markdown ->
+            assertNull(CommunicationNotificationText.firstPdfPath(markdown, markwon), markdown)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `the first page of a pdf is shown in the notification with the text as caption`() = runTest {
+        val previews = FakePdfPreviews { _, _, output -> writePreview(output) }
+        val manager = managerWithImages(pdfPreviews = previews) { error("no image to load") }
+
+        manager.popNotification(
+            notification(
+                StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION,
+                postId = 51,
+                text = "Slides [week1.pdf](/api/core/files/attachments/week1.pdf)"
+            )
+        )
+
+        val (message, caption) = messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages
+        assertEquals(listOf("/api/core/files/attachments/week1.pdf"), previews.rendered)
+        assertEquals("PDF", message.text.toString())
+        assertEquals("image/jpeg", message.dataMimeType)
+        val file = assertNotNull(imageFile(message))
+        assertTrue(file.isFile)
+        assertEquals("jpg", file.extension)
+        // The name of the file is part of the caption, as the message shows it.
+        assertEquals("Slides week1.pdf", caption.text.toString())
+        assertNull(caption.dataUri)
+        // The partial file of the render was published, none is left.
+        assertEquals(listOf(file), imageFolder().walk().filter { it.isFile }.toList())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `an image is preferred over a pdf of the same message`() = runTest {
+        val previews = FakePdfPreviews { _, _, output -> writePreview(output) }
+        val manager = managerWithImages(pdfPreviews = previews) { bitmap() }
+
+        manager.popNotification(
+            notification(
+                StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION,
+                postId = 51,
+                text = "[b.pdf](/api/core/files/b.pdf) ![a](/api/core/files/markdown/a.png)"
+            )
+        )
+
+        val message = messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.first()
+        assertEquals("Image", message.text.toString())
+        assertEquals(emptyList(), previews.rendered)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a newer pdf is shown instead of an older image`() = runTest {
+        val requested = mutableListOf<String>()
+        val previews = FakePdfPreviews { _, _, output -> writePreview(output) }
+        val manager = managerWithImages(pdfPreviews = previews) { path -> requested += path; bitmap() }
+
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "![a](/api/core/files/markdown/a.png)")
+        )
+        requested.clear()
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52, text = "[b.pdf](/api/core/files/b.pdf)")
+        )
+
+        val messages = messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages
+        assertEquals(listOf("/api/core/files/b.pdf"), previews.rendered)
+        assertEquals(emptyList(), requested)
+        // Only the newer message shows its file, the older one shows its text.
+        assertEquals(listOf("a", "PDF", "b.pdf"), messages.map { it.text.toString() })
+        assertEquals(listOf(false, true, false), messages.map { it.dataUri != null })
+    }
+
+    @Test
+    fun `a pdf whose preview fails shows the text only and leaves no file`() = runTest {
+        val previews = FakePdfPreviews { _, _, output ->
+            // A worker that wrote part of its preview before it failed.
+            output.parentFile?.mkdirs()
+            output.writeBytes(byteArrayOf(1, 2, 3))
+            false
+        }
+        val manager = managerWithImages(pdfPreviews = previews) { null }
+
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "Slides [week1.pdf](/api/core/files/week1.pdf)")
+        )
+
+        val message = messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.single()
+        assertNull(message.dataUri)
+        assertEquals("Slides week1.pdf", message.text.toString())
+        assertEquals(emptyList(), imageFolder().walk().filter { it.isFile }.toList())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a preview that completes after the logout is not published`() = runBlocking {
+        val renderStarted = CompletableDeferred<Unit>()
+        val finishRender = CompletableDeferred<Unit>()
+        val previews = FakePdfPreviews { _, _, output ->
+            renderStarted.complete(Unit)
+            finishRender.await()
+            // The worker still holds its descriptor of the partial file, which the logout deleted.
+            runCatching { writePreview(output) }
+            true
+        }
+        val manager = managerWithImages(pdfPreviews = previews) { null }
+        val build = launch(Dispatchers.IO) {
+            manager.popNotification(
+                notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "[a.pdf](/api/core/files/a.pdf)")
+            )
+        }
+        withTimeout(5_000) { renderStarted.await() }
+
+        manager.clearForLogout()
+        finishRender.complete(Unit)
+        build.join()
+
+        // The renders of the account were ended before its files were deleted.
+        assertEquals(1, previews.deletedAccounts.size)
+        assertEquals(emptyList(), activeNotifications())
+        assertEquals(emptyList(), imageFolder().walk().filter { it.isFile }.toList())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a preview whose notification was deleted while it rendered is not published`() = runBlocking {
+        val imageFiles = spyk(NotificationImageFiles(imageFolder()))
+        val render = BlockedRender()
+        val manager = managerWithImages(pdfPreviews = render.previews, imageFiles = imageFiles) { null }
+        val build = launch(Dispatchers.IO) {
+            manager.popNotification(
+                notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "[a.pdf](/api/core/files/a.pdf)")
+            )
+        }
+        withTimeout(5_000) { render.started.await() }
+
+        val communication = dao.getCommunication(conversation.kind, conversation.id)
+        manager.deleteCommunication(communication.key, communication.notificationId)
+        render.finish.complete(Unit)
+        build.join()
+
+        // The preview was rendered completely, it is discarded only because the notification is gone.
+        assertTrue(render.writtenBytes > 0L)
+        verify(exactly = 0) { imageFiles.publish(any()) }
+        assertEquals(emptyList(), imageFolder().walk().filter { it.isFile }.toList())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a preview of an account that another one replaced while it rendered is not published`() = runBlocking {
+        val authentication = MutableStateFlow<AccountService.AuthenticationData>(AccountService.AuthenticationData.LoggedIn("token", "ge12abc"))
+        val imageFiles = spyk(NotificationImageFiles(imageFolder()))
+        val render = BlockedRender()
+        val manager = managerWithImages(pdfPreviews = render.previews, imageFiles = imageFiles, authentication = authentication) { null }
+        val build = launch(Dispatchers.IO) {
+            manager.popNotification(
+                notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "[a.pdf](/api/core/files/a.pdf)")
+            )
+        }
+        withTimeout(5_000) { render.started.await() }
+
+        authentication.value = AccountService.AuthenticationData.LoggedIn("other token", "ge34xyz")
+        render.finish.complete(Unit)
+        build.join()
+
+        assertTrue(render.writtenBytes > 0L)
+        verify(exactly = 0) { imageFiles.publish(any()) }
+        assertEquals(emptyList(), imageFolder().walk().filter { it.isFile }.toList())
+    }
+
+    @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `the image of a message is shown in the notification`() = runTest {
         val requested = mutableListOf<String>()
@@ -647,7 +845,53 @@ class ConversationNotificationTest {
         assertEquals(listOf(shownFile), imageFolder().walkTopDown().filter { it.isFile }.toList())
     }
 
+    /**
+     * Renders like the worker would, see [NotificationPdfPreviews].
+     */
+    private class FakePdfPreviews(private val renderInto: suspend (String, String, File) -> Boolean) : NotificationPdfPreviews {
+        val rendered = mutableListOf<String>()
+
+        val deletedAccounts = mutableListOf<String>()
+
+        override suspend fun render(accountScope: String, path: String, output: File): Boolean {
+            rendered += path
+            return renderInto(accountScope, path, output)
+        }
+
+        override fun deleteAccount(accountScope: String) {
+            deletedAccounts += accountScope
+        }
+    }
+
+    /**
+     * A render that waits until the test lets it finish, and then writes a complete preview.
+     */
+    private inner class BlockedRender {
+        val started = CompletableDeferred<Unit>()
+
+        val finish = CompletableDeferred<Unit>()
+
+        @Volatile
+        var writtenBytes = 0L
+
+        val previews = FakePdfPreviews { _, _, output ->
+            started.complete(Unit)
+            finish.await()
+            writePreview(output)
+            writtenBytes = output.length()
+            true
+        }
+    }
+
+    private fun writePreview(output: File): Boolean {
+        output.outputStream().use { stream -> bitmap().compress(Bitmap.CompressFormat.JPEG, 85, stream) }
+        return true
+    }
+
     private fun managerWithImages(
+        pdfPreviews: NotificationPdfPreviews = FakePdfPreviews { _, _, _ -> false },
+        imageFiles: NotificationImageFiles = NotificationImageFiles(imageFolder()),
+        authentication: Flow<AccountService.AuthenticationData> = flowOf(AccountService.AuthenticationData.LoggedIn("token", "ge12abc")),
         pushShortcut: () -> Boolean = { true },
         load: suspend (String) -> Bitmap?
     ) = CommunicationNotificationManagerImpl(
@@ -655,13 +899,15 @@ class ConversationNotificationTest {
         dbProvider = databaseProvider,
         artemisImageProvider = artemisImageProvider,
         accountDataService = accountDataService,
-        accountService = mockk { every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "ge12abc")) },
+        accountService = mockk { every { authenticationData } returns authentication },
         serverConfigurationService = mockk { every { serverUrl } returns flowOf("https://artemis.example.com") },
         shortcutPublisher = mockk(relaxed = true) {
             every { push(any()) } answers { pushShortcut() }
             every { find(any()) } returns null
         },
-        notificationImages = NotificationImages { path -> load(path) }
+        notificationImages = NotificationImages { path -> load(path) },
+        imageFiles = imageFiles,
+        pdfPreviews = pdfPreviews
     )
 
     private fun bitmap(): Bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }

@@ -7,6 +7,7 @@
     <!-- Shown as the sender of the messages the user wrote, if the name of the user is unknown. -->
     <string name="push_notification_messaging_user_fallback_name">You</string>
     <string name="push_notification_message_image">Image</string>
+    <string name="push_notification_message_pdf">PDF</string>
     <plurals name="push_notification_summary_count">
         <item quantity="one">%d new notification</item>
         <item quantity="other">%d new notifications</item>
