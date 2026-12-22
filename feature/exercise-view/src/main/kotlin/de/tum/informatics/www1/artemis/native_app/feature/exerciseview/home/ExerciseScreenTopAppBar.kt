@@ -4,13 +4,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -24,8 +29,11 @@ import com.google.accompanist.placeholder.material.placeholder
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.orNull
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.Exercise
+import de.tum.informatics.www1.artemis.native_app.core.ui.R
+import de.tum.informatics.www1.artemis.native_app.core.ui.ShareText
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.AdaptiveNavigationIcon
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.ArtemisTopAppBar
+import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.ArtemisWebLinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.getExerciseTypeIconPainter
 
 
@@ -33,6 +41,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.getExerciseTy
 internal fun ExerciseScreenTopAppBar(
     modifier: Modifier,
     exerciseDataState: DataState<Exercise>,
+    serverUrl: String,
     onSidebarToggle: () -> Unit = {},
     showSideBarIcon: Boolean
 ) {
@@ -50,7 +59,37 @@ internal fun ExerciseScreenTopAppBar(
                 AdaptiveNavigationIcon(
                     onSidebarToggle = onSidebarToggle
                 )
+            },
+            actions = {
+                ShareExerciseButton(
+                    exercise = exerciseDataState.orNull(),
+                    serverUrl = serverUrl
+                )
             }
+        )
+    }
+}
+
+@Composable
+private fun ShareExerciseButton(
+    exercise: Exercise?,
+    serverUrl: String
+) {
+    val context = LocalContext.current
+    val courseId = exercise?.course?.id
+    val exerciseId = exercise?.id
+    if (courseId == null || exerciseId == null || serverUrl.isBlank()) return
+
+    IconButton(
+        onClick = {
+            val webLink = ArtemisWebLinks.exercise(serverUrl, courseId, exerciseId)
+            ShareText.share(context, "${exercise.title.orEmpty()}\n\n$webLink")
+        }
+    ) {
+        Icon(
+            imageVector = Icons.Default.Share,
+            contentDescription = stringResource(id = R.string.share_exercise),
+            tint = MaterialTheme.colorScheme.primary
         )
     }
 }

@@ -91,6 +91,8 @@ fun `Metis - Conversation Overview`() {
         CourseScaffold(
             modifier = Modifier.fillMaxSize(),
             courseDataState = DataState.Success(course),
+            serverUrl = "",
+            courseId = course.id ?: 0,
             searchConfiguration = CourseSearchConfiguration.Search(
                 query = "",
                 hint = "Search for a conversation",

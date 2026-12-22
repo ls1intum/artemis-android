@@ -34,6 +34,7 @@ import de.tum.informatics.www1.artemis.native_app.core.model.Course
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.Exercise
 import de.tum.informatics.www1.artemis.native_app.core.model.lecture.Lecture
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider
+import de.tum.informatics.www1.artemis.native_app.core.ui.collectArtemisContextAsState
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.EmptyDataStateUi
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.CourseSearchConfiguration
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.timeframe.TimeFrame
@@ -296,6 +297,7 @@ internal fun CourseUiScreen(
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val artemisContext by LocalArtemisContextProvider.current.collectArtemisContextAsState()
 
     // Get course name from courseDataState
     val courseName = remember(courseDataState) {
@@ -316,6 +318,8 @@ internal fun CourseUiScreen(
             CourseScaffold(
                 modifier = modifier,
                 courseDataState = courseDataState,
+                serverUrl = artemisContext.serverUrl,
+                courseId = courseId,
                 isCourseTabSelected = { tab ->
                     val currentDestination = navBackStackEntry?.destination
                     currentDestination?.hierarchy?.any { it.hasRoute(tab::class) } == true

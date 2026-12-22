@@ -28,6 +28,8 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.compose.NotificationBu
 fun CourseTabletNavigation(
     modifier: Modifier = Modifier,
     courseDataState: DataState<Course>,
+    serverUrl: String,
+    courseId: Long,
     isSelected: (CourseTab) -> Boolean,
     onUpdateSelectedTab: (CourseTab) -> Unit,
     onNavigateBack: () -> Unit,
@@ -81,6 +83,8 @@ fun CourseTabletNavigation(
                 }
 
                 Spacer( modifier = Modifier.weight(1f) )
+
+                CourseShareButton(courseDataState, serverUrl, courseId)
 
                 NotificationButton { onNavigateNotificationSection() }
             }

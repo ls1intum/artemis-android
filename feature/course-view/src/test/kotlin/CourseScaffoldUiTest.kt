@@ -47,6 +47,8 @@ class CourseScaffoldUiTest : BaseComposeTest() {
         composeTestRule.setContent {
             CourseScaffold(
                 courseDataState = DataState.Success(course),
+                serverUrl = "https://artemis.tum.de/",
+                courseId = 1,
                 isCourseTabSelected = { false },
                 updateSelectedCourseTab = {},
                 onNavigateBack = {},

@@ -8,6 +8,11 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,10 +43,12 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.AttachmentHandler
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalLinkOpener
 import de.tum.informatics.www1.artemis.native_app.core.ui.R as CoreR
+import de.tum.informatics.www1.artemis.native_app.core.ui.ShareText
 import de.tum.informatics.www1.artemis.native_app.core.ui.alert.TextAlertDialog
 import de.tum.informatics.www1.artemis.native_app.core.ui.collectArtemisContextAsState
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.AdaptiveNavigationIcon
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.ArtemisTopAppBar
+import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.ArtemisWebLinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.LectureDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.AttachmentUtil
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.LocalMarkdownTransformer
@@ -228,6 +235,7 @@ internal fun LectureScreen(
     val attachmentDispatch =
         rememberSaveable(saver = LectureAttachmentDispatch.Saver) { LectureAttachmentDispatch() }
     val loadedLecture = (lectureDataState as? DataState.Success)?.data
+    val lectureCourseId = loadedLecture?.course?.id?.takeIf { it > 0 } ?: displayedCourseId
     val pendingOpenFileAttachment =
         attachmentDispatch.resolve(
             initialResolvedAttachment,
@@ -304,15 +312,30 @@ internal fun LectureScreen(
                 navigationIcon = {
                     AdaptiveNavigationIcon(onSidebarToggle = onSidebarToggle)
                 },
+                actions = {
+                    val lectureId = loadedLecture?.id
+                    if (lectureId != null && lectureCourseId != null && serverUrl.isNotBlank()) {
+                        IconButton(
+                            onClick = {
+                                val webLink =
+                                    ArtemisWebLinks.lecture(serverUrl, lectureCourseId, lectureId)
+                                ShareText.share(context, "${loadedLecture.title}\n\n$webLink")
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = stringResource(CoreR.string.share_lecture),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                },
                 isElevated = false,
             )
         },
     ) { padding ->
         val markdownTransformer =
-            rememberLectureArtemisMarkdownTransformer(
-                serverUrl,
-                loadedLecture?.course?.id?.takeIf { it > 0 } ?: displayedCourseId,
-            )
+            rememberLectureArtemisMarkdownTransformer(serverUrl, lectureCourseId)
         val imageLoader = LocalArtemisImageProvider.current.rememberArtemisImageLoader()
 
         val linkResolver =

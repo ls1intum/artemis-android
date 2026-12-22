@@ -10,7 +10,9 @@ import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -26,12 +28,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.isSuccess
+import de.tum.informatics.www1.artemis.native_app.core.data.orNull
 import de.tum.informatics.www1.artemis.native_app.core.model.Course
 import de.tum.informatics.www1.artemis.native_app.core.ui.ArtemisAppLayout
+import de.tum.informatics.www1.artemis.native_app.core.ui.ShareText
 import de.tum.informatics.www1.artemis.native_app.core.ui.Spacings
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.BasicDataStateUi
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.CourseSearchConfiguration
@@ -39,15 +44,19 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.Art
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.ArtemisTopAppBar
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.CollapsingContentState
 import de.tum.informatics.www1.artemis.native_app.core.ui.compose.NavigationBackButton
+import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.ArtemisWebLinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.getArtemisAppLayout
 import de.tum.informatics.www1.artemis.native_app.feature.courseview.R
 import io.github.fornewid.placeholder.material3.placeholder
 import de.tum.informatics.www1.artemis.native_app.core.ui.compose.NotificationButton
+import de.tum.informatics.www1.artemis.native_app.core.ui.R as UiR
 
 @Composable
 internal fun CourseScaffold(
     modifier: Modifier = Modifier,
     courseDataState: DataState<Course>,
+    serverUrl: String,
+    courseId: Long,
     isCourseTabSelected: (CourseTab) -> Boolean,
     searchConfiguration: CourseSearchConfiguration,
     collapsingContentState: CollapsingContentState,
@@ -64,6 +73,8 @@ internal fun CourseScaffold(
             if (layout == ArtemisAppLayout.Phone) {
                 CourseTopAppBar(
                     courseDataState = courseDataState,
+                    serverUrl = serverUrl,
+                    courseId = courseId,
                     searchConfiguration = searchConfiguration,
                     collapsingContentState = collapsingContentState,
                     onNavigateBack = onNavigateBack,
@@ -72,6 +83,8 @@ internal fun CourseScaffold(
             } else {
                 CourseTabletNavigation(
                     courseDataState = courseDataState,
+                    serverUrl = serverUrl,
+                    courseId = courseId,
                     isSelected = isCourseTabSelected,
                     onUpdateSelectedTab = updateSelectedCourseTab,
                     onNavigateBack = onNavigateBack,
@@ -110,6 +123,8 @@ internal fun CourseScaffold(
 @Composable
 private fun CourseTopAppBar(
     courseDataState: DataState<Course>,
+    serverUrl: String,
+    courseId: Long,
     searchConfiguration: CourseSearchConfiguration,
     collapsingContentState: CollapsingContentState,
     onNavigateBack: () -> Unit,
@@ -136,12 +151,43 @@ private fun CourseTopAppBar(
             lineCount = lineCount,
             updateQuery = searchConfiguration.onUpdateQuery,
             navigationIcon = { NavigationBackButton(onNavigateBack) },
-            notificationIcon = { NotificationButton (onNavigateNotificationSection) }
+            notificationIcon = {
+                CourseShareButton(courseDataState, serverUrl, courseId)
+                NotificationButton (onNavigateNotificationSection)
+            }
         )
     } else {
         ArtemisTopAppBar(
             title = title,
-            navigationIcon = { NavigationBackButton(onNavigateBack) }
+            navigationIcon = { NavigationBackButton(onNavigateBack) },
+            actions = { CourseShareButton(courseDataState, serverUrl, courseId) }
+        )
+    }
+}
+
+/**
+ * Shares the title and the web link of the course, shown once the course and the server url are loaded.
+ */
+@Composable
+internal fun CourseShareButton(
+    courseDataState: DataState<Course>,
+    serverUrl: String,
+    courseId: Long
+) {
+    val context = LocalContext.current
+    val course = courseDataState.orNull()
+    if (course == null || serverUrl.isBlank()) return
+
+    IconButton(
+        onClick = {
+            val webLink = ArtemisWebLinks.course(serverUrl, courseId)
+            ShareText.share(context, "${course.title}\n\n$webLink")
+        }
+    ) {
+        Icon(
+            imageVector = Icons.Default.Share,
+            contentDescription = stringResource(id = UiR.string.share_course),
+            tint = MaterialTheme.colorScheme.primary
         )
     }
 }
