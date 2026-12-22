@@ -7,14 +7,14 @@ abstract class ArtemisMarkdownTransformer {
     }
 
     private val exerciseMarkdownPattern =
-        "\\[(text|quiz|lecture|modeling|file-upload|programming)](.*)\\(((?:/|\\w|\\d)+)\\)\\[/\\1]".toRegex()
-    private val userMarkdownPattern = "\\[user](.*?)\\((.*?)\\)\\[/user]".toRegex()
+        "\\[(text|quiz|lecture|modeling|file-upload|programming)](.*)\\(([/\\w]+)\\)\\[/\\1]".toRegex()
+    private val userMarkdownPattern = "\\[user]([^\\n]*?)\\(([^()\\n]*)\\)\\[/user]".toRegex()
     private val channelMarkdownPattern = "\\[channel](.*?)\\((\\d+?)\\)\\[/channel]".toRegex()
     // Only finds the tagged span. Label and reference are split by splitLabelAndReference, because
     // both may contain parentheses and a regex cannot match balanced parentheses.
     private val lectureContentMarkdownPattern = "\\[(attachment|lecture-unit|slide)](.*?)\\[/\\1]".toRegex()
     private val fileUploadMessagePattern = "(\\!?)\\[(.*?)]\\((/api(/core)?/files/[\\w\\d/\\-_.\\s]+)\\)".toRegex()
-    private val faqMarkdownPattern = "\\[faq](.*?)\\((.*?)\\)\\[/faq]".toRegex()
+    private val faqMarkdownPattern = "\\[faq]([^\\n]*?)\\(([^()\\n]*)\\)\\[/faq]".toRegex()
 
     fun transformMarkdown(markdown: String): String {
         return exerciseMarkdownPattern.replace(markdown) { matchResult ->
@@ -35,7 +35,8 @@ abstract class ArtemisMarkdownTransformer {
         }.let {
             channelMarkdownPattern.replace(it) { matchResult ->
                 val channelName = matchResult.groups[1]?.value.orEmpty()
-                val conversationId = matchResult.groups[2]?.value.orEmpty().toLong()
+                val conversationId = matchResult.groups[2]?.value.orEmpty().toLongOrNull()
+                    ?: return@replace matchResult.value
                 transformChannelMentionMarkdown(
                     channelName = channelName,
                     conversationId = conversationId

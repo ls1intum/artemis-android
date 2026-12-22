@@ -1,0 +1,91 @@
+name: Cancel Outdated Runs
+
+on:
+  # Every merge is a push to develop, so this event covers merged pull requests as well. pull_request_target, the
+  # obvious choice for them, is blocked by default on public repositories, and pull_request has no write access for
+  # pull requests from forks.
+  push:
+    branches: [develop]
+
+permissions:
+  actions: write
+  # To find the pull request of the merge commit
+  contents: read
+  pull-requests: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  merged-pull-request:
+    name: Cancel unfinished runs of the merged PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Cancel the unfinished runs of the pull request
+        # Nobody waits for these results anymore, and the E2E runs are serialised repository wide, so each one left
+        # in the queue delays every other pull request. Only runs triggered by pull requests are selected: the run
+        # that the merge itself starts on develop has the event "push" and is kept.
+        run: |
+          pull_request=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            --jq 'map(select(.merged_at != null and .merge_commit_sha == env.GITHUB_SHA))[0]
+              | select(. != null)
+              | "\(.number) \(.head.repo.full_name) \(.head.ref)"')
+
+          if [ -z "$pull_request" ]; then
+            echo "$GITHUB_SHA is not the merge commit of a pull request."
+            exit 0
+          fi
+
+          read -r number HEAD_REPO head_branch <<< "$pull_request"
+          export HEAD_REPO
+          echo "Merged pull request: #$number ($HEAD_REPO, $head_branch)"
+
+          runs=$(gh api --method GET --paginate "repos/$GITHUB_REPOSITORY/actions/runs" \
+            -f event=pull_request -f branch="$head_branch" -f per_page=100 \
+            --jq '.workflow_runs[]
+              | select(.status != "completed" and .head_repository.full_name == env.HEAD_REPO)
+              | "\(.id) \(.name)"')
+
+          if [ -z "$runs" ]; then
+            echo "No unfinished runs."
+            exit 0
+          fi
+
+          while read -r id name; do
+            echo "Cancelling $name ($id)"
+            # A run can finish between the query and this call, which the API answers with 409.
+            gh api --method POST --silent "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel" \
+              || echo "::warning::Could not cancel $name ($id)."
+          done <<< "$runs"
+
+  superseded-develop-e2e:
+    name: Cancel queued E2E runs of older develop commits
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Cancel the queued E2E runs of older develop commits
+        # The newest commit contains the older ones, so its run covers them. A run that has already started is kept:
+        # otherwise a series of merges could keep develop from ever finishing one. The newest run is taken from the
+        # list and not from this event, so that two pushes in quick succession cannot cancel each other's run.
+        run: |
+          runs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/e2e-test.yml/runs" \
+            -f event=push -f branch=develop -f per_page=100 \
+            --jq '[.workflow_runs[] | select(.status != "completed")]
+              | sort_by(.run_number)
+              | .[:-1][]
+              | select(.status != "in_progress")
+              | "\(.id) \(.head_sha[0:9])"')
+
+          if [ -z "$runs" ]; then
+            echo "No superseded runs."
+            exit 0
+          fi
+
+          while read -r id commit; do
+            echo "Cancelling the E2E run of $commit ($id)"
+            gh api --method POST --silent "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel" \
+              || echo "::warning::Could not cancel the E2E run of $commit ($id)."
+          done <<< "$runs"
