@@ -65,8 +65,10 @@
     <string name="push_notification_text_tutorialGroupUnassigned">You have been unassigned from leading the tutorial group %2$s by %3$s.</string>
     <string name="push_notification_text_tutorialGroupDeleted">The tutorial group %2$s has been deleted.</string>
 
-    <string name="conversation_title_conversation">%1$s/%2$s</string>
-    <string name="conversation_title_conversation_thread">Re: %1$s/%2$s</string>
+    <string name="conversation_title_announcement">Announcement</string>
+    <string name="conversation_title_direct_message">Direct message</string>
+    <string name="conversation_title_group_chat">Group chat</string>
+    <string name="conversation_title_thread">Re: %1$s</string>
 
     <string name="push_notification_unknown_title">Your application may be outdated.</string>
     <string name="push_notification_unknown_body">You have received a notification which could not be processed. Try to update your application.</string>

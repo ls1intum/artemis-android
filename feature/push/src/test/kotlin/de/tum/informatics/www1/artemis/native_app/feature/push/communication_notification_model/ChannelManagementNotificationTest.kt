@@ -1,9 +1,11 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model
 
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
+import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
@@ -18,7 +20,9 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import io.mockk.coEvery
 import io.mockk.mockk
+import io.mockk.every
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.flow.flowOf
 import org.junit.After
 import org.junit.Test
 import org.junit.experimental.categories.Category
@@ -46,7 +50,13 @@ class ChannelManagementNotificationTest {
         context = context,
         dbProvider = databaseProvider,
         artemisImageProvider = mockk<ArtemisImageProvider>(relaxed = true),
-        accountDataService = accountDataService
+        accountDataService = accountDataService,
+        accountService = mockk { every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "ge12abc")) },
+        serverConfigurationService = mockk { every { serverUrl } returns flowOf("https://artemis.example.com") },
+        shortcutPublisher = mockk(relaxed = true) {
+            every { push(any()) } returns true
+            every { find(any()) } returns null
+        }
     )
 
     @After
@@ -112,8 +122,10 @@ class ChannelManagementNotificationTest {
             .single { it.id == stored.notificationId }
             .notification
         assertTrue(posted.actions.isNullOrEmpty())
-        val text = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted)?.messages?.single()?.text
-        assertEquals("pushtest-loeschen was deleted.", text.toString())
+        // A hint about a conversation is a normal notification with a long text, titled with the conversation.
+        assertNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted))
+        assertEquals("pushtest-loeschen was deleted.", posted.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString())
+        assertEquals("pushtest-loeschen was deleted.", posted.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     }
 
     private fun managementKey(id: Long) = PushCommunicationKey(PushCommunicationKind.CHANNEL_MANAGEMENT, id)

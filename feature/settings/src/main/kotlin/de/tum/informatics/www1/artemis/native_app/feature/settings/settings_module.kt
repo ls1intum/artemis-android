@@ -19,6 +19,7 @@ val settingsModule = module {
             networkStatusProvider = get(),
             pushNotificationJobService = get(),
             pushNotificationConfigurationService = get(),
+            communicationNotificationManager = get(),
             changeProfilePictureService = get(),
             passkeySettingsService = get(),
             androidCredentialService = get(),

@@ -25,7 +25,8 @@ internal class NotificationManagerImpl(
     @Suppress("UNCHECKED_CAST")
     override suspend fun popNotification(
         context: Context,
-        artemisNotification: ArtemisNotification<*>
+        artemisNotification: ArtemisNotification<*>,
+        receivedScope: String?
     ) {
         when (artemisNotification) {
             is GeneralArtemisNotification -> {
@@ -36,7 +37,8 @@ internal class NotificationManagerImpl(
 
             is CommunicationArtemisNotification -> {
                 communicationNotificationManager.popNotification(
-                    artemisNotification = artemisNotification as ArtemisNotification<CommunicationNotificationType>
+                    artemisNotification = artemisNotification as ArtemisNotification<CommunicationNotificationType>,
+                    receivedScope = receivedScope
                 )
             }
 

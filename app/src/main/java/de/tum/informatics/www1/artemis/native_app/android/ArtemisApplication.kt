@@ -11,6 +11,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannels
 import de.tum.informatics.www1.artemis.native_app.core.common.CurrentActivityListener
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.restrictCookieToInitialOrigin
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.NotificationScopeTracker
 import io.sentry.android.core.SentryAndroid
 import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.OkHttpClient
@@ -36,12 +37,15 @@ class ArtemisApplication : Application(), SingletonImageLoader.Factory, CurrentA
                 if (BuildConfig.DEBUG) "" else "https://8b4d69ac628d4462995ee6178365541f@sentry.ase.in.tum.de/3"
         }
 
-        startKoin {
+        val koinApplication = startKoin {
             androidContext(this@ArtemisApplication)
             workManagerFactory()
 
             modules(appModule)
         }
+
+        // Also a process started only for a push must drop what belongs to an account that is not signed in anymore.
+        koinApplication.koin.get<NotificationScopeTracker>().start()
 
         ArtemisNotificationChannels.createAll(this)
 

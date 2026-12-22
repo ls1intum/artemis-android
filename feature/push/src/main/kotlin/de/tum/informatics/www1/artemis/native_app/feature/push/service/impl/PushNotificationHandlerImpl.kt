@@ -65,7 +65,7 @@ class PushNotificationHandlerImpl(
         }
     }
 
-    override fun handleServerPushNotification(payload: String) {
+    override fun handleServerPushNotification(payload: String, receivedScope: String?) {
         if (!validatePushNotificationVersion(payload)) return
 
         val notification = decodeNotification(payload) ?: return
@@ -78,7 +78,8 @@ class PushNotificationHandlerImpl(
         runBlocking {
             notificationManager.popNotification(
                 context = context,
-                artemisNotification = notification
+                artemisNotification = notification,
+                receivedScope = receivedScope
             )
         }
     }

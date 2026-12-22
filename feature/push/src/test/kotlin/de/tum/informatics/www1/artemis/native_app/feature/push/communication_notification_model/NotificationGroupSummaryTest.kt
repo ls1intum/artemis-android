@@ -1,6 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model
 
 import android.app.Notification
+import android.app.PendingIntent
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -8,26 +9,37 @@ import android.content.IntentFilter
 import android.os.Looper
 import android.service.notification.StatusBarNotification
 import androidx.test.core.app.ApplicationProvider
+import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationParameters
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.GeneralArtemisNotification
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.GeneralNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationCategory
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationPriorityClass
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationStatus
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.sortKey
 import de.tum.informatics.www1.artemis.native_app.feature.push.PushCommunicationDatabaseProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.GeneralNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.DeleteCourseNotificationsReceiver
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import io.mockk.coEvery
 import io.mockk.mockk
+import io.mockk.every
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -94,6 +106,12 @@ class NotificationGroupSummaryTest {
         dbProvider = gatedDatabaseProvider,
         artemisImageProvider = mockk(relaxed = true),
         accountDataService = accountDataService,
+        accountService = mockk { every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "ge12abc")) },
+        serverConfigurationService = mockk { every { serverUrl } returns flowOf("https://artemis.example.com") },
+        shortcutPublisher = mockk(relaxed = true) {
+            every { push(any()) } returns true
+            every { find(any()) } returns null
+        },
         scope = CoroutineScope(managerJob + Dispatchers.IO)
     )
 
@@ -119,6 +137,8 @@ class NotificationGroupSummaryTest {
         assertTrue(summary.flags and Notification.FLAG_AUTO_CANCEL != 0)
         assertEquals(Notification.GROUP_ALERT_CHILDREN, summary.groupAlertBehavior)
         assertEquals("Test Course", summary.extras.getString(Notification.EXTRA_TITLE))
+        // The header of the group names the course.
+        assertEquals("Test Course", summary.extras.getString(Notification.EXTRA_SUB_TEXT))
 
         val contentIntent = shadowOf(summary.contentIntent).savedIntent
         assertEquals("artemis://courses/3/communication", contentIntent.dataString)
@@ -127,6 +147,45 @@ class NotificationGroupSummaryTest {
             DeleteCourseNotificationsReceiver::class.java.name,
             shadowOf(summary.deleteIntent).savedIntent.component?.className
         )
+    }
+
+    @Test
+    fun `every conversation is in the group of its course, ordered by priority`() = runTest {
+        manager.popNotification(
+            notification(courseId = 3, channelId = 11, postId = 51, type = StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION)
+        )
+        manager.popNotification(notification(courseId = 3, channelId = 12, postId = 52))
+
+        val children = children()
+        assertEquals(2, children.size)
+        children.forEach { child -> assertEquals("communication_course_3", child.notification.group) }
+        // The announcement comes first, the chat after it.
+        assertEquals(
+            listOf(NotificationPriorityClass.ANNOUNCEMENT.sortKey, NotificationPriorityClass.CHAT.sortKey),
+            children.sortedBy { it.notification.sortKey }.map { it.notification.sortKey }
+        )
+        assertNotNull(summary(3))
+    }
+
+    @Test
+    fun `a general notification keeps the summary when the last conversation of its course is removed`() = runTest {
+        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        popGeneralNotification(courseId = 3)
+
+        manager.deleteCommunication(PushCommunicationKey(PushCommunicationKind.CONVERSATION, 11))
+
+        assertNotNull(summary(3))
+        assertEquals(listOf("communication_course_3"), children().map { it.notification.group })
+    }
+
+    @Test
+    fun `logout removes the summary of a course with only general notifications`() = runTest {
+        popGeneralNotification(courseId = 3)
+        assertNotNull(summary(3))
+
+        manager.clearForLogout()
+
+        assertNull(findSummary(3))
     }
 
     @Test
@@ -338,6 +397,30 @@ class NotificationGroupSummaryTest {
             .forEach { notificationManager().cancel(it.tag, it.id) }
     }
 
+    private fun popGeneralNotification(courseId: Long) {
+        mockkObject(NotificationTargetManager)
+        try {
+            every { NotificationTargetManager.buildOnClickIntent(any(), any()) } returns
+                PendingIntent.getActivity(context, 0, Intent(), PendingIntent.FLAG_IMMUTABLE)
+            GeneralNotificationManager(context).popGeneralNotification(
+                GeneralArtemisNotification(
+                    courseNotificationDTO = CourseNotificationDTO(
+                        notificationType = GeneralNotificationType.NEW_EXERCISE_NOTIFICATION,
+                        notificationId = 900L,
+                        courseId = courseId,
+                        creationDate = Clock.System.now(),
+                        category = NotificationCategory.GENERAL,
+                        parameters = CourseNotificationParameters(courseTitle = "Test Course", exerciseTitle = "Sorting"),
+                        status = NotificationStatus.UNSEEN
+                    ),
+                    version = 1
+                )
+            )
+        } finally {
+            unmockkObject(NotificationTargetManager)
+        }
+    }
+
     private fun children() = activeNotifications().filter { it.tag == null }
 
     private fun findSummary(courseId: Long) = activeNotifications().singleOrNull { it.tag == "communication_course_summary_$courseId" }
@@ -351,7 +434,7 @@ class NotificationGroupSummaryTest {
         courseId: Long,
         channelId: Long,
         postId: Long?,
-        type: CommunicationNotificationType = StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION,
+        type: CommunicationNotificationType = StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION,
         notificationId: Long = postId ?: 1
     ) = CommunicationArtemisNotification(
         courseNotificationDTO = CourseNotificationDTO(

@@ -6,9 +6,22 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import kotlin.time.Instant
 
 interface CommunicationNotificationManager {
+    /**
+     * Stores the communication of the push and shows its notification. The push is dropped after a logout, or when
+     * nothing is persisted and nobody is signed in, or when the account changed since the push was received. A
+     * signed-in account other than the persisted one is adopted first, which removes everything of the persisted one.
+     * @param receivedScope the [receptionScope] when the push was received.
+     */
     suspend fun popNotification(
-        artemisNotification: ArtemisNotification<CommunicationNotificationType>
+        artemisNotification: ArtemisNotification<CommunicationNotificationType>,
+        receivedScope: String?
     )
+
+    /**
+     * The account that a push received now belongs to, taken before the push is processed, which can take a while.
+     * @return null if a push received now is dropped.
+     */
+    suspend fun receptionScope(): String?
 
     /**
      * @return true if the communication is stored and still shown as the notification with [notificationId].
@@ -64,4 +77,18 @@ interface CommunicationNotificationManager {
      * not bound to the caller, e.g. an activity that is destroyed in the meantime.
      */
     fun onNotificationTapped(tap: CommunicationNotificationTap.Tap)
+
+    /**
+     * Removes the communications, notifications and shortcuts of the signed-in account before it logs out. Pushes of
+     * this login session are dropped from now on, also while it is still signed in for a moment.
+     */
+    suspend fun clearForLogout()
+
+    /**
+     * Removes the communications, notifications and shortcuts of another account once a different account or server
+     * is signed in. Not being signed in without a logout keeps them, e.g. after the process of a login without
+     * "remember me" ended. Reads the current account itself, so that a late call never clears the account that is
+     * signed in now.
+     */
+    suspend fun reconcileScope()
 }

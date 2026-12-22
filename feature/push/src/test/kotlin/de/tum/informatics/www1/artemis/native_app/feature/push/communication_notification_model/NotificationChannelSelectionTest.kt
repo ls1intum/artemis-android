@@ -13,6 +13,8 @@ import coil3.request.ErrorResult
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
+import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
+import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.CreatePostService
@@ -31,11 +33,14 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.ReplyReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ActiveNotificationsProvider
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.every
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -80,11 +85,23 @@ class NotificationChannelSelectionTest {
         coEvery { loadArtemisImage(any(), any()) } returns mockk<ErrorResult>(relaxed = true)
     }
 
+    private val serverConfigurationService: ServerConfigurationService = mockk {
+        every { serverUrl } returns flowOf("https://artemis.example.com")
+    }
+
+    private val shortcutPublisher: ShortcutPublisher = mockk(relaxed = true) {
+        every { push(any()) } returns true
+        every { find(any()) } returns null
+    }
+
     private val manager = CommunicationNotificationManagerImpl(
         context = context,
         dbProvider = databaseProvider,
         artemisImageProvider = artemisImageProvider,
-        accountDataService = accountDataService
+        accountDataService = accountDataService,
+        accountService = mockk { every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "ge12abc")) },
+        serverConfigurationService = serverConfigurationService,
+        shortcutPublisher = shortcutPublisher
     )
 
     private val conversation = PushCommunicationKey(PushCommunicationKind.CONVERSATION, 11)
@@ -324,6 +341,9 @@ class NotificationChannelSelectionTest {
             dbProvider = databaseProvider,
             artemisImageProvider = artemisImageProvider,
             accountDataService = accountDataService,
+            accountService = mockk { every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "ge12abc")) },
+            serverConfigurationService = serverConfigurationService,
+            shortcutPublisher = shortcutPublisher,
             activeNotifications = ActiveNotificationsProvider {
                 staleNotifications ?: context.getSystemService(NotificationManager::class.java).activeNotifications.toList()
             }
@@ -504,11 +524,13 @@ class NotificationChannelSelectionTest {
 
     @Test
     fun `the summary does not alert when its children sit in different channels`() = runTest {
-        manager.popNotification(post(postId = 51, channelId = 11, channelType = "oneToOneChat"))
-        manager.popNotification(post(postId = 61, channelId = 12))
+        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
+        manager.popNotification(
+            notification(StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION, postId = null, notificationId = 90)
+        )
 
         assertEquals(
-            setOf(directMessage, chat),
+            setOf(announcement, misc),
             activeNotifications().map { it.notification.channelId }.toSet()
         )
         val summary = context.getSystemService(NotificationManager::class.java).activeNotifications
@@ -525,7 +547,10 @@ class NotificationChannelSelectionTest {
         context = context,
         dbProvider = databaseProvider,
         artemisImageProvider = artemisImageProvider,
-        accountDataService = accountDataService
+        accountDataService = accountDataService,
+        accountService = mockk { every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "ge12abc")) },
+        serverConfigurationService = serverConfigurationService,
+        shortcutPublisher = shortcutPublisher
     )
 
     /**

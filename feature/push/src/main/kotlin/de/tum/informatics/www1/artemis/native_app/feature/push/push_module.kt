@@ -2,6 +2,7 @@ package de.tum.informatics.www1.artemis.native_app.feature.push
 
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.NotificationManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.NotificationScopeTracker
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationCipher
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationHandler
@@ -15,12 +16,18 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.Work
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.GeneralNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.NotificationManagerImpl
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.NotificationScopeStore
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.NotificationScopeTrackerImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mark_as_read.MarkConversationAsReadWorker
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mute.MuteConversationWorker
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.UpdateReplyNotificationWorker
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.network.NotificationSettingsService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.network.impl.NotificationSettingsServiceImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.ui.PushNotificationSettingsViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import org.koin.android.ext.koin.androidApplication
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.workmanager.dsl.workerOf
@@ -40,12 +47,27 @@ val pushModule = module {
 
     single<NotificationManager> { NotificationManagerImpl(get(), get()) }
     single { GeneralNotificationManager(androidContext()) }
+    single<ShortcutPublisher> { ShortcutPublisher.system(androidContext()) }
+    single { NotificationScopeStore(androidContext()) }
     single<CommunicationNotificationManager> {
         CommunicationNotificationManagerImpl(
-            androidContext(),
-            get(),
-            get(),
-            get()
+            context = androidContext(),
+            dbProvider = get(),
+            artemisImageProvider = get(),
+            accountDataService = get(),
+            accountService = get(),
+            serverConfigurationService = get(),
+            shortcutPublisher = get(),
+            scopeStore = get()
+        )
+    }
+    single<NotificationScopeTracker> {
+        NotificationScopeTrackerImpl(
+            manager = get(),
+            accountService = get(),
+            serverConfigurationService = get(),
+            // Follows the account for as long as the application lives.
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         )
     }
     single<PushNotificationCipher> { PushNotificationCipherImpl(get()) }

@@ -14,6 +14,7 @@ import androidx.work.WorkContinuation
 import androidx.work.WorkManager
 import androidx.work.WorkRequest
 import androidx.work.WorkerParameters
+import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
@@ -40,6 +41,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.flowOf
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -168,7 +170,13 @@ class NotificationActionTest {
             context = context,
             dbProvider = databaseProvider,
             artemisImageProvider = mockk(relaxed = true),
-            accountDataService = mockk { coEvery { getCachedAccountData() } returns null }
+            accountDataService = mockk { coEvery { getCachedAccountData() } returns null },
+            accountService = mockk { every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "ge12abc")) },
+            serverConfigurationService = mockk { every { serverUrl } returns flowOf("https://artemis.example.com") },
+            shortcutPublisher = mockk(relaxed = true) {
+                every { push(any()) } returns true
+                every { find(any()) } returns null
+            }
         )
         stopKoin()
         startKoin {

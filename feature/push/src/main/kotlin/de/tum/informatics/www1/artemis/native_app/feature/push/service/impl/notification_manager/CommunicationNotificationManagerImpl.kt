@@ -10,13 +10,13 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
-import androidx.core.graphics.drawable.IconCompat
+import androidx.core.content.LocusIdCompat
 import androidx.room.withTransaction
-import coil3.request.ErrorResult
-import coil3.request.SuccessResult
-import coil3.toBitmap
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
+import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ArtemisNotificationManager
+import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
+import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.humanReadableName
 import de.tum.informatics.www1.artemis.native_app.feature.push.PushCommunicationDatabaseProvider
@@ -32,6 +32,8 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationPriorityClass
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.isConversation
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.sortKey
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.priorityClass
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
@@ -42,18 +44,26 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ActiveNotificationsProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationText
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationIcon
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationParticipants
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationShortcuts
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.notificationAccountScope
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.notificationChannel
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.priorityClassOfChannel
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.toCircleShape
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.security.MessageDigest
 import kotlin.time.Instant
 
 private const val TAG = "CommunicationNotificationManagerImpl"
@@ -72,6 +82,13 @@ internal class CommunicationNotificationManagerImpl(
     private val dbProvider: PushCommunicationDatabaseProvider,
     private val artemisImageProvider: ArtemisImageProvider,
     private val accountDataService: AccountDataService,
+    private val accountService: AccountService,
+    private val serverConfigurationService: ServerConfigurationService,
+    shortcutPublisher: ShortcutPublisher,
+    /**
+     * The account that the stored communications and shortcuts belong to, and the login session that was closed.
+     */
+    private val scopeStore: NotificationScopeStore = NotificationScopeStore(context),
     /**
      * The notifications that are really shown, the stored communications can outlive them.
      */
@@ -83,6 +100,8 @@ internal class CommunicationNotificationManagerImpl(
 ) : CommunicationNotificationManager, BaseNotificationManager {
 
     private val markwon by lazy { CommunicationNotificationText.createPlainTextMarkwon(context) }
+
+    private val conversationShortcuts = ConversationShortcuts(context, shortcutPublisher)
 
     /**
      * Serializes all changes to the stored communications and their notifications, so that a notification is never
@@ -110,15 +129,30 @@ internal class CommunicationNotificationManagerImpl(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
         } else PendingIntent.FLAG_UPDATE_CURRENT
 
+    override suspend fun receptionScope(): String? = mutex.withLock { openScopeLocked() }
+
     override suspend fun popNotification(
-        artemisNotification: ArtemisNotification<CommunicationNotificationType>
+        artemisNotification: ArtemisNotification<CommunicationNotificationType>,
+        receivedScope: String?
     ) {
         val courseNotificationDTO = artemisNotification.courseNotificationDTO
         val pop = mutex.withLock {
+            // A push after a logout, or with nothing persisted and nobody signed in, is dropped. Nothing of it may be
+            // stored or shown.
+            val accountScope = admitScopeLocked() ?: return@withLock null
+            // The push belongs to the account at its reception, which may have logged out or switched since.
+            if (accountScope != receivedScope) return@withLock null
+            // The account is only known once someone is logged in, the lookup must not wait for a login.
+            val clientId = cachedAccount()?.id
+
+            if (courseNotificationDTO.notificationType in conversationEndingTypes) {
+                removeConversationLocked(courseNotificationDTO, accountScope)
+            }
+
             val key = PushCommunicationKey.from(courseNotificationDTO)
             val messageId = key?.let { messageIdOf(it, courseNotificationDTO) }
             if (key != null && messageId != null && messageId in storedMessageIds[key].orEmpty()) {
-                return@withLock raisePriorityClassLocked(key, courseNotificationDTO)
+                return@withLock raisePriorityClassLocked(key, courseNotificationDTO, accountScope)
             }
 
             val stored = dbProvider.database.withTransaction {
@@ -128,7 +162,7 @@ internal class CommunicationNotificationManagerImpl(
                         ArtemisNotificationManager.getNextNotificationId(context)
                     },
                     isPostFromAppUser = { content ->
-                        content.authorId == getClientId().toString()
+                        content.authorId == clientId.toString()
                     }
                 ) ?: return@withTransaction null
 
@@ -144,7 +178,7 @@ internal class CommunicationNotificationManagerImpl(
             val priorityClass = courseNotificationDTO.notificationType.priorityClass(stored.first.conversationType)
             latestPriorityClasses[stored.first.key] = priorityClass
             if (messageId != null) storedMessageIds.getOrPut(stored.first.key) { mutableSetOf() }.add(messageId)
-            PendingPop(stored.first, stored.second, silent = false)
+            PendingPop(stored.first, stored.second, silent = false, accountScope)
         }
 
         // The notification was skipped, e.g. because it could not be parsed or was created by the app user.
@@ -153,8 +187,176 @@ internal class CommunicationNotificationManagerImpl(
         if (pop == null) return
 
         if (pop.messages.isEmpty()) return
-        popCommunicationNotification(pop.communication, pop.messages, pop.silent)
+        popCommunicationNotification(pop.communication, pop.messages, pop.silent, pop.accountScope)
     }
+
+    /**
+     * The user was removed from the conversation or it was deleted: its notifications are cleared and its shortcut is
+     * removed, also from the conversation settings of the system. The target of the push has no conversation, see
+     * NotificationTargetGenerator, so the conversation is the channel of the push.
+     */
+    private suspend fun removeConversationLocked(courseNotificationDTO: CourseNotificationDTO, accountScope: String) {
+        val courseId = courseNotificationDTO.courseId
+        val conversationId = courseNotificationDTO.parameters.channelId ?: return
+        // The targets of other removals have the conversation 0, they must not be cleared.
+        if (courseId <= 0L || conversationId <= 0L) return
+
+        deleteConversationCommunicationsLocked(courseId, conversationId)
+        conversationShortcuts.remove(accountScope, courseId, conversationId)
+    }
+
+    /**
+     * The signed-in account and its login session.
+     * @param scope see [notificationAccountScope].
+     * @param session the hash of the token of the login, every login issues a new one. It is never shown or logged.
+     */
+    private class SignedIn(
+        val scope: String,
+        val session: String
+    )
+
+    /**
+     * Read fresh every time and never cached, the login and the server can change at any moment. Called while holding
+     * [mutex], so that nothing is stored or published for an account whose cleanup holds the mutex as well.
+     * @return null if no account is signed in.
+     */
+    private suspend fun signedIn(): SignedIn? {
+        val authenticationData = accountService.authenticationData.first()
+        if (authenticationData !is AccountService.AuthenticationData.LoggedIn) return null
+        val serverUrl = serverConfigurationService.serverUrl.first()
+        return SignedIn(
+            scope = notificationAccountScope(authenticationData.username, serverUrl),
+            session = sha256(authenticationData.authToken)
+        )
+    }
+
+    /**
+     * Not being signed in without a logout keeps the persisted scope: a login without "remember me", or with a token
+     * close to its expiry, is gone after the process ends, but the user never logged out and the server still sends
+     * the pushes of the account. Must be called while holding [mutex].
+     * @return the scope that notifications are shown for now, null if none: nobody is signed in and nothing is
+     * persisted, or the signed-in login session was closed by a logout.
+     */
+    private suspend fun openScopeLocked(): String? {
+        val signedIn = signedIn() ?: return scopeStore.activeScope
+        if (signedIn.session == scopeStore.closedSession) return null
+        return signedIn.scope
+    }
+
+    /**
+     * Must be called while holding [mutex].
+     * @return the open scope if the stored communications belong to it, otherwise null.
+     */
+    private suspend fun activeScopeLocked(): String? = openScopeLocked()?.takeIf { it == scopeStore.activeScope }
+
+    /**
+     * Adopts the signed-in account before a push of it is stored, also if no reconciliation ran yet. Must be called
+     * while holding [mutex].
+     * @return the scope to store and show the push for, null if it is dropped.
+     */
+    private suspend fun admitScopeLocked(): String? {
+        removeObsoleteShortcutsLocked()
+        val signedIn = signedIn() ?: return scopeStore.activeScope
+        if (signedIn.session == scopeStore.closedSession) return null
+        adoptScopeLocked(signedIn)
+        return signedIn.scope
+    }
+
+    override suspend fun reconcileScope() = mutex.withLock {
+        removeObsoleteShortcutsLocked()
+        val signedIn = signedIn()
+        if (signedIn == null) {
+            // The closed login session has ended. What is stored stays, see openScopeLocked.
+            scopeStore.closedSession = null
+        } else {
+            adoptScopeLocked(signedIn)
+        }
+    }
+
+    /**
+     * Runs on the IO dispatcher, the logout starts on the main thread and the cleanup writes the preferences
+     * synchronously and calls the system services.
+     */
+    override suspend fun clearForLogout() = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val signedIn = signedIn()
+            // Once started, the cleanup completes, see clearScopeLocked.
+            withContext(NonCancellable) {
+                clearScopeLocked()
+                // The account stays signed in until the logout completes, its pushes must not be shown meanwhile.
+                scopeStore.closedSession = signedIn?.session
+                scopeStore.activeScope = null
+            }
+        }
+    }
+
+    /**
+     * Makes the account the one that the stored communications and shortcuts belong to, after removing those of
+     * another account. A closed login session stays closed until it really ends. Must be called while holding [mutex].
+     */
+    private suspend fun adoptScopeLocked(signedIn: SignedIn) {
+        if (signedIn.session == scopeStore.closedSession) return
+        scopeStore.closedSession = null
+        if (signedIn.scope == scopeStore.activeScope) return
+
+        // Once started, the cleanup completes, see clearScopeLocked.
+        withContext(NonCancellable) {
+            // An account in use again is not obsolete anymore. The retry before the adoption may already have removed
+            // its shortcuts from before the logout, the same end state as a logout cleanup that succeeded. Taking it
+            // off the list protects the shortcuts it publishes from now on from a later retry.
+            scopeStore.obsoleteScopes -= signedIn.scope
+            clearScopeLocked()
+            scopeStore.activeScope = signedIn.scope
+        }
+    }
+
+    /**
+     * Deletes all stored communications, cancels their notifications and the summaries of their courses, and with
+     * them their bubbles, and removes the shortcuts of the active account. Must be called while holding [mutex] and
+     * must not be cancelled: after the deletion is committed, the notifications of the deleted communications cannot
+     * be found anymore.
+     */
+    private suspend fun clearScopeLocked() {
+        val communications = dbProvider.pushCommunicationDao.getCommunications()
+        deleteCommunicationsLocked(communications)
+        // A summary is only cancelled with its last shown notification, none of the account may stay. The system cancels
+        // the general notifications of a course with its summary, they are not stored.
+        CommunicationNotificationSummary.withGroupLock {
+            val courseIds = communications.map { it.target.courseId } +
+                    CommunicationNotificationSummary.shownCourseIds(activeNotifications.activeNotifications())
+            courseIds
+                .filter { courseId -> courseId > 0L }
+                .toSet()
+                .forEach { courseId -> CommunicationNotificationSummary.cancel(context, courseId) }
+        }
+        latestPriorityClasses.clear()
+        storedMessageIds.clear()
+        // Remembered first, so that a removal that fails or is interrupted by the end of the process is retried.
+        scopeStore.activeScope?.let { obsoleteScope -> scopeStore.obsoleteScopes += obsoleteScope }
+        removeObsoleteShortcutsLocked()
+    }
+
+    /**
+     * Removes the shortcuts of the accounts that are not in use anymore, only those: the shortcuts of the current
+     * account carry the settings of the user for its conversations. Retried until it succeeds, e.g. after the system
+     * rejected it. Must be called while holding [mutex].
+     */
+    private fun removeObsoleteShortcutsLocked() {
+        scopeStore.obsoleteScopes.forEach { obsoleteScope ->
+            // The cleanup must not fail the logout, e.g. because the system rejects the call while the user is locked.
+            try {
+                conversationShortcuts.removeAccount(obsoleteScope)
+                scopeStore.obsoleteScopes -= obsoleteScope
+            } catch (e: IllegalStateException) {
+                Log.e(TAG, "Could not remove the conversation shortcuts of an obsolete account", e)
+            }
+        }
+    }
+
+    private fun sha256(value: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString(separator = "") { byte -> "%02x".format(byte) }
 
     /**
      * A second push for a stored message adds no message and does not alert again. If one post falls into two classes,
@@ -163,7 +365,8 @@ internal class CommunicationNotificationManagerImpl(
      */
     private suspend fun raisePriorityClassLocked(
         key: PushCommunicationKey,
-        courseNotificationDTO: CourseNotificationDTO
+        courseNotificationDTO: CourseNotificationDTO,
+        accountScope: String
     ): PendingPop? {
         val (communication, messages) = readCommunication(key) ?: return null
         val isRevealedAnnouncement = storeAnnouncementTypeLocked(communication, courseNotificationDTO)
@@ -174,7 +377,7 @@ internal class CommunicationNotificationManagerImpl(
         val higherClass = minOf(latestClass, pushClass)
         latestPriorityClasses[key] = higherClass
         if (higherClass == latestClass && !isRevealedAnnouncement) return null
-        return PendingPop(communication, messages, silent = true)
+        return PendingPop(communication, messages, silent = true, accountScope)
     }
 
     /**
@@ -215,17 +418,30 @@ internal class CommunicationNotificationManagerImpl(
 
     /**
      * A notification to post after the mutex is released.
+     * @param accountScope the account that the notification was admitted for.
      */
     private class PendingPop(
         val communication: PushCommunicationEntity,
         val messages: List<CommunicationMessageEntity>,
-        val silent: Boolean
+        val silent: Boolean,
+        val accountScope: String
     )
 
-    private suspend fun getClientId(): Long? {
-        val accountData = accountDataService.getCachedAccountData()
-        return accountData?.id
-    }
+    /**
+     * The cached account of the signed-in user, null if nobody is signed in. The account service waits for a login,
+     * so it is only asked while someone is signed in, and given up as soon as nobody is anymore.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun cachedAccount(): Account? =
+        accountService.authenticationData
+            .mapLatest { authenticationData ->
+                if (authenticationData is AccountService.AuthenticationData.LoggedIn) {
+                    accountDataService.getCachedAccountData()
+                } else {
+                    null
+                }
+            }
+            .first()
 
     override suspend fun hasCommunication(key: PushCommunicationKey, notificationId: Int): Boolean {
         val communication = dbProvider.pushCommunicationDao.findCommunication(key.kind, key.id)
@@ -241,7 +457,8 @@ internal class CommunicationNotificationManagerImpl(
         body: String,
         date: Instant
     ) {
-        val stored = mutex.withLock {
+        val pop = mutex.withLock {
+            val accountScope = activeScopeLocked() ?: return@withLock null
             val isAdded = dbProvider.pushCommunicationDao.insertSelfMessage(
                 key = key,
                 notificationId = notificationId,
@@ -251,17 +468,21 @@ internal class CommunicationNotificationManagerImpl(
                 body = body,
                 date = date
             )
-            if (isAdded) readCommunication(key) else null
+            val stored = if (isAdded) readCommunication(key) else null
+            stored?.let { PendingPop(it.first, it.second, silent = true, accountScope) }
         }
 
-        if (stored != null) {
-            popCommunicationNotification(stored.first, stored.second, silent = true)
+        if (pop != null) {
+            popCommunicationNotification(pop.communication, pop.messages, pop.silent, pop.accountScope)
         }
     }
 
     override suspend fun repopNotification(key: PushCommunicationKey) {
-        val stored = mutex.withLock { readCommunication(key) } ?: return
-        popCommunicationNotification(stored.first, stored.second, silent = true)
+        val pop = mutex.withLock {
+            val accountScope = activeScopeLocked() ?: return@withLock null
+            readCommunication(key)?.let { PendingPop(it.first, it.second, silent = true, accountScope) }
+        } ?: return
+        popCommunicationNotification(pop.communication, pop.messages, pop.silent, pop.accountScope)
     }
 
     /**
@@ -295,23 +516,60 @@ internal class CommunicationNotificationManagerImpl(
      * actions of other notifications must not wait for it. The final build, from the communication as it is stored
      * now, and the resolution of the channel happen while holding the mutex, so that the post reflects the latest push
      * and the latest stored type. The notification is only posted if the communication still has exactly these
-     * messages: a deleted communication must not reappear, a newer message posts its own notification.
+     * messages: a deleted communication must not reappear, a newer message posts its own notification. It is dropped if
+     * the account or the server changed or the login session was closed in the meantime.
+     * @param accountScope the account that the notification was admitted for.
      */
     private suspend fun popCommunicationNotification(
         communication: PushCommunicationEntity,
         messages: List<CommunicationMessageEntity>,
-        silent: Boolean = false
+        silent: Boolean,
+        accountScope: String
     ) {
-        val style = buildMessagingStyle(communication, messages)
+        // The user of the style is the user of the app, messages they sent themselves are shown as theirs.
+        val account = cachedAccount()
+        // Only the latest messages are shown, the others do not need to be prepared.
+        val shownMessages = messages.takeLast(MAX_SHOWN_MESSAGES)
+        // The push of a reply carries no conversation type, a thread takes it from its stored conversation, so that a
+        // reply in a direct message shows the avatar of the other person like the direct message.
+        val conversation = if (communication.kind == PushCommunicationKind.THREAD) {
+            dbProvider.pushCommunicationDao.findCommunication(PushCommunicationKind.CONVERSATION, communication.target.conversationId)
+        } else {
+            null
+        }
+        val participants = ConversationParticipants.load(
+            context = context,
+            artemisImageProvider = artemisImageProvider,
+            messages = shownMessages,
+            userId = account?.id?.toString(),
+            conversationType = communication.conversationType ?: conversation?.conversationType
+        )
+        val style = buildMessagingStyle(communication, conversation, shownMessages, participants, account)
 
         mutex.withLock {
+            if (activeScopeLocked() != accountScope) return@withLock
             val current = readCommunication(communication.key)
             val isUnchanged = current != null &&
                     current.first.notificationId == communication.notificationId &&
                     current.second.lastOrNull()?.id == messages.lastOrNull()?.id
             if (isUnchanged) {
                 val latest = current.first
-                val notification = buildCommunicationNotification(latest, style, silent, priorityClassLocked(latest))
+                val priorityClass = priorityClassLocked(latest)
+                // Published right before the post, so that a removal of the conversation cannot come in between.
+                val shortcutId = if (priorityClass.isConversation) {
+                    publishShortcutLocked(latest, participants, accountScope)
+                } else {
+                    null
+                }
+                val notification = buildCommunicationNotification(
+                    communication = latest,
+                    conversation = conversation,
+                    style = style,
+                    participants = participants,
+                    silent = silent,
+                    priorityClass = priorityClass,
+                    shortcutId = shortcutId
+                )
                 popNotification(context, notification, communication.notificationId)
                 val courseId = communication.target.courseId
                 if (courseId > 0L) {
@@ -321,17 +579,83 @@ internal class CommunicationNotificationManagerImpl(
         }
     }
 
+    /**
+     * Must be called while holding [mutex], so that a shortcut is never published for an account that is being signed
+     * out, whose shortcuts are removed while holding the mutex as well.
+     * @return the id of the shortcut, null if the communication has no conversation or the system rejected the
+     * shortcut.
+     */
+    private suspend fun publishShortcutLocked(
+        communication: PushCommunicationEntity,
+        participants: ConversationParticipants,
+        accountScope: String
+    ): String? {
+        val target = communication.target
+        if (target.courseId <= 0L || target.conversationId <= 0L) return null
+        val conversation = if (communication.kind == PushCommunicationKind.THREAD) {
+            dbProvider.pushCommunicationDao.findCommunication(PushCommunicationKind.CONVERSATION, target.conversationId)
+        } else {
+            null
+        }
+        // The notification is still posted, only not as a conversation, if the system rejects the shortcut, e.g.
+        // because of a full shortcut quota or a locked user.
+        return try {
+            conversationShortcuts.publish(communication, participants, accountScope, conversation)
+        } catch (e: IllegalArgumentException) {
+            Log.e(TAG, "Could not publish the conversation shortcut", e)
+            null
+        } catch (e: IllegalStateException) {
+            Log.e(TAG, "Could not publish the conversation shortcut", e)
+            null
+        }
+    }
+
+    /**
+     * @param conversation the stored communication of the conversation of a thread, null if there is none.
+     * @param shortcutId the shortcut of the conversation, without it the system does not show the notification as a
+     * conversation.
+     */
     private fun buildCommunicationNotification(
         communication: PushCommunicationEntity,
+        conversation: PushCommunicationEntity?,
         style: NotificationCompat.MessagingStyle,
+        participants: ConversationParticipants,
         silent: Boolean,
-        priorityClass: NotificationPriorityClass
+        priorityClass: NotificationPriorityClass,
+        shortcutId: String?
     ): Notification {
         return NotificationCompat.Builder(context, priorityClass.notificationChannel.id)
-            .setStyle(style)
+            .apply {
+                // The shortcut gives a conversation its icon. Without one, e.g. for a hint or a shortcut the system
+                // rejected, the large icon shows the kind of the conversation. A thread whose conversation is no longer
+                // stored keeps the shortcut published before, its icon must not be replaced by one built from the reply.
+                if (shortcutId == null) {
+                    setLargeIcon(ConversationIcon.of(context, conversation ?: communication, participants).toIcon(context))
+                }
+            }
+            .apply {
+                if (priorityClass.isConversation) {
+                    setStyle(style)
+                } else {
+                    // A hint about a conversation, e.g. being added to a channel, is a normal notification with the
+                    // conversation as its title and image.
+                    val text = style.messages.lastOrNull()?.text?.toString().orEmpty()
+                    setContentTitle(style.conversationTitle)
+                    setContentText(text)
+                    setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                }
+            }
             .setSmallIcon(R.drawable.push_notification_icon)
             .setAutoCancel(true)
             .setSilent(silent)
+            .setSortKey(priorityClass.sortKey)
+            .apply {
+                if (priorityClass.isConversation) setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                if (shortcutId != null) {
+                    setShortcutId(shortcutId)
+                    setLocusId(LocusIdCompat(shortcutId))
+                }
+            }
             .setContentIntent(
                 NotificationTargetManager.getMetisContentIntent(
                     context = context,
@@ -341,6 +665,8 @@ internal class CommunicationNotificationManagerImpl(
                 }
             )
             .apply {
+                // Every notification of a course, also a conversation, is in the group of its course, which names the
+                // course in its header. The sort key orders the group by priority.
                 val courseId = communication.target.courseId
                 if (courseId > 0L) setGroup(CommunicationNotificationSummary.groupKey(courseId))
             }
@@ -478,21 +804,29 @@ internal class CommunicationNotificationManagerImpl(
     private fun cancelSummaryIfEmpty(courseId: Long, cancelledIds: Set<Int>) {
         if (courseId <= 0L) return
         val groupKey = CommunicationNotificationSummary.groupKey(courseId)
-        val hasShownChild = activeNotifications.activeNotifications().any { shown ->
-            shown.tag == null &&
-                    shown.id !in cancelledIds &&
-                    shown.notification.group == groupKey &&
-                    shown.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
+        CommunicationNotificationSummary.withGroupLock {
+            val hasShownChild = activeNotifications.activeNotifications().any { shown ->
+                shown.tag == null &&
+                        shown.id !in cancelledIds &&
+                        shown.notification.group == groupKey &&
+                        shown.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
+            }
+            if (!hasShownChild) CommunicationNotificationSummary.cancel(context, courseId)
         }
-        if (!hasShownChild) CommunicationNotificationSummary.cancel(context, courseId)
     }
 
+    /**
+     * @param conversation the stored communication of the conversation of a thread, null if there is none.
+     * @param messages the messages to show.
+     * @param account the account of the app user, null if not known.
+     */
     private fun buildMessagingStyle(
         communication: PushCommunicationEntity,
-        messages: List<CommunicationMessageEntity>
-    ): NotificationCompat.MessagingStyle = runBlocking {
-        // The user of the style is the user of the app, messages they sent themselves are shown as theirs.
-        val account = accountDataService.getCachedAccountData()
+        conversation: PushCommunicationEntity?,
+        messages: List<CommunicationMessageEntity>,
+        participants: ConversationParticipants,
+        account: Account?
+    ): NotificationCompat.MessagingStyle {
         val userId = account?.id?.toString()
         val userName = account?.humanReadableName?.takeIf { it.isNotBlank() }
             ?: context.getString(R.string.push_notification_messaging_user_fallback_name)
@@ -502,39 +836,26 @@ internal class CommunicationNotificationManagerImpl(
             .build()
 
         val style = NotificationCompat.MessagingStyle(user)
-        // Only the latest messages are shown, the others do not need to be prepared.
-        messages.takeLast(MAX_SHOWN_MESSAGES).forEach { message ->
-            // A message without a sender is a message of the user.
-            val sender: Person? = if (userId != null && message.authorId == userId) {
-                null
-            } else {
-                val icon = withContext(Dispatchers.IO) {
-                    getMessageIcon(message)
-                }
-                Person.Builder()
-                    .setIcon(icon)
-                    .setName(message.authorName)
-                    .build()
-            }
-
+        messages.forEach { message ->
             style.addMessage(
                 NotificationCompat.MessagingStyle.Message(
                     getChannelManagementText(communication)
                         ?: CommunicationNotificationText.toPlainText(message.text, markwon),
                     message.date.toEpochMilliseconds(),
-                    sender
+                    // A message without a sender is a message of the user.
+                    participants.senderOf(message)
                 )
             )
         }
 
-        style.isGroupConversation = when (communication.conversationType) {
-            CommunicationNotificationConversationType.ONE_TO_ONE_CHAT -> false
-            else -> true
-        }
+        // Only a one-to-one chat has a single other person. An announcement, a channel and a group chat show the sender
+        // and the avatar of each message. A thread takes the type of its stored conversation.
+        val conversationType = (conversation ?: communication).conversationType
+        style.isGroupConversation = conversationType != CommunicationNotificationConversationType.ONE_TO_ONE_CHAT
 
-        style.conversationTitle = CommunicationNotificationText.conversationTitle(context, communication)
+        style.conversationTitle = CommunicationNotificationText.conversationTitle(context, communication, participants, conversation)
 
-        return@runBlocking style
+        return style
     }
 
     /**
@@ -553,27 +874,6 @@ internal class CommunicationNotificationManagerImpl(
             else -> null
         }
     }
-
-    private suspend fun getMessageIcon(message: CommunicationMessageEntity): IconCompat? {
-        val result = artemisImageProvider.loadArtemisImage(
-            context = context,
-            imagePath = message.authorImageUrl ?: return null
-        )
-
-        when (result) {
-            is SuccessResult -> {
-                val bitmap = result.image.toBitmap()
-                return IconCompat.createWithBitmap(bitmap.toCircleShape())
-            }
-
-            is ErrorResult -> {
-                Log.e(TAG, "Error while loading notification profile image: ${result.throwable}")
-                return null
-            }
-
-        }
-    }
-
 
     private fun constructDeletionIntent(
         context: Context,
@@ -674,5 +974,15 @@ internal class CommunicationNotificationManagerImpl(
         .setIdentifier("${communication.kind.name}:${communication.parentId}:${communication.notificationId}")
 
     private fun Long.asRequestCode() = (this % Int.MAX_VALUE).toInt()
+
+    private companion object {
+        /**
+         * The pushes after which the conversation is not accessible for the user anymore.
+         */
+        val conversationEndingTypes = setOf(
+            StandalonePostCommunicationNotificationType.REMOVED_FROM_CHANNEL_NOTIFICATION,
+            StandalonePostCommunicationNotificationType.CHANNEL_DELETED_NOTIFICATION
+        )
+    }
 }
 

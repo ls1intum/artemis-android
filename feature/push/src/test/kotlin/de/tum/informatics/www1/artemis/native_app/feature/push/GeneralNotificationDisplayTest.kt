@@ -13,7 +13,9 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.GeneralArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.GeneralNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationCategory
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationPriorityClass
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationStatus
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.sortKey
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.PushNotificationHandlerImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.GeneralNotificationManager
@@ -34,6 +36,7 @@ import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.time.Clock
 
 /**
@@ -85,7 +88,9 @@ class GeneralNotificationDisplayTest {
 
             generalNotificationManager.popGeneralNotification(notification(type))
 
+            // The summary of the group of the course is posted with it.
             val shown = notificationManager().activeNotifications
+                .filter { it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
             assertEquals(1, shown.size, "Expected exactly one notification for $type")
             val text = shown.single().notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
             assert(text.contains(expectedContent(type))) { "Text of $type does not contain ${expectedContent(type)}: $text" }
@@ -108,7 +113,7 @@ class GeneralNotificationDisplayTest {
             SUPPORTED_VERSION
         )
 
-        handler.handleServerPushNotification(unknownPayload.toString())
+        handler.handleServerPushNotification(unknownPayload.toString(), receivedScope = null)
 
         val shown = notificationManager().activeNotifications.single().notification
         assertEquals(
@@ -159,4 +164,40 @@ class GeneralNotificationDisplayTest {
         parameters = parameters,
         status = NotificationStatus.UNSEEN
     )
+
+    @Test
+    fun `a general notification is in the group of its course, below its conversations, with the whole text`() {
+        notificationManager().cancelAll()
+
+        generalNotificationManager.popGeneralNotification(notification(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION))
+
+        val (summaries, children) = notificationManager().activeNotifications
+            .partition { it.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 }
+        val child = children.single().notification
+        assertEquals("communication_course_3", child.group)
+        assertEquals(NotificationPriorityClass.OTHER.sortKey, child.sortKey)
+        assertEquals(
+            child.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
+            child.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString()
+        )
+        val summary = summaries.single().notification
+        assertEquals("communication_course_3", summary.group)
+        assertEquals("Introduction to Informatics", summary.extras.getString(Notification.EXTRA_SUB_TEXT))
+    }
+
+    @Test
+    fun `a general notification without course title stands on its own`() {
+        notificationManager().cancelAll()
+
+        generalNotificationManager.popGeneralNotification(
+            GeneralArtemisNotification(
+                courseNotificationDTO = dto(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION)
+                    .copy(parameters = parameters.copy(courseTitle = null)),
+                version = SUPPORTED_VERSION
+            )
+        )
+
+        val shown = notificationManager().activeNotifications.single().notification
+        assertNull(shown.group)
+    }
 }
