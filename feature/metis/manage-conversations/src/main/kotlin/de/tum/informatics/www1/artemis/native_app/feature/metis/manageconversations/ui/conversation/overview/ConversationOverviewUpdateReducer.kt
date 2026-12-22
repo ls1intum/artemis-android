@@ -28,11 +28,13 @@ internal object ConversationOverviewUpdateReducer {
      * update arrives afterwards is counted twice. This applies to new posts and to replies alike.
      *
      * @param cachedConversations the conversations currently shown, by id.
+     * @param clientId the id of the user of the app, null as long as it is unknown.
      * @param isConversationVisible whether the user currently looks at the conversation with the given id.
      */
     fun effectOf(
         update: ConversationUpdate,
         cachedConversations: Map<Long, Conversation>,
+        clientId: Long?,
         isConversationVisible: (Long) -> Boolean
     ): ConversationOverviewEffect {
         return when (update) {
@@ -61,7 +63,12 @@ internal object ConversationOverviewUpdateReducer {
                 if (postUpdate.action != MetisCrudAction.CREATE) return ConversationOverviewEffect.Ignore
                 val conversationId = postUpdate.post.conversation?.id
                     ?: return ConversationOverviewEffect.Ignore
-                newMessageEffect(conversationId, cachedConversations, isConversationVisible)
+                val effect = newMessageEffect(conversationId, cachedConversations, isConversationVisible)
+
+                // The server never counts the user's own messages as unread, e.g. sent from another device
+                val authorId = postUpdate.post.author?.id
+                val isOwnPost = authorId != null && authorId == clientId
+                if (isOwnPost && effect is ConversationOverviewEffect.Put) ConversationOverviewEffect.Ignore else effect
             }
         }
     }
