@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Looper
 import androidx.work.Configuration
 import androidx.work.CoroutineWorker
+import androidx.work.Data
 import androidx.work.ListenableWorker
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
@@ -13,6 +14,7 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work.BaseCreatePostWorker
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work.CreateClientSidePostWorker
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work.SendConversationPostWorker
 import kotlinx.coroutines.CompletableDeferred
@@ -48,6 +50,9 @@ class CreatePostServiceImplTest {
 
     @Volatile
     private var sendResult: ListenableWorker.Result = ListenableWorker.Result.success()
+
+    @Volatile
+    private var lastSendInput: Data? = null
 
     @Volatile
     private var sendGate: CompletableDeferred<Unit>? = null
@@ -127,6 +132,47 @@ class CreatePostServiceImplTest {
         meetConstraints(newSend.id)
         awaitState(newSend.id, WorkInfo.State.SUCCEEDED)
         assertEquals(2, sendRuns.get())
+    }
+
+    @Test
+    fun `retrying a failed thread answer sends an answer for the parent post`() {
+        sendResult = ListenableWorker.Result.failure()
+        var createdPostId: String? = null
+        service.createAnswerPost(
+            courseId = COURSE_ID,
+            conversationId = CONVERSATION_ID,
+            parentPostId = PARENT_POST_ID,
+            content = CONTENT
+        ) { clientSidePostId ->
+            createdPostId = clientSidePostId
+            this
+        }
+        val postId = checkNotNull(createdPostId)
+        val failedSend = awaitSend(postId, WorkInfo.State.ENQUEUED)
+        meetConstraints(failedSend.id)
+        awaitState(failedSend.id, WorkInfo.State.FAILED)
+
+        sendResult = ListenableWorker.Result.success()
+        lastSendInput = null
+        runBlocking {
+            service.retryCreateAnswerPost(
+                courseId = COURSE_ID,
+                conversationId = CONVERSATION_ID,
+                parentPostId = PARENT_POST_ID,
+                clientSidePostId = postId,
+                content = CONTENT
+            )
+        }
+
+        val newSend = findSend(postId)
+        meetConstraints(newSend.id)
+        awaitState(newSend.id, WorkInfo.State.SUCCEEDED)
+        val input = checkNotNull(lastSendInput)
+        assertEquals(
+            BaseCreatePostWorker.PostType.ANSWER_POST.name,
+            input.getString(BaseCreatePostWorker.KEY_POST_TYPE)
+        )
+        assertEquals(PARENT_POST_ID, input.getLong(BaseCreatePostWorker.KEY_PARENT_POST_ID, 0L))
     }
 
     @Test
@@ -340,6 +386,7 @@ class CreatePostServiceImplTest {
         CoroutineWorker(appContext, params) {
         override suspend fun doWork(): Result {
             sendRuns.incrementAndGet()
+            lastSendInput = inputData
             sendGate?.await()
             return sendResult
         }
@@ -358,6 +405,7 @@ class CreatePostServiceImplTest {
     private companion object {
         const val COURSE_ID = 1L
         const val CONVERSATION_ID = 2L
+        const val PARENT_POST_ID = 42L
         const val CONTENT = "Hello"
         const val TIMEOUT_MILLIS = 5_000L
         const val POLL_MILLIS = 10L
