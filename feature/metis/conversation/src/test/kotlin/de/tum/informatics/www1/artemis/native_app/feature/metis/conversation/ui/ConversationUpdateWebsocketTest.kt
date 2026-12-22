@@ -26,6 +26,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -64,6 +65,65 @@ class ConversationUpdateWebsocketTest {
             fixture.emit(renamed, MetisCrudAction.UPDATE)
 
             assertEquals(renamed, fixture.latestConversation())
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `removal from the open conversation is reported once`() = runTest {
+        val fixture = Fixture(this)
+        try {
+            var removals = 0
+            backgroundScope.launch { fixture.viewModel.conversationRemoved.collect { removals++ } }
+            runCurrent()
+
+            fixture.emit(OPEN_CONVERSATION, MetisCrudAction.DELETE)
+
+            assertEquals(1, removals)
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `removal from another conversation and other actions on the open conversation are not reported`() = runTest {
+        val fixture = Fixture(this)
+        try {
+            var removals = 0
+            backgroundScope.launch { fixture.viewModel.conversationRemoved.collect { removals++ } }
+            runCurrent()
+
+            fixture.emit(ChannelChat(id = OTHER_CONVERSATION_ID), MetisCrudAction.DELETE)
+            fixture.emit(OPEN_CONVERSATION, MetisCrudAction.UPDATE)
+            fixture.emit(OPEN_CONVERSATION, MetisCrudAction.CREATE)
+
+            assertEquals(0, removals)
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `removal while nobody observes is not reported to a later observer of the same view model`() = runTest {
+        val fixture = Fixture(this)
+        try {
+            var removals = 0
+            val firstCollector = backgroundScope.launch { fixture.viewModel.conversationRemoved.collect { removals++ } }
+            runCurrent()
+            firstCollector.cancel()
+            runCurrent()
+
+            fixture.emit(OPEN_CONVERSATION, MetisCrudAction.DELETE)
+            fixture.emit(OPEN_CONVERSATION, MetisCrudAction.CREATE)
+            backgroundScope.launch { fixture.viewModel.conversationRemoved.collect { removals++ } }
+            runCurrent()
+
+            assertEquals(0, removals)
+
+            fixture.emit(OPEN_CONVERSATION, MetisCrudAction.DELETE)
+
+            assertEquals(1, removals)
         } finally {
             fixture.close()
         }

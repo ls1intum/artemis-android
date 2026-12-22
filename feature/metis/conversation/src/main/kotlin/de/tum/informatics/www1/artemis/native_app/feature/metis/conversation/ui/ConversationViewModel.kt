@@ -269,6 +269,19 @@ internal open class ConversationViewModel(
     }
         .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly)
 
+    /**
+     * Emits when the server removes the user from this conversation (it sends DELETE on the membership topic).
+     * Deliberately cold and without replay: this view model outlives the screen, so a stored removal would close
+     * the conversation again after the user has been added back.
+     */
+    val conversationRemoved: Flow<Unit> = clientId.filterSuccess()
+        .flatMapLatest { clientId ->
+            websocketProvider.subscribeToConversationUpdates(clientId, metisContext.courseId)
+        }
+        .filter { it.conversation.id == metisContext.conversationId }
+        .filter { it.action == MetisCrudAction.DELETE }
+        .map { }
+
     private val isAbleToPin: StateFlow<Boolean> = conversation
         .filterNot { it is DataState.Loading }
         .map { conversation ->
