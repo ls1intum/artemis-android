@@ -408,7 +408,7 @@ class ShareToConversationIntakeTest {
     }
 
     @Test
-    @Config(sdk = [30, 34])
+    @Config(sdk = [30, 33, 34])
     fun `a stream list with a null, a non-uri element or another type only opens the app`() {
         val invalid = mapOf(
             "null element" to shareFiles(streams = files(2) + null),

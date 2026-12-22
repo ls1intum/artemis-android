@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -58,6 +59,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.yield
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
@@ -694,6 +696,29 @@ class ConversationSharedTextTest {
 
             fixture.awaitDraft("${link(1)}\n\n${link(2, "b.png")}")
             fixture.awaitToast("1 of 3 files could not be added. $UPLOAD_FAILED")
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a logout while the summary waits for the main thread shows nothing`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            // When the last file fails on Dispatchers.IO, a logout is queued on the main thread. It yields once, so
+            // that it runs after the conversation took the failure and before the summary is shown.
+            val failing = "content://other.app/failing".toUri()
+            shadowOf(RuntimeEnvironment.getApplication().contentResolver).registerInputStreamSupplier(failing) {
+                launch(Dispatchers.Main) {
+                    yield()
+                    fixture.authentication.value = AccountService.AuthenticationData.NotLoggedIn
+                }
+                throw SecurityException("no permission")
+            }
+            shareFiles(listOf(image("a.png"), failing))
+            fixture.await { fixture.authentication.value == AccountService.AuthenticationData.NotLoggedIn }
+            fixture.settle(shares, shareKey)
+
+            assertEquals(link(1), fixture.storage.text(null))
+            assertNull(ShadowToast.getLatestToast())
         } finally { fixture.close() }
     }
 

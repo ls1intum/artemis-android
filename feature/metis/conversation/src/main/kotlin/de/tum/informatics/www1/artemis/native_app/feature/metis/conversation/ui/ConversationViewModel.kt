@@ -732,9 +732,10 @@ internal open class ConversationViewModel(
             outcomes += outcome
             if (outcome.isStoppingShare) break
         }
-        if (currentLogin(entry) == null) return
         val message = sharedFilesMessage(entry, outcomes) ?: return
         withContext(Dispatchers.Main) {
+            // Checked on the main thread right before showing, as a logout may happen while the toast waits for it.
+            if (currentLogin(entry) == null) return@withContext
             Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
         }
     }
