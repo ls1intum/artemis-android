@@ -29,7 +29,6 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.PostContextBottomSheet
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.PostForwardBottomSheet
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.PostReactionBottomSheet
-import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.rememberPrivateShareConfirmation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.DisplayPriority
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IAnswerPost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IBasePost
@@ -38,7 +37,8 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 fun getTestTagForPost(clientPostId: Long) = "post_$clientPostId"
 
 /**
- * Wrapps [PostItem] and can display the bottom sheet for the post
+ * Wrapps [PostItem] and can display the bottom sheet for the post. [sharePrivately] comes from
+ * rememberPrivateShareConfirmation outside of the list, so that its dialog outlives the list item.
  */
 @Composable
 internal fun PostWithBottomSheet(
@@ -55,6 +55,7 @@ internal fun PostWithBottomSheet(
     joinedItemType: PostItemViewJoinedType,
     onRemoveLinkPreview: (LinkPreview) -> Unit,
     dismissForwardBottomSheet: () -> Unit,
+    sharePrivately: (text: String, subject: String?) -> Unit,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
@@ -62,11 +63,6 @@ internal fun PostWithBottomSheet(
     var displayBottomSheet by remember(post, chatListItem) { mutableStateOf(false) }
     var displayReactionBottomSheet by remember(post, chatListItem) { mutableStateOf(false) }
     var emojiSelection: EmojiSelection by remember { mutableStateOf(EmojiSelection.ALL) }
-    // Hoisted out of the bottom sheet, which dismisses itself before the share runs
-    val sharePrivately = rememberPrivateShareConfirmation(
-        isConversationPrivate = postActions.isConversationPrivate,
-        key = post?.key
-    )
 
     val isPinned = post is IStandalonePost && post.displayPriority == DisplayPriority.PINNED
     val isResolving = post is IAnswerPost && post.resolvesPost

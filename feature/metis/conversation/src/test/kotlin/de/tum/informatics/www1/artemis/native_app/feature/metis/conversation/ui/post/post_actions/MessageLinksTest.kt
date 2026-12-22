@@ -97,6 +97,77 @@ class MessageLinksTest {
         )
     }
 
+    // Rendering shows these file names as the labels of in-app links, so Linkify does not turn them into links
+    @Test
+    fun `file names of lecture attachment, unit and slide references are not listed`() {
+        assertEquals(
+            emptyList<String>(),
+            find(
+                "[attachment]README.md(attachments/lecture/1/README.md)[/attachment] " +
+                    "[lecture-unit]main.py(attachment-unit/8/main.py)[/lecture-unit] [slide]README.md(#42)[/slide]"
+            )
+        )
+    }
+
+    @Test
+    fun `uploaded files are not listed although rendering links them to the server`() {
+        assertEquals(
+            listOf("https://example.com/a"),
+            find(
+                "[notes.pdf](/api/core/files/attachments/1/notes.pdf) [old.pdf](/api/files/old.pdf) " +
+                    "https://example.com/a"
+            )
+        )
+    }
+
+    @Test
+    fun `a url in strikethrough is listed without the tildes`() {
+        assertEquals(listOf("https://a.com/x"), find("~~https://a.com/x~~"))
+    }
+
+    @Test
+    fun `a url in a table cell is listed`() {
+        assertEquals(listOf("https://a.com/t"), find("| Site |\n| --- |\n| https://a.com/t |"))
+    }
+
+    @Test
+    fun `the links of html anchors are listed`() {
+        assertEquals(
+            listOf("https://a.com/inline", "https://a.com/block"),
+            find("See <a href=\"https://a.com/inline\">this</a>\n\n<div><a href='https://a.com/block'>that</a></div>")
+        )
+    }
+
+    @Test
+    fun `a link whose url is escaped in the markdown keeps its place in the order`() {
+        val markdown = "[x](https://a.com/a\\_b) [y](https://a.com/?a=1&amp;b=2) " +
+            (1..5).joinToString(separator = " ") { "https://example.com/$it" }
+
+        assertEquals(
+            listOf(
+                "https://a.com/a_b",
+                "https://a.com/?a=1&b=2",
+                "https://example.com/1",
+                "https://example.com/2",
+                "https://example.com/3"
+            ),
+            find(markdown)
+        )
+    }
+
+    @Test
+    fun `without a server url no reference is listed`() {
+        assertEquals(
+            listOf("https://example.com/a"),
+            MessageLinks.find(
+                "[programming]Sort(/courses/1/exercises/2)[/programming] [channel]general(5)[/channel] " +
+                    "[notes.pdf](/api/core/files/a/notes.pdf) https://example.com/a",
+                "",
+                1
+            )
+        )
+    }
+
     @Test
     fun `links other than http and https are not listed`() {
         assertEquals(emptyList<String>(), find("Write to <mailto:someone@example.com>"))

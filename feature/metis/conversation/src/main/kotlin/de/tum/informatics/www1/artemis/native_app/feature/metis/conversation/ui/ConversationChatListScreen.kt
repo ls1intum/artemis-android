@@ -62,6 +62,7 @@ import de.tum.informatics.www1.artemis.native_app.core.data.orNull
 import de.tum.informatics.www1.artemis.native_app.core.ui.BuildConfig
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalLinkOpener
+import de.tum.informatics.www1.artemis.native_app.core.ui.ShareText
 import de.tum.informatics.www1.artemis.native_app.core.ui.collectArtemisContextAsState
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.BasicDataStateUi
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.BasicSearchTextField
@@ -439,9 +440,13 @@ private fun InfoDropdownMenu(
                 text = { Text(text = stringResource(R.string.conversation_share_link)) },
                 onClick = {
                     onDismissRequest()
-                    val name = if (conversation is ChannelChat) "#${conversation.name}" else conversation.humanReadableName
+                    val name = if (conversation is ChannelChat) {
+                        conversation.name.takeIf { it.isNotBlank() }?.let { "#$it" }
+                    } else {
+                        conversation.humanReadableName
+                    }
                     val webLink = ArtemisWebLinks.conversation(serverUrl, courseId, conversation.id)
-                    onShareLink("$name\n\n$webLink", null)
+                    onShareLink(ShareText.titleWithLink(name, webLink), null)
                 }
             )
         }

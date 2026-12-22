@@ -23,7 +23,6 @@ data class PostActions(
     val onRequestRetrySend: () -> Unit = {},
     val createShareText: (() -> String)? = null,
     val shareSubject: String? = null,
-    val isConversationPrivate: Boolean? = null,
     val onCopyLink: (() -> Unit)? = null,
     val findLinks: () -> List<String> = { emptyList() },
     val onCopyUrl: (String) -> Unit = {}
@@ -40,7 +39,6 @@ fun rememberPostActions(
     courseId: Long,
     conversationId: Long,
     conversationName: String,
-    isConversationPrivate: Boolean?,
     isMarkedForDeletion: Boolean,
     parentServerPostId: Long?,
     onRequestEdit: () -> Unit,
@@ -64,7 +62,6 @@ fun rememberPostActions(
         courseId,
         conversationId,
         conversationName,
-        isConversationPrivate,
         isMarkedForDeletion,
         parentServerPostId,
         onRequestEdit,
@@ -99,7 +96,8 @@ fun rememberPostActions(
         val canShare = content.isNotBlank() && !isMarkedForDeletion
         val serverPostId = post.serverPostId
         val webLink = when {
-            serverPostId == null || isMarkedForDeletion -> null
+            // Without a server url the link would be relative
+            serverPostId == null || isMarkedForDeletion || serverUrl.isBlank() -> null
             post is IAnswerPost -> parentServerPostId?.let { parentId ->
                 ArtemisWebLinks.answer(serverUrl, courseId, conversationId, parentId, serverPostId)
             }
@@ -127,7 +125,6 @@ fun rememberPostActions(
                 }
             } else null,
             shareSubject = conversationName,
-            isConversationPrivate = isConversationPrivate,
             onCopyLink = webLink?.let { link ->
                 { clipboardManager.setText(AnnotatedString(link)) }
             },

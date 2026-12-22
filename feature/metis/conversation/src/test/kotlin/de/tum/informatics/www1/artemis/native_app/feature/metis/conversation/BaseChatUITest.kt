@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -273,6 +274,7 @@ abstract class BaseChatUITest : BaseComposeTest() {
     @SuppressLint("UnrememberedMutableState")
     fun setupChatUi(
         posts: List<IStandalonePost>,
+        postsState: State<List<IStandalonePost>>? = null,
         currentUser: User = User(id = clientId),
         isAbleToPin: Boolean = false,
         isAtLeastTutorInCourse: Boolean = false,
@@ -298,7 +300,7 @@ abstract class BaseChatUITest : BaseComposeTest() {
                         )
                     }
                 ) {
-                    val list = posts.map { post ->
+                    val list = (postsState?.value ?: posts).map { post ->
                         if (post.hasForwardedMessages == true) {
                             ChatListItem.PostItem.IndexedItem.PostWithForwardedMessage(
                                 post = post,

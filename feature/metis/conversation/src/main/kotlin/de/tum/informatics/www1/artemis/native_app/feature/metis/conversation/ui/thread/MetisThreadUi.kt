@@ -64,6 +64,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.ReplyTextField
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.isPrivate
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.isReplyEnabled
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.rememberPrivateShareConfirmation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.util.rememberDerivedConversationName
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IAnswerPost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IBasePost
@@ -336,7 +337,6 @@ private fun PostAndRepliesList(
                 courseId = courseId,
                 conversationId = conversationId,
                 conversationName = conversationName,
-                isConversationPrivate = isConversationPrivate,
                 isMarkedForDeletion = isMarkedForDeletion,
                 parentServerPostId = post.serverPostId,
                 onRequestEdit = { onRequestEdit(affectedPost) },
@@ -362,6 +362,9 @@ private fun PostAndRepliesList(
                 }
             )
         }
+
+    // Outside of the list, so that the dialog stays when the item of the post is disposed or replaced
+    val sharePrivately = rememberPrivateShareConfirmation(isConversationPrivate, key = conversationId)
 
     LazyColumn(
         modifier = modifier,
@@ -398,7 +401,8 @@ private fun PostAndRepliesList(
                     joinedItemType = PostItemViewJoinedType.PARENT,
                     clientId = clientId,
                     onClick = {},
-                    dismissForwardBottomSheet = { displayForwardBottomSheet = false }
+                    dismissForwardBottomSheet = { displayForwardBottomSheet = false },
+                    sharePrivately = sharePrivately
                 )
 
                 PostActionBar(
@@ -459,7 +463,8 @@ private fun PostAndRepliesList(
                     getPost = post.orderedAnswerPostings::get
                 ),
                 onClick = {},
-                dismissForwardBottomSheet = { displayForwardBottomSheet = false }
+                dismissForwardBottomSheet = { displayForwardBottomSheet = false },
+                sharePrivately = sharePrivately
             )
         }
     }

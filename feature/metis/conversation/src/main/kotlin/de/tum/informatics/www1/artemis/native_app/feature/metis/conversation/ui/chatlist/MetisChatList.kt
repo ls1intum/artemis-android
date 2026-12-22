@@ -57,6 +57,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.MetisReplyHandlerInputActions
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.ReplyTextField
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.isPrivate
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.rememberPrivateShareConfirmation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.util.rememberDerivedConversationName
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.StandalonePostId
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IBasePost
@@ -286,6 +287,9 @@ private fun ChatList(
     generateLinkPreviews: (String) -> StateFlow<List<LinkPreview>>,
     onRemoveLinkPreview: (LinkPreview, IBasePost, IStandalonePost?) -> Unit
 ) {
+    // Outside of the list, so that the dialog stays when the item of the post is disposed or replaced
+    val sharePrivately = rememberPrivateShareConfirmation(isConversationPrivate, key = conversationId)
+
     LazyColumn(
         modifier = modifier,
         state = state,
@@ -332,7 +336,6 @@ private fun ChatList(
                         courseId = courseId,
                         conversationId = conversationId,
                         conversationName = conversationName,
-                        isConversationPrivate = isConversationPrivate,
                         isMarkedForDeletion = isMarkedForDeletion,
                         parentServerPostId = null,
                         onRequestEdit = { onRequestEdit(post) },
@@ -406,7 +409,8 @@ private fun ChatList(
                                 onClickViewPost(standalonePostId)
                             }
                         },
-                        dismissForwardBottomSheet = { displayForwardPostBottomSheet = false }
+                        dismissForwardBottomSheet = { displayForwardPostBottomSheet = false },
+                        sharePrivately = sharePrivately
                     )
                 }
 

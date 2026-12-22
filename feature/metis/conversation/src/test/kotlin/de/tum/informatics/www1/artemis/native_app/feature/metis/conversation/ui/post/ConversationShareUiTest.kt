@@ -201,6 +201,37 @@ class ConversationShareUiTest : BaseChatUITest() {
         )
     }
 
+    @Test
+    fun `test GIVEN no server url WHEN sharing a post with references THEN neither a post link nor relative links are shared`() {
+        val content = "Try [programming]Sort(/courses/1/exercises/3)[/programming] " +
+            "and [notes.pdf](/api/core/files/a/notes.pdf)"
+        setupChatUi(
+            posts = listOf(simplePost(otherUser).copy(content = content)),
+            serverUrl = "",
+            isConversationPrivate = false
+        )
+
+        openBottomSheet()
+        assertActionVisibility(copyLinkLabel, isVisible = false)
+        composeTestRule.onNodeWithText(context.getString(R.string.post_links_title)).assertDoesNotExist()
+        composeTestRule.onNodeWithText(shareLabel).performClick()
+
+        assertEquals("Try Sort and notes.pdf", sharedIntent().getStringExtra(Intent.EXTRA_TEXT))
+    }
+
+    @Test
+    fun `test GIVEN no server url WHEN long pressing an answer in a thread THEN Copy link is not shown`() {
+        setupThreadUi(
+            post = simpleThreadPostWithAnswer(postAuthor = otherUser, answerAuthor = otherUser),
+            serverUrl = "",
+            conversationDataState = DataState.Success(publicChannel)
+        )
+
+        openBottomSheet(simpleAnswerPostId)
+
+        assertActionVisibility(copyLinkLabel, isVisible = false)
+    }
+
     // ###################################### COPY ###########################################
 
     @Test

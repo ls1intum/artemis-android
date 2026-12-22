@@ -3,6 +3,7 @@ package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui
 import android.app.Application
 import android.content.ClipboardManager
 import android.content.Intent
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -89,6 +90,36 @@ class ConversationPrivateShareUiTest : BaseChatUITest() {
         val send = sharedIntent()
         assertEquals("$simplePostContent\n\n$simplePostLink", send.getStringExtra(Intent.EXTRA_TEXT))
         assertEquals("Title", send.getStringExtra(Intent.EXTRA_SUBJECT))
+    }
+
+    @Test
+    fun `test GIVEN an open dialog WHEN the post leaves the list THEN the dialog stays and shares the captured text`() {
+        val posts = mutableStateOf(listOf(simplePost(otherUser)))
+        setupChatUi(posts = posts.value, postsState = posts, serverUrl = serverUrl, isConversationPrivate = true)
+
+        shareFromBottomSheet()
+        composeTestRule.onNodeWithTag(TEST_TAG_PRIVATE_SHARE_DIALOG).assertIsDisplayed()
+        posts.value = emptyList()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(getTestTagForPost(simplePostId)).assertDoesNotExist()
+        composeTestRule.onNodeWithTag(TEST_TAG_PRIVATE_SHARE_DIALOG).assertIsDisplayed()
+        dialogButton(shareLabel).performClick()
+        assertEquals("$simplePostContent\n\n$simplePostLink", sharedIntent().getStringExtra(Intent.EXTRA_TEXT))
+    }
+
+    @Test
+    fun `test GIVEN an open dialog WHEN the post is replaced by an update THEN the dialog stays and shares the captured text`() {
+        val posts = mutableStateOf(listOf(simplePost(otherUser)))
+        setupChatUi(posts = posts.value, postsState = posts, serverUrl = serverUrl, isConversationPrivate = true)
+
+        shareFromBottomSheet()
+        posts.value = listOf(simplePost(otherUser).copy(content = "Edited content"))
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TEST_TAG_PRIVATE_SHARE_DIALOG).assertIsDisplayed()
+        dialogButton(shareLabel).performClick()
+        assertEquals("$simplePostContent\n\n$simplePostLink", sharedIntent().getStringExtra(Intent.EXTRA_TEXT))
     }
 
     @Test

@@ -25,6 +25,8 @@ dependencies {
     implementation(libs.androidx.paging.compose)
     implementation(libs.placeholder.material)
     implementation(libs.jetbrains.markdown)
+    implementation(libs.noties.markwon.ext.strikethrough)
+    implementation(libs.noties.markwon.ext.tables)
 
     implementation(libs.koin.androidx.workmanager)
     implementation(libs.androidx.work.runtime.ktx)

@@ -39,8 +39,9 @@ private class PendingShare(
 /**
  * Returns a function that shares text out of the app. Out of a private conversation, see [isPrivate], it first
  * asks the user in a dialog. A conversation that is not loaded yet, [isConversationPrivate] null, counts as private.
- * Call it outside of surfaces that dismiss themselves before the share runs, such as bottom sheets and menus, so
- * that the dialog stays. The dialog state is keyed on [key] and keeps the text it was given.
+ * Call it outside of surfaces that dismiss themselves before the share runs, such as bottom sheets and menus, and
+ * outside of lazy list items, which are disposed when they scroll out, so that the dialog stays. The dialog state
+ * is keyed on [key] and keeps the text it was given.
  */
 @Composable
 internal fun rememberPrivateShareConfirmation(

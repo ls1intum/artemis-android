@@ -117,6 +117,15 @@ class ConversationLinkShareUiTest : BaseComposeTest() {
     }
 
     @Test
+    fun `test GIVEN a channel with a blank name WHEN sharing its link THEN only the link is shared`() {
+        setupUi(DataState.Success(ChannelChat(id = 2, name = "", isPublic = true)))
+
+        shareFromMenu()
+
+        assertSharedText(conversationLink)
+    }
+
+    @Test
     fun `test GIVEN the conversation is loading WHEN opening the menu THEN there is no share item`() {
         setupUi(DataState.Loading())
 
