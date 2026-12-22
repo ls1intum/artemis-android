@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
+import java.util.UUID
 
 /**
  * Text and files shared from another app to a conversation, until the conversation appends them to its draft. Nothing
@@ -42,12 +43,49 @@ class PendingConversationShares {
     )
 
     /**
+     * A share to the app itself, whose conversation the user still picks.
+     * @param id random, only the picker of this share knows it.
+     */
+    data class PendingRequest(
+        val id: String,
+        val entry: Entry
+    )
+
+    /**
+     * The login that a share must be of to be assigned, see [assign].
+     */
+    data class Identity(
+        val serverUrl: String,
+        val username: String,
+        val session: String
+    )
+
+    enum class AssignResult {
+        /**
+         * The share waits for the conversation now.
+         */
+        ASSIGNED,
+
+        /**
+         * The share is gone, or of another login or generation. It is not assigned.
+         */
+        STALE,
+
+        /**
+         * The conversation holds the most shares already. The share keeps waiting for its conversation to be picked.
+         */
+        FULL
+    }
+
+    /**
      * @param generation raised by every [clear], so that a share taken before it is recognised afterwards.
      * @param entries the waiting shares, in the order in which their destinations were first shared to.
+     * @param requests the shares whose conversation is not picked yet, the oldest first.
      */
     data class State(
         val generation: Long,
-        val entries: Map<Key, List<Entry>>
+        val entries: Map<Key, List<Entry>>,
+        val requests: List<PendingRequest> = emptyList()
     )
 
     private val _state = MutableStateFlow(State(0, emptyMap()))
@@ -63,19 +101,71 @@ class PendingConversationShares {
      * [MAX_FILES_PER_SHARE] kept.
      */
     fun add(key: Key, text: String, serverUrl: String, username: String, session: String, files: List<Uri> = emptyList()) {
-        val distinctFiles = files.distinct()
-        val keptFiles = distinctFiles.take(MAX_FILES_PER_SHARE)
-        val isCut = distinctFiles.size > keptFiles.size
         _state.update { state ->
             // Stamped in the same update, so that a share added after a clear is never of the generation before it.
-            val entry = Entry(truncate(text, MAX_TEXT_LENGTH), keptFiles, isCut, serverUrl, username, session, state.generation)
-            val waiting = state.entries[key].orEmpty().filter {
-                it.serverUrl == serverUrl && it.username == username && it.session == session
-            }
-            // A destination keeps its place, the destinations shared to first are dropped first.
-            val updated = state.entries + (key to (waiting + entry).take(MAX_SHARES_PER_DESTINATION))
-            state.copy(entries = updated.entries.toList().takeLast(MAX_DESTINATIONS).associate { it.key to it.value })
+            val entry = newEntry(text, files, serverUrl, username, session, state.generation)
+            val waiting = waitingFor(state, key, entry)
+            state.copy(entries = withDestination(state, key, (waiting + entry).take(MAX_SHARES_PER_DESTINATION)))
         }
+    }
+
+    /**
+     * Adds a share whose conversation the user picks yet, see [assign]. At most [MAX_REQUESTS] wait, the oldest is
+     * dropped for a further one. Its files are handled like those of [add].
+     * @return the id of the new request.
+     */
+    fun addRequest(text: String, serverUrl: String, username: String, session: String, files: List<Uri> = emptyList()): String {
+        val id = UUID.randomUUID().toString()
+        _state.update { state ->
+            val entry = newEntry(text, files, serverUrl, username, session, state.generation)
+            state.copy(requests = (state.requests + PendingRequest(id, entry)).takeLast(MAX_REQUESTS))
+        }
+        return id
+    }
+
+    /**
+     * Moves the request [requestId] to the conversation [key], behind the shares that wait for it like [add]. In one
+     * update, so that neither a [clear] nor another login gets in between the check and the move.
+     * @param expected the login that is signed in now, the request is only assigned if it was shared by it.
+     */
+    fun assign(requestId: String, key: Key, expected: Identity): AssignResult {
+        var result = AssignResult.STALE
+        _state.update { state ->
+            val request = state.requests.firstOrNull { it.id == requestId }
+            val entry = request?.entry
+            if (entry == null || !isOf(state, entry, expected)) {
+                result = AssignResult.STALE
+                return@update state
+            }
+            val waiting = waitingFor(state, key, entry)
+            if (waiting.size >= MAX_SHARES_PER_DESTINATION) {
+                result = AssignResult.FULL
+                return@update state
+            }
+            result = AssignResult.ASSIGNED
+            state.copy(
+                entries = withDestination(state, key, waiting + entry),
+                requests = state.requests - request
+            )
+        }
+        return result
+    }
+
+    /**
+     * @return true if the request [requestId] waits for its conversation and was shared by [identity], the login that
+     * is signed in now, so that its picker may open.
+     */
+    fun isWaiting(requestId: String, identity: Identity): Boolean {
+        val state = _state.value
+        val entry = state.requests.firstOrNull { it.id == requestId }?.entry ?: return false
+        return isOf(state, entry, identity)
+    }
+
+    /**
+     * Drops the request [requestId], e.g. when the user closes its picker. An unknown id is ignored.
+     */
+    fun discard(requestId: String) {
+        _state.update { state -> state.copy(requests = state.requests.filterNot { it.id == requestId }) }
     }
 
     /**
@@ -87,16 +177,52 @@ class PendingConversationShares {
     }.entries[key]?.first()
 
     /**
-     * Drops all waiting shares and starts a new generation, e.g. when the account signs out or the server changes.
+     * Drops all waiting shares and requests and starts a new generation, e.g. when the account signs out or the server
+     * changes.
      */
     fun clear() {
-        _state.update { State(it.generation + 1, emptyMap()) }
+        _state.update { State(it.generation + 1, emptyMap(), emptyList()) }
     }
 
     /**
      * @return false if [clear] ran after [entry] was added, a taken share is then of a login that has ended.
      */
     fun isCurrentGeneration(entry: Entry): Boolean = entry.generation == _state.value.generation
+
+    /**
+     * @return true if [entry] was shared by [identity] in the current generation of [state].
+     */
+    private fun isOf(state: State, entry: Entry, identity: Identity): Boolean =
+        entry.generation == state.generation && Identity(entry.serverUrl, entry.username, entry.session) == identity
+
+    private fun newEntry(
+        text: String,
+        files: List<Uri>,
+        serverUrl: String,
+        username: String,
+        session: String,
+        generation: Long
+    ): Entry {
+        val distinctFiles = files.distinct()
+        val keptFiles = distinctFiles.take(MAX_FILES_PER_SHARE)
+        val isCut = distinctFiles.size > keptFiles.size
+        return Entry(truncate(text, MAX_TEXT_LENGTH), keptFiles, isCut, serverUrl, username, session, generation)
+    }
+
+    /**
+     * The shares waiting for [key] that are of the login of [entry], those of another login give way to it.
+     */
+    private fun waitingFor(state: State, key: Key, entry: Entry): List<Entry> = state.entries[key].orEmpty().filter {
+        it.serverUrl == entry.serverUrl && it.username == entry.username && it.session == entry.session
+    }
+
+    /**
+     * A destination keeps its place, the destinations shared to first are dropped first.
+     */
+    private fun withDestination(state: State, key: Key, waiting: List<Entry>): Map<Key, List<Entry>> {
+        val updated = state.entries + (key to waiting)
+        return updated.entries.toList().takeLast(MAX_DESTINATIONS).associate { it.key to it.value }
+    }
 
     companion object {
         /**
@@ -109,6 +235,8 @@ class PendingConversationShares {
         private const val MAX_DESTINATIONS = 3
 
         private const val MAX_SHARES_PER_DESTINATION = 5
+
+        private const val MAX_REQUESTS = 3
 
         /**
          * The most files that are taken from one share.

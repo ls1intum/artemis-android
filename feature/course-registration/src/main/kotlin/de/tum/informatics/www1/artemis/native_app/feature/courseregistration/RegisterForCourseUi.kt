@@ -58,7 +58,7 @@ internal const val TEST_TAG_REGISTRABLE_COURSE_LIST = "registrable course list"
 internal fun testTagForRegistrableCourse(courseId: Long) = "registrableCourse$courseId"
 
 @Serializable
-private data object CourseRegistrationScreenRoute
+internal data object CourseRegistrationScreenRoute
 
 fun NavController.navigateToCourseRegistration(builder: NavOptionsBuilder.() -> Unit) {
     navigate(CourseRegistrationScreenRoute, builder)

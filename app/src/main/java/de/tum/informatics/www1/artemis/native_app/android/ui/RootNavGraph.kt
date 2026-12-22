@@ -4,6 +4,7 @@ import androidx.core.net.toUri
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
+import de.tum.informatics.www1.artemis.native_app.android.ui.share_picker.sharePicker
 import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.ui.list.CourseNotificationListSheet
 import de.tum.informatics.www1.artemis.native_app.feature.courseregistration.courseRegistration
 import de.tum.informatics.www1.artemis.native_app.feature.courseregistration.navigateToCourseRegistration
@@ -181,6 +182,7 @@ fun NavGraphBuilder.rootNavGraph(
         onSkipUpdate = onSkipUpdate,
     )
 
+    sharePicker(navController = navController)
 }
 
 /**

@@ -12,6 +12,7 @@ import org.junit.experimental.categories.Category
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -206,6 +207,180 @@ class PendingConversationSharesTest {
         }
         // An entry carries the generation that was current when it was added, never a later one.
         taken.forEach { assertTrue(it.generation <= shares.state.value.generation) }
+    }
+
+    private val identity = PendingConversationShares.Identity("https://artemis.example/", "user", "session")
+
+    private fun addRequest(text: String, username: String = "user", session: String = "session"): String =
+        shares.addRequest(text, "https://artemis.example/", username, session)
+
+    @Test
+    fun `a share without a destination waits as a request with a random id`() {
+        val first = addRequest("First")
+        val second = addRequest("First")
+
+        assertNotEquals(first, second)
+        assertEquals(listOf(first, second), shares.state.value.requests.map { it.id })
+        assertEquals(entry("First"), shares.state.value.requests.first().entry)
+        assertEquals(emptyMap(), shares.state.value.entries)
+    }
+
+    @Test
+    fun `the files of a request are handled like those of a share`() {
+        val files = List(11) { mockk<Uri>() }
+        shares.addRequest("", "https://artemis.example/", "user", "session", listOf(files[0]) + files)
+
+        assertEquals(entry("", files = files.take(10), isCut = true), shares.state.value.requests.single().entry)
+    }
+
+    @Test
+    fun `at most three requests wait, a fourth evicts the oldest`() {
+        val ids = (1..4).map { addRequest("Request $it") }
+
+        assertEquals(ids.drop(1), shares.state.value.requests.map { it.id })
+    }
+
+    @Test
+    fun `an assigned request waits for its destination`() {
+        val id = addRequest("Shared")
+
+        assertEquals(PendingConversationShares.AssignResult.ASSIGNED, shares.assign(id, key, identity))
+
+        assertEquals(emptyList(), shares.state.value.requests)
+        assertEquals(entry("Shared"), shares.take(key))
+    }
+
+    @Test
+    fun `an assigned request waits behind the shares of the same login`() {
+        add("Direct")
+        val id = addRequest("Picked")
+        shares.assign(id, key, identity)
+
+        assertEquals(listOf(entry("Direct"), entry("Picked")), takeAll())
+    }
+
+    @Test
+    fun `an assigned request replaces the waiting shares of another login`() {
+        add("Old", session = "old")
+        val id = addRequest("Picked")
+        shares.assign(id, key, identity)
+
+        assertEquals(listOf(entry("Picked")), takeAll())
+    }
+
+    @Test
+    fun `an unknown request is stale`() {
+        assertEquals(PendingConversationShares.AssignResult.STALE, shares.assign("unknown", key, identity))
+        assertEquals(emptyMap(), shares.state.value.entries)
+    }
+
+    @Test
+    fun `a request is assigned once`() {
+        val id = addRequest("Shared")
+        shares.assign(id, key, identity)
+
+        assertEquals(PendingConversationShares.AssignResult.STALE, shares.assign(id, key.copy(conversationId = 3), identity))
+        assertNull(shares.take(key.copy(conversationId = 3)))
+    }
+
+    @Test
+    fun `a request of another login, server or account is stale and stays`() {
+        val id = addRequest("Shared")
+        val others = listOf(
+            identity.copy(session = "other"),
+            identity.copy(serverUrl = "https://other.example/"),
+            identity.copy(username = "other")
+        )
+
+        others.forEach { assertEquals(PendingConversationShares.AssignResult.STALE, shares.assign(id, key, it)) }
+
+        assertEquals(listOf(id), shares.state.value.requests.map { it.id })
+        assertEquals(emptyMap(), shares.state.value.entries)
+    }
+
+    @Test
+    fun `only a request of the login that is signed in waits for its picker`() {
+        val id = addRequest("Shared")
+
+        assertTrue(shares.isWaiting(id, identity))
+        assertFalse(shares.isWaiting("unknown", identity))
+        listOf(
+            identity.copy(session = "other"),
+            identity.copy(serverUrl = "https://other.example/"),
+            identity.copy(username = "other")
+        ).forEach { other -> assertFalse(shares.isWaiting(id, other), other.toString()) }
+    }
+
+    @Test
+    fun `an assigned, discarded or cleared request no longer waits for its picker`() {
+        val assigned = addRequest("Assigned")
+        val discarded = addRequest("Discarded")
+        val cleared = addRequest("Cleared")
+        shares.assign(assigned, key, identity)
+        shares.discard(discarded)
+
+        assertFalse(shares.isWaiting(assigned, identity))
+        assertFalse(shares.isWaiting(discarded, identity))
+        assertTrue(shares.isWaiting(cleared, identity))
+        shares.clear()
+        assertFalse(shares.isWaiting(cleared, identity))
+    }
+
+    @Test
+    fun `a request of a cleared generation is never assigned`() {
+        val id = addRequest("Shared")
+        shares.clear()
+
+        assertEquals(emptyList(), shares.state.value.requests)
+        assertEquals(PendingConversationShares.AssignResult.STALE, shares.assign(id, key, identity))
+        assertNull(shares.take(key))
+    }
+
+    @Test
+    fun `a full destination refuses a request, which stays`() {
+        (1..5).forEach { add("Share $it") }
+        val id = addRequest("Picked")
+
+        assertEquals(PendingConversationShares.AssignResult.FULL, shares.assign(id, key, identity))
+
+        assertEquals(listOf(id), shares.state.value.requests.map { it.id })
+        assertEquals((1..5).map { entry("Share $it") }, takeAll())
+    }
+
+    @Test
+    fun `assigning to a fourth destination evicts the oldest destination`() {
+        val keys = (1L..3L).map { PendingConversationShares.Key("artemis.example", 1, it) }
+        keys.forEach { add("To ${it.conversationId}", key = it) }
+        val id = addRequest("Picked")
+        val fourth = PendingConversationShares.Key("artemis.example", 1, 4)
+
+        shares.assign(id, fourth, identity)
+
+        assertEquals(keys.drop(1) + fourth, shares.state.value.entries.keys.toList())
+    }
+
+    @Test
+    fun `discard removes only its request`() {
+        val first = addRequest("First")
+        val second = addRequest("Second")
+
+        shares.discard(first)
+        shares.discard("unknown")
+
+        assertEquals(listOf(second), shares.state.value.requests.map { it.id })
+    }
+
+    @Test
+    fun `assigning while a clear runs never leaves a share of the old generation`() = runBlocking {
+        repeat(200) {
+            val id = addRequest("Shared")
+            val assigner = launch(Dispatchers.Default) { shares.assign(id, key, identity) }
+            val clearer = launch(Dispatchers.Default) { shares.clear() }
+            joinAll(assigner, clearer)
+            // The clear came last, or the assignment found the request gone.
+            assertEquals(emptyMap(), shares.state.value.entries)
+            assertEquals(emptyList(), shares.state.value.requests)
+        }
     }
 
     @Test
