@@ -8,7 +8,6 @@ import android.webkit.*
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
@@ -25,6 +24,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import de.tum.informatics.www1.artemis.native_app.android.ui.theme.AppTheme
+import de.tum.informatics.www1.artemis.native_app.core.ui.ExternalLinkLauncher
 import de.tum.informatics.www1.artemis.native_app.core.ui.R as CoreR
 import de.tum.informatics.www1.artemis.native_app.core.ui.compose.MediaDescription
 import de.tum.informatics.www1.artemis.native_app.core.ui.compose.NavigationBackButton
@@ -85,9 +85,9 @@ class LectureWebVideoActivity : ComponentActivity() {
                                     }
                                 IconButton(
                                     onClick = {
-                                        CustomTabsIntent.Builder()
-                                            .build()
-                                            .launchUrl(this@LectureWebVideoActivity, url.toUri())
+                                        if (!ExternalLinkLauncher.open(this@LectureWebVideoActivity, url.toUri())) {
+                                            ExternalLinkLauncher.showLinkCannotBeOpened(this@LectureWebVideoActivity)
+                                        }
                                     }
                                 ) {
                                     Icon(

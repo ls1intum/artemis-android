@@ -185,6 +185,7 @@ knows only that one, while 10.0 added `courseIds` and still accepts `courseId`.
 | Method | Path | Called from |
 |---|---|---|
 | GET | `api/notification/courses/info` | `CourseNotificationSettingsServiceImpl` |
+| GET | `api/notification/courses/{courseId}` | `CourseNotificationListServiceImpl` |
 | GET | `api/notification/courses/{courseId}/settings` | `CourseNotificationSettingsServiceImpl` |
 | PUT | `api/notification/courses/{courseId}/setting-preset` | `CourseNotificationSettingsServiceImpl` |
 | PUT | `api/notification/courses/{courseId}/setting-specification` | `CourseNotificationSettingsServiceImpl` |
