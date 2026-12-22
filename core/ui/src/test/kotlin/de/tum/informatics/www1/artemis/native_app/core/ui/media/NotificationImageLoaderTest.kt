@@ -15,6 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -140,6 +141,73 @@ class NotificationImageLoaderTest {
     }
 
     @Test
+    fun `a redirect on the server outside its files is never requested`() = runTest {
+        listOf("/api/core/courses/3", "/api/core/files/..%2F..%2Fcourses", "/api/core/files/a/../../courses").forEach { location ->
+            server.enqueue(MockResponse.Builder().code(302).addHeader("Location", location).build())
+        }
+        server.enqueue(MockResponse.Builder().body(Buffer().write(png(10, 10))).build())
+        val url = server.url("/api/core/files/a.png").toString()
+
+        repeat(3) { assertNull(NotificationImageLoader.load(url, server.url("/").toString(), "token")) }
+        // Only the three requests of the files, none of the targets of the redirects.
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test
+    fun `an address outside the files of the server is never requested`() = runTest {
+        server.enqueue(MockResponse.Builder().body(Buffer().write(png(10, 10))).build())
+
+        assertNull(NotificationImageLoader.load(server.url("/api/core/courses/3").toString(), server.url("/").toString(), "token"))
+        assertNull(NotificationImageLoader.loadPdfBytes(server.url("/api/core/courses/3").toString(), server.url("/").toString(), "token"))
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `an image larger than the limit of a pdf is still loaded`() = runTest {
+        // A valid image padded to 3 MiB, between the limit of a pdf and the one of an image.
+        val padded = png(10, 10) + ByteArray(3 * 1024 * 1024)
+        server.enqueue(MockResponse.Builder().body(Buffer().write(padded)).build())
+
+        assertNotNull(NotificationImageLoader.load(server.url("/api/core/files/a.png").toString(), server.url("/").toString(), "token"))
+    }
+
+    @Test
+    fun `a pdf is loaded with the cookie through a redirect on the files`() = runTest {
+        server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "/api/core/files/b.pdf").build())
+        server.enqueue(MockResponse.Builder().body(Buffer().write(PDF)).build())
+
+        val bytes = NotificationImageLoader.loadPdfBytes(server.url("/api/core/files/a.pdf").toString(), server.url("/").toString(), "token")
+
+        assertContentEquals(PDF, bytes)
+        assertEquals("jwt=token", server.takeRequest().headers["Cookie"])
+    }
+
+    @Test
+    fun `a file that is no pdf is not loaded as one`() = runTest {
+        listOf("no pdf".toByteArray(), png(10, 10), " %PDF-1.7".toByteArray(), "%PDF".toByteArray(), ByteArray(0)).forEach { body ->
+            server.enqueue(MockResponse.Builder().body(Buffer().write(body)).build())
+            assertNull(NotificationImageLoader.loadPdfBytes(server.url("/api/core/files/a.pdf").toString(), server.url("/").toString(), "token"))
+        }
+    }
+
+    @Test
+    fun `a pdf larger than its limit is not loaded`() = runTest {
+        val limit = NotificationImageLoader.MAX_PDF_BYTES
+        val atLimit = PDF + ByteArray((limit - PDF.size).toInt())
+        val large = PDF + ByteArray((limit + 1 - PDF.size).toInt())
+        server.enqueue(MockResponse.Builder().body(Buffer().write(atLimit)).build())
+        // Once with its length announced, once without.
+        server.enqueue(MockResponse.Builder().body(Buffer().write(large)).build())
+        server.enqueue(MockResponse.Builder().chunkedBody(Buffer().write(large), 64 * 1024).build())
+        val url = server.url("/api/core/files/a.pdf").toString()
+
+        assertEquals(limit, NotificationImageLoader.loadPdfBytes(url, server.url("/").toString(), "token")?.size?.toLong())
+        assertNull(NotificationImageLoader.loadPdfBytes(url, server.url("/").toString(), "token"))
+        assertNull(NotificationImageLoader.loadPdfBytes(url, server.url("/").toString(), "token"))
+        assertEquals(2L * 1024 * 1024, limit)
+    }
+
+    @Test
     fun `too many redirects are not followed`() = runTest {
         repeat(5) { server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "/api/core/files/a.png").build()) }
 
@@ -167,6 +235,10 @@ class NotificationImageLoaderTest {
 
         assertNull(NotificationImageLoader.load(url, server.url("/").toString(), "token"))
         assertNull(NotificationImageLoader.load(url, server.url("/").toString(), "token"))
+    }
+
+    private companion object {
+        val PDF = "%PDF-1.7\n%%EOF\n".toByteArray()
     }
 
     private fun png(width: Int, height: Int): ByteArray {
