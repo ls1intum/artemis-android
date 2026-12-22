@@ -89,6 +89,12 @@ class GeneralNotificationDisplayTest {
             PendingIntent.getActivity(context, 0, Intent(), PendingIntent.FLAG_IMMUTABLE)
     }
 
+    /**
+     * The summaries remember recent posts and cancels for a few seconds, not across tests.
+     */
+    @Before
+    fun forgetRecentGroupChanges() = CommunicationNotificationSummary.forgetRecent()
+
     @After
     fun tearDown() {
         unmockkObject(NotificationTargetManager)

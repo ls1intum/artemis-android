@@ -28,6 +28,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotif
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.NotificationScopeStore
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.NotificationScopeTrackerImpl
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.notificationAccountScope
 import de.tum.informatics.www1.artemis.native_app.feature.push.unsubscribeFromNotifications
@@ -53,6 +54,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.After
+import org.junit.Before
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
@@ -146,6 +148,12 @@ class NotificationScopeTest {
     private val scopeA = notificationAccountScope("ge12abc", "https://artemis.example.com/")
 
     private val scopeB = notificationAccountScope("ab34cde", "https://artemis.example.com/")
+
+    /**
+     * The summaries remember recent posts and cancels for a few seconds, not across tests.
+     */
+    @Before
+    fun forgetRecentGroupChanges() = CommunicationNotificationSummary.forgetRecent()
 
     @After
     fun tearDown() {

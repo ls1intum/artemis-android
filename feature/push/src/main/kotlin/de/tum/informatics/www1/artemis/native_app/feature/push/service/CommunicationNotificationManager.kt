@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.service
 
+import android.os.SystemClock
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKey
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
@@ -78,8 +79,9 @@ interface CommunicationNotificationManager {
      * Deletes the communications of a course whose notifications are no longer shown, e.g. after their summary was
      * dismissed or tapped, which makes the system remove all of them. A communication that is shown again, e.g. because
      * a message arrived in the meantime, is kept. Cancels the summary if no notification of the course is shown.
+     * @param removedAt the elapsed time at which the app learned of the removal, a later post is kept.
      */
-    suspend fun deleteCourseCommunications(courseId: Long)
+    suspend fun deleteCourseCommunications(courseId: Long, removedAt: Long = SystemClock.elapsedRealtime())
 
     /**
      * Removes what the system removed from the tray when a notification was tapped. Returns immediately, the work is

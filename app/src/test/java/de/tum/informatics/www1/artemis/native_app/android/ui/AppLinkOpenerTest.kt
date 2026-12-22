@@ -179,7 +179,7 @@ class NavigationBoundaryTestApplication : Application() {
                                 notificationId: Int,
                             ) = false
 
-                            override suspend fun deleteCourseCommunications(courseId: Long) = Unit
+                            override suspend fun deleteCourseCommunications(courseId: Long, removedAt: Long) = Unit
 
                             override fun onNotificationTapped(
                                 tap: de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap.Tap

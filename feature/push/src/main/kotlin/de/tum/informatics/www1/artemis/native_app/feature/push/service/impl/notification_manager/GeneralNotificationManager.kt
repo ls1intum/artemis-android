@@ -15,6 +15,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.GeneralNotificationDismissReceiver
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ActiveNotificationsProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationIcon
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.GeneralNotificationExpiry
@@ -28,7 +29,8 @@ import kotlin.time.Clock
 internal class GeneralNotificationManager(
     private val context: Context,
     private val communicationNotificationManager: CommunicationNotificationManager,
-    private val notificationImages: NotificationImages
+    private val notificationImages: NotificationImages,
+    private val activeNotifications: ActiveNotificationsProvider = ActiveNotificationsProvider.system(context)
 ) : BaseNotificationManager {
 
     /**
@@ -159,7 +161,13 @@ internal class GeneralNotificationManager(
             } else {
                 CommunicationNotificationSummary.withGroupLock {
                     popNotification(context, notification, notificationId)
-                    CommunicationNotificationSummary.show(context, courseId, courseTitle)
+                    CommunicationNotificationSummary.reconcile(
+                        context = context,
+                        courseId = courseId,
+                        activeNotifications = activeNotifications,
+                        courseTitle = courseTitle,
+                        posted = notificationId to notification
+                    )
                 }
             }
         }
