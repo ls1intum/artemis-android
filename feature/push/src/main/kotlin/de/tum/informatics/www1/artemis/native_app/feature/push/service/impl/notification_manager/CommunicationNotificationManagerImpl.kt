@@ -49,6 +49,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationIcon
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationParticipants
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationShortcuts
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.GeneralNotificationTapToken
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImageFiles
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
@@ -907,8 +908,12 @@ internal class CommunicationNotificationManagerImpl(
             when (tap) {
                 is CommunicationNotificationTap.Tap.Communication -> deleteCommunication(tap.key, tap.notificationId)
                 is CommunicationNotificationTap.Tap.Course -> deleteCourseCommunications(tap.courseId)
-                is CommunicationNotificationTap.Tap.General ->
-                    CommunicationNotificationSummary.removeChild(context, tap.courseId, tap.notificationId, activeNotifications)
+                is CommunicationNotificationTap.Tap.General -> {
+                    // Another app can start the activity with any extras, only a tap the app named itself counts.
+                    if (GeneralNotificationTapToken.isValid(context, tap.courseId, tap.notificationId, tap.token)) {
+                        CommunicationNotificationSummary.removeChild(context, tap.courseId, tap.notificationId, activeNotifications)
+                    }
+                }
             }
         }
     }

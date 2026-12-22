@@ -33,6 +33,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.GeneralNotificationDismissReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ActiveNotificationsProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.GeneralNotificationTapToken
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import io.mockk.coEvery
@@ -416,7 +417,10 @@ class NotificationGroupSummaryTest {
 
         val openCourse = shadowOf(actions[0].actionIntent).savedIntent
         assertEquals("artemis://courses/3", openCourse.dataString)
-        assertEquals(CommunicationNotificationTap.Tap.General(3, general.id), CommunicationNotificationTap.consume(Intent(openCourse)))
+        assertEquals(
+            CommunicationNotificationTap.Tap.General(3, general.id, GeneralNotificationTapToken.of(context, 3, general.id)),
+            CommunicationNotificationTap.consume(Intent(openCourse))
+        )
 
         val markAsRead = actions[1]
         assertEquals(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ, markAsRead.semanticAction)
@@ -460,10 +464,31 @@ class NotificationGroupSummaryTest {
         popGeneralNotification(courseId = 3)
         val general = generalChild()
 
-        manager.onNotificationTapped(CommunicationNotificationTap.Tap.General(3, general.id))
+        // The tap as the notification reports it.
+        val tap = assertNotNull(CommunicationNotificationTap.consume(Intent(shadowOf(general.notification.contentIntent).savedIntent)))
+        manager.onNotificationTapped(tap)
         withTimeout(5_000) { managerJob.children.toList().joinAll() }
 
         assertEquals(listOf(dao.getCommunication(PushCommunicationKind.CONVERSATION, 11).notificationId), children().map { it.id })
+        assertTrue(findSummary(3) != null)
+    }
+
+    @Test
+    fun `a tap from another app removes no notification`() = runBlocking {
+        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        popGeneralNotification(courseId = 3)
+        val conversation = dao.getCommunication(PushCommunicationKind.CONVERSATION, 11)
+        val general = generalChild()
+
+        // Another app knows neither the token of a notification nor can it compute one.
+        manager.onNotificationTapped(CommunicationNotificationTap.Tap.General(3, conversation.notificationId, token = null))
+        manager.onNotificationTapped(CommunicationNotificationTap.Tap.General(3, general.id, token = "forged"))
+        manager.onNotificationTapped(
+            CommunicationNotificationTap.Tap.General(3, general.id, GeneralNotificationTapToken.of(context, 4, general.id))
+        )
+        withTimeout(5_000) { managerJob.children.toList().joinAll() }
+
+        assertEquals(setOf(conversation.notificationId, general.id), children().map { it.id }.toSet())
         assertTrue(findSummary(3) != null)
     }
 
@@ -495,8 +520,9 @@ class NotificationGroupSummaryTest {
     ) {
         mockkObject(NotificationTargetManager)
         try {
-            every { NotificationTargetManager.buildOnClickIntent(any(), any(), any()) } returns
-                PendingIntent.getActivity(context, 0, Intent(), PendingIntent.FLAG_IMMUTABLE)
+            every { NotificationTargetManager.buildOnClickIntent(any(), any(), any()) } answers {
+                PendingIntent.getActivity(context, 0, Intent().apply(thirdArg<Intent.() -> Unit>()), PendingIntent.FLAG_IMMUTABLE)
+            }
             GeneralNotificationManager(context, manager, NotificationImages { null }).popGeneralNotification(
                 GeneralArtemisNotification(
                     courseNotificationDTO = CourseNotificationDTO(

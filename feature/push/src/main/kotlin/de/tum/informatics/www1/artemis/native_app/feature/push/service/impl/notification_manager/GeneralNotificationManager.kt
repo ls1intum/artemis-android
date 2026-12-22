@@ -18,6 +18,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationIcon
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.GeneralNotificationExpiry
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.GeneralNotificationTapToken
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.toCircleShape
@@ -68,6 +69,7 @@ internal class GeneralNotificationManager(
         // Known before the notification is built, its intents name it.
         val notificationId = ArtemisNotificationManager.getNextNotificationId(context)
         val isInCourseGroup = courseTitle != null
+        val tapToken = GeneralNotificationTapToken.of(context, courseId, notificationId)
 
         val notification = NotificationCompat.Builder(context, ArtemisNotificationChannel.MiscNotificationChannel.id)
             .apply {
@@ -94,7 +96,7 @@ internal class GeneralNotificationManager(
                 )
                 setContentIntent(
                     NotificationTargetManager.buildOnClickIntent(context, artemisNotification) {
-                        if (isInCourseGroup) CommunicationNotificationTap.putGeneral(this, courseId, notificationId, action = "open")
+                        if (isInCourseGroup) CommunicationNotificationTap.putGeneral(this, courseId, notificationId, tapToken, action = "open")
                     }
                 )
                 if (courseId > 0L && !NotificationTargetManager.opensCourse(artemisNotification)) {
@@ -104,7 +106,7 @@ internal class GeneralNotificationManager(
                             context.getString(R.string.push_notification_action_open_course),
                             NotificationTargetManager.getCourseContentIntent(context, courseId) {
                                 // Tells the app which notification to remove, the action does not remove it.
-                                CommunicationNotificationTap.putGeneral(this, courseId, notificationId, action = "course")
+                                CommunicationNotificationTap.putGeneral(this, courseId, notificationId, tapToken, action = "course")
                             }
                         ).build()
                     )
