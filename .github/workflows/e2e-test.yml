@@ -24,7 +24,8 @@ concurrency:
   # any case. A run that overlapped another has already failed here with "container artemis-app is
   # unhealthy" after waiting out the ten minute health check.
   #
-  # Queued rather than cancelled: every one of these runs is a result somebody is waiting on.
+  # Queued rather than cancelled: a run is a result somebody is waiting on. The exceptions, runs of merged pull
+  # requests and queued runs of older develop commits, are cancelled by cancel-outdated-runs.yml.
   group: e2e-tests
   cancel-in-progress: false
   queue: max
