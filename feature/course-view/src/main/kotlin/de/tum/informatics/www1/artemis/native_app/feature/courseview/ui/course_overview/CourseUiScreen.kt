@@ -12,7 +12,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -115,7 +118,7 @@ fun NavGraphBuilder.course(
     onNavigateToLecture: (courseId: Long, lectureId: Long) -> Unit,
     onNavigateToFaq: (faqId: Long) -> Unit,
     onNavigateBack: () -> Unit,
-    onNavigateNotificationSection: (courseId: Long) -> Unit
+    notificationSheet: @Composable (courseId: Long, onDismissRequest: () -> Unit) -> Unit
 ) {
     val deepLinks = CourseDeeplinks.ToCourse.generateLinks() +
             ExerciseDeeplinks.ToExerciseOverview.generateLinks() +
@@ -135,6 +138,9 @@ fun NavGraphBuilder.course(
         val postId = route.postId
         val username = route.username
         val userId = route.userId
+
+        // The bell shows the notifications of the course in a sheet over the course.
+        var showNotifications by rememberSaveable { mutableStateOf(false) }
 
         CourseUiScreen(
             modifier = Modifier.fillMaxSize(),
@@ -160,8 +166,12 @@ fun NavGraphBuilder.course(
             onNavigateToLecture = { lectureId -> onNavigateToLecture(courseId, lectureId) },
             onNavigateToFaq = onNavigateToFaq,
             onNavigateBack = onNavigateBack,
-            onNavigateNotificationSection = { id ->  onNavigateNotificationSection(id) }
+            onNavigateNotificationSection = { showNotifications = true }
         )
+
+        if (showNotifications) {
+            notificationSheet(courseId) { showNotifications = false }
+        }
     }
 
     animatedComposable<CourseScreenRoute>(
