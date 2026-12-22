@@ -30,7 +30,8 @@ This workflow will create a new app version in the internal testing track in the
 The Github action "Promote Release to Production" is triggered manually. It takes the version name, the version code
 (see the Play Console or the log of "Deploy New Release") and the percentage of users who get the release.
 1. Start it with "dry run" enabled. It checks whether the Play Store accepts the changes and publishes nothing.
-2. Start it again with "dry run" disabled. Google may review the release before users get it.
+2. Start it again with "dry run" disabled. After another check, it waits for the approval of a maintainer (environment
+   `play-store-production` in the repository settings). Google may review the release before users get it.
 3. To increase the rollout, start it again with a higher percentage.
 
 The action stops if other changes of the app are still in review. A rollout can only be halted in the Play Console.

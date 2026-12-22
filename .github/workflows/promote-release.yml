@@ -16,7 +16,7 @@ on:
       rollout_percentage:
         description: 'Percentage of users who get the release (1 to 100)'
         required: true
-        default: '20'
+        default: '100'
         type: string
       dry_run:
         description: 'Only check whether the Play Store accepts the changes, without publishing them'
@@ -31,11 +31,43 @@ concurrency:
   group: promote-release
   cancel-in-progress: false
 
+env:
+  PACKAGE_NAME: de.tum.cit.aet.artemis
+  VERSION: ${{ inputs.version }}
+  VERSION_CODE: ${{ inputs.version_code }}
+  ROLLOUT_PERCENTAGE: ${{ inputs.rollout_percentage }}
+
 jobs:
-  promote:
-    name: Promote to production
+  check:
+    name: Dry run
     runs-on: ubuntu-latest
     timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet google-auth==2.63.7 requests==2.34.2
+
+      - name: Check whether the Play Store accepts the changes
+        run: '"$RUNNER_TEMP/venv/bin/python" scripts/release/promote_to_production.py'
+        env:
+          SERVICE_ACCOUNT_JSON: ${{ secrets.SERVICE_ACCOUNT_JSON }}
+          DRY_RUN: 'true'
+
+  promote:
+    name: Promote to production
+    needs: check
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A maintainer has to approve this job. The reviewers are configured in the settings of this environment. They can
+    # see the result of the dry run before they decide.
+    environment: play-store-production
 
     steps:
       - uses: actions/checkout@v7
@@ -51,8 +83,4 @@ jobs:
         run: '"$RUNNER_TEMP/venv/bin/python" scripts/release/promote_to_production.py'
         env:
           SERVICE_ACCOUNT_JSON: ${{ secrets.SERVICE_ACCOUNT_JSON }}
-          PACKAGE_NAME: de.tum.cit.aet.artemis
-          VERSION: ${{ inputs.version }}
-          VERSION_CODE: ${{ inputs.version_code }}
-          ROLLOUT_PERCENTAGE: ${{ inputs.rollout_percentage }}
-          DRY_RUN: ${{ inputs.dry_run }}
+          DRY_RUN: 'false'
