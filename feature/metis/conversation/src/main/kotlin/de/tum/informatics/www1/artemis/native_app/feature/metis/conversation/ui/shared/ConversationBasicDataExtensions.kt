@@ -25,3 +25,26 @@ internal fun isReplyEnabled(conversationDataState: DataState<Conversation>): Boo
 
     return isReplyEnabled
 }
+
+/**
+ * Whether the user may start a new message in [conversationDataState]. Replies in a thread use [isReplyEnabled].
+ */
+@Composable
+internal fun isNewPostEnabled(conversationDataState: DataState<Conversation>): Boolean {
+    val isNewPostEnabled by remember(conversationDataState) {
+        derivedStateOf {
+            conversationDataState.bind { conversation -> conversation.canCreateNewPost() }.orElse(false)
+        }
+    }
+
+    return isNewPostEnabled
+}
+
+/**
+ * Mirrors the server: nobody posts in an archived channel, and only users with channel moderation rights
+ * (channel moderators and course instructors) post in an announcement channel.
+ */
+internal fun Conversation.canCreateNewPost(): Boolean = when (this) {
+    is ChannelChat -> !isArchived && (!isAnnouncementChannel || hasChannelModerationRights)
+    else -> true
+}

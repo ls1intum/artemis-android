@@ -93,6 +93,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
@@ -232,10 +233,13 @@ internal open class ConversationViewModel(
         metisStorageService = metisStorageService
     )
 
-    private val hasModerationRights: StateFlow<Boolean> = conversation.map {
-        it.bind { conversation -> canDeleteOtherUsersPosts(conversation) }
-            .orElse(false)
-    }
+    // The permissions below keep their last known value while a reload is loading, so the post actions do not flicker.
+    private val hasModerationRights: StateFlow<Boolean> = conversation
+        .filterNot { it is DataState.Loading }
+        .map {
+            it.bind { conversation -> canDeleteOtherUsersPosts(conversation) }
+                .orElse(false)
+        }
         .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, false)
 
     val conversationDataStatus: StateFlow<DataStatus> = combine(
@@ -279,6 +283,7 @@ internal open class ConversationViewModel(
         .map { }
 
     private val isAbleToPin: StateFlow<Boolean> = conversation
+        .filterNot { it is DataState.Loading }
         .map { conversation ->
             conversation.bind {
                 when (it) {
