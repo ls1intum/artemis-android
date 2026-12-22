@@ -4,8 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.navigation.NavHostController
+import de.tum.informatics.www1.artemis.native_app.core.ui.ExternalLinkLauncher
 import de.tum.informatics.www1.artemis.native_app.core.ui.LinkOpener
 import de.tum.informatics.www1.artemis.native_app.core.ui.R as CoreR
 import de.tum.informatics.www1.artemis.native_app.core.ui.media.mediaHttpUri
@@ -71,7 +71,9 @@ internal class AppLinkOpener(
             }
             return
         }
-        CustomTabsIntent.Builder().build().launchUrl(context, uri)
+        if (!ExternalLinkLauncher.open(context, uri)) {
+            ExternalLinkLauncher.showLinkCannotBeOpened(context)
+        }
     }
 
     private fun validLectureMediaLink(uri: Uri): Boolean {
