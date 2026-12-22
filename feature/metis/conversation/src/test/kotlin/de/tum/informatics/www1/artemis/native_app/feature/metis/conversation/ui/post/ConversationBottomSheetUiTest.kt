@@ -1,11 +1,18 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.input.TextFieldValue
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.BaseChatUITest
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.R
@@ -13,7 +20,12 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.TEST_TAG_POST_REACTIONS_BOTTOM_SHEET
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.getTestTagForEmojiId
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.getTestTagForReactionAuthor
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.InitialReplyTextProvider
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.TEST_TAG_MARKDOWN_TEXTFIELD
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IStandalonePost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.StandalonePost
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
@@ -48,6 +60,36 @@ class ConversationBottomSheetUiTest : BaseChatUITest() {
         composeTestRule.assertPostActionVisibility(R.string.post_edit, isVisible = false)
     }
 
+
+    // ###################################### KEYBOARD ###########################################
+
+    @Test
+    fun `test GIVEN a focused composer with a draft WHEN long pressing a post THEN the composer loses focus and keeps the draft`() {
+        assertOpeningSheetReleasesComposer(
+            posts = listOf(simplePost(currentUser)),
+            triggerTestTag = getTestTagForPost(simplePostId),
+            sheetTestTag = TEST_TAG_POST_CONTEXT_BOTTOM_SHEET
+        )
+    }
+
+    @Test
+    fun `test GIVEN a focused composer with a draft WHEN long pressing a reaction THEN the composer loses focus and keeps the draft`() {
+        assertOpeningSheetReleasesComposer(
+            posts = posts,
+            triggerTestTag = getTestTagForEmojiId(posts[0].reactions.first().emojiId, "POST_ITEM"),
+            sheetTestTag = TEST_TAG_POST_REACTIONS_BOTTOM_SHEET
+        )
+    }
+
+    @Test
+    fun `test GIVEN a focused composer with a draft WHEN clicking the add reaction button THEN the composer loses focus and keeps the draft`() {
+        assertOpeningSheetReleasesComposer(
+            posts = posts,
+            triggerTestTag = TEST_TAG_ADD_REACTION_BUTTON,
+            sheetTestTag = TEST_TAG_POST_EMOJI_PICKER_BOTTOM_SHEET,
+            openSheet = { performClick() }
+        )
+    }
 
     // ###################################### DELETE ###########################################
 
@@ -276,6 +318,37 @@ class ConversationBottomSheetUiTest : BaseChatUITest() {
         )
     }
 
+
+    private fun assertOpeningSheetReleasesComposer(
+        posts: List<IStandalonePost>,
+        triggerTestTag: String,
+        sheetTestTag: String,
+        openSheet: SemanticsNodeInteraction.() -> Unit = { performSemanticsAction(SemanticsActions.OnLongClick) },
+    ) {
+        val draftStore = MutableStateFlow(TextFieldValue(""))
+        setupChatUi(
+            posts = posts,
+            initialReplyTextProvider = object : InitialReplyTextProvider {
+                override val newMessageText: Flow<TextFieldValue> = draftStore
+                override fun updateInitialReplyText(text: TextFieldValue) {
+                    draftStore.value = text
+                }
+            }
+        )
+        val draft = "Unsent draft"
+        val composer = composeTestRule.onNodeWithTag(TEST_TAG_MARKDOWN_TEXTFIELD)
+        composer.performClick()
+        composer.performTextInput(draft)
+        composer.assertIsFocused()
+
+        composeTestRule.onNodeWithTag(triggerTestTag)
+            .openSheet()
+
+        composeTestRule.onNodeWithTag(sheetTestTag)
+            .assertIsDisplayed()
+        composer.assertIsNotFocused()
+        composer.assertTextContains(draft)
+    }
 
     private fun ComposeTestRule.assertPostActionVisibility(
         stringResId: Int,

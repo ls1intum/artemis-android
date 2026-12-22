@@ -30,6 +30,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.chatlist.PostsDataState
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.ForwardMessageUseCase
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.PostActionFlags
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.InitialReplyTextProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.MetisReplyHandlerInputActions
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.ReplyMode
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.ReplyTextField
@@ -221,6 +222,7 @@ abstract class BaseChatUITest : BaseComposeTest() {
         isAbleToPin: Boolean = false,
         isAtLeastTutorInCourse: Boolean = false,
         hasModerationRights: Boolean = false,
+        conversation: Conversation = this.conversation,
         serverUrl: String = "",
         conversationDataState: DataState<Conversation> = DataState.Success(conversation),
     ) {
@@ -280,6 +282,9 @@ abstract class BaseChatUITest : BaseComposeTest() {
         isAtLeastTutorInCourse: Boolean = false,
         hasModerationRights: Boolean = false,
         forwardedPosts: List<IStandalonePost?> = this.forwardedPosts,
+        isReplyEnabled: Boolean = true,
+        postsDataState: PostsDataState? = null,
+        initialReplyTextProvider: InitialReplyTextProvider = TestInitialReplyTextProvider(),
         serverUrl: String = "",
         isConversationPrivate: Boolean? = true,
         isMarkedAsDeleteList: SnapshotStateList<IBasePost> = mutableStateListOf(),
@@ -315,8 +320,8 @@ abstract class BaseChatUITest : BaseComposeTest() {
                     val forwardMessageUseCaseMock = mockk<ForwardMessageUseCase>()
                     MetisChatList(
                         modifier = Modifier.fillMaxSize(),
-                        initialReplyTextProvider = remember { TestInitialReplyTextProvider() },
-                        posts = PostsDataState.Loaded.WithList(list, PostsDataState.NotLoading),
+                        initialReplyTextProvider = initialReplyTextProvider,
+                        posts = postsDataState ?: PostsDataState.Loaded.WithList(list, PostsDataState.NotLoading),
                         clientId = currentUser.id,
                         postActionFlags = PostActionFlags(
                             isAbleToPin = isAbleToPin,
@@ -332,7 +337,7 @@ abstract class BaseChatUITest : BaseComposeTest() {
                         emojiService = EmojiServiceStub,
                         isMarkedAsDeleteList = isMarkedAsDeleteList,
                         bottomItem = null,
-                        isReplyEnabled = true,
+                        isReplyEnabled = isReplyEnabled,
                         generateLinkPreviews = { _ -> linkPreviewStateFlow },
                         onRemoveLinkPreview = { _, _, _ -> CompletableDeferred<MetisModificationFailure>() },
                         actions = MetisReplyHandlerInputActions.empty<IStandalonePost>().copy(
