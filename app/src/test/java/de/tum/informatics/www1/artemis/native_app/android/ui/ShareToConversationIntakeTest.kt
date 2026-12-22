@@ -151,8 +151,9 @@ class ShareToConversationIntakeTest {
             "no type" to share(type = null),
             "no text" to share(text = null),
             "blank text" to share(text = " \n\t "),
-            "no shortcut" to share(id = null),
             "shortcut id no string" to share(id = null).putExtra(Intent.EXTRA_SHORTCUT_ID, 5),
+            "null shortcut id" to share(id = null).putExtra(Intent.EXTRA_SHORTCUT_ID, null as String?),
+            "empty shortcut id" to share(id = ""),
             "oversize shortcut id" to share(id = shortcutId + "1".repeat(120)),
             "other shortcut" to share(id = "launcher-shortcut"),
             "zero course" to share(id = "conversation-$scope-0-11"),
@@ -234,13 +235,88 @@ class ShareToConversationIntakeTest {
                 .apply { clipData = ClipData.newRawUri("file", "content://other.app/secret".toUri()) }
         }
 
-        val (valid, invalid) = hostile.map { sanitise(it) }
+        val (valid, withoutShortcut) = hostile.map { sanitise(it) }
         assertConversationLink(valid)
-        assertAppOpened(invalid, "hostile without shortcut")
-        listOf(valid, invalid).forEach { result ->
+        assertPickerLink(withoutShortcut)
+        listOf(valid, withoutShortcut).forEach { result ->
             assertNull(CommunicationNotificationTap.consume(result))
             assertEquals(0, result.flags)
         }
+    }
+
+    @Test
+    fun `a share without a shortcut waits for its conversation to be picked`() {
+        val cases = mapOf(
+            "text" to share(text = " Shared ", id = null) to entry("Shared"),
+            "image" to shareImage(id = null) to entry("", imageUri),
+            "files" to shareFiles(id = null) to entry("", files(3))
+        )
+        cases.forEach { (caseAndIntent, expected) ->
+            val (case, intent) = caseAndIntent
+            assertPickerLink(sanitise(intent))
+            assertEquals(case, expected, shares.state.value.requests.last().entry)
+        }
+        assertNothingHandedOver("no shortcut")
+    }
+
+    @Test
+    fun `the picker link names the request by an id that is not the shortcut`() {
+        val result = sanitise(share(id = null))
+
+        val requestId = shares.state.value.requests.single().id
+        assertEquals("share-picker", result.data?.host)
+        assertEquals(requestId, result.data?.getQueryParameter("request"))
+        assertTrue(requestId.matches(Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")))
+    }
+
+    @Test
+    fun `the same share twice waits as two requests`() {
+        sanitise(share(id = null))
+        sanitise(share(id = null))
+
+        val requests = shares.state.value.requests
+        assertEquals(2, requests.size)
+        assertEquals(requests[0].entry, requests[1].entry)
+        assertTrue(requests[0].id != requests[1].id)
+    }
+
+    @Test
+    fun `a share without a shortcut is not added again by a recreated activity or the recents`() {
+        assertAppOpened(sanitise(share(id = null), isRecreated = true), "recreated")
+        assertAppOpened(sanitise(shareFiles(id = null).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)), "recents")
+
+        assertEquals(emptyList<PendingConversationShares.PendingRequest>(), shares.state.value.requests)
+    }
+
+    @Test
+    fun `an invalid share without a shortcut only opens the app`() {
+        registerOwnProvider("own.files")
+        val invalid = mapOf(
+            "blank text" to share(text = " ", id = null),
+            "svg" to shareImage(type = "image/svg+xml", id = null),
+            "own files" to shareImage(stream = "content://own.files/secret.png".toUri(), id = null),
+            "null element" to shareFiles(streams = files(2) + null, id = null)
+        )
+        invalid.forEach { (case, intent) ->
+            assertAppOpened(sanitise(intent), case)
+            assertEquals(case, emptyList<PendingConversationShares.PendingRequest>(), shares.state.value.requests)
+        }
+    }
+
+    @Test
+    fun `a share without a shortcut while logged out only opens the app`() {
+        authentication.value = AccountService.AuthenticationData.NotLoggedIn
+
+        assertAppOpened(sanitise(share(id = null)), "logged out")
+        assertEquals(emptyList<PendingConversationShares.PendingRequest>(), shares.state.value.requests)
+    }
+
+    @Test
+    fun `a request is stamped with the signed in login`() {
+        authentication.value = AccountService.AuthenticationData.LoggedIn("other token", "ge12abc")
+        sanitise(share(id = null))
+
+        assertEquals(LoginSession.of("other token"), shares.state.value.requests.single().entry.session)
     }
 
     @Test
@@ -280,8 +356,7 @@ class ShareToConversationIntakeTest {
             "only a user" to shareImage(stream = "content://10@/image.png".toUri()),
             "own files" to shareImage(stream = "content://own.files/secret.png".toUri()),
             "own files of a user" to shareImage(stream = "content://0@own.files/secret.png".toUri()),
-            "own files encoded" to shareImage(stream = "content://0%40own.files/secret.png".toUri()),
-            "no shortcut" to shareImage(id = null)
+            "own files encoded" to shareImage(stream = "content://0%40own.files/secret.png".toUri())
         )
         invalid.forEach { (case, intent) ->
             assertAppOpened(sanitise(intent), case)
@@ -418,8 +493,7 @@ class ShareToConversationIntakeTest {
             "string list" to shareFiles(streams = emptyList())
                 .putStringArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(imageUri.toString())),
             "no stream" to shareFiles(text = "Caption").apply { removeExtra(Intent.EXTRA_STREAM) },
-            "other type" to shareFiles(type = "video/mp4"),
-            "no shortcut" to shareFiles(id = null)
+            "other type" to shareFiles(type = "video/mp4")
         )
         invalid.forEach { (case, intent) ->
             assertAppOpened(sanitise(intent), case)
@@ -482,10 +556,10 @@ class ShareToConversationIntakeTest {
                 .apply { clipData = ClipData.newRawUri("file", "content://other.app/secret".toUri()) }
         }
 
-        val (valid, invalid) = hostile.map { sanitise(it) }
+        val (valid, withoutShortcut) = hostile.map { sanitise(it) }
         assertConversationLink(valid)
-        assertAppOpened(invalid, "hostile without shortcut")
-        listOf(valid, invalid).forEach { result ->
+        assertPickerLink(withoutShortcut)
+        listOf(valid, withoutShortcut).forEach { result ->
             assertNull(CommunicationNotificationTap.consume(result))
             assertEquals(0, result.flags)
         }
@@ -531,6 +605,16 @@ class ShareToConversationIntakeTest {
         assertEquals(Intent.ACTION_VIEW, intent.action)
         assertEquals(CommunicationDeeplinks.ToCourseCommunication.inAppLink(3, 11), intent.data.toString())
         assertMainActivityOnly(intent, "conversation link")
+    }
+
+    /**
+     * The link to the picker of the only waiting request.
+     */
+    private fun assertPickerLink(intent: Intent) {
+        val request = shares.state.value.requests.last()
+        assertEquals(Intent.ACTION_VIEW, intent.action)
+        assertEquals(CommunicationDeeplinks.ToSharePicker.inAppLink(request.id), intent.data.toString())
+        assertMainActivityOnly(intent, "picker link")
     }
 
     private fun assertAppOpened(intent: Intent, case: String) {

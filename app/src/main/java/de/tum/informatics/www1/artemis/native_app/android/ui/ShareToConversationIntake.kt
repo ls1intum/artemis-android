@@ -17,8 +17,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
 /**
- * Takes text, images or PDFs that another app shares to the shortcut of a conversation, see res/xml/shortcuts.xml.
- * The conversation appends the content to its draft, nothing is sent on its own.
+ * Takes text, images or PDFs that another app shares to the shortcut of a conversation, see res/xml/shortcuts.xml,
+ * or to the app itself, whose picker then asks for the course and the conversation. The conversation appends the
+ * content to its draft, nothing is sent on its own.
  *
  * Any app can send a share to the exported activity, with whatever extras, clip data and data it likes. A share is
  * therefore never handled as it is: it is replaced with an intent that the app builds itself, so that nothing else of
@@ -30,18 +31,25 @@ internal class ShareToConversationIntake(
     private val pendingConversationShares: PendingConversationShares
 ) {
 
+    /**
+     * @param destination the conversation of the shortcut, null if the share named no shortcut.
+     */
     internal data class Share(
-        val courseId: Long,
-        val conversationId: Long,
+        val destination: Destination?,
         val text: String,
         val files: List<Uri>
+    )
+
+    internal data class Destination(
+        val courseId: Long,
+        val conversationId: Long
     )
 
     /**
      * @param isRecreated whether the activity is recreated, the system then delivers the share it was started with
      * again, whose content was taken already.
      * @return [intent] itself if it is no share. A share to a conversation of the signed in account becomes the deep link
-     * to the conversation, any other share opens the app.
+     * to the conversation, a share without a shortcut the link to its picker, any other share opens the app.
      */
     fun sanitise(context: Context, intent: Intent, isRecreated: Boolean): Intent {
         if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return intent
@@ -55,21 +63,39 @@ internal class ShareToConversationIntake(
 
         // A launch from the recents delivers the share again as well.
         val isRedelivered = isRecreated || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (!isRedelivered) {
-            val serverHost = runBlocking { serverConfigurationService.host.first() }
-            pendingConversationShares.add(
-                key = PendingConversationShares.Key(serverHost, share.courseId, share.conversationId),
+        val destination = share.destination
+        val session = LoginSession.of(signedIn.authToken)
+        if (destination == null) {
+            // The request of the first delivery is still open in its picker, or it is gone.
+            if (isRedelivered) return openApp
+            val requestId = pendingConversationShares.addRequest(
                 text = share.text,
                 serverUrl = serverUrl,
                 username = signedIn.username,
-                session = LoginSession.of(signedIn.authToken),
+                session = session,
+                files = share.files
+            )
+            return viewInApp(context, CommunicationDeeplinks.ToSharePicker.inAppLink(requestId))
+        }
+
+        if (!isRedelivered) {
+            val serverHost = runBlocking { serverConfigurationService.host.first() }
+            pendingConversationShares.add(
+                key = PendingConversationShares.Key(serverHost, destination.courseId, destination.conversationId),
+                text = share.text,
+                serverUrl = serverUrl,
+                username = signedIn.username,
+                session = session,
                 files = share.files
             )
         }
 
-        val deepLink = CommunicationDeeplinks.ToCourseCommunication.inAppLink(share.courseId, share.conversationId)
-        return Intent(Intent.ACTION_VIEW, deepLink.toUri()).setClass(context, MainActivity::class.java)
+        val deepLink = CommunicationDeeplinks.ToCourseCommunication.inAppLink(destination.courseId, destination.conversationId)
+        return viewInApp(context, deepLink)
     }
+
+    private fun viewInApp(context: Context, link: String): Intent =
+        Intent(Intent.ACTION_VIEW, link.toUri()).setClass(context, MainActivity::class.java)
 
     companion object {
         private const val TEXT_MIME_TYPE = "text/plain"
@@ -96,7 +122,8 @@ internal class ShareToConversationIntake(
         /**
          * @param accountScope the scope of the signed in account, a share to the shortcut of another account or
          * server is rejected.
-         * @return the share, null if the intent is no valid share of text or files to a conversation of the account.
+         * @return the share, null if the intent is no valid share of text or files to a conversation of the account
+         * or to the app itself.
          */
         fun parse(context: Context, intent: Intent, accountScope: String): Share? {
             val isMultiple = intent.action == Intent.ACTION_SEND_MULTIPLE
@@ -110,7 +137,8 @@ internal class ShareToConversationIntake(
             val (sharedText, shortcutId, streams) = try {
                 Triple(
                     if (isMultiple) readTexts(intent) else intent.getCharSequenceExtra(Intent.EXTRA_TEXT),
-                    intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID),
+                    // Absent means a share to the app itself. A present id is null as well if it is no string.
+                    if (intent.hasExtra(Intent.EXTRA_SHORTCUT_ID)) ShortcutId(intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID)) else null,
                     when {
                         !isFile -> emptyList()
                         isMultiple -> readStreams(intent)
@@ -121,12 +149,7 @@ internal class ShareToConversationIntake(
                 return null
             }
 
-            // Null as well if the id is no string.
-            if (shortcutId == null || shortcutId.length > MAX_SHORTCUT_ID_LENGTH) return null
-            val match = SHORTCUT_ID.matchEntire(shortcutId) ?: return null
-            if (match.groupValues[1] != accountScope) return null
-            val courseId = match.groupValues[2].toLongOrNull() ?: return null
-            val conversationId = match.groupValues[3].toLongOrNull() ?: return null
+            val destination = if (shortcutId == null) null else parseShortcutId(shortcutId.value, accountScope) ?: return null
 
             val text = sharedText?.toString()?.trim().orEmpty()
             // No app shares its own content along with that of Artemis or the disk, one such file rejects the share.
@@ -135,11 +158,27 @@ internal class ShareToConversationIntake(
             if (isMissing) return null
 
             return Share(
-                courseId = courseId,
-                conversationId = conversationId,
+                destination = destination,
                 text = PendingConversationShares.truncate(text, PendingConversationShares.MAX_TEXT_LENGTH),
                 files = streams
             )
+        }
+
+        /**
+         * The value of a shortcut id extra that is present, null if it is null or no string.
+         */
+        private data class ShortcutId(val value: String?)
+
+        /**
+         * @return the conversation of the shortcut, null if [shortcutId] is no valid id of a conversation of the account.
+         */
+        private fun parseShortcutId(shortcutId: String?, accountScope: String): Destination? {
+            if (shortcutId == null || shortcutId.length > MAX_SHORTCUT_ID_LENGTH) return null
+            val match = SHORTCUT_ID.matchEntire(shortcutId) ?: return null
+            if (match.groupValues[1] != accountScope) return null
+            val courseId = match.groupValues[2].toLongOrNull() ?: return null
+            val conversationId = match.groupValues[3].toLongOrNull() ?: return null
+            return Destination(courseId, conversationId)
         }
 
         /**
