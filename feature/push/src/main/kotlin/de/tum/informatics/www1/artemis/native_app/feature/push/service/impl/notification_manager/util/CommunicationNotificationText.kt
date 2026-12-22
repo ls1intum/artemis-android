@@ -15,6 +15,7 @@ import org.commonmark.node.AbstractVisitor
 import org.commonmark.node.Code
 import org.commonmark.node.HtmlBlock
 import org.commonmark.node.Image
+import org.commonmark.node.Link
 import org.commonmark.node.Node
 import org.commonmark.node.SoftLineBreak
 
@@ -75,6 +76,28 @@ internal object CommunicationNotificationText {
         val document = synchronized(this) { markwon.parse(markdown) }
         return firstImage(document)?.destination
     }
+
+    /**
+     * @return the address of the first link of the message to a pdf of the files of the server as it is written in the
+     * markdown, null if it has none. An image is no link, a link in code is text.
+     */
+    fun firstPdfPath(markdown: String, markwon: Markwon): String? {
+        val document = synchronized(this) { markwon.parse(markdown) }
+        var first: String? = null
+        document.accept(object : AbstractVisitor() {
+            override fun visit(link: Link) {
+                val destination = link.destination.orEmpty()
+                val path = destination.substringBefore('?').substringBefore('#')
+                val isPdf = destination.startsWith(FILES_PATH) && path.endsWith(PDF_EXTENSION, ignoreCase = true)
+                if (first == null && isPdf) first = destination
+            }
+        })
+        return first
+    }
+
+    private const val FILES_PATH = "/api/core/files/"
+
+    private const val PDF_EXTENSION = ".pdf"
 
     /**
      * @return the first image with a destination.

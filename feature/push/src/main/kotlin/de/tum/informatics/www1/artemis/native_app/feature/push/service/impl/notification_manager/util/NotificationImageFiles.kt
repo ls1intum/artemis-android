@@ -35,6 +35,27 @@ internal class NotificationImageFiles(private val root: File) {
         }
     }
 
+    /**
+     * A file for another writer, e.g. the worker that renders a pdf: the partial file is written there and only then
+     * published, see [publish].
+     * @return the partial file in the folder of the account, null if the folder could not be created.
+     */
+    fun newPartial(accountScope: String, notificationId: Int): File? {
+        val folder = folderOf(accountScope)
+        if (!folder.isDirectory && !folder.mkdirs()) return null
+        return File(folder, "$notificationId-${UUID.randomUUID()}.jpg$PARTIAL_SUFFIX")
+    }
+
+    /**
+     * Renames a complete partial file of [newPartial] to the name the system reads.
+     * @return the file, null if it could not be renamed.
+     */
+    fun publish(partial: File): File? {
+        if (!partial.name.endsWith(PARTIAL_SUFFIX)) return null
+        val file = File(partial.parentFile, partial.name.removeSuffix(PARTIAL_SUFFIX))
+        return if (partial.length() > 0L && partial.renameTo(file)) file else null
+    }
+
     fun deleteAccount(accountScope: String) {
         folderOf(accountScope).deleteRecursively()
     }
@@ -76,6 +97,8 @@ internal class NotificationImageFiles(private val root: File) {
             .joinToString("") { byte -> "%02x".format(byte) }
 
         private const val JPEG_QUALITY = 85
+
+        private const val PARTIAL_SUFFIX = ".tmp"
 
         private const val MAX_AGE_MILLIS = 7L * 24 * 60 * 60 * 1000
     }

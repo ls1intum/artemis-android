@@ -42,6 +42,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.Communica
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.DeleteNotificationReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mark_as_read.MarkAsReadReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mute.MuteConversationReceiver
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.pdf_preview.IsolatedNotificationPdfPreviews
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.ReplyReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ActiveNotificationsProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
@@ -51,6 +52,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationShortcuts
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImageFiles
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationPdfPreviews
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.notificationAccountScope
@@ -104,6 +106,7 @@ internal class CommunicationNotificationManagerImpl(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val notificationImages: NotificationImages = NotificationImages.of(serverConfigurationService, accountService),
     private val imageFiles: NotificationImageFiles = NotificationImageFiles(File(context.cacheDir, NotificationImageFiles.FOLDER)),
+    private val pdfPreviews: NotificationPdfPreviews = IsolatedNotificationPdfPreviews.of(context, serverConfigurationService, accountService),
 ) : CommunicationNotificationManager, BaseNotificationManager {
 
     private val markwon by lazy { CommunicationNotificationText.createPlainTextMarkwon(context) }
@@ -366,7 +369,11 @@ internal class CommunicationNotificationManagerImpl(
         storedMessageIds.clear()
         postedImages.clear()
         pendingAlerts.clear()
-        scopeStore.activeScope?.let(imageFiles::deleteAccount)
+        scopeStore.activeScope?.let { activeScope ->
+            // The renders of the account end first, so that none of them publishes a preview afterwards.
+            pdfPreviews.deleteAccount(activeScope)
+            imageFiles.deleteAccount(activeScope)
+        }
         // Remembered first, so that a removal that fails or is interrupted by the end of the process is retried.
         scopeStore.activeScope?.let { obsoleteScope -> scopeStore.obsoleteScopes += obsoleteScope }
         removeObsoleteShortcutsLocked()
@@ -602,7 +609,7 @@ internal class CommunicationNotificationManagerImpl(
             conversationType = communication.conversationType ?: conversation?.conversationType
         )
         val notificationId = communication.notificationId
-        val prepared = prepareMessageImage(notificationId, shownMessages, accountScope)
+        val prepared = prepareMessageImage(communication, shownMessages, accountScope)
         // The file belongs to this build until the notification that shows it is posted, also if the build is cancelled
         // or fails.
         var isImagePublished = false
@@ -612,7 +619,7 @@ internal class CommunicationNotificationManagerImpl(
             // makes room is not shown.
             val imageMessage = prepared?.let { shownMessages.find { message -> message.id == it.messageId } }
             val hasCaption = imageMessage != null &&
-                    CommunicationNotificationText.toPlainText(imageMessage.text, markwon, prepared.path).isNotBlank()
+                    CommunicationNotificationText.toPlainText(imageMessage.text, markwon, prepared.shownImagePath).isNotBlank()
             val styledMessages = if (hasCaption && shownMessages.size >= MAX_SHOWN_MESSAGES) shownMessages.drop(1) else shownMessages
             val image = prepared?.takeIf { styledMessages.any { message -> message.id == it.messageId } }
             val style = buildMessagingStyle(communication, conversation, styledMessages, participants, account, image)
@@ -672,29 +679,62 @@ internal class CommunicationNotificationManagerImpl(
     }
 
     /**
-     * The image of a message, written to a file that the system reads through the file provider of the app.
+     * The image of a message, or the preview of the first page of its pdf, written to a file that the system reads
+     * through the file provider of the app.
      */
-    private class MessageImage(val messageId: Long, val path: String, val file: File, val uri: Uri)
+    private class MessageImage(val messageId: Long, val path: String, val file: File, val uri: Uri, val isPdf: Boolean) {
+        /**
+         * The path of the image that the text of the message leaves out. The name of a pdf stays in the text.
+         */
+        val shownImagePath: String?
+            get() = path.takeUnless { isPdf }
+    }
 
     /**
-     * Loads the first image of the newest shown message that has one. Only images of the server are loaded.
-     * @return null if no message has an image or it could not be loaded, the message then shows its text only.
+     * Loads the first image of the newest shown message that has an image or a pdf, else the preview of the first page
+     * of its first pdf. Only files of the server are loaded, a pdf is rendered in an isolated process.
+     * @return null if no message has an image or a pdf or it could not be loaded, the message then shows its text only.
      */
     private suspend fun prepareMessageImage(
-        notificationId: Int,
+        communication: PushCommunicationEntity,
         messages: List<CommunicationMessageEntity>,
         accountScope: String
     ): MessageImage? {
-        val (message, path) = messages.asReversed().firstNotNullOfOrNull { message ->
-            CommunicationNotificationText.firstImagePath(message.text, markwon)?.let { path -> message to path }
+        val notificationId = communication.notificationId
+        val (message, path, isPdf) = messages.asReversed().firstNotNullOfOrNull { message ->
+            CommunicationNotificationText.firstImagePath(message.text, markwon)?.let { path -> Triple(message, path, false) }
+                ?: CommunicationNotificationText.firstPdfPath(message.text, markwon)?.let { path -> Triple(message, path, true) }
         } ?: return null
-        val bitmap = notificationImages.load(path) ?: return null
-        val file = imageFiles.write(accountScope, notificationId, bitmap) ?: return null
+        val file = if (isPdf) {
+            preparePdfPreview(communication, path, accountScope)
+        } else {
+            notificationImages.load(path)?.let { bitmap -> imageFiles.write(accountScope, notificationId, bitmap) }
+        } ?: return null
         return try {
-            MessageImage(message.id, path, file, FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
+            MessageImage(message.id, path, file, FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file), isPdf)
         } catch (_: IllegalArgumentException) {
             file.delete()
             null
+        }
+    }
+
+    /**
+     * Renders the first page of the pdf into a partial file, which is only published if the notification and the
+     * account are still the ones it was rendered for.
+     * @return the published preview, null if it could not be rendered or is not needed anymore.
+     */
+    private suspend fun preparePdfPreview(communication: PushCommunicationEntity, path: String, accountScope: String): File? {
+        val partial = imageFiles.newPartial(accountScope, communication.notificationId) ?: return null
+        try {
+            if (!pdfPreviews.render(accountScope, path, partial)) return null
+            return mutex.withLock {
+                val current = dbProvider.pushCommunicationDao.findCommunication(communication.key.kind, communication.key.id)
+                val isValid = activeScopeLocked() == accountScope && current?.notificationId == communication.notificationId
+                if (isValid) imageFiles.publish(partial) else null
+            }
+        } finally {
+            // Gone once published, otherwise the render is discarded.
+            partial.delete()
         }
     }
 
@@ -992,8 +1032,9 @@ internal class CommunicationNotificationManagerImpl(
             val hasImage = image?.messageId == message.id
             // The shown image needs no description in the text.
             val text = getChannelManagementText(communication)
-                ?: CommunicationNotificationText.toPlainText(message.text, markwon, image?.path?.takeIf { hasImage })
+                ?: CommunicationNotificationText.toPlainText(message.text, markwon, image?.shownImagePath?.takeIf { hasImage })
             val imageText = context.getString(R.string.push_notification_message_image)
+            val dataText = if (hasImage && image.isPdf) context.getString(R.string.push_notification_message_pdf) else imageText
             // A message without a sender is a message of the user.
             val sender = participants.senderOf(message)
             val time = message.date.toEpochMilliseconds()
@@ -1001,7 +1042,7 @@ internal class CommunicationNotificationManagerImpl(
                 // The system shows only the image of a message with one, its text is only shown where the image
                 // cannot be. The text therefore follows as its own message, below the image like a caption.
                 style.addMessage(
-                    NotificationCompat.MessagingStyle.Message(imageText, time, sender).setData("image/jpeg", image.uri)
+                    NotificationCompat.MessagingStyle.Message(dataText, time, sender).setData("image/jpeg", image.uri)
                 )
                 if (text.isNotBlank()) style.addMessage(NotificationCompat.MessagingStyle.Message(text, time, sender))
             } else {
