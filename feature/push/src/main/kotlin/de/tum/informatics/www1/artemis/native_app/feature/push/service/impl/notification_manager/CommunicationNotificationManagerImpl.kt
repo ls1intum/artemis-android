@@ -653,10 +653,13 @@ internal class CommunicationNotificationManagerImpl(
                     // Posted in the group lock, so that a removal from the group cannot cancel the summary in between.
                     CommunicationNotificationSummary.withGroupLock {
                         popNotification(context, notification, communication.notificationId)
-                        val courseId = communication.target.courseId
-                        if (courseId > 0L) {
-                            CommunicationNotificationSummary.show(context, courseId, communication.courseTitle)
-                        }
+                        CommunicationNotificationSummary.reconcile(
+                            context = context,
+                            courseId = communication.target.courseId,
+                            activeNotifications = activeNotifications,
+                            courseTitle = communication.courseTitle,
+                            posted = communication.notificationId to notification
+                        )
                     }
                     postedBuilds[notificationId] = build
                     val previousImage = if (image != null) postedImages.put(notificationId, image.file) else postedImages.remove(notificationId)
@@ -900,7 +903,7 @@ internal class CommunicationNotificationManagerImpl(
         }
         deleteCommunicationsLocked(communications)
         // Also when nothing is stored for the course anymore, the dismissed summary must not stay.
-        CommunicationNotificationSummary.cancelIfEmpty(context, courseId, activeNotifications)
+        CommunicationNotificationSummary.reconcile(context, courseId, activeNotifications)
     }
 
     override fun onNotificationTapped(tap: CommunicationNotificationTap.Tap) {
@@ -947,7 +950,7 @@ internal class CommunicationNotificationManagerImpl(
             .filter { courseId -> courseId > 0L }
             .toSet()
             .forEach { courseId ->
-                CommunicationNotificationSummary.cancelIfEmpty(context, courseId, activeNotifications, cancelledIds = cancelledIds)
+                CommunicationNotificationSummary.reconcile(context, courseId, activeNotifications, cancelledIds = cancelledIds)
             }
     }
 

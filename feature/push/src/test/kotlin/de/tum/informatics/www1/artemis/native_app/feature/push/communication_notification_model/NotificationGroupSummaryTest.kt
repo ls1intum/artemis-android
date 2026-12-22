@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model
 
+import java.util.concurrent.TimeUnit
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
 import android.app.Notification
 import android.app.NotificationManager
@@ -70,6 +71,7 @@ import org.koin.core.context.stopKoin
 import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowSystemClock
 
 /**
  * The notifications of a course form one group with a summary that opens the communication of the course.
@@ -408,6 +410,51 @@ class NotificationGroupSummaryTest {
     }
 
     @Test
+    fun `the summary lists the newest notifications of its course and tells how many on the lock screen`() = runTest {
+        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        ShadowSystemClock.advanceBy(1, TimeUnit.SECONDS)
+        popGeneralNotification(courseId = 3)
+
+        val summary = summary(3).notification
+        val lines = assertNotNull(summary.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)).map { it.toString() }
+        // The newest first, the general notification was posted after the conversation.
+        assertEquals(2, lines.size)
+        assertTrue(lines[0].startsWith("Exercise"), lines[0])
+        // An announcement is named like in its notification.
+        assertEquals("Announcement: Other Person: text", lines[1])
+        assertEquals("2 new notifications", summary.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+
+        val public = assertNotNull(summary.publicVersion)
+        assertEquals("Artemis", public.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertEquals("2 new notifications", public.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertNull(public.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES))
+    }
+
+    @Test
+    fun `the summary lists at most five notifications but counts all of them`() = runTest {
+        (1L..6L).forEach { index ->
+            manager.popNotification(notification(courseId = 3, channelId = 10 + index, postId = 50 + index))
+        }
+
+        val summary = summary(3).notification
+        assertEquals(5, assertNotNull(summary.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)).size)
+        assertEquals("6 new notifications", summary.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    }
+
+    @Test
+    fun `removing a conversation updates the list and the count of the summary`() = runTest {
+        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(notification(courseId = 3, channelId = 12, postId = 52))
+
+        manager.deleteCommunication(PushCommunicationKey(PushCommunicationKind.CONVERSATION, 11))
+
+        val summary = summary(3).notification
+        assertEquals(1, assertNotNull(summary.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)).size)
+        assertEquals("1 new notification", summary.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals("Test Course", summary.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
+    }
+
+    @Test
     fun `a general notification opens its course, can be marked as read and reports when it is dismissed`() = runTest {
         popGeneralNotification(courseId = 3)
         val general = generalChild()
@@ -450,7 +497,7 @@ class NotificationGroupSummaryTest {
 
         CommunicationNotificationSummary.removeChild(context, 3, general.id, ActiveNotificationsProvider.system(context))
         assertEquals(1, children().size)
-        assertTrue(findSummary(3) != null)
+        assertEquals("1 new notification", summary(3).notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
 
         manager.deleteCommunication(PushCommunicationKey(PushCommunicationKind.CONVERSATION, 11))
         popGeneralNotification(courseId = 3)
@@ -470,7 +517,7 @@ class NotificationGroupSummaryTest {
         withTimeout(5_000) { managerJob.children.toList().joinAll() }
 
         assertEquals(listOf(dao.getCommunication(PushCommunicationKind.CONVERSATION, 11).notificationId), children().map { it.id })
-        assertTrue(findSummary(3) != null)
+        assertEquals("1 new notification", summary(3).notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     }
 
     @Test
@@ -489,7 +536,7 @@ class NotificationGroupSummaryTest {
         withTimeout(5_000) { managerJob.children.toList().joinAll() }
 
         assertEquals(setOf(conversation.notificationId, general.id), children().map { it.id }.toSet())
-        assertTrue(findSummary(3) != null)
+        assertEquals("2 new notifications", summary(3).notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     }
 
     private fun generalChild() = children().single { it.notification.channelId == ArtemisNotificationChannel.MiscNotificationChannel.id }
