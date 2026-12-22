@@ -23,6 +23,7 @@ data class PostActions(
     val onRequestRetrySend: () -> Unit = {},
     val createShareText: (() -> String)? = null,
     val shareSubject: String? = null,
+    val isConversationPrivate: Boolean? = null,
     val onCopyLink: (() -> Unit)? = null,
     val findLinks: () -> List<String> = { emptyList() },
     val onCopyUrl: (String) -> Unit = {}
@@ -39,6 +40,7 @@ fun rememberPostActions(
     courseId: Long,
     conversationId: Long,
     conversationName: String,
+    isConversationPrivate: Boolean?,
     isMarkedForDeletion: Boolean,
     parentServerPostId: Long?,
     onRequestEdit: () -> Unit,
@@ -62,6 +64,7 @@ fun rememberPostActions(
         courseId,
         conversationId,
         conversationName,
+        isConversationPrivate,
         isMarkedForDeletion,
         parentServerPostId,
         onRequestEdit,
@@ -124,6 +127,7 @@ fun rememberPostActions(
                 }
             } else null,
             shareSubject = conversationName,
+            isConversationPrivate = isConversationPrivate,
             onCopyLink = webLink?.let { link ->
                 { clipboardManager.setText(AnnotatedString(link)) }
             },

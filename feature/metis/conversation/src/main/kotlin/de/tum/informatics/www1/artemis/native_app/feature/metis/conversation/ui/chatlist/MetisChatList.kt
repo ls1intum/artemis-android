@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.paging.compose.LazyPagingItems
+import de.tum.informatics.www1.artemis.native_app.core.data.orNull
 import de.tum.informatics.www1.artemis.native_app.core.ui.Spacings
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.EmptyListHint
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.ProvideMarkwon
@@ -55,6 +56,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.MetisReplyHandler
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.MetisReplyHandlerInputActions
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.ReplyTextField
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.isPrivate
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.util.rememberDerivedConversationName
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.StandalonePostId
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IBasePost
@@ -111,6 +113,7 @@ internal fun MetisChatList(
             serverUrl = serverUrl,
             courseId = viewModel.courseId,
             conversationId = viewModel.conversationId,
+            isConversationPrivate = conversationDataState.bind { it.isPrivate }.orNull(),
             state = state,
             isMarkedAsDeleteList = viewModel.isMarkedAsDeleteList,
             bottomItem = bottomItem,
@@ -150,6 +153,7 @@ fun MetisChatList(
     serverUrl: String,
     courseId: Long,
     conversationId: Long,
+    isConversationPrivate: Boolean?,
     state: LazyListState,
     emojiService: EmojiService = koinInject(),
     isMarkedAsDeleteList: SnapshotStateList<IBasePost>,
@@ -222,6 +226,7 @@ fun MetisChatList(
                             courseId = courseId,
                             conversationId = conversationId,
                             conversationName = conversationName,
+                            isConversationPrivate = isConversationPrivate,
                             isMarkedAsDeleteList = isMarkedAsDeleteList,
                             onClickViewPost = onClickViewPost,
                             postActionFlags = postActionFlags,
@@ -268,6 +273,7 @@ private fun ChatList(
     courseId: Long,
     conversationId: Long,
     conversationName: String,
+    isConversationPrivate: Boolean?,
     displayUnreadIndicator: Boolean = false,        // See https://github.com/ls1intum/artemis-android/pull/375#issuecomment-2656030353 and https://github.com/ls1intum/artemis-android/issues/394#issuecomment-2911878771
     onClickViewPost: (StandalonePostId) -> Unit,
     onRequestEdit: (IStandalonePost) -> Unit,
@@ -326,6 +332,7 @@ private fun ChatList(
                         courseId = courseId,
                         conversationId = conversationId,
                         conversationName = conversationName,
+                        isConversationPrivate = isConversationPrivate,
                         isMarkedForDeletion = isMarkedForDeletion,
                         parentServerPostId = null,
                         onRequestEdit = { onRequestEdit(post) },

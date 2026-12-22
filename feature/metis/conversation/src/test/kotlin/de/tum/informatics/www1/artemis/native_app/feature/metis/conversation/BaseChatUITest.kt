@@ -279,6 +279,7 @@ abstract class BaseChatUITest : BaseComposeTest() {
         hasModerationRights: Boolean = false,
         forwardedPosts: List<IStandalonePost?> = this.forwardedPosts,
         serverUrl: String = "",
+        isConversationPrivate: Boolean? = true,
         isMarkedAsDeleteList: SnapshotStateList<IBasePost> = mutableStateListOf(),
         onPinPost: (IStandalonePost) -> Deferred<MetisModificationFailure> = { CompletableDeferred() }
     ) {
@@ -324,6 +325,7 @@ abstract class BaseChatUITest : BaseComposeTest() {
                         forwardMessageUseCase = forwardMessageUseCaseMock,
                         courseId = course.id!!,
                         conversationId = conversation.id,
+                        isConversationPrivate = isConversationPrivate,
                         state = rememberLazyListState(),
                         emojiService = EmojiServiceStub,
                         isMarkedAsDeleteList = isMarkedAsDeleteList,

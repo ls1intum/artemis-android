@@ -85,7 +85,7 @@ class ConversationShareUiTest : BaseChatUITest() {
     @Test
     fun `test GIVEN an unsent post WHEN sharing the post THEN only its text is shared and Copy link is not shown`() {
         val post = posts[2].copy(serverPostId = null)
-        setupChatUi(posts = listOf(post), serverUrl = serverUrl)
+        setupChatUi(posts = listOf(post), serverUrl = serverUrl, isConversationPrivate = false)
 
         openBottomSheet(post.hashCode().toLong())
         assertActionVisibility(copyLinkLabel, isVisible = false)
@@ -131,7 +131,7 @@ class ConversationShareUiTest : BaseChatUITest() {
 
     @Test
     fun `test GIVEN a forward with a comment WHEN sharing the post THEN only the comment and the link are shared`() {
-        setupChatUi(posts = listOf(posts[1]), serverUrl = serverUrl)
+        setupChatUi(posts = listOf(posts[1]), serverUrl = serverUrl, isConversationPrivate = false)
 
         openBottomSheet(posts[1].serverPostId!!)
         composeTestRule.onNodeWithText(shareLabel).performClick()
@@ -156,7 +156,7 @@ class ConversationShareUiTest : BaseChatUITest() {
     @Test
     fun `test GIVEN a post with a reference WHEN sharing the post THEN the readable text, the post link and the subject are shared`() {
         val post = simplePost(otherUser).copy(content = "Try [programming]Sort(/courses/1/exercises/3)[/programming]")
-        setupChatUi(posts = listOf(post), serverUrl = serverUrl)
+        setupChatUi(posts = listOf(post), serverUrl = serverUrl, isConversationPrivate = false)
 
         openBottomSheet()
         composeTestRule.onNodeWithText(shareLabel).performClick()
@@ -246,7 +246,8 @@ class ConversationShareUiTest : BaseChatUITest() {
         val content = "Read [the guide](https://developer.android.com/guide)"
         setupChatUi(
             posts = listOf(simplePost(otherUser).copy(content = content)),
-            serverUrl = serverUrl
+            serverUrl = serverUrl,
+            isConversationPrivate = false
         )
 
         openBottomSheet()

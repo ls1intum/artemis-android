@@ -18,7 +18,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import de.tum.informatics.www1.artemis.native_app.core.ui.ShareText
 import de.tum.informatics.www1.artemis.native_app.core.ui.Spacings
 import de.tum.informatics.www1.artemis.native_app.core.ui.material.colors.PostColors
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.R
@@ -30,6 +29,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.PostContextBottomSheet
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.PostForwardBottomSheet
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.PostReactionBottomSheet
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.rememberPrivateShareConfirmation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.DisplayPriority
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IAnswerPost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IBasePost
@@ -62,6 +62,11 @@ internal fun PostWithBottomSheet(
     var displayBottomSheet by remember(post, chatListItem) { mutableStateOf(false) }
     var displayReactionBottomSheet by remember(post, chatListItem) { mutableStateOf(false) }
     var emojiSelection: EmojiSelection by remember { mutableStateOf(EmojiSelection.ALL) }
+    // Hoisted out of the bottom sheet, which dismisses itself before the share runs
+    val sharePrivately = rememberPrivateShareConfirmation(
+        isConversationPrivate = postActions.isConversationPrivate,
+        key = post?.key
+    )
 
     val isPinned = post is IStandalonePost && post.displayPriority == DisplayPriority.PINNED
     val isResolving = post is IAnswerPost && post.resolvesPost
@@ -139,7 +144,7 @@ internal fun PostWithBottomSheet(
             postActions = postActions,
             post = post,
             clientId = clientId,
-            onShare = { text -> ShareText.share(context, text, postActions.shareSubject) },
+            onShare = { text -> sharePrivately(text, postActions.shareSubject) },
             onDismissRequest = {
                 displayBottomSheet = false
             }

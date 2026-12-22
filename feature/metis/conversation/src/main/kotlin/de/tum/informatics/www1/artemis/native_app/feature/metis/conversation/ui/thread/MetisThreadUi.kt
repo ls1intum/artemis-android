@@ -62,6 +62,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.MetisReplyHandler
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.MetisReplyHandlerInputActions
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.ReplyTextField
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.isPrivate
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.isReplyEnabled
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.util.rememberDerivedConversationName
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IAnswerPost
@@ -206,6 +207,7 @@ internal fun MetisThreadUi(
     val isReplyEnabled = isReplyEnabled(conversationDataState = conversationDataState)
     val context = LocalContext.current
     val conversationName by rememberDerivedConversationName(conversationDataState)
+    val isConversationPrivate = conversationDataState.bind { it.isPrivate }.orNull()
     val isPostUnavailable = (postDataState as? DataState.Failure)?.throwable is PostUnavailableException
 
     ProvideEmojis(emojiService) {
@@ -254,6 +256,7 @@ internal fun MetisThreadUi(
                                 courseId = courseId,
                                 conversationId = conversationId,
                                 conversationName = conversationName,
+                                isConversationPrivate = isConversationPrivate,
                                 answerChatListItemState = answerChatListItemState,
                                 isMarkedAsDeleteList = isMarkedAsDeleteList,
                                 onRequestReactWithEmoji = actionsDelegate.react,
@@ -306,6 +309,7 @@ private fun PostAndRepliesList(
     courseId: Long,
     conversationId: Long,
     conversationName: String,
+    isConversationPrivate: Boolean?,
     answerChatListItemState: (IAnswerPost) -> StateFlow<ChatListItem.PostItem.ThreadItem.Answer?>,
     onRequestEdit: (IBasePost) -> Unit,
     onRequestDelete: (IBasePost) -> Unit,
@@ -332,6 +336,7 @@ private fun PostAndRepliesList(
                 courseId = courseId,
                 conversationId = conversationId,
                 conversationName = conversationName,
+                isConversationPrivate = isConversationPrivate,
                 isMarkedForDeletion = isMarkedForDeletion,
                 parentServerPostId = post.serverPostId,
                 onRequestEdit = { onRequestEdit(affectedPost) },

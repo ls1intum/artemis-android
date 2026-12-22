@@ -168,6 +168,7 @@ fun `Metis - Conversation Channel`() {
                     serverUrl = "",
                     courseId = 0,
                     conversationId = conversation.id,
+                    isConversationPrivate = false,
                     forwardMessageUseCase = mockk<ForwardMessageUseCase>(), // This is a only a workaround
                     state = rememberLazyListState(),
                     isReplyEnabled = true,
