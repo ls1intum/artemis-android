@@ -28,11 +28,13 @@ internal object ConversationOverviewUpdateReducer {
      * update arrives afterwards is counted twice. This applies to new posts and to replies alike.
      *
      * @param cachedConversations the conversations currently shown, by id.
+     * @param clientId the id of the user of the app, null as long as it is unknown.
      * @param isConversationVisible whether the user currently looks at the conversation with the given id.
      */
     fun effectOf(
         update: ConversationUpdate,
         cachedConversations: Map<Long, Conversation>,
+        clientId: Long?,
         isConversationVisible: (Long) -> Boolean
     ): ConversationOverviewEffect {
         return when (update) {
@@ -63,6 +65,11 @@ internal object ConversationOverviewUpdateReducer {
                     ?: return ConversationOverviewEffect.Ignore
                 val effect = newMessageEffect(conversationId, cachedConversations, isConversationVisible)
                 if (effect !is ConversationOverviewEffect.Put) return effect
+
+                // The server never counts the user's own messages as unread, e.g. sent from another device
+                val authorId = postUpdate.post.author?.id
+                val isOwnPost = authorId != null && authorId == clientId
+                if (isOwnPost) return ConversationOverviewEffect.Ignore
 
                 // The unread section orders by the latest message, so keep its date current.
                 // A delayed event must not move the date back.
