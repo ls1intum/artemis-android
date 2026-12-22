@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application>
+        <!-- Renders previews of pdfs of other users in a process without permissions or data of the app. -->
+        <service
+            android:name=".service.impl.notification_manager.pdf_preview.PdfPreviewService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":pdf_preview" />
+    </application>
 </manifest>

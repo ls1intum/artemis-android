@@ -14,12 +14,14 @@ import kotlin.coroutines.cancellation.CancellationException
 /**
  * Loads an image of the Artemis server for a notification: an image in a message or the icon of a course. Only files of
  * the server are loaded, never images of other sites, which could track who read a message. The login cookie is only
- * sent to the server, redirects are only followed on the server, the download is bounded in time and size and the
+ * sent to the server, redirects are only followed to files of the server, the download is bounded in time and size and the
  * image is scaled down, so that a large file cannot exhaust the memory of the app while it posts a notification.
  */
 object NotificationImageLoader {
 
     const val MAX_BYTES: Long = 5L * 1024 * 1024
+
+    const val MAX_PDF_BYTES: Long = 2L * 1024 * 1024
 
     const val MAX_SIZE_PX: Int = 1024
 
@@ -28,6 +30,8 @@ object NotificationImageLoader {
     private const val TIMEOUT_SECONDS = 10L
 
     private const val FILES_PATH = "/api/core/files/"
+
+    private val PDF_MAGIC = "%PDF-".toByteArray(Charsets.US_ASCII)
 
     /**
      * @return the address of the image on the server, null if [raw] does not name a file of the server, e.g. an image
@@ -61,7 +65,7 @@ object NotificationImageLoader {
         client: OkHttpClient = httpClient(serverUrl, authToken),
         timeoutMillis: Long = TimeUnit.SECONDS.toMillis(TIMEOUT_SECONDS)
     ): Bitmap? = try {
-        loadBytes(imageUrl, serverUrl, client, deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis))
+        loadBytes(imageUrl, serverUrl, client, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis), MAX_BYTES)
             ?.let(::decode)
     } catch (e: CancellationException) {
         throw e
@@ -71,6 +75,34 @@ object NotificationImageLoader {
         null
     }
 
+    /**
+     * Loads a pdf of the server, e.g. to show a preview of its first page. The bytes are not parsed here, a pdf is
+     * uploaded by another user and must only be opened where a malformed file can do no harm.
+     * @param pdfUrl an address returned by [resolve].
+     * @param timeoutMillis the time for the whole download, redirects included.
+     * @return the bytes of the file, at most [MAX_PDF_BYTES], null if it could not be loaded or does not start like a
+     * pdf.
+     */
+    suspend fun loadPdfBytes(
+        pdfUrl: String,
+        serverUrl: String,
+        authToken: String,
+        client: OkHttpClient = httpClient(serverUrl, authToken),
+        timeoutMillis: Long = TimeUnit.SECONDS.toMillis(TIMEOUT_SECONDS)
+    ): ByteArray? = try {
+        loadBytes(pdfUrl, serverUrl, client, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis), MAX_PDF_BYTES)
+            ?.takeIf(::startsLikePdf)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: IOException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
+    private fun startsLikePdf(bytes: ByteArray): Boolean =
+        bytes.size >= PDF_MAGIC.size && PDF_MAGIC.indices.all { index -> bytes[index] == PDF_MAGIC[index] }
+
     private fun httpClient(serverUrl: String, authToken: String): OkHttpClient = mediaHttpClient(serverUrl, authToken)
         .newBuilder()
         // Redirects are followed below, only as long as they stay on the server.
@@ -79,9 +111,20 @@ object NotificationImageLoader {
         .callTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .build()
 
-    private suspend fun loadBytes(imageUrl: String, serverUrl: String, client: OkHttpClient, deadlineNanos: Long): ByteArray? {
-        var url = imageUrl
+    /**
+     * Every address, the first one and every redirect, must be a file of the server, see [resolve], before it is
+     * requested.
+     */
+    private suspend fun loadBytes(
+        fileUrl: String,
+        serverUrl: String,
+        client: OkHttpClient,
+        deadlineNanos: Long,
+        maxBytes: Long
+    ): ByteArray? {
+        var url = fileUrl
         repeat(MAX_REDIRECTS + 1) {
+            url = resolve(url, serverUrl) ?: return null
             // Every request gets only the time that is left, so that redirects do not add up their timeouts.
             val remainingNanos = deadlineNanos - System.nanoTime()
             if (remainingNanos <= 0L) return null
@@ -91,16 +134,16 @@ object NotificationImageLoader {
                 if (response.isRedirect) {
                     val location = response.header("Location") ?: return@withMediaResponse Redirect(null)
                     val next = response.request.url.resolve(location)?.toString()
-                    return@withMediaResponse Redirect(next?.takeIf { sameMediaOrigin(serverUrl, it) })
+                    return@withMediaResponse Redirect(next)
                 }
                 if (!response.isSuccessful) return@withMediaResponse Body(null)
                 val body = response.body ?: return@withMediaResponse Body(null)
-                if (body.contentLength() > MAX_BYTES) return@withMediaResponse Body(null)
+                if (body.contentLength() > maxBytes) return@withMediaResponse Body(null)
                 // The length is not always known in advance, the read stops once the limit is passed.
                 val buffer = Buffer()
                 val source = body.source()
                 while (source.read(buffer, 8192) != -1L) {
-                    if (buffer.size > MAX_BYTES) return@withMediaResponse Body(null)
+                    if (buffer.size > maxBytes) return@withMediaResponse Body(null)
                 }
                 Body(buffer.readByteArray())
             }
