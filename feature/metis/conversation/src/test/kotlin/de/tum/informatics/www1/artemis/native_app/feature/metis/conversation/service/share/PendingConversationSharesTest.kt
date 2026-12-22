@@ -299,6 +299,34 @@ class PendingConversationSharesTest {
     }
 
     @Test
+    fun `only a request of the login that is signed in waits for its picker`() {
+        val id = addRequest("Shared")
+
+        assertTrue(shares.isWaiting(id, identity))
+        assertFalse(shares.isWaiting("unknown", identity))
+        listOf(
+            identity.copy(session = "other"),
+            identity.copy(serverUrl = "https://other.example/"),
+            identity.copy(username = "other")
+        ).forEach { other -> assertFalse(shares.isWaiting(id, other), other.toString()) }
+    }
+
+    @Test
+    fun `an assigned, discarded or cleared request no longer waits for its picker`() {
+        val assigned = addRequest("Assigned")
+        val discarded = addRequest("Discarded")
+        val cleared = addRequest("Cleared")
+        shares.assign(assigned, key, identity)
+        shares.discard(discarded)
+
+        assertFalse(shares.isWaiting(assigned, identity))
+        assertFalse(shares.isWaiting(discarded, identity))
+        assertTrue(shares.isWaiting(cleared, identity))
+        shares.clear()
+        assertFalse(shares.isWaiting(cleared, identity))
+    }
+
+    @Test
     fun `a request of a cleared generation is never assigned`() {
         val id = addRequest("Shared")
         shares.clear()

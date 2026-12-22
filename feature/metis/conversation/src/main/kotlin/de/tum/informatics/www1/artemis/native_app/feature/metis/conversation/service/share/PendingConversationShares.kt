@@ -133,10 +133,7 @@ class PendingConversationShares {
         _state.update { state ->
             val request = state.requests.firstOrNull { it.id == requestId }
             val entry = request?.entry
-            val isCurrent = entry != null &&
-                entry.generation == state.generation &&
-                Identity(entry.serverUrl, entry.username, entry.session) == expected
-            if (entry == null || !isCurrent) {
+            if (entry == null || !isOf(state, entry, expected)) {
                 result = AssignResult.STALE
                 return@update state
             }
@@ -152,6 +149,16 @@ class PendingConversationShares {
             )
         }
         return result
+    }
+
+    /**
+     * @return true if the request [requestId] waits for its conversation and was shared by [identity], the login that
+     * is signed in now, so that its picker may open.
+     */
+    fun isWaiting(requestId: String, identity: Identity): Boolean {
+        val state = _state.value
+        val entry = state.requests.firstOrNull { it.id == requestId }?.entry ?: return false
+        return isOf(state, entry, identity)
     }
 
     /**
@@ -181,6 +188,12 @@ class PendingConversationShares {
      * @return false if [clear] ran after [entry] was added, a taken share is then of a login that has ended.
      */
     fun isCurrentGeneration(entry: Entry): Boolean = entry.generation == _state.value.generation
+
+    /**
+     * @return true if [entry] was shared by [identity] in the current generation of [state].
+     */
+    private fun isOf(state: State, entry: Entry, identity: Identity): Boolean =
+        entry.generation == state.generation && Identity(entry.serverUrl, entry.username, entry.session) == identity
 
     private fun newEntry(
         text: String,
