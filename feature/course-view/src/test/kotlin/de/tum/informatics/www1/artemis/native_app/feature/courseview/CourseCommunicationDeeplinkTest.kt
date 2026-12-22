@@ -79,6 +79,36 @@ class CourseCommunicationDeeplinkTest {
     }
 
     @Test
+    fun `shared web link to a conversation opens the conversation in the course communication`() {
+        open("https://artemis.tum.de/courses/3/communication?conversationId=275")
+
+        assertDestination("CourseCommunicationRoute")
+        assertEquals(3L, argument("courseId"))
+        assertEquals(275L, argument("conversationId"))
+    }
+
+    @Test
+    fun `shared web link to an answer opens its conversation in the course communication`() {
+        open(
+            "https://artemis.tum.de/courses/3/communication?conversationId=275&focusPostId=51" +
+                "&openThreadOnFocus=1&messageId=51&focusReplyId=60"
+        )
+
+        assertDestination("CourseCommunicationRoute")
+        assertEquals(3L, argument("courseId"))
+        assertEquals(275L, argument("conversationId"))
+    }
+
+    @Test
+    fun `bare web communication link opens the course communication destination`() {
+        open("https://artemis.tum.de/courses/3/communication")
+
+        assertDestination("CourseCommunicationRoute")
+        assertEquals(3L, argument("courseId"))
+        assertNull(argument("conversationId"))
+    }
+
+    @Test
     fun `bare messages link is rewritten to the course communication destination`() {
         open("artemis://courses/3/messages")
 
