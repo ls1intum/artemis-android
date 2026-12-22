@@ -38,7 +38,6 @@ import org.koin.test.KoinTestRule
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import de.tum.informatics.www1.artemis.native_app.core.ui.R as UiR
 
 // The sheet holds more actions than the default test screen shows
 @Config(qualifiers = "w411dp-h1200dp")
@@ -68,7 +67,7 @@ class ConversationShareUiTest : BaseChatUITest() {
     }
 
     private val shareLabel: String get() = context.getString(R.string.post_share)
-    private val copyLinkLabel: String get() = context.getString(UiR.string.copy_link)
+    private val copyLinkLabel: String get() = context.getString(R.string.post_copy_link)
 
     // ###################################### VISIBILITY ###########################################
 

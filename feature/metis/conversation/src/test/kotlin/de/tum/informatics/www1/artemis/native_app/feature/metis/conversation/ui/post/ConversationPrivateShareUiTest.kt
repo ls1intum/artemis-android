@@ -38,7 +38,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import de.tum.informatics.www1.artemis.native_app.core.ui.R as UiR
 
 // The sheet holds more actions than the default test screen shows
 @Config(qualifiers = "w411dp-h1200dp")
@@ -205,7 +204,7 @@ class ConversationPrivateShareUiTest : BaseChatUITest() {
         setupChatUi(posts = listOf(simplePost(otherUser)), serverUrl = serverUrl, isConversationPrivate = true)
 
         openBottomSheet()
-        composeTestRule.onNodeWithText(context.getString(UiR.string.copy_link)).performClick()
+        composeTestRule.onNodeWithText(context.getString(R.string.post_copy_link)).performClick()
 
         composeTestRule.onNodeWithTag(TEST_TAG_PRIVATE_SHARE_DIALOG).assertDoesNotExist()
         assertEquals(simplePostLink, clipboardText())

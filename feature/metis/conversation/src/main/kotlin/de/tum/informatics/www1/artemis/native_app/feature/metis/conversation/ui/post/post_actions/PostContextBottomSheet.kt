@@ -176,7 +176,7 @@ internal fun PostContextBottomSheet(
             postActions.onCopyLink?.let { onCopyLink ->
                 BottomSheetActionButton(
                     icon = Icons.Default.Link,
-                    text = stringResource(id = UiR.string.copy_link),
+                    text = stringResource(id = R.string.post_copy_link),
                     onClick = {
                         onDismissRequest()
                         onCopyLink()
