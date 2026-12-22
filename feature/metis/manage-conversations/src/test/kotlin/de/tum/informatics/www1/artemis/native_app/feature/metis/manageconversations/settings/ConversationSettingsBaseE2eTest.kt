@@ -139,15 +139,27 @@ internal abstract class ConversationSettingsBaseE2eTest : ConversationBaseTest()
 
         awaitConversationLoaded()
 
+        val isChannel = conversation is ChannelChat
+
         composeTestRule
-            .onNodeWithText(context.getString(R.string.conversation_settings_section_other_leave_conversation))
+            .onNodeWithText(
+                context.getString(
+                    if (isChannel) R.string.conversation_settings_section_other_leave_channel
+                    else R.string.conversation_settings_section_other_leave_conversation
+                )
+            )
             .performScrollTo()
             .performClick()
 
         composeTestRule
             .onNode(
                 hasAnyAncestor(isDialog()) and
-                        hasText(context.getString(R.string.conversation_settings_dialog_leave_conversation_positive))
+                        hasText(
+                            context.getString(
+                                if (isChannel) R.string.conversation_settings_dialog_leave_channel_positive
+                                else R.string.conversation_settings_dialog_leave_conversation_positive
+                            )
+                        )
             )
             .performClick()
 
