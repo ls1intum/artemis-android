@@ -29,6 +29,9 @@ data class GroupChat(
     override fun withUnreadMessagesCount(unreadMessagesCount: Long): Conversation =
         copy(unreadMessagesCount = unreadMessagesCount)
 
+    override fun withLastMessageDate(lastMessageDate: Instant): Conversation =
+        copy(lastMessageDate = lastMessageDate)
+
     override fun filterPredicate(query: String): Boolean {
         return (name!=null && name.contains(query, ignoreCase = true)) ||
                 (humanReadableName.contains(query, ignoreCase = true))
