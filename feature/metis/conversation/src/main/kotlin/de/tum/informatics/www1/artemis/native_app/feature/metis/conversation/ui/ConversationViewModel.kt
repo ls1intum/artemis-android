@@ -170,6 +170,10 @@ internal open class ConversationViewModel(
     private val _postId: MutableStateFlow<StandalonePostId?> = MutableStateFlow(initialPostId)
     val postId: StateFlow<StandalonePostId?> = _postId
 
+    // Set by swipe to reply; the thread focuses its reply field once and then clears it.
+    private val _threadReplyFocusPostId: MutableStateFlow<StandalonePostId?> = MutableStateFlow(null)
+    val threadReplyFocusPostId: StateFlow<StandalonePostId?> = _threadReplyFocusPostId
+
     private val deleteJobs = mutableMapOf<IBasePost, Job>()
     val isMarkedAsDeleteList = mutableStateListOf<IBasePost>()
 
@@ -917,7 +921,18 @@ internal open class ConversationViewModel(
         }
     }
 
+    fun requestThreadReplyFocus(postId: StandalonePostId) {
+        _threadReplyFocusPostId.value = postId
+    }
+
+    fun clearThreadReplyFocus() {
+        _threadReplyFocusPostId.value = null
+    }
+
     fun updateOpenedThread(newPostId: StandalonePostId?) {
+        // A focus request only applies to the thread it was made for.
+        if (_threadReplyFocusPostId.value != newPostId) clearThreadReplyFocus()
+
         val previousPostId = _postId.value
         if (previousPostId == newPostId) return
 

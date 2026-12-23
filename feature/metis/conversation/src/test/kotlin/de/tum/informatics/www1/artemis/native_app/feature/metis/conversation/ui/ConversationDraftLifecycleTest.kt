@@ -184,6 +184,45 @@ class ConversationDraftLifecycleTest {
         } finally { fixture.close() }
     }
 
+    @Test
+    fun `swipe to reply focus request applies only to its own thread and is cleared after use`() = runTest {
+        val fixture = Fixture(this)
+        try {
+            val postId = StandalonePostId.ServerSideId(42)
+            fixture.viewModel.requestThreadReplyFocus(postId)
+            fixture.viewModel.updateOpenedThread(postId)
+            fixture.viewModel.updateOpenedThread(postId)
+            assertEquals(postId, fixture.viewModel.threadReplyFocusPostId.value)
+
+            fixture.viewModel.clearThreadReplyFocus()
+            fixture.viewModel.updateOpenedThread(postId)
+            assertNull(fixture.viewModel.threadReplyFocusPostId.value)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `unfulfilled swipe to reply focus request does not survive closing the thread`() = runTest {
+        val fixture = Fixture(this)
+        try {
+            val postId = StandalonePostId.ServerSideId(42)
+            fixture.viewModel.requestThreadReplyFocus(postId)
+            fixture.viewModel.updateOpenedThread(postId)
+            fixture.viewModel.updateOpenedThread(null)
+            fixture.viewModel.updateOpenedThread(postId)
+            assertNull(fixture.viewModel.threadReplyFocusPostId.value)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `swipe to reply focus request does not apply to another thread`() = runTest {
+        val fixture = Fixture(this)
+        try {
+            fixture.viewModel.requestThreadReplyFocus(StandalonePostId.ServerSideId(42))
+            fixture.viewModel.updateOpenedThread(StandalonePostId.ServerSideId(43))
+            assertNull(fixture.viewModel.threadReplyFocusPostId.value)
+        } finally { fixture.close() }
+    }
+
     private class DraftStorage : ReplyTextStorageService {
         private val values = MutableStateFlow<Map<Long?, StoredReplyDraft>>(emptyMap())
         private var writeGate: CompletableDeferred<Unit>? = null

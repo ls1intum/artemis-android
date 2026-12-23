@@ -385,11 +385,23 @@ class SessionGateTest {
     }
 
     @Test
-    fun `credentials with less than five days left are not restored on startup`() = runTest {
+    fun `a session with less than five days left is restored on startup`() = runTest {
         val gate = newGate()
         val session = gate.begin(SERVER_A, jwt("alice", validFor = 30.days), persistent = true)
         clockOffset = 26.days
-        assertEquals(session, gate.awaitSnapshot())
+
+        val restarted = restartedGate()
+
+        assertEquals(session, restarted.awaitSnapshot())
+        assertEquals(session.authToken, credentialStore.persistentJwt)
+        assertTrue(firstCleanup.calls.isEmpty())
+    }
+
+    @Test
+    fun `a session past the running cutoff is retired on startup`() = runTest {
+        val gate = newGate()
+        val session = gate.begin(SERVER_A, jwt("alice", validFor = 30.days), persistent = true)
+        clockOffset = 30.days - 30.minutes
 
         val restarted = restartedGate()
 
@@ -399,8 +411,20 @@ class SessionGateTest {
     }
 
     @Test
-    fun `an upgrade with less than five days left does not restore the login`() = runTest {
-        credentialStore.persistentJwt = jwt("alice", validFor = 4.days)
+    fun `an upgrade with less than five days left restores the login`() = runTest {
+        val stored = jwt("alice", validFor = 4.days)
+        credentialStore.persistentJwt = stored
+
+        val gate = newGate()
+
+        val snapshot = gate.awaitSnapshot()
+        assertEquals(stored, snapshot?.authToken)
+        assertEquals(listOf(snapshot), restoreHook.restored)
+    }
+
+    @Test
+    fun `an upgrade past the running cutoff does not restore the login`() = runTest {
+        credentialStore.persistentJwt = jwt("alice", validFor = 30.minutes)
 
         val gate = newGate()
 
