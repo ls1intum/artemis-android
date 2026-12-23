@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -42,9 +41,7 @@ fun CourseList(
     val windowSizeClass = getWindowSizeClass()
     val columnCount = CourseUtil.computeCourseColumnCount(windowSizeClass)
 
-    val courseItemModifier = Modifier
-        .height(Spacings.CourseItem.height)
-        .fillMaxWidth()
+    val courseItemModifier = Modifier.fillMaxWidth()
 
     LazyVerticalGrid(
         modifier = modifier.consumeWindowInsets(WindowInsets.navigationBars),

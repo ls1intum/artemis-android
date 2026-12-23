@@ -13,6 +13,7 @@
     <string name="courses_loading_loading">Loading dashboard…</string>
     <string name="courses_loading_suspended">Your internet connection may be unstable. Could not load dashboard.</string>
     <string name="courses_loading_failure">Something went wrong while loading your dashboard.</string>
+    <string name="courses_refresh_failure">Your courses could not be refreshed. Please try again.</string>
     <string name="courses_loading_try_again">Try again</string>
 
     <string name="courses_empty_text">You are not registered to a course yet. Do you want to enroll into one now?</string>

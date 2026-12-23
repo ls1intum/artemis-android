@@ -8,15 +8,21 @@ import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvi
 import de.tum.informatics.www1.artemis.native_app.core.model.CourseWithScore
 import de.tum.informatics.www1.artemis.native_app.core.model.Dashboard
 import de.tum.informatics.www1.artemis.native_app.core.ui.ReloadableViewModel
+import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.util.CourseUtil
 import de.tum.informatics.www1.artemis.native_app.feature.dashboard.service.DashboardService
 import de.tum.informatics.www1.artemis.native_app.feature.dashboard.service.DashboardStorageService
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlin.coroutines.CoroutineContext
@@ -54,14 +60,28 @@ internal class CourseOverviewViewModel(
                 it.course.title.contains(query, ignoreCase = true)
             }.toMutableList()
 
-            val sortedCourses = sortCourses(filteredCourses, sorting)
-            val sortedRecentCourses = sortCourses(filteredRecentCourses, sorting)
-
-            DataState.Success(Dashboard(courses = sortedCourses, recentCourses = sortedRecentCourses))
+            // The recent courses keep their order, the last opened one comes first.
+            DataState.Success(Dashboard(courses = sortCourses(filteredCourses, sorting), recentCourses = filteredRecentCourses))
         } else {
             dashboardState
         }
     }.stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, DataState.Loading())
+
+    private val _isRefreshing = MutableStateFlow(true)
+
+    /**
+     * True while the dashboard is loaded, also when the previously loaded one is still shown.
+     */
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing
+
+    private val _refreshFailed = Channel<Unit>(Channel.CONFLATED)
+
+    /**
+     * Emits when a refresh failed and the previously loaded dashboard is still shown.
+     */
+    val refreshFailed: Flow<Unit> = _refreshFailed.receiveAsFlow()
+
+    private var loadJob: Job? = null
 
     /**
      * Load the dashboard on init and whenever the reloadDashboard flow emits a value.
@@ -70,15 +90,11 @@ internal class CourseOverviewViewModel(
     init {
         viewModelScope.launch(coroutineContext) {
             courseAccess.collect {
-                val currentState = _dashboardState.value
+                val serverUrl = serverConfigurationService.serverUrl.first()
 
-                if (currentState is DataState.Success) {
-                    val currentDashboard = currentState.data
-                    val finalDashboard = extractCoursesInSections(
-                        serverConfigurationService.serverUrl.first(),
-                        currentDashboard
-                    )
-                    _dashboardState.value = DataState.Success(finalDashboard)
+                // Starts over with the newer dashboard if a refresh finishes in the meantime.
+                _dashboardState.update { currentState ->
+                    currentState.bind { extractCoursesInSections(serverUrl, it) }
                 }
             }
         }
@@ -95,19 +111,40 @@ internal class CourseOverviewViewModel(
     /**
      * Always emits the latest dashboard. Automatically updated when [requestReload] is requested,
      * the login status changes or the server is updated.
+     * A dashboard that is already loaded stays until a newer one has arrived.
      */
     private fun loadDashboard(context: CoroutineContext) {
-        viewModelScope.launch(context) {
+        // The answer to an older request must not replace a newer one.
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch(context) {
+            var isFailureReported = false
+            discardFailureReport()
             val serverUrl = serverConfigurationService.serverUrl.first()
 
             retryOnInternet(networkStatusProvider.currentNetworkStatus) {
                 dashboardService.loadDashboard().bind { dashboard ->
                     extractCoursesInSections(serverUrl, dashboard)
                 }
-            }.collect {
-                _dashboardState.value = it
+            }.collect { dashboardState ->
+                _isRefreshing.value = dashboardState is DataState.Loading
+
+                if (dashboardState is DataState.Success || _dashboardState.value !is DataState.Success) {
+                    _dashboardState.value = dashboardState
+                    discardFailureReport()
+                } else if (dashboardState is DataState.Failure && !isFailureReported) {
+                    // The request is repeated whenever the connectivity changes, but reported only once.
+                    isFailureReported = true
+                    _refreshFailed.trySend(Unit)
+                }
             }
         }
+    }
+
+    /**
+     * The report waits while another screen is open, and may be outdated by then.
+     */
+    private fun discardFailureReport() {
+        _refreshFailed.tryReceive()
     }
 
     fun onUpdateQuery(newQuery: String) {
@@ -128,37 +165,25 @@ internal class CourseOverviewViewModel(
     }
 
     /**
-     * Checks for recently accessed courses and adds them to the recent courses section.
+     * Moves the recently accessed courses to their own section, starting with the last opened one.
      */
     private suspend fun extractCoursesInSections(
         serverUrl: String,
-        currentDashboard: Dashboard,
-        sorting: CourseSorting = CourseSorting.ALPHABETICAL_ASCENDING
+        currentDashboard: Dashboard
     ): Dashboard {
-        if (currentDashboard.courses.size <= 5) {
+        val allCourses = currentDashboard.courses + currentDashboard.recentCourses
+        if (allCourses.size <= 5) {
             return currentDashboard
         }
 
-        val recentlyAccessedCourseMap =
-            dashboardStorageService.getLastAccesssedCourses(serverUrl).first()
+        val lastAccessedCourses = dashboardStorageService.getLastAccesssedCourses(serverUrl).first()
+        val (recentCourses, otherCourses) = allCourses.partition { lastAccessedCourses.containsKey(it.course.id) }
 
-        val newlyRecentCourses = currentDashboard.courses.filter { course ->
-            recentlyAccessedCourseMap.containsKey(course.course.id)
-        }.toSet()
-        val noLongerRecentCourses = currentDashboard.recentCourses.filter { course ->
-            !recentlyAccessedCourseMap.containsKey(course.course.id)
-        }.toSet()
-
-        if (newlyRecentCourses.isEmpty() && noLongerRecentCourses.isEmpty()) {
-            return currentDashboard
-        }
-
-        val updatedCourses = currentDashboard.courses - newlyRecentCourses + noLongerRecentCourses
-        val updatedRecentCourses = currentDashboard.recentCourses - noLongerRecentCourses + newlyRecentCourses
-
-       return Dashboard(
-            courses = sortCourses(updatedCourses, sorting),
-            recentCourses = sortCourses(updatedRecentCourses, sorting)
+        return Dashboard(
+            courses = otherCourses.toMutableList(),
+            recentCourses = recentCourses
+                .sortedByDescending { lastAccessedCourses[it.course.id] }
+                .toMutableList()
         )
     }
 
@@ -166,11 +191,11 @@ internal class CourseOverviewViewModel(
         courses: List<CourseWithScore>,
         sorting: CourseSorting
     ): MutableList<CourseWithScore> {
-        return if (sorting == CourseSorting.ALPHABETICAL_ASCENDING) {
-            courses.sortedBy { it.course.title }.toMutableList()
-        } else {
-            courses.sortedByDescending { it.course.title }.toMutableList()
-        }
+        val byTitle = compareBy(CourseUtil.createTitleComparator(), CourseWithScore::course)
+        return when (sorting) {
+            CourseSorting.ALPHABETICAL_ASCENDING -> courses.sortedWith(byTitle)
+            CourseSorting.ALPHABETICAL_DESCENDING -> courses.sortedWith(byTitle.reversed())
+        }.toMutableList()
     }
 }
 
