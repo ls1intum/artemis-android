@@ -1,0 +1,7 @@
+- New: The bell in a course shows your latest notifications
+- New: You can leave channels
+- Fewer crashes, and more reliable push notifications
+- Messages stay in the right order and are not sent twice when you retry
+- Messages and unread counts are updated after a lost connection
+- Notifications about exam exercises open the course instead of an error
+- Better sharing of images and PDFs

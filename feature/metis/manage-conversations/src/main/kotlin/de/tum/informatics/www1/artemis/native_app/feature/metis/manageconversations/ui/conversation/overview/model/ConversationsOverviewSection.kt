@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.MarkChatUnread
 import androidx.compose.material.icons.filled.School
 import androidx.compose.ui.graphics.vector.ImageVector
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.R
@@ -15,6 +16,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversati
 enum class ConversationsOverviewSection(
     val expandedByDefault: Boolean = true,
 ) {
+    UNREAD,
     FAVORITES,
     CHANNELS,
     EXERCISES,
@@ -26,6 +28,7 @@ enum class ConversationsOverviewSection(
 
     val textRes: Int
         get() =  when (this) {
+            UNREAD -> R.string.conversation_overview_section_unread
             FAVORITES -> R.string.conversation_overview_section_favorites
             HIDDEN -> R.string.conversation_overview_section_hidden
             CHANNELS -> R.string.conversation_overview_section_general_channels
@@ -38,6 +41,7 @@ enum class ConversationsOverviewSection(
 
     val icon: ImageVector
         get() = when (this) {
+            UNREAD -> Icons.Default.MarkChatUnread
             FAVORITES -> Icons.Default.Favorite
             HIDDEN -> Icons.Default.Archive
             CHANNELS -> Icons.Default.ChatBubble

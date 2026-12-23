@@ -64,11 +64,20 @@ internal object ConversationOverviewUpdateReducer {
                 val conversationId = postUpdate.post.conversation?.id
                     ?: return ConversationOverviewEffect.Ignore
                 val effect = newMessageEffect(conversationId, cachedConversations, isConversationVisible)
+                if (effect !is ConversationOverviewEffect.Put) return effect
 
                 // The server never counts the user's own messages as unread, e.g. sent from another device
                 val authorId = postUpdate.post.author?.id
                 val isOwnPost = authorId != null && authorId == clientId
-                if (isOwnPost && effect is ConversationOverviewEffect.Put) ConversationOverviewEffect.Ignore else effect
+                if (isOwnPost) return ConversationOverviewEffect.Ignore
+
+                // The unread section orders by the latest message, so keep its date current.
+                // A delayed event must not move the date back.
+                val postDate = postUpdate.post.creationDate
+                val lastMessageDate = effect.conversation.lastMessageDate
+                    ?.let { maxOf(it, postDate) }
+                    ?: postDate
+                ConversationOverviewEffect.Put(effect.conversation.withLastMessageDate(lastMessageDate))
             }
         }
     }

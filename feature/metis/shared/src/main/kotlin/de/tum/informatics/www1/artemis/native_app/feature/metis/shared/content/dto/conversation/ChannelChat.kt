@@ -37,6 +37,9 @@ data class ChannelChat(
     override fun withUnreadMessagesCount(unreadMessagesCount: Long): Conversation =
         copy(unreadMessagesCount = unreadMessagesCount)
 
+    override fun withLastMessageDate(lastMessageDate: Instant): Conversation =
+        copy(lastMessageDate = lastMessageDate)
+
     override fun filterPredicate(query: String): Boolean {
         return name.contains(query, ignoreCase = true)
     }
