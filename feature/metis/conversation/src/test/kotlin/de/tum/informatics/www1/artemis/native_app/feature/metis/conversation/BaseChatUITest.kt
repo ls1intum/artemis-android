@@ -8,15 +8,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.TextFieldValue
+import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextProvider
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.model.Course
 import de.tum.informatics.www1.artemis.native_app.core.model.account.User
 import de.tum.informatics.www1.artemis.native_app.core.test.BaseComposeTest
+import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.LocalArtemisImageProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.impl.ArtemisImageProviderStub
 import de.tum.informatics.www1.artemis.native_app.core.ui.test.BottomSheetClickWorkaroundTheme
@@ -221,6 +225,8 @@ abstract class BaseChatUITest : BaseComposeTest() {
         isAtLeastTutorInCourse: Boolean = false,
         hasModerationRights: Boolean = false,
         conversation: Conversation = this.conversation,
+        serverUrl: String = "",
+        conversationDataState: DataState<Conversation> = DataState.Success(conversation),
     ) {
         val threadUseCase = mockk<ConversationThreadUseCase>()
         val forwardMessageUseCaseMock = mockk<ForwardMessageUseCase>()
@@ -238,9 +244,10 @@ abstract class BaseChatUITest : BaseComposeTest() {
                 MetisThreadUi(
                     modifier = Modifier.fillMaxSize(),
                     courseId = course.id!!,
+                    conversationId = conversation.id,
                     clientId = clientId,
                     postDataState = DataState.Success(post),
-                    conversationDataState = DataState.Success(conversation),
+                    conversationDataState = conversationDataState,
                     postActionFlags = PostActionFlags(
                         isAbleToPin = isAbleToPin,
                         isAtLeastTutorInCourse = isAtLeastTutorInCourse,
@@ -248,7 +255,7 @@ abstract class BaseChatUITest : BaseComposeTest() {
                     ),
                     generateLinkPreviews = { _ -> linkPreviewStateFlow },
                     onRemoveLinkPreview = { _, _, _ -> CompletableDeferred<MetisModificationFailure>() },
-                    serverUrl = "",
+                    serverUrl = serverUrl,
                     forwardMessageUseCase = forwardMessageUseCaseMock,
                     isMarkedAsDeleteList = mutableStateListOf(),
                     emojiService = EmojiServiceStub,
@@ -271,6 +278,7 @@ abstract class BaseChatUITest : BaseComposeTest() {
     @SuppressLint("UnrememberedMutableState")
     fun setupChatUi(
         posts: List<IStandalonePost>,
+        postsState: State<List<IStandalonePost>>? = null,
         currentUser: User = User(id = clientId),
         isAbleToPin: Boolean = false,
         isAtLeastTutorInCourse: Boolean = false,
@@ -279,12 +287,17 @@ abstract class BaseChatUITest : BaseComposeTest() {
         isReplyEnabled: Boolean = true,
         postsDataState: PostsDataState? = null,
         initialReplyTextProvider: InitialReplyTextProvider = TestInitialReplyTextProvider(),
+        serverUrl: String = "",
+        isConversationPrivate: Boolean? = true,
+        isMarkedAsDeleteList: SnapshotStateList<IBasePost> = mutableStateListOf(),
+        artemisContextProvider: ArtemisContextProvider? = null,
         onPinPost: (IStandalonePost) -> Deferred<MetisModificationFailure> = { CompletableDeferred() }
     ) {
         composeTestRule.setContent {
             BottomSheetClickWorkaroundTheme {
                 CompositionLocalProvider(
                     LocalArtemisImageProvider provides ArtemisImageProviderStub(),
+                    LocalArtemisContextProvider provides (artemisContextProvider ?: LocalArtemisContextProvider.current),
                     LocalVisibleMetisContextManager provides VisibleMetisContextManagerMock.also {
                         it.registerMetisContext(
                             VisiblePostList(
@@ -296,7 +309,7 @@ abstract class BaseChatUITest : BaseComposeTest() {
                         )
                     }
                 ) {
-                    val list = posts.map { post ->
+                    val list = (postsState?.value ?: posts).map { post ->
                         if (post.hasForwardedMessages == true) {
                             ChatListItem.PostItem.IndexedItem.PostWithForwardedMessage(
                                 post = post,
@@ -319,12 +332,14 @@ abstract class BaseChatUITest : BaseComposeTest() {
                             isAtLeastTutorInCourse = isAtLeastTutorInCourse,
                             hasModerationRights = hasModerationRights,
                         ),
-                        serverUrl = "",
+                        serverUrl = serverUrl,
                         forwardMessageUseCase = forwardMessageUseCaseMock,
                         courseId = course.id!!,
+                        conversationId = conversation.id,
+                        isConversationPrivate = isConversationPrivate,
                         state = rememberLazyListState(),
                         emojiService = EmojiServiceStub,
-                        isMarkedAsDeleteList = mutableStateListOf(),
+                        isMarkedAsDeleteList = isMarkedAsDeleteList,
                         bottomItem = null,
                         isReplyEnabled = isReplyEnabled,
                         generateLinkPreviews = { _ -> linkPreviewStateFlow },

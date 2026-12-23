@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -46,7 +47,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -58,13 +61,17 @@ import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.isSuccess
 import de.tum.informatics.www1.artemis.native_app.core.data.orNull
 import de.tum.informatics.www1.artemis.native_app.core.ui.BuildConfig
+import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalLinkOpener
+import de.tum.informatics.www1.artemis.native_app.core.ui.ShareText
+import de.tum.informatics.www1.artemis.native_app.core.ui.collectArtemisContextAsState
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.BasicDataStateUi
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.BasicSearchTextField
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.EmptyDataStateUi
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.AdaptiveNavigationIcon
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.ArtemisTopAppBar
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.innerShadow
+import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.ArtemisWebLinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.material.colors.ComponentColors
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.R
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.ui.ChatListItem
@@ -78,11 +85,14 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.OneToOneChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.common.ConversationIcon
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.humanReadableName
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.localizedHumanReadableName
 import io.github.fornewid.placeholder.material3.placeholder
 
 private const val FILTER_EXERCISE = "exercise"
 private const val FILTER_LECTURE = "lecture"
+
+internal const val TEST_TAG_CONVERSATION_MORE_BUTTON = "TEST_TAG_CONVERSATION_MORE_BUTTON"
 
 @Composable
 internal fun ConversationChatListScreen(
@@ -202,6 +212,8 @@ fun ConversationChatListScreen(
 
     val searchBarFocusRequester = remember { FocusRequester() }
     val conversation = conversationDataState.orNull()
+    val context = LocalContext.current
+    val artemisContext by LocalArtemisContextProvider.current.collectArtemisContextAsState()
     val hasExercise = conversation?.filterPredicate(FILTER_EXERCISE) == true
     val hasLecture = conversation?.filterPredicate(FILTER_LECTURE) == true
 
@@ -283,6 +295,7 @@ fun ConversationChatListScreen(
                         }
 
                         IconButton(
+                            modifier = Modifier.testTag(TEST_TAG_CONVERSATION_MORE_BUTTON),
                             onClick = {
                                 isInfoDropdownExpanded = true
                             }
@@ -298,8 +311,10 @@ fun ConversationChatListScreen(
                                 hasExercise = hasExercise,
                                 hasLecture = hasLecture,
                                 courseId = courseId,
+                                serverUrl = artemisContext.serverUrl,
                                 conversation = conversation ?: return@IconButton,
                                 onDismissRequest = { isInfoDropdownExpanded = false },
+                                onShareLink = { text -> ShareText.share(context, text) },
                                 onOpenFilterDropdown = { isFilterDropdownExpanded = true },
                                 onNavigateToSettings = onNavigateToSettings
                             )
@@ -378,8 +393,10 @@ private fun InfoDropdownMenu(
     hasExercise: Boolean,
     hasLecture: Boolean,
     courseId: Long,
+    serverUrl: String,
     conversation: Conversation,
     onDismissRequest: () -> Unit,
+    onShareLink: (text: String) -> Unit,
     onNavigateToSettings: () -> Unit,
     onOpenFilterDropdown: () -> Unit,
 ) {
@@ -410,6 +427,28 @@ private fun InfoDropdownMenu(
                 onNavigateToSettings()
             }
         )
+
+        if (serverUrl.isNotBlank()) {
+            DropdownMenuItem(
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = null
+                    )
+                },
+                text = { Text(text = stringResource(R.string.conversation_share_link)) },
+                onClick = {
+                    onDismissRequest()
+                    val name = if (conversation is ChannelChat) {
+                        conversation.name.takeIf { it.isNotBlank() }?.let { "#$it" }
+                    } else {
+                        conversation.humanReadableName
+                    }
+                    val webLink = ArtemisWebLinks.conversation(serverUrl, courseId, conversation.id)
+                    onShareLink(ShareText.titleWithLink(name, webLink))
+                }
+            )
+        }
 
         referenceType?.let { referenceType ->
             val channel = conversation as ChannelChat

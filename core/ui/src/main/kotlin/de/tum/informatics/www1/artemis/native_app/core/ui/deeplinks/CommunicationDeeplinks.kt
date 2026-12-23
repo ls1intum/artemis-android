@@ -6,12 +6,13 @@ object CommunicationDeeplinks {
 
     /**
      * Opens the communication tab of a course, optionally with a conversation opened from its conversation overview,
-     * so that going back from the conversation shows the overview. Used for notifications, in-app links use
-     * [ToConversation].
+     * so that going back from the conversation shows the overview. Used for notifications and for the web links
+     * of conversations, posts and answers that are shared out of the app (the further query parameters of the
+     * web links, such as `focusPostId`, are ignored). In-app links use [ToConversation].
      */
     object ToCourseCommunication : ArtemisDeeplink() {
         override val path = "courses/{courseId}/communication?conversationId={conversationId}"
-        override val type = Type.ONLY_IN_APP
+        override val type = Type.IN_APP_AND_WEB
 
         fun inAppLink(courseId: Long, conversationId: Long? = null): String {
             val link = "$IN_APP_HOST/courses/$courseId/communication"

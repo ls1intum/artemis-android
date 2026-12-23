@@ -11,6 +11,9 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextPro
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalLinkOpener
 import de.tum.informatics.www1.artemis.native_app.core.ui.collectArtemisContextAsState
 import de.tum.informatics.www1.artemis.native_app.core.ui.media.*
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.LocalShareNotice
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ServerFile
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
 import io.noties.markwon.LinkResolver
 
 class MarkdownLinkResolverImpl() : MarkdownLinkResolver {
@@ -19,9 +22,10 @@ class MarkdownLinkResolverImpl() : MarkdownLinkResolver {
         val artemisContext by LocalArtemisContextProvider.current.collectArtemisContextAsState()
         val context = LocalContext.current
         val localLinkOpener = LocalLinkOpener.current
+        val shareNotice = LocalShareNotice.current
 
-        return remember(context, localLinkOpener, artemisContext) {
-            BaseMarkdownLinkResolver(artemisContext, localLinkOpener)
+        return remember(context, localLinkOpener, artemisContext, shareNotice) {
+            BaseMarkdownLinkResolver(artemisContext, localLinkOpener, shareNotice)
         }
     }
 }
@@ -29,6 +33,7 @@ class MarkdownLinkResolverImpl() : MarkdownLinkResolver {
 class BaseMarkdownLinkResolver(
     private val artemisContext: ArtemisContext,
     private val linkOpener: LinkOpener,
+    private val shareNotice: ShareNotice,
 ) : LinkResolver {
     override fun resolve(view: View, link: String) {
         // This workaround ensures other click functions are not triggered and prevents
@@ -45,6 +50,7 @@ class BaseMarkdownLinkResolver(
                         "attachment",
                         mediaPageScope(artemisContext),
                         MediaPageKind.PDF,
+                        ServerFile.of(link, artemisContext.serverUrl)?.shareNotice(shareNotice) ?: shareNotice,
                     )
                 )
             }

@@ -101,4 +101,22 @@ class ArtemisMarkdownTransformerTest {
         val text = "[faq]".repeat(400) + "(".repeat(3000)
         assertEquals(text, transformer.transformMarkdown(text))
     }
+
+    @Test
+    fun `two exercise references on one line render as two`() {
+        assertEquals(
+            "<programming|A|/courses/1/exercises/2> and <programming|B|/courses/1/exercises/3>",
+            transformer.transformMarkdown(
+                "[programming]A(/courses/1/exercises/2)[/programming] and [programming]B(/courses/1/exercises/3)[/programming]"
+            )
+        )
+    }
+
+    @Test
+    fun `an exercise title with parentheses still parses`() {
+        assertEquals(
+            "<programming|Sort (Part 1)|/courses/1/exercises/2>",
+            transformer.transformMarkdown("[programming]Sort (Part 1)(/courses/1/exercises/2)[/programming]")
+        )
+    }
 }

@@ -127,6 +127,7 @@ internal fun ExerciseScreen(
                     ExerciseScreenTopAppBar(
                         modifier = Modifier.fillMaxWidth(),
                         exerciseDataState = exerciseDataState,
+                        serverUrl = artemisContext.serverUrl,
                         onSidebarToggle = onSidebarToggle,
                         showSideBarIcon = showSideBarIcon,
                     )

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="private_share_dialog_title">Share from a private conversation?</string>
+    <string name="private_share_dialog_text">Only members can see this conversation. What you share can be read by anyone you send it to.</string>
+    <string name="copyright_share_dialog_title">Copyright warning</string>
+    <string name="copyright_share_dialog_text">This file is course material and usually protected by copyright. Without the permission of the rights holder you may not pass it on or publish it. Violations can have legal consequences.</string>
+    <string name="copyright_share_dialog_permission">I have the permission to share this file</string>
+    <string name="share_dialog_confirm">Share</string>
+    <string name="share_dialog_cancel">Cancel</string>
+</resources>

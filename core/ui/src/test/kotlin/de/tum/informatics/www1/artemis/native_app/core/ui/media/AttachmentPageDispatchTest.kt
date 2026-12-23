@@ -8,6 +8,7 @@ import androidx.compose.ui.test.performClick
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.*
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.ui.*
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.*
 import org.junit.Rule
@@ -52,6 +53,7 @@ class AttachmentPageDispatchTest {
                     AttachmentHandler(
                         "https://artemis.test/slides.pdf?signature=private",
                         { dismissed++ },
+                        ShareNotice.COPYRIGHT,
                         3,
                         "lecture/1/attachment/3",
                     )
@@ -62,6 +64,7 @@ class AttachmentPageDispatchTest {
             assertNotNull("A PDF must launch a page, not mount a sheet", request)
             assertEquals(MediaPageKind.PDF, request!!.kind)
             assertEquals(3, request!!.initialPage)
+            assertEquals(ShareNotice.COPYRIGHT, request!!.shareNotice)
             assertEquals(1, dismissed)
         }
     }
@@ -84,7 +87,7 @@ class AttachmentPageDispatchTest {
                             }
                         }
                 ) {
-                    AttachmentHandler("https://a.test/slides.pdf", { dismissed++ })
+                    AttachmentHandler("https://a.test/slides.pdf", { dismissed++ }, ShareNotice.NONE)
                 }
             }
         }

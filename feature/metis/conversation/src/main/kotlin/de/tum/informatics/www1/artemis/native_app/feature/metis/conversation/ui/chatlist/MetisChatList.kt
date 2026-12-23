@@ -20,7 +20,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,9 +37,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.paging.compose.LazyPagingItems
+import de.tum.informatics.www1.artemis.native_app.core.data.orNull
 import de.tum.informatics.www1.artemis.native_app.core.ui.Spacings
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.EmptyListHint
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.ProvideMarkwon
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.LocalShareNotice
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.R
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.emoji_picker.service.EmojiService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.service.model.LinkPreview
@@ -54,6 +58,9 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.MetisReplyHandler
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.MetisReplyHandlerInputActions
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.ReplyTextField
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.isPrivate
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.rememberMessageShare
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.shareNoticeOfConversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.util.rememberDerivedConversationName
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.StandalonePostId
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IBasePost
@@ -100,39 +107,45 @@ internal fun MetisChatList(
 
     val context = LocalContext.current
 
-    ProvideMarkwon {
-        MetisChatList(
-            modifier = modifier,
-            initialReplyTextProvider = viewModel,
-            posts = posts.asPostsDataState(),
-            clientId = clientId,
-            postActionFlags = postActionFlags,
-            serverUrl = serverUrl,
-            courseId = viewModel.courseId,
-            state = state,
-            isMarkedAsDeleteList = viewModel.isMarkedAsDeleteList,
-            bottomItem = bottomItem,
-            forwardMessageUseCase = forwardMessageUseCase,
-            isReplyEnabled = isReplyEnabled,
-            actions = MetisReplyHandlerInputActions(
-                create = viewModel::createPost,
-                edit = viewModel::editPost,
-                delete = viewModel::deletePost,
-                react = viewModel::createOrDeleteReaction,
-                save = viewModel::toggleSavePost,
-                pin = viewModel::togglePinPost,
-                resolve = null
-            ),
-            onClickViewPost = onClickViewPost,
-            onRequestRetrySend = viewModel::retryCreatePost,
-            onUndoDeletePost = viewModel::undoDeletePost,
-            conversationName = conversationName,
-            generateLinkPreviews = viewModel::generateLinkPreviews,
-            onRemoveLinkPreview = viewModel::removeLinkPreview,
-            onFileSelected = { uri, onAppendMarkdown ->
-                viewModel.onFileSelected(uri, context, onAppendMarkdown)
-            }
-        )
+    val shareNotice = shareNoticeOfConversation(conversationDataState.bind { it.isPrivate }.orNull())
+
+    CompositionLocalProvider(LocalShareNotice provides shareNotice) {
+        ProvideMarkwon {
+            MetisChatList(
+                modifier = modifier,
+                initialReplyTextProvider = viewModel,
+                posts = posts.asPostsDataState(),
+                clientId = clientId,
+                postActionFlags = postActionFlags,
+                serverUrl = serverUrl,
+                courseId = viewModel.courseId,
+                conversationId = viewModel.conversationId,
+                isConversationPrivate = conversationDataState.bind { it.isPrivate }.orNull(),
+                state = state,
+                isMarkedAsDeleteList = viewModel.isMarkedAsDeleteList,
+                bottomItem = bottomItem,
+                forwardMessageUseCase = forwardMessageUseCase,
+                isReplyEnabled = isReplyEnabled,
+                actions = MetisReplyHandlerInputActions(
+                    create = viewModel::createPost,
+                    edit = viewModel::editPost,
+                    delete = viewModel::deletePost,
+                    react = viewModel::createOrDeleteReaction,
+                    save = viewModel::toggleSavePost,
+                    pin = viewModel::togglePinPost,
+                    resolve = null
+                ),
+                onClickViewPost = onClickViewPost,
+                onRequestRetrySend = viewModel::retryCreatePost,
+                onUndoDeletePost = viewModel::undoDeletePost,
+                conversationName = conversationName,
+                generateLinkPreviews = viewModel::generateLinkPreviews,
+                onRemoveLinkPreview = viewModel::removeLinkPreview,
+                onFileSelected = { uri, onAppendMarkdown ->
+                    viewModel.onFileSelected(uri, context, onAppendMarkdown)
+                }
+            )
+        }
     }
 }
 
@@ -147,6 +160,8 @@ fun MetisChatList(
     forwardMessageUseCase: ForwardMessageUseCase,
     serverUrl: String,
     courseId: Long,
+    conversationId: Long,
+    isConversationPrivate: Boolean?,
     state: LazyListState,
     emojiService: EmojiService = koinInject(),
     isMarkedAsDeleteList: SnapshotStateList<IBasePost>,
@@ -219,6 +234,11 @@ fun MetisChatList(
                             state = state,
                             posts = posts,
                             clientId = clientId,
+                            serverUrl = serverUrl,
+                            courseId = courseId,
+                            conversationId = conversationId,
+                            conversationName = conversationName,
+                            isConversationPrivate = isConversationPrivate,
                             isMarkedAsDeleteList = isMarkedAsDeleteList,
                             onClickViewPost = onClickViewPost,
                             postActionFlags = postActionFlags,
@@ -261,6 +281,11 @@ private fun ChatList(
     forwardMessageUseCase: ForwardMessageUseCase,
     isMarkedAsDeleteList: SnapshotStateList<IBasePost>,
     clientId: Long,
+    serverUrl: String,
+    courseId: Long,
+    conversationId: Long,
+    conversationName: String,
+    isConversationPrivate: Boolean?,
     displayUnreadIndicator: Boolean = false,        // See https://github.com/ls1intum/artemis-android/pull/375#issuecomment-2656030353 and https://github.com/ls1intum/artemis-android/issues/394#issuecomment-2911878771
     onClickViewPost: (StandalonePostId) -> Unit,
     onRequestEdit: (IStandalonePost) -> Unit,
@@ -273,6 +298,14 @@ private fun ChatList(
     generateLinkPreviews: (String) -> StateFlow<List<LinkPreview>>,
     onRemoveLinkPreview: (LinkPreview, IBasePost, IStandalonePost?) -> Unit
 ) {
+    // Outside of the list, so that the dialog stays when the item of the post is disposed or replaced
+    val messageShare = rememberMessageShare(
+        isConversationPrivate = isConversationPrivate,
+        courseId = courseId,
+        conversationId = conversationId,
+        threadPostId = null
+    )
+
     LazyColumn(
         modifier = modifier,
         state = state,
@@ -307,11 +340,20 @@ private fun ChatList(
                         generateLinkPreviews(post.content.orEmpty())
                     }.collectAsState()
                     var displayForwardPostBottomSheet by remember(post) { mutableStateOf(false) }
+                    val isMarkedForDeletion by remember(post) {
+                        derivedStateOf { isMarkedAsDeleteList.contains(post) }
+                    }
 
                     val postActions = rememberPostActions(
                         chatListItem = chatListItem,
                         postActionFlags = postActionFlags,
                         clientId = clientId,
+                        serverUrl = serverUrl,
+                        courseId = courseId,
+                        conversationId = conversationId,
+                        conversationName = conversationName,
+                        isMarkedForDeletion = isMarkedForDeletion,
+                        parentServerPostId = null,
                         onRequestEdit = { onRequestEdit(post) },
                         onRequestDelete = {
                             onRequestDelete(post)
@@ -383,7 +425,8 @@ private fun ChatList(
                                 onClickViewPost(standalonePostId)
                             }
                         },
-                        dismissForwardBottomSheet = { displayForwardPostBottomSheet = false }
+                        dismissForwardBottomSheet = { displayForwardPostBottomSheet = false },
+                        messageShare = messageShare
                     )
                 }
 

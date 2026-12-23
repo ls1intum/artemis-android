@@ -15,12 +15,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -30,6 +33,10 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.R
 import de.tum.informatics.www1.artemis.native_app.core.ui.compose.ArtemisPdfView
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.PdfFile
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.PdfShareFiles
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.TEST_TAG_COPYRIGHT_SHARE_CHECKBOX
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.TEST_TAG_COPYRIGHT_SHARE_DIALOG
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.TEST_TAG_PRIVATE_SHARE_DIALOG
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
@@ -102,12 +109,13 @@ class PdfShareMenuTest {
         shareDispatcher: CoroutineDispatcher = Dispatchers.IO,
         readerContext: (Context) -> Context = { it },
         isShown: () -> Boolean = { true },
+        shareNotice: ShareNotice = ShareNotice.NONE,
     ) {
         val pdf = PdfFile("", "", "Lecture 3.pdf", serverUrl = "", documentScopeKey = "share:${source.name}", localFile = source)
         compose.setContent {
             CompositionLocalProvider(LocalContext provides readerContext(LocalContext.current)) {
                 MaterialTheme {
-                    if (isShown()) ArtemisPdfView(Modifier.size(600.dp, 1200.dp), pdf, {}, shareDispatcher = shareDispatcher)
+                    if (isShown()) ArtemisPdfView(Modifier.size(600.dp, 1200.dp), pdf, {}, shareNotice, shareDispatcher = shareDispatcher)
                 }
             }
         }
@@ -160,6 +168,54 @@ class PdfShareMenuTest {
         assertEquals("Lecture 3.pdf", uri.lastPathSegment)
         assertArrayEquals(source.readBytes(), context.contentResolver.openInputStream(uri)!!.use { it.readBytes() })
         assertNull("Only one chooser may be started", application.peekNextStartedActivity())
+    }
+
+    private fun confirmShare() = compose.onNodeWithText(context.getString(R.string.share_dialog_confirm))
+
+    @Test(timeout = 60_000)
+    fun aPdfOfAPrivateConversationIsSharedOnlyAfterTheQuestion() {
+        val source = sourcePdf()
+        showReader(source, shareNotice = ShareNotice.PRIVATE_CONVERSATION)
+
+        tapShare()
+        compose.onNodeWithTag(TEST_TAG_PRIVATE_SHARE_DIALOG).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.share_dialog_cancel)).performClick()
+        compose.waitForIdle()
+        assertNull(application.peekNextStartedActivity())
+        assertEquals(emptyList<File>(), sharedFiles())
+
+        tapShare()
+        confirmShare().performClick()
+        compose.waitUntil(10_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            application.peekNextStartedActivity() != null
+        }
+        assertOneChooserFor(source)
+    }
+
+    @Test(timeout = 60_000)
+    fun courseMaterialIsSharedOnlyWithThePermissionAndTheWarningComesEveryTime() {
+        val source = sourcePdf()
+        showReader(source, shareNotice = ShareNotice.COPYRIGHT)
+
+        repeat(2) {
+            tapShare()
+            compose.onNodeWithTag(TEST_TAG_COPYRIGHT_SHARE_DIALOG).assertIsDisplayed()
+            confirmShare().assertIsNotEnabled()
+            confirmShare().performClick()
+            compose.waitForIdle()
+            assertNull(application.peekNextStartedActivity())
+
+            compose.onNodeWithTag(TEST_TAG_COPYRIGHT_SHARE_CHECKBOX).performClick()
+            confirmShare().assertIsEnabled()
+            confirmShare().performClick()
+            compose.waitUntil(10_000) {
+                shadowOf(Looper.getMainLooper()).idle()
+                application.peekNextStartedActivity() != null
+            }
+            assertOneChooserFor(source)
+            compose.waitForIdle()
+        }
     }
 
     @Test(timeout = 60_000)

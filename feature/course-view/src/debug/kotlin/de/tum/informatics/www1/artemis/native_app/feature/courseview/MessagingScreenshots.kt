@@ -91,6 +91,8 @@ fun `Metis - Conversation Overview`() {
         CourseScaffold(
             modifier = Modifier.fillMaxSize(),
             courseDataState = DataState.Success(course),
+            serverUrl = "",
+            courseId = course.id ?: 0,
             searchConfiguration = CourseSearchConfiguration.Search(
                 query = "",
                 hint = "Search for a conversation",
@@ -167,6 +169,8 @@ fun `Metis - Conversation Channel`() {
                     ),
                     serverUrl = "",
                     courseId = 0,
+                    conversationId = conversation.id,
+                    isConversationPrivate = false,
                     forwardMessageUseCase = mockk<ForwardMessageUseCase>(), // This is a only a workaround
                     state = rememberLazyListState(),
                     isReplyEnabled = true,

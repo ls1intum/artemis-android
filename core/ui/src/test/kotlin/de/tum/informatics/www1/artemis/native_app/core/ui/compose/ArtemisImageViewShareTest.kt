@@ -6,6 +6,8 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -22,10 +24,14 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.LocalArt
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.impl.ArtemisImageProviderStub
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.ImageFile
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.ImageShareFiles
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.TEST_TAG_COPYRIGHT_SHARE_CHECKBOX
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.TEST_TAG_COPYRIGHT_SHARE_DIALOG
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -49,6 +55,7 @@ class ArtemisImageViewShareTest {
     val compose = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+    private val application = shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>())
 
     @Before
     fun setUp() {
@@ -78,6 +85,34 @@ class ArtemisImageViewShareTest {
 
     @Test
     fun `share writes the loaded image to its own cache file and opens the chooser with its content uri`() {
+        showImage(ShareNotice.NONE)
+
+        val first = shareAndReadSharedFile()
+        val second = shareAndReadSharedFile()
+
+        assertNotEquals(first, second)
+        assertTrue(first.exists())
+    }
+
+    @Test
+    fun `an image of a lecture is shared only with the permission`() {
+        showImage(ShareNotice.COPYRIGHT)
+
+        tapShare()
+
+        val confirm = compose.onNodeWithText(context.getString(R.string.share_dialog_confirm))
+        compose.onNodeWithTag(TEST_TAG_COPYRIGHT_SHARE_DIALOG).assertIsDisplayed()
+        confirm.assertIsNotEnabled()
+        confirm.performClick()
+        compose.waitForIdle()
+        assertNull(application.peekNextStartedActivity())
+
+        compose.onNodeWithTag(TEST_TAG_COPYRIGHT_SHARE_CHECKBOX).performClick()
+        confirm.performClick()
+        readSharedFile()
+    }
+
+    private fun showImage(shareNotice: ShareNotice) {
         compose.setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalArtemisImageProvider provides ArtemisImageProviderStub()) {
@@ -88,20 +123,20 @@ class ArtemisImageViewShareTest {
                             filename = "diagram.jpg",
                             serverUrl = "https://artemis.test"
                         ),
+                        shareNotice = shareNotice,
                         dismiss = {}
                     )
                 }
             }
         }
-
-        val first = shareAndReadSharedFile()
-        val second = shareAndReadSharedFile()
-
-        assertNotEquals(first, second)
-        assertTrue(first.exists())
     }
 
     private fun shareAndReadSharedFile(): File {
+        tapShare()
+        return readSharedFile()
+    }
+
+    private fun tapShare() {
         val shareText = context.getString(R.string.image_view_share_menu_item)
         compose.onNodeWithTag(TEST_TAG_IMAGE_VIEW_MENU).performClick()
         compose.waitUntil(timeoutMillis = 5_000) {
@@ -110,8 +145,9 @@ class ArtemisImageViewShareTest {
                 .isNotEmpty()
         }
         compose.onNodeWithText(shareText).performClick()
+    }
 
-        val application = shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>())
+    private fun readSharedFile(): File {
         compose.waitUntil(timeoutMillis = 5_000) { application.peekNextStartedActivity() != null }
         val chooser = application.nextStartedActivity
 

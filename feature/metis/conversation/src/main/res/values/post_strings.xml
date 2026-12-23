@@ -11,6 +11,10 @@
     <string name="post_forward">Forward Post</string>
     <string name="post_save">Save Post</string>
     <string name="post_unsave">Remove Bookmark</string>
+    <string name="post_share">Share</string>
+    <string name="post_copy_link">Copy Link</string>
+    <string name="post_links_title">Links in this message</string>
+    <string name="post_link_share">Share link</string>
     <string name="post_is_resolved">Resolved</string>
     <string name="post_is_pinned">Pinned</string>
     <string name="post_is_saved">Saved for later</string>
@@ -38,4 +42,9 @@
     <string name="post_forward_success">Post has been forwarded successfully.</string>
 
     <string name="post_sending_failed">Sending post failed. Click to try again.</string>
+
+    <string name="post_files_title">Files in this message</string>
+    <string name="post_file_share">Share file</string>
+    <string name="post_file_share_preparing">Preparing the file…</string>
+    <string name="post_file_share_error">The file could not be shared</string>
 </resources>
