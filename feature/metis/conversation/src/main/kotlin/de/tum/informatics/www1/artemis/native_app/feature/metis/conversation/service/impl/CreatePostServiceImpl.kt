@@ -20,6 +20,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.wor
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work.SendConversationPostWorker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 
@@ -83,19 +84,23 @@ internal class CreatePostServiceImpl(
         content: String,
         forwardedSourcePostList: List<ForwardedSourcePostContent>,
         configure: CreatePostConfigurationBlock
-    ): Boolean = sessionGate.commitIfCurrent(token) {
-        scheduleCreatePostWork(
-            token = token,
-            courseId = courseId,
-            conversationId = conversationId,
-            content = content,
-            postType = BaseCreatePostWorker.PostType.POST,
-            parentPostId = null,
-            forwardedSourcePostList = forwardedSourcePostList,
-            clientSidePostId = clientSidePostId,
-            configure = configure
-        )
-    } ?: false
+    ): Boolean {
+        if (!canStartNewSend(token, clientSidePostId)) return false
+
+        return sessionGate.commitIfCurrent(token) {
+            scheduleCreatePostWork(
+                token = token,
+                courseId = courseId,
+                conversationId = conversationId,
+                content = content,
+                postType = BaseCreatePostWorker.PostType.POST,
+                parentPostId = null,
+                forwardedSourcePostList = forwardedSourcePostList,
+                clientSidePostId = clientSidePostId,
+                configure = configure
+            )
+        } ?: false
+    }
 
     override suspend fun retryCreateAnswerPost(
         token: SessionToken,
@@ -106,19 +111,23 @@ internal class CreatePostServiceImpl(
         content: String,
         forwardedSourcePostList: List<ForwardedSourcePostContent>,
         configure: CreatePostConfigurationBlock
-    ): Boolean = sessionGate.commitIfCurrent(token) {
-        scheduleCreatePostWork(
-            token = token,
-            courseId = courseId,
-            conversationId = conversationId,
-            content = content,
-            postType = BaseCreatePostWorker.PostType.ANSWER_POST,
-            parentPostId = parentPostId,
-            clientSidePostId = clientSidePostId,
-            forwardedSourcePostList = forwardedSourcePostList,
-            configure = configure
-        )
-    } ?: false
+    ): Boolean {
+        if (!canStartNewSend(token, clientSidePostId)) return false
+
+        return sessionGate.commitIfCurrent(token) {
+            scheduleCreatePostWork(
+                token = token,
+                courseId = courseId,
+                conversationId = conversationId,
+                content = content,
+                postType = BaseCreatePostWorker.PostType.ANSWER_POST,
+                parentPostId = parentPostId,
+                clientSidePostId = clientSidePostId,
+                forwardedSourcePostList = forwardedSourcePostList,
+                configure = configure
+            )
+        } ?: false
+    }
 
     override suspend fun enqueueCreatePostInCommit(
         token: SessionToken,
@@ -224,7 +233,8 @@ internal class CreatePostServiceImpl(
                 .getInstance(context)
                 .beginUniqueWork(
                     getWorkName(clientSidePostId),
-                    ExistingWorkPolicy.REPLACE,
+                    // Never replace a pending or running send: the server may already have received it.
+                    ExistingWorkPolicy.KEEP,
                     sendPostRequest
                 )
                 .let { configure(it, postId) }
@@ -239,6 +249,26 @@ internal class CreatePostServiceImpl(
             Log.e(TAG, "Could not enqueue the post", e)
             false
         }
+    }
+
+    /**
+     * A manual retry may only send again if the recorded send worker itself failed. If it is still pending or running,
+     * or if it succeeded and only a configured follow-up work failed, sending again would create a duplicate post.
+     * Without a record (WorkManager prunes finished work of every state), it is unknown whether the send succeeded, so
+     * no new send is started. [observeCreatePostWorkStatus] reports such a post as finished, so no retry is offered.
+     *
+     * Waits for a flow, so it must not run inside a gated commit. If another retry is enqueued in the meantime, the
+     * unique work policy keeps that one.
+     */
+    private suspend fun canStartNewSend(token: SessionToken, clientSidePostId: String): Boolean {
+        if (!sessionGate.isCurrent(token)) return false
+
+        val sendWorkInfos = WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWorkFlow(getWorkName(clientSidePostId))
+            .first()
+            .filter { SendConversationPostWorker::class.java.name in it.tags }
+
+        return sendWorkInfos.isNotEmpty() && sendWorkInfos.all { it.state == WorkInfo.State.FAILED }
     }
 
     private fun getWorkName(clientSidePostId: String) = "UploadPost-$clientSidePostId"

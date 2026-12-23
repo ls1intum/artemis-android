@@ -28,7 +28,8 @@ interface CreatePostService {
     ): Boolean
 
     /**
-     * @return true if the retry was accepted, see [createPost].
+     * Only sends again if the recorded send failed, so that no post is sent twice.
+     * @return true if the retry was accepted, see [createPost]; false also if there is nothing to send again.
      */
     suspend fun retryCreatePost(
         token: SessionToken,
@@ -54,7 +55,8 @@ interface CreatePostService {
     ): Boolean
 
     /**
-     * @return true if the retry was accepted, see [createPost].
+     * Only sends again if the recorded send failed, so that no post is sent twice.
+     * @return true if the retry was accepted, see [createPost]; false also if there is nothing to send again.
      */
     suspend fun retryCreateAnswerPost(
         token: SessionToken,

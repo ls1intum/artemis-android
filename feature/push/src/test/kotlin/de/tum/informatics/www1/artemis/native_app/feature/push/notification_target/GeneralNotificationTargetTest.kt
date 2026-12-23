@@ -68,7 +68,10 @@ class GeneralNotificationTargetTest {
         GeneralNotificationType.NEW_CPC_PLAGIARISM_CASE_NOTIFICATION,
         GeneralNotificationType.PROGRAMMING_BUILD_RUN_UPDATE_NOTIFICATION,
         GeneralNotificationType.PROGRAMMING_TEST_CASES_CHANGED_NOTIFICATION,
-        GeneralNotificationType.DUPLICATE_TEST_CASE_NOTIFICATION
+        GeneralNotificationType.DUPLICATE_TEST_CASE_NOTIFICATION,
+        GeneralNotificationType.EXERCISE_ASSESSED_NOTIFICATION,
+        GeneralNotificationType.EXERCISE_UPDATED_NOTIFICATION,
+        GeneralNotificationType.NEW_MANUAL_FEEDBACK_REQUEST_NOTIFICATION
     )
 
     private fun notification(
@@ -147,7 +150,7 @@ class GeneralNotificationTargetTest {
     }
 
     @Test
-    fun `plagiarism and programming exercise notifications target their exercise`() {
+    fun `notifications of a course exercise target the exercise`() {
         exerciseOrCourseTypes.forEach { type ->
             val target = NotificationTargetGenerator.generateTarget(
                 notification(type, CourseNotificationParameters(exerciseId = 7)).courseNotificationDTO
@@ -158,7 +161,7 @@ class GeneralNotificationTargetTest {
     }
 
     @Test
-    fun `plagiarism and programming exercise notifications of an exam or without exercise target the course`() {
+    fun `notifications of an exam exercise or without exercise target the course`() {
         exerciseOrCourseTypes.forEach { type ->
             listOf(
                 CourseNotificationParameters(exerciseId = 7, examId = 5),
@@ -176,6 +179,14 @@ class GeneralNotificationTargetTest {
         assertOpens(
             "artemis://courses/3/exercises/7",
             notification(GeneralNotificationType.PLAGIARISM_CASE_VERDICT_NOTIFICATION, CourseNotificationParameters(exerciseId = 7))
+        )
+    }
+
+    @Test
+    fun `tap on the assessment of an exam exercise opens the course in the app`() {
+        assertOpens(
+            "artemis://courses/3",
+            notification(GeneralNotificationType.EXERCISE_ASSESSED_NOTIFICATION, CourseNotificationParameters(exerciseId = 7, examId = 5))
         )
     }
 

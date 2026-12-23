@@ -80,6 +80,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.n
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.getConversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.subscribeToConversationUpdates
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.MetisViewModel
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.connection.notConnectedBannerVisible
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -272,6 +273,11 @@ internal open class ConversationViewModel(
         }
     }
         .stateIn(viewModelScope, SharingStarted.Eagerly, DataStatus.Outdated)
+
+    val isNotConnectedBannerVisible: StateFlow<Boolean> = websocketProvider
+        .isConnected
+        .notConnectedBannerVisible()
+        .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, false)
 
 
     val latestUpdatedConversation: StateFlow<DataState<Conversation>> = flatMapLatest(
