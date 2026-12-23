@@ -34,6 +34,9 @@ data class OneToOneChat(
     override fun withUnreadMessagesCount(unreadMessagesCount: Long): Conversation =
         copy(unreadMessagesCount = unreadMessagesCount)
 
+    override fun withLastMessageDate(lastMessageDate: Instant): Conversation =
+        copy(lastMessageDate = lastMessageDate)
+
     override fun filterPredicate(query: String): Boolean {
         return humanReadableTitle.contains(query, ignoreCase = true)
     }
