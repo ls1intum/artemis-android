@@ -26,6 +26,8 @@ dependencies {
     implementation(project(":feature:push"))
     implementation(libs.browser)
     testImplementation(project(":feature:login-test"))
+    testImplementation(libs.mockk.android)
+    testImplementation(libs.mockk.agent)
 
     implementation(libs.androidx.dataStore.preferences)
 

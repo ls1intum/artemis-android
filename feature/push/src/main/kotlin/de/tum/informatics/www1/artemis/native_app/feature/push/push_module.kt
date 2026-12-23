@@ -1,5 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push
 
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionEndCleanup
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionRestoreHook
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.NotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationCipher
@@ -20,19 +22,32 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.UpdateReplyNotificationWorker
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.network.NotificationSettingsService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.network.impl.NotificationSettingsServiceImpl
+import de.tum.informatics.www1.artemis.native_app.feature.push.session.DataStorePushTokenJournal
+import de.tum.informatics.www1.artemis.native_app.feature.push.session.PushRestoreRegistration
+import de.tum.informatics.www1.artemis.native_app.feature.push.session.PushSessionEndCleanup
+import de.tum.informatics.www1.artemis.native_app.feature.push.session.PushTokenJournal
 import de.tum.informatics.www1.artemis.native_app.feature.push.ui.PushNotificationSettingsViewModel
 import org.koin.android.ext.koin.androidApplication
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.workmanager.dsl.workerOf
 import org.koin.core.module.dsl.viewModel
+import org.koin.core.qualifier.named
+import org.koin.dsl.bind
 import org.koin.dsl.module
 
 val pushModule = module {
     single<PushNotificationJobService> {
         WorkManagerPushNotificationJobService(
-            androidContext(), get()
+            androidContext()
         )
     }
+    single<PushTokenJournal> { DataStorePushTokenJournal(androidContext()) }
+    single(named("pushSessionEndCleanup")) {
+        PushSessionEndCleanup(androidContext(), get(), get(), get(), get())
+    } bind SessionEndCleanup::class
+    single(named("pushRestoreRegistration")) {
+        PushRestoreRegistration(get(), get())
+    } bind SessionRestoreHook::class
 
     single<PushNotificationConfigurationService> {
         PushNotificationConfigurationServiceImpl(androidContext(), get(), get())

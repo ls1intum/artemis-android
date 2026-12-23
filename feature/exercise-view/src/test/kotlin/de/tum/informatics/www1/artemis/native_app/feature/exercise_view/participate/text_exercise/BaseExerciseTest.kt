@@ -7,6 +7,7 @@ import de.tum.informatics.www1.artemis.native_app.core.model.Course
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.TextExercise
 import de.tum.informatics.www1.artemis.native_app.core.test.BaseComposeTest
 import de.tum.informatics.www1.artemis.native_app.core.test.coreTestModules
+import de.tum.informatics.www1.artemis.native_app.core.test.initializeTestWorkManager
 import de.tum.informatics.www1.artemis.native_app.core.test.testWebsocketModule
 import de.tum.informatics.www1.artemis.native_app.core.test.test_setup.course_creation.addStudentToCourse
 import de.tum.informatics.www1.artemis.native_app.core.test.test_setup.course_creation.createCourse
@@ -18,9 +19,12 @@ import de.tum.informatics.www1.artemis.native_app.feature.login.test.getAdminAcc
 import de.tum.informatics.www1.artemis.native_app.feature.login.test.performTestLogin
 import de.tum.informatics.www1.artemis.native_app.feature.login.test.testLoginModule
 import de.tum.informatics.www1.artemis.native_app.feature.metis.communicationModule
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.MetisDatabaseProvider
+import de.tum.informatics.www1.artemis.native_app.feature.metistest.MetisDatabaseProviderMock
 import org.junit.Before
 import org.junit.Rule
 import org.koin.android.ext.koin.androidContext
+import org.koin.dsl.module
 import org.koin.test.KoinTestRule
 import org.robolectric.shadows.ShadowLog
 
@@ -29,9 +33,13 @@ abstract class BaseExerciseTest : BaseComposeTest() {
     @get:Rule
     val koinTestRule = KoinTestRule.create {
         androidContext(InstrumentationRegistry.getInstrumentation().context)
+        initializeTestWorkManager(InstrumentationRegistry.getInstrumentation().context)
 
         modules(coreTestModules)
         modules(loginModule, exerciseModule, communicationModule, testLoginModule, testWebsocketModule)
+        modules(module {
+            single<MetisDatabaseProvider> { MetisDatabaseProviderMock(androidContext()) }
+        })
     }
 
     protected lateinit var accessToken: String
