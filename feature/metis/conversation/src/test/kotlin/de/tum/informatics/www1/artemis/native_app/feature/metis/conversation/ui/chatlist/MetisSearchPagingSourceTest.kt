@@ -104,6 +104,34 @@ class MetisSearchPagingSourceTest {
         assertEquals((0L until 40L).toList(), pager.getPages().flatMap { it.data }.map { it.id })
     }
 
+    @Test
+    fun `a post created between two pages does not load a post twice`() = runBlocking {
+        val server = PagingServer(postCount = 50)
+        val pager = TestPager(config, createPagingSource(server))
+
+        pager.refresh(initialKey = 0)
+        server.addNewestPost(id = 100)
+        pager.append()
+        pager.append()
+
+        assertEquals((0L until 50L).toList(), pager.getPages().flatMap { it.data }.map { it.id })
+        assertEquals(listOf(0, 1, 2), server.requestedPages)
+    }
+
+    @Test
+    fun `a page with only known posts still leads to the next page`() = runBlocking {
+        val server = PagingServer(postCount = 50)
+        val pager = TestPager(config, createPagingSource(server))
+
+        pager.refresh(initialKey = 0)
+        repeat(PAGE_SIZE) { server.addNewestPost(id = 100L + it) }
+        val second = assertIs<PagingSource.LoadResult.Page<Int, StandalonePost>>(pager.append())
+        pager.append()
+
+        assertEquals(emptyList(), second.data)
+        assertEquals((0L until 40L).toList(), pager.getPages().flatMap { it.data }.map { it.id })
+    }
+
     private fun createPagingSource(server: PagingServer): MetisSearchPagingSource {
         return MetisSearchPagingSource(
             metisService = server,
@@ -131,7 +159,11 @@ class MetisSearchPagingSourceTest {
         postCount: Int
     ) : MetisService by MetisServiceStub() {
 
-        private val posts = List(postCount) { index -> StandalonePost(id = index.toLong()) }
+        private var posts = List(postCount) { index -> StandalonePost(id = index.toLong()) }
+
+        fun addNewestPost(id: Long) {
+            posts = listOf(StandalonePost(id = id)) + posts
+        }
 
         val requestedPages = mutableListOf<Int>()
 
