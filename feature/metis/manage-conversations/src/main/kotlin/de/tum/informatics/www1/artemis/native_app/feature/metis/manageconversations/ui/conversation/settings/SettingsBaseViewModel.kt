@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.common.flatMapLatest
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
+import de.tum.informatics.www1.artemis.native_app.core.data.filterSuccess
 import de.tum.informatics.www1.artemis.native_app.core.data.orNull
 import de.tum.informatics.www1.artemis.native_app.core.data.retryOnInternet
 import de.tum.informatics.www1.artemis.native_app.core.data.service.artemis_context.performAutoReloadingNetworkCall
@@ -14,17 +15,27 @@ import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigura
 import de.tum.informatics.www1.artemis.native_app.core.datastore.authToken
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.ReloadableViewModel
+import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisCrudAction
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ConversationUser
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.getConversation
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.subscribeToConversationUpdates
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.plus
 import kotlin.coroutines.CoroutineContext
 
@@ -36,22 +47,44 @@ abstract class SettingsBaseViewModel(
     protected val serverConfigurationService: ServerConfigurationService,
     protected val networkStatusProvider: NetworkStatusProvider,
     accountDataService: AccountDataService,
+    websocketProvider: WebsocketProvider,
     private val coroutineContext: CoroutineContext
 ) : ReloadableViewModel() {
 
     protected val conversationSettings = MutableStateFlow(ConversationSettings(initialCourseId, initialConversationId))
 
-    protected val loadedConversation: StateFlow<DataState<Conversation>> = flatMapLatest(
+    private val clientId: Flow<Long> = accountDataService.performAutoReloadingNetworkCall(
+        networkStatusProvider = networkStatusProvider,
+        manualReloadFlow = requestReload
+    ) {
+        getAccountData().bind { it.id }
+    }
+        .filterSuccess()
+
+    /**
+     * Emits when the server reports a change of the opened conversation, e.g. another user added or removed a member
+     * or changed a moderator.
+     */
+    private val conversationUpdates: Flow<Unit> = flatMapLatest(
         conversationSettings,
-        accountService.authToken,
-        serverConfigurationService.serverUrl,
-        requestReload.onStart { emit(Unit) }
-    ) { convSettings, authToken, serverUrl, _ ->
-        retryOnInternet(networkStatusProvider.currentNetworkStatus) {
+        clientId
+    ) { convSettings, clientId ->
+        websocketProvider.subscribeToConversationUpdates(clientId, convSettings.courseId)
+            .filter { it.action == MetisCrudAction.UPDATE && it.conversation.id == convSettings.conversationId }
+            .map { }
+    }
+        .shareIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, replay = 0)
+
+    /**
+     * Emits when the paged members have to be loaded again. Use [loadConversationData] for everything else.
+     */
+    protected val reloadConversationData: Flow<Unit> = merge(requestReload, conversationUpdates)
+
+    protected val loadedConversation: StateFlow<DataState<Conversation>> =
+        loadConversationData { convSettings, authToken, serverUrl ->
             conversationService
                 .getConversation(convSettings.courseId, convSettings.conversationId, authToken, serverUrl)
         }
-    }
         .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly)
 
     val clientUsername: StateFlow<DataState<String>> = accountDataService.performAutoReloadingNetworkCall(
@@ -61,6 +94,37 @@ abstract class SettingsBaseViewModel(
         getAccountData().bind { it.username.orEmpty() }
     }
         .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly)
+
+    /**
+     * Loads data of the opened conversation, and loads it again on request and when the server reports a change.
+     *
+     * After a reported change, the previous data stays until the new data is loaded. A loading state would replace the
+     * whole screen, and with it a dialog that is waiting for the result of an action: the server reports the change
+     * made by the user's own action as well, often before it answers the request.
+     */
+    protected fun <T> loadConversationData(
+        load: suspend (ConversationSettings, authToken: String, serverUrl: String) -> NetworkResponse<T>
+    ): Flow<DataState<T>> = flatMapLatest(
+        conversationSettings,
+        accountService.authToken,
+        serverConfigurationService.serverUrl,
+        requestReload.onStart { emit(Unit) }
+    ) { convSettings, authToken, serverUrl, _ ->
+        flow {
+            var isLoaded = false
+            conversationUpdates
+                .onStart { emit(Unit) }
+                .flatMapLatest {
+                    retryOnInternet(networkStatusProvider.currentNetworkStatus) {
+                        load(convSettings, authToken, serverUrl)
+                    }
+                }
+                .collect { dataState ->
+                    if (dataState is DataState.Success) isLoaded = true
+                    if (dataState is DataState.Success || !isLoaded) emit(dataState)
+                }
+        }
+    }
 
     fun kickMember(username: String): Deferred<Boolean> {
         return performActionOnUser(username, ConversationService::kickMember)
