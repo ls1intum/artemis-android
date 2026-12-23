@@ -10,4 +10,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.koin.core)
     implementation(libs.koin.android.compat)
+    implementation(libs.androidx.lifecycle.process)
+
+    testImplementation(project(":core:common-test"))
+    testImplementation(libs.kotlinx.coroutines.test)
 }
