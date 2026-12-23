@@ -2,10 +2,17 @@ package de.tum.informatics.www1.artemis.native_app.android.ui.share_picker
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,11 +44,14 @@ import de.tum.informatics.www1.artemis.native_app.android.R
 import de.tum.informatics.www1.artemis.native_app.android.ui.navigateToContinuationAfterLogin
 import de.tum.informatics.www1.artemis.native_app.core.model.CourseWithScore
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
+import de.tum.informatics.www1.artemis.native_app.core.ui.Spacings
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.BasicDataStateUi
+import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.CompactCourseItem
+import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.util.CourseUtil
 import de.tum.informatics.www1.artemis.native_app.core.ui.compose.NavigationBackButton
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.ArtemisDeeplink
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
-import de.tum.informatics.www1.artemis.native_app.feature.dashboard.ui.CourseList
+import de.tum.informatics.www1.artemis.native_app.core.ui.getWindowSizeClass
 import de.tum.informatics.www1.artemis.native_app.feature.dashboard.ui.navigateToDashboard
 import de.tum.informatics.www1.artemis.native_app.feature.dashboard.ui.share_picker.SharePickerCoursesViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.share_picker.SharePickerConversationList
@@ -172,15 +182,24 @@ private fun SharePickerCoursesScreen(
             if (loaded.isEmpty()) {
                 CenteredText(stringResource(id = R.string.share_picker_no_courses))
             } else {
-                CourseList(
+                LazyVerticalGrid(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 16.dp),
-                    courses = loaded,
-                    courseListState = rememberLazyGridState(),
-                    recentCourses = emptyList(),
-                    onClickOnCourse = { course -> course.id?.let(onPickCourse) }
-                )
+                        .padding(horizontal = 16.dp)
+                        .consumeWindowInsets(WindowInsets.navigationBars),
+                    columns = GridCells.Fixed(CourseUtil.computeCourseColumnCount(getWindowSizeClass())),
+                    verticalArrangement = Arrangement.spacedBy(Spacings.CourseItem.compactGridSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(Spacings.CourseItem.compactGridSpacing),
+                    contentPadding = Spacings.calculateEndOfPagePaddingValues()
+                ) {
+                    items(loaded, key = { it.course.id ?: 0L }) { courseWithScore ->
+                        CompactCourseItem(
+                            modifier = Modifier.fillMaxWidth(),
+                            course = courseWithScore.course,
+                            onClick = { courseWithScore.course.id?.let(onPickCourse) }
+                        )
+                    }
+                }
             }
         }
     }

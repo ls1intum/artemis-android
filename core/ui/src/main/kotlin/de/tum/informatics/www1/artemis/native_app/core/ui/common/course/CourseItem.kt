@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -151,6 +152,48 @@ fun CourseItem(
 }
 
 /**
+ * Displays only the icon and the title of a course in a low row, for lists in which a course is picked.
+ */
+@Composable
+fun CompactCourseItem(
+    modifier: Modifier,
+    course: Course,
+    onClick: () -> Unit
+) {
+    val courseColor = rememberCourseColor(course)
+
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = courseColor),
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = Spacings.CourseItem.compactHeight)
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            CourseIcon(
+                modifier = Modifier,
+                course = course,
+                size = Spacings.CourseItem.compactIconSize,
+                initialStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+            )
+
+            Text(
+                text = course.title,
+                color = BackgroundColorBasedTextColor.of(courseColor),
+                style = MaterialTheme.typography.bodyMedium,
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 2
+            )
+        }
+    }
+}
+
+/**
  * Displays the course preview card for the registration screen.
  */
 @Composable
@@ -216,21 +259,7 @@ private fun CourseItemHeader(
     course: Course,
     height: Dp = Spacings.CourseItem.headerHeight
 ) {
-    val painter = CourseUtil.getCourseIconPainter(course)
-
-    val courseColor: Color = remember {
-        try {
-            Color(course.color?.toColorInt() ?: throw IllegalArgumentException())
-        } catch (e: IllegalArgumentException) {
-            CourseColors.artemisDefaultColor
-        }
-    }
-
-    val courseImageModifier = Modifier
-        .padding(start = 16.dp)
-        .padding(vertical = 8.dp)
-        .clip(CircleShape)
-        .size(height)
+    val courseColor = rememberCourseColor(course)
 
     Row(
         modifier = modifier
@@ -240,29 +269,14 @@ private fun CourseItemHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        if (painter != null) {
-            Image(
-                modifier = courseImageModifier,
-                painter = painter,
-                contentScale = ContentScale.FillBounds,
-                contentDescription = null
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .padding(vertical = 8.dp)
-                    .padding(start = 16.dp)
-                    .size(height)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                Text(
-                    modifier = Modifier.align(Alignment.Center),
-                    text = course.title.first().toString(),
-                    style = MaterialTheme.typography.headlineMedium,
-                )
-            }
-        }
+        CourseIcon(
+            modifier = Modifier
+                .padding(start = 16.dp)
+                .padding(vertical = 8.dp),
+            course = course,
+            size = height,
+            initialStyle = MaterialTheme.typography.headlineMedium
+        )
 
         AutoResizeText(
             modifier = Modifier
@@ -275,6 +289,50 @@ private fun CourseItemHeader(
             fontSizeRange = FontSizeRange(min = 14.sp, max = 20.sp),
             maxLines = 2
         )
+    }
+}
+
+@Composable
+private fun rememberCourseColor(course: Course): Color = remember(course.color) {
+    try {
+        Color(course.color?.toColorInt() ?: throw IllegalArgumentException())
+    } catch (e: IllegalArgumentException) {
+        CourseColors.artemisDefaultColor
+    }
+}
+
+/**
+ * The round icon of the course, or the first letter of its title in [initialStyle] if it has none.
+ */
+@Composable
+private fun CourseIcon(
+    modifier: Modifier,
+    course: Course,
+    size: Dp,
+    initialStyle: TextStyle
+) {
+    val painter = CourseUtil.getCourseIconPainter(course)
+    val iconModifier = modifier
+        .size(size)
+        .clip(CircleShape)
+
+    if (painter != null) {
+        Image(
+            modifier = iconModifier,
+            painter = painter,
+            contentScale = ContentScale.FillBounds,
+            contentDescription = null
+        )
+    } else {
+        Box(
+            modifier = iconModifier.background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Text(
+                modifier = Modifier.align(Alignment.Center),
+                text = course.title.first().toString(),
+                style = initialStyle,
+            )
+        }
     }
 }
 

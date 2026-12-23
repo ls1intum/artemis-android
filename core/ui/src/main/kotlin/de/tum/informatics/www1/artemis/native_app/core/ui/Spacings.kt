@@ -51,6 +51,9 @@ object Spacings {
         val headerHeight = 70.dp
         val previewHeaderHeight = 40.dp
         val gridSpacing = 16.dp
+        val compactHeight = 48.dp
+        val compactIconSize = 32.dp
+        val compactGridSpacing = 8.dp
     }
 
     object Faq {
