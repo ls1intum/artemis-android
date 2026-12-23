@@ -3,8 +3,10 @@ package de.tum.informatics.www1.artemis.native_app.core.datastore.impl
 import android.util.Log
 import de.tum.informatics.www1.artemis.native_app.core.common.session.RetireReason
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.data.service.SessionRejectedListener
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
+import io.ktor.http.Url
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -17,7 +19,7 @@ import kotlinx.coroutines.flow.map
 internal class AccountServiceImpl(
     private val sessionGate: SessionGate,
     private val serverConfigurationService: ServerConfigurationService
-) : AccountService {
+) : AccountService, SessionRejectedListener {
 
     private companion object {
         private const val TAG = "AccountServiceImpl"
@@ -61,5 +63,24 @@ internal class AccountServiceImpl(
         } catch (e: Exception) {
             Log.e(TAG, "Could not end the session", e)
         }
+    }
+
+    /**
+     * Only the session whose current credentials were rejected is ended. Other requests with the same credentials are
+     * rejected as well, but by then the session is gone, and the credentials of a new login are left alone.
+     */
+    override suspend fun onSessionRejected(requestUrl: Url, rejectedToken: String) {
+        val snapshot = sessionGate.currentSnapshot() ?: return
+        if (snapshot.authToken != rejectedToken || !requestUrl.hasOriginOf(snapshot.token.serverUrl)) return
+
+        Log.i(TAG, "The server rejected the credentials of the session, ending it")
+        sessionGate.retire(snapshot.token, snapshot.revision, RetireReason.REJECTED)
+    }
+
+    private fun Url.hasOriginOf(serverUrl: String): Boolean {
+        val server = runCatching { Url(serverUrl) }.getOrNull() ?: return false
+        return protocol.name == server.protocol.name &&
+                host.equals(server.host, ignoreCase = true) &&
+                port == server.port
     }
 }

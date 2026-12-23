@@ -96,12 +96,15 @@ class PushSessionEndCleanupTest {
     }
 
     @Test
-    fun `without a firebase token only the local state is removed`() = runBlocking {
+    fun `without a firebase token the session is still ended on the server`() = runBlocking {
         givenLocalState()
 
         cleanup(firebaseToken = null).onSessionEnded(ENDED, "jwt")
 
-        assertEquals(listOf("cancelUpload", "deleteKey", "cancelActions"), events)
+        assertEquals(4, events.size)
+        assertTrue(events[1].startsWith("schedule:${ENDED.serverUrl}|alice|jwt|null|"), events[1])
+        assertEquals(listOf("cancelUpload", "deleteKey", "cancelActions"), events - events[1])
+        assertTrue(journal.outstanding.isEmpty())
         assertLocalStateRemoved()
     }
 
@@ -183,11 +186,11 @@ class PushSessionEndCleanupTest {
             events += "cancelUpload"
         }
 
-        override suspend fun scheduleUnsubscribeFromNotifications(
+        override suspend fun scheduleSignOutOnServer(
             serverUrl: String,
             loginName: String,
             authToken: String,
-            firebaseToken: String,
+            firebaseToken: String?,
             operationId: String
         ) {
             check(!failSchedule) { "enqueue failed" }

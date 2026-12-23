@@ -17,15 +17,16 @@ interface PushNotificationJobService {
     suspend fun cancelPendingUploadPushNotificationDeviceConfigurationToServer()
 
     /**
-     * Schedules a task that tells the server that the user with [authToken] no longer wants to receive push
-     * notifications on [firebaseToken]. Each operation is unique work of its own.
+     * Schedules a task that signs the user with [authToken] out on the server: it removes the push registration of
+     * [firebaseToken], if there is one, and then ends the session. In this order, because the server only accepts the
+     * first for a session that has not ended. Each operation is unique work of its own.
      * Returns once the work has been enqueued.
      */
-    suspend fun scheduleUnsubscribeFromNotifications(
+    suspend fun scheduleSignOutOnServer(
         serverUrl: String,
         loginName: String,
         authToken: String,
-        firebaseToken: String,
+        firebaseToken: String?,
         operationId: String
     )
 

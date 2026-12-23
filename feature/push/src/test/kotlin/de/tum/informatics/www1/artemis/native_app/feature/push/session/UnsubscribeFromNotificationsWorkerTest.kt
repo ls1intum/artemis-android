@@ -11,6 +11,7 @@ import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionTok
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.service.KtorProvider
 import de.tum.informatics.www1.artemis.native_app.core.data.service.impl.JsonProvider
+import de.tum.informatics.www1.artemis.native_app.core.data.service.network.impl.LogoutServiceImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.UnsubscribeFromNotificationsWorker
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.network.impl.NotificationSettingsServiceImpl
@@ -20,6 +21,7 @@ import io.ktor.client.engine.mock.MockRequestHandler
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.HttpRequestData
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
@@ -47,6 +49,8 @@ class UnsubscribeFromNotificationsWorkerTest {
         private const val SERVER_URL = "https://artemis.example/"
         private const val FIREBASE_TOKEN = "fcm-token"
         private val TOKEN_HASH = hashFirebaseToken(FIREBASE_TOKEN)
+        private const val UNSUBSCRIBE = "DELETE /api/notification/push_notification/unregister"
+        private const val LOGOUT = "POST /api/core/public/logout"
     }
 
     private val context: Context = ApplicationProvider.getApplicationContext()
@@ -73,9 +77,9 @@ class UnsubscribeFromNotificationsWorkerTest {
 
         assertEquals(ListenableWorker.Result.success(), result)
         assertEquals(mapOf(TOKEN_HASH to setOf("op-2")), journal.outstandingUnsubscribes())
-        val request = requests.single()
-        assertEquals(HttpMethod.Delete, request.method)
-        assertTrue(request.url.encodedPath.endsWith("/unregister"), request.url.toString())
+        // The server only accepts the unsubscribe while the session has not ended.
+        assertEquals(listOf(UNSUBSCRIBE, LOGOUT), requestLines())
+        assertTrue(requests.all { it.headers[HttpHeaders.Cookie] == "jwt=jwt" })
     }
 
     @Test
@@ -93,6 +97,7 @@ class UnsubscribeFromNotificationsWorkerTest {
             assertEquals(ListenableWorker.Result.retry(), result, "$status")
             assertEquals(mapOf(TOKEN_HASH to setOf("op-1")), journal.outstandingUnsubscribes(), "$status")
         }
+        assertTrue(LOGOUT !in requestLines())
 
         val journal = journalWithOperations("op-1")
         val result = worker({ throw IOException("connection reset") }, journal, "op-1").doWork()
@@ -115,7 +120,34 @@ class UnsubscribeFromNotificationsWorkerTest {
             assertEquals(ListenableWorker.Result.failure(), result, "$status")
             // The outcome is uncertain, the registration may still exist.
             assertEquals(mapOf(TOKEN_HASH to setOf("op-1")), journal.outstandingUnsubscribes(), "$status")
+            assertEquals(LOGOUT, requestLines().last(), "$status")
         }
+    }
+
+    @Test
+    fun `a retried logout does not unsubscribe a registration of the next login`() = runBlocking {
+        val journal = journalWithOperations("op-1")
+        val failingLogout: MockRequestHandler = { request ->
+            respond("", if (request.method == HttpMethod.Post) HttpStatusCode.BadGateway else HttpStatusCode.OK)
+        }
+
+        assertEquals(ListenableWorker.Result.retry(), worker(failingLogout, journal, "op-1").doWork())
+        assertEquals(ListenableWorker.Result.success(), worker(respondWith(HttpStatusCode.OK), journal, "op-1").doWork())
+
+        assertEquals(listOf(UNSUBSCRIBE, LOGOUT, LOGOUT), requestLines())
+    }
+
+    @Test
+    fun `without a firebase token only the session is ended`() = runBlocking {
+        val worker = worker(
+            respondWith(HttpStatusCode.OK),
+            InMemoryPushTokenJournal(),
+            operationId = "op-1",
+            firebaseToken = null
+        )
+
+        assertEquals(ListenableWorker.Result.success(), worker.doWork())
+        assertEquals(listOf(LOGOUT), requestLines())
     }
 
     @Test
@@ -126,7 +158,8 @@ class UnsubscribeFromNotificationsWorkerTest {
         val result = worker(respondWith(HttpStatusCode.OK), journal, operationId = "op-1").doWork()
 
         assertEquals(ListenableWorker.Result.success(), result)
-        assertTrue(requests.isEmpty())
+        // The previous session is still ended.
+        assertEquals(listOf(LOGOUT), requestLines())
         assertTrue(journal.outstandingUnsubscribes().isEmpty())
     }
 
@@ -144,7 +177,7 @@ class UnsubscribeFromNotificationsWorkerTest {
 
             worker(respondWith(HttpStatusCode.OK), journalWithOperations("op-1"), operationId = "op-1").doWork()
 
-            assertEquals(1, requests.size, "$session, push enabled: $isEnabled")
+            assertEquals(listOf(UNSUBSCRIBE, LOGOUT), requestLines(), "$session, push enabled: $isEnabled")
         }
     }
 
@@ -156,10 +189,11 @@ class UnsubscribeFromNotificationsWorkerTest {
         val worker = UnsubscribeFromNotificationsWorker(
             context,
             parameters,
-            settingsService(respondWith(HttpStatusCode.OK)),
+            NotificationSettingsServiceImpl(ktorProvider(respondWith(HttpStatusCode.OK))),
             InMemoryPushTokenJournal(),
             configurationService,
-            sessionGate
+            sessionGate,
+            LogoutServiceImpl(ktorProvider(respondWith(HttpStatusCode.OK)))
         )
 
         assertEquals(ListenableWorker.Result.failure(), worker.doWork())
@@ -187,7 +221,9 @@ class UnsubscribeFromNotificationsWorkerTest {
 
     private fun respondWith(status: HttpStatusCode): MockRequestHandler = { respond("", status) }
 
-    private fun settingsService(handler: MockRequestHandler): NotificationSettingsServiceImpl {
+    private fun requestLines(): List<String> = requests.map { "${it.method.value} ${it.url.encodedPath}" }
+
+    private fun ktorProvider(handler: MockRequestHandler): KtorProvider {
         val engine = MockEngine { request ->
             requests += request
             handler(request)
@@ -197,26 +233,36 @@ class UnsubscribeFromNotificationsWorkerTest {
             expectSuccess = true
             install(ContentNegotiation) { json(JsonProvider().applicationJsonConfiguration) }
         }
-        return NotificationSettingsServiceImpl(object : KtorProvider {
+        return object : KtorProvider {
             override val ktorClient: HttpClient = client
-        })
+        }
     }
 
     private fun worker(
         handler: MockRequestHandler,
         journal: PushTokenJournal,
-        operationId: String
+        operationId: String,
+        firebaseToken: String? = FIREBASE_TOKEN
     ): UnsubscribeFromNotificationsWorker {
+        val ktorProvider = ktorProvider(handler)
         val parameters: WorkerParameters = mockk(relaxed = true) {
             every { inputData } returns workDataOf(
                 UnsubscribeFromNotificationsWorker.SERVER_URL_KEY to SERVER_URL,
                 UnsubscribeFromNotificationsWorker.LOGIN_NAME_KEY to "alice",
                 UnsubscribeFromNotificationsWorker.AUTH_TOKEN_KEY to "jwt",
-                UnsubscribeFromNotificationsWorker.FIREBASE_TOKEN_KEY to FIREBASE_TOKEN,
-                UnsubscribeFromNotificationsWorker.TOKEN_HASH_KEY to TOKEN_HASH,
+                UnsubscribeFromNotificationsWorker.FIREBASE_TOKEN_KEY to firebaseToken,
+                UnsubscribeFromNotificationsWorker.TOKEN_HASH_KEY to firebaseToken?.let { hashFirebaseToken(it) },
                 UnsubscribeFromNotificationsWorker.OPERATION_ID_KEY to operationId
             )
         }
-        return UnsubscribeFromNotificationsWorker(context, parameters, settingsService(handler), journal, configurationService, sessionGate)
+        return UnsubscribeFromNotificationsWorker(
+            context,
+            parameters,
+            NotificationSettingsServiceImpl(ktorProvider),
+            journal,
+            configurationService,
+            sessionGate,
+            LogoutServiceImpl(ktorProvider)
+        )
     }
 }

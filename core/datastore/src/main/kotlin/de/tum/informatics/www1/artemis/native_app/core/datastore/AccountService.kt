@@ -38,7 +38,8 @@ interface AccountService {
     data class LoginResponse(val isSuccessful: Boolean)
 
     /**
-     * Ends the session: deletes the JWT and all local state of the account.
+     * Ends the session: deletes the JWT and all local state of the account. The server is told in the background, also
+     * later if it cannot be reached now. A caller that is cancelled in the meantime does not interrupt this.
      */
     suspend fun logout()
 }

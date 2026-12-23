@@ -11,8 +11,8 @@ import kotlinx.coroutines.flow.first
 import java.util.UUID
 
 /**
- * Ends the push notifications of a session: unregisters the device from the server if the credentials are still
- * available, and removes the decryption key, the shown notifications, the stored communications and pending actions.
+ * Ends the push notifications of a session: if the credentials are still available, unregisters the device from the
+ * server and then ends the session there, and removes the decryption key, the shown notifications, the stored communications and pending actions.
  */
 internal class PushSessionEndCleanup(
     private val context: Context,
@@ -34,23 +34,23 @@ internal class PushSessionEndCleanup(
         pushNotificationJobService.cancelPendingUploadPushNotificationDeviceConfigurationToServer()
 
         val firebaseToken = pushNotificationConfigurationService.firebaseToken.first()
-        if (firebaseToken != null) {
-            val tokenHash = hashFirebaseToken(firebaseToken)
-            if (authToken != null) {
-                val operationId = UUID.randomUUID().toString()
+        val tokenHash = firebaseToken?.let { hashFirebaseToken(it) }
+        if (authToken != null) {
+            val operationId = UUID.randomUUID().toString()
+            if (tokenHash != null) {
                 // Write-ahead: an operation that may have been enqueued is always known.
                 pushTokenJournal.recordOutstandingUnsubscribe(tokenHash, operationId)
-                pushNotificationJobService.scheduleUnsubscribeFromNotifications(
-                    serverUrl = ended.serverUrl,
-                    loginName = ended.loginName,
-                    authToken = authToken,
-                    firebaseToken = firebaseToken,
-                    operationId = operationId
-                )
-            } else {
-                // Without credentials the registration cannot be removed from the server.
-                pushTokenJournal.markTainted(tokenHash)
             }
+            pushNotificationJobService.scheduleSignOutOnServer(
+                serverUrl = ended.serverUrl,
+                loginName = ended.loginName,
+                authToken = authToken,
+                firebaseToken = firebaseToken,
+                operationId = operationId
+            )
+        } else if (tokenHash != null) {
+            // Without credentials the registration cannot be removed from the server.
+            pushTokenJournal.markTainted(tokenHash)
         }
 
         removeLocalState()

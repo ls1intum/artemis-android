@@ -29,7 +29,12 @@ enum class RetireReason {
     REPLACED,
     LOGIN_ABORTED,
     INTERRUPTED_START,
-    CREDENTIALS_LOST
+    CREDENTIALS_LOST,
+
+    /**
+     * The server no longer accepts the credentials.
+     */
+    REJECTED
 }
 
 enum class RetireResult {

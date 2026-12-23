@@ -7,6 +7,7 @@ import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionEnv
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionJournalStore
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionRestoreHook
+import de.tum.informatics.www1.artemis.native_app.core.data.service.SessionRejectedListener
 import de.tum.informatics.www1.artemis.native_app.core.datastore.impl.AccountServiceImpl
 import de.tum.informatics.www1.artemis.native_app.core.datastore.impl.ArtemisContextProviderImpl
 import de.tum.informatics.www1.artemis.native_app.core.datastore.impl.DataStoreSessionJournalStore
@@ -15,6 +16,7 @@ import de.tum.informatics.www1.artemis.native_app.core.datastore.impl.ServerConf
 import de.tum.informatics.www1.artemis.native_app.core.datastore.impl.ServerProfileInfoServiceImpl
 import kotlinx.coroutines.flow.first
 import org.koin.android.ext.koin.androidContext
+import org.koin.dsl.binds
 import org.koin.dsl.module
 
 val datastoreModule = module {
@@ -34,7 +36,10 @@ val datastoreModule = module {
     }
     single { SessionGate(get(), get(), get()) }
 
-    single<AccountService> { AccountServiceImpl(get(), get()) }
+    single { AccountServiceImpl(get(), get()) } binds arrayOf(
+        AccountService::class,
+        SessionRejectedListener::class
+    )
     single<ServerConfigurationService> { ServerConfigurationServiceImpl(androidContext(), get()) }
     single<ArtemisContextProvider> { ArtemisContextProviderImpl(get(), get()) }
     single<ServerProfileInfoService> { ServerProfileInfoServiceImpl(get()) }

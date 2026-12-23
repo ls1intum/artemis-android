@@ -62,14 +62,14 @@ internal class WorkManagerPushNotificationJobService(
             .await()
     }
 
-    override suspend fun scheduleUnsubscribeFromNotifications(
+    override suspend fun scheduleSignOutOnServer(
         serverUrl: String,
         loginName: String,
         authToken: String,
-        firebaseToken: String,
+        firebaseToken: String?,
         operationId: String
     ) {
-        val tokenHash = hashFirebaseToken(firebaseToken)
+        val tokenHash = firebaseToken?.let { hashFirebaseToken(it) }
         val request = defaultInternetWorkRequest<UnsubscribeFromNotificationsWorker>(
             Data
                 .Builder()
@@ -85,7 +85,7 @@ internal class WorkManagerPushNotificationJobService(
         // Own unique work per operation: it must neither replace a registration nor another unsubscribe.
         workManager
             .beginUniqueWork(
-                unsubscribeWorkName(serverUrl, loginName, tokenHash, operationId),
+                unsubscribeWorkName(serverUrl, loginName, tokenHash.orEmpty(), operationId),
                 ExistingWorkPolicy.KEEP,
                 request
             )
