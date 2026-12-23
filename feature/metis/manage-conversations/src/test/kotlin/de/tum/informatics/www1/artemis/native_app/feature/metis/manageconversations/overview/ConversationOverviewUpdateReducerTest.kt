@@ -19,6 +19,7 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import kotlin.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
 @Category(UnitTest::class)
@@ -26,11 +27,15 @@ class ConversationOverviewUpdateReducerTest {
 
     private val conversationId = 275L
 
+    private val lastMessageDate = Instant.fromEpochSeconds(1_000)
+    private val postDate = Instant.fromEpochSeconds(2_000)
+
     private val clientId = 1L
 
     private val cachedConversation = OneToOneChat(
         id = conversationId,
         unreadMessagesCount = 2L,
+        lastMessageDate = lastMessageDate,
         isFavorite = true,
         isMuted = false,
         numberOfMembers = 2,
@@ -54,11 +59,12 @@ class ConversationOverviewUpdateReducerTest {
     private fun postUpdate(
         action: MetisCrudAction,
         conversation: Conversation? = reducedConversation,
-        author: User? = null
+        author: User? = null,
+        creationDate: Instant = postDate
     ) =
         ServerSentPostUpdate(
             MetisPostDTO(
-                post = StandalonePost(id = 1L, author = author, conversation = conversation),
+                post = StandalonePost(id = 1L, author = author, creationDate = creationDate, conversation = conversation),
                 action = action
             )
         )
@@ -157,9 +163,41 @@ class ConversationOverviewUpdateReducerTest {
     }
 
     @Test
-    fun `post CREATE for a hidden cached conversation increments the unread count`() {
+    fun `post CREATE for a hidden cached conversation increments the unread count and moves the last message date`() {
         val effect = ConversationOverviewUpdateReducer.effectOf(
             update = postUpdate(MetisCrudAction.CREATE),
+            cachedConversations = cache,
+            clientId = clientId,
+            isConversationVisible = notVisible
+        )
+
+        assertEquals(
+            ConversationOverviewEffect.Put(cachedConversation.copy(unreadMessagesCount = 3L, lastMessageDate = postDate)),
+            effect
+        )
+    }
+
+    @Test
+    fun `post CREATE sets the last message date of a conversation without messages`() {
+        val effect = ConversationOverviewUpdateReducer.effectOf(
+            update = postUpdate(MetisCrudAction.CREATE),
+            cachedConversations = mapOf(conversationId to cachedConversation.copy(lastMessageDate = null)),
+            clientId = clientId,
+            isConversationVisible = notVisible
+        )
+
+        assertEquals(
+            ConversationOverviewEffect.Put(
+                cachedConversation.copy(unreadMessagesCount = 3L, lastMessageDate = postDate)
+            ),
+            effect
+        )
+    }
+
+    @Test
+    fun `a delayed post CREATE does not move the last message date back`() {
+        val effect = ConversationOverviewUpdateReducer.effectOf(
+            update = postUpdate(MetisCrudAction.CREATE, creationDate = Instant.fromEpochSeconds(500)),
             cachedConversations = cache,
             clientId = clientId,
             isConversationVisible = notVisible
@@ -217,7 +255,7 @@ class ConversationOverviewUpdateReducerTest {
         )
 
         assertEquals(
-            ConversationOverviewEffect.Put(cachedConversation.copy(unreadMessagesCount = 3L)),
+            ConversationOverviewEffect.Put(cachedConversation.copy(unreadMessagesCount = 3L, lastMessageDate = postDate)),
             effect
         )
     }
