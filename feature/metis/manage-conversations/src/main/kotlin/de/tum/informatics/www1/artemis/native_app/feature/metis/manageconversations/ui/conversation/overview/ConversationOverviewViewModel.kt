@@ -8,6 +8,7 @@ import de.tum.informatics.www1.artemis.native_app.core.common.CurrentActivityLis
 import de.tum.informatics.www1.artemis.native_app.core.common.flatMapLatest
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState.Success
+import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.data.filterSuccess
 import de.tum.informatics.www1.artemis.native_app.core.data.keepSuccess
 import de.tum.informatics.www1.artemis.native_app.core.data.onFailure
@@ -41,6 +42,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.MetisV
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.connection.notConnectedBannerVisible
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContext
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContextReporter
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
@@ -76,6 +78,11 @@ import kotlin.time.Duration.Companion.seconds
 
 
 private const val TAG = "ConversationOverviewViewModel"
+
+/**
+ * How many of the newest messages are searched for a message of someone else when marking a conversation as unread.
+ */
+private const val MARK_AS_UNREAD_MESSAGE_COUNT = 50
 
 class ConversationOverviewViewModel(
     currentActivityListener: CurrentActivityListener?,
@@ -374,6 +381,11 @@ class ConversationOverviewViewModel(
     private val _isDisplayingErrorDialog = MutableStateFlow(false)
     val isDisplayingErrorDialog: StateFlow<Boolean> = _isDisplayingErrorDialog
 
+    private val isMarkingAsUnread = AtomicBoolean(false)
+
+    private val _markAsUnreadError = MutableStateFlow<MarkAsUnreadError?>(null)
+    val markAsUnreadError: StateFlow<MarkAsUnreadError?> = _markAsUnreadError
+
     val availableFilters: StateFlow<List<ConversationOverviewUtils.ConversationFilter>> = combine(
         latestConversations,
         recentConversations,
@@ -592,6 +604,85 @@ class ConversationOverviewViewModel(
         _isDisplayingErrorDialog.value = false
     }
 
+    /**
+     * Marks the newest message of someone else in the conversation as unread, because the server marks messages and
+     * never a conversation as unread, and rejects the messages of the user. Reloads the conversations afterwards like
+     * muting and archiving do, so that the unread counts are the server's. Does nothing while another call runs, so
+     * that a double tap sends one request.
+     *
+     * Loading the messages of a single conversation also makes the server update the last read date of the user, but
+     * that call returns before the message is marked, so the order of the two requests keeps the message unread.
+     */
+    fun markConversationAsUnread(conversationId: Long): Deferred<Boolean> {
+        if (!isMarkingAsUnread.compareAndSet(false, true)) {
+            return CompletableDeferred(false)
+        }
+
+        return viewModelScope.async(coroutineContext) {
+            try {
+                performMarkConversationAsUnread(conversationId)
+            } finally {
+                isMarkingAsUnread.set(false)
+            }
+        }
+    }
+
+    private suspend fun performMarkConversationAsUnread(conversationId: Long): Boolean {
+        val authToken = accountService.authToken.first()
+        val serverUrl = serverConfigurationService.serverUrl.first()
+
+        // Load the messages first, so that being offline fails at once instead of waiting for the account data.
+        val messages = conversationService.getNewestMessages(
+            courseId = courseId,
+            conversationId = conversationId,
+            count = MARK_AS_UNREAD_MESSAGE_COUNT,
+            authToken = authToken,
+            serverUrl = serverUrl
+        )
+        if (messages !is NetworkResponse.Response) {
+            _markAsUnreadError.value = MarkAsUnreadError.RequestFailed
+            return false
+        }
+
+        val ownId = clientId.first { it !is DataState.Loading }.orNull()
+        if (ownId == null) {
+            _markAsUnreadError.value = MarkAsUnreadError.RequestFailed
+            return false
+        }
+
+        // A message without an author cannot be marked: the server needs the author to reject own messages.
+        val messageId = messages.data
+            .filter { message ->
+                val authorId = message.author?.id
+                authorId != null && authorId != ownId
+            }
+            .maxByOrNull { message -> message.creationDate }
+            ?.id
+        if (messageId == null) {
+            _markAsUnreadError.value = MarkAsUnreadError.NoMessageOfOthers
+            return false
+        }
+
+        val isSuccessful = conversationService.markMessageAsUnread(
+            courseId = courseId,
+            conversationId = conversationId,
+            messageId = messageId,
+            authToken = authToken,
+            serverUrl = serverUrl
+        )
+            .or(false)
+
+        if (isSuccessful) {
+            requestReload.tryEmit(Unit)
+        } else {
+            _markAsUnreadError.value = MarkAsUnreadError.RequestFailed
+        }
+        return isSuccessful
+    }
+
+    fun dismissMarkAsUnreadError() {
+        _markAsUnreadError.value = null
+    }
 
     fun setConversationMessagesRead(conversationId: Long) {
         viewModelScope.launch(coroutineContext) {
@@ -614,6 +705,21 @@ class ConversationOverviewViewModel(
     fun saveScrollPosition(position: Int) {
         _scrollPosition.value = position
     }
+}
+
+/**
+ * Why a conversation could not be marked as unread.
+ */
+enum class MarkAsUnreadError {
+    /**
+     * The newest messages of the conversation are all the user's own, and the server marks only messages of others.
+     */
+    NoMessageOfOthers,
+
+    /**
+     * Loading the messages or the account, or marking the message, failed.
+     */
+    RequestFailed
 }
 
 /**
