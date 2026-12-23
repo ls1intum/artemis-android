@@ -222,6 +222,34 @@ class NotificationSessionTest {
     }
 
     @Test
+    fun `dismissing the summary waits until the session of a new process is restored`() = runBlocking {
+        val recovery = CompletableDeferred<Unit>()
+        val restarted = sessions.restart(CoroutineScope(SupervisorJob() + Dispatchers.Default), recovery)
+        val deleted = CompletableDeferred<Unit>()
+        val summaryManager: CommunicationNotificationManager = mockk(relaxed = true) {
+            coEvery { deleteCourseCommunications(3) } answers { deleted.complete(Unit) }
+        }
+        startKoin {
+            modules(
+                module {
+                    single { summaryManager }
+                    single<SessionGate> { restarted.gate }
+                }
+            )
+        }
+        val action = "test_delete_course_restart_action"
+        context.registerReceiver(DeleteCourseNotificationsReceiver(), IntentFilter(action), Context.RECEIVER_NOT_EXPORTED)
+
+        context.sendBroadcast(deleteIntentOfSummary(tokenA, courseId = 3).setComponent(null).setAction(action))
+        shadowOf(Looper.getMainLooper()).idle()
+        delay(200)
+        assertFalse(deleted.isCompleted)
+
+        recovery.complete(Unit)
+        withTimeout(5_000) { deleted.await() }
+    }
+
+    @Test
     fun `dismissing the summary of an ended session does not delete the communications of the current one`() = runBlocking {
         val summaryManager: CommunicationNotificationManager = mockk(relaxed = true)
         startKoin {

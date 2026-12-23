@@ -8,6 +8,7 @@ import android.util.Log
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.BaseCommunicationNotificationReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.session.NotificationSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +55,11 @@ class DeleteCourseNotificationsReceiver : BroadcastReceiver(), KoinComponent {
         val pendingResult = goAsync()
         receiverScope.launch {
             try {
+                // The dismissal can start the process, whose session is then restored asynchronously.
+                if (!sessionGate.awaitReady(BaseCommunicationNotificationReceiver.SESSION_TIMEOUT)) {
+                    Log.w(TAG, "The session was not restored in time, the dismissal is ignored")
+                    return@launch
+                }
                 sessionGate.commitIfCurrent(token) {
                     communicationNotificationManager.deleteCourseCommunications(courseId)
                 }

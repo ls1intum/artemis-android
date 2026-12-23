@@ -1,5 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model
 
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -308,6 +310,56 @@ class NotificationActionTest {
         // A late action of the ended session finds nothing to do.
         DeleteNotificationReceiver().handle(context, actionIntent(conversation, notificationId = 7))
         coVerify(exactly = 1) { manager.deleteCommunication(conversation, 7) }
+    }
+
+    @Test
+    fun `an action that starts the process waits until the session is restored`() = runBlocking {
+        store(conversation, notificationId = 7, postId = -1)
+        val recovery = CompletableDeferred<Unit>()
+        restartProcess(recovery)
+
+        val action = async(Dispatchers.Default) {
+            ReplyReceiver().handle(context, replyIntent(conversation, notificationId = 7, text = "hello"))
+        }
+        delay(200)
+        assertFalse(action.isCompleted)
+
+        recovery.complete(Unit)
+        withTimeout(5_000) { action.await() }
+
+        coVerify(exactly = 1) { createPostService.enqueueCreatePostInCommit(token, 3, 11, "hello", any()) }
+    }
+
+    @Test
+    fun `an action keeps its notification if the session is not restored in time`() = runTest {
+        store(conversation, notificationId = 7, postId = -1)
+        restartProcess(recovery = CompletableDeferred())
+        val notificationManager = context.getSystemService(NotificationManager::class.java)
+        notificationManager.notify(7, Notification())
+
+        ReplyReceiver().handle(context, replyIntent(conversation, notificationId = 7, text = "hello"))
+
+        // It is unknown whether the session ended, so the user can try again.
+        assertEquals(listOf(7), notificationManager.activeNotifications.map { it.id })
+        coVerify(exactly = 0) { createPostService.enqueueCreatePostInCommit(any(), any(), any(), any(), any()) }
+    }
+
+    /**
+     * The receivers run in a new process, whose session is only restored once [recovery] completes.
+     */
+    private fun restartProcess(recovery: CompletableDeferred<Unit>) {
+        val restarted = sessions.restart(CoroutineScope(SupervisorJob() + Dispatchers.Default), recovery)
+        stopKoin()
+        startKoin {
+            modules(
+                module {
+                    single<PushCommunicationDatabaseProvider> { databaseProvider }
+                    single { manager }
+                    single { createPostService }
+                    single<SessionGate> { restarted.gate }
+                }
+            )
+        }
     }
 
     private fun store(

@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import org.koin.core.component.inject
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Handles an action of a communication notification only for the session the notification was posted for: loading
@@ -43,6 +44,12 @@ abstract class BaseCommunicationNotificationReceiver : BroadcastReceiver(), Koin
          * The work is done outside the main thread, which must never wait for the notification manager.
          */
         private val receiverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        /**
+         * The action can start the process, whose session is then restored asynchronously. A broadcast has to finish
+         * within about ten seconds.
+         */
+        internal val SESSION_TIMEOUT = 5.seconds
     }
 
     protected val communicationNotificationManager: CommunicationNotificationManager = get()
@@ -67,6 +74,12 @@ abstract class BaseCommunicationNotificationReceiver : BroadcastReceiver(), Koin
             ?: return
         val parentId = intent.getLongExtra(PARENT_ID, 0)
         val notificationId = intent.getIntExtra(NOTIFICATION_ID, 0)
+
+        // Without a restored session it is unknown whether the notification is outdated, so it is kept.
+        if (!sessionGate.awaitReady(SESSION_TIMEOUT)) {
+            Log.w(TAG, "The session was not restored in time, the notification action is ignored")
+            return
+        }
 
         // Notifications of older app versions name no session, they are treated like those of an ended session.
         val token = NotificationSession.read(intent)
