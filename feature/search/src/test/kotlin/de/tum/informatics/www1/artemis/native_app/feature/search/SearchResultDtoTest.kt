@@ -37,6 +37,13 @@ class SearchResultDtoTest {
     }
 
     @Test
+    fun `an exercise of an exam is not displayed`() {
+        val result = decode("""{"id":"12","type":"exercise","metadata":{"courseId":3,"examId":5}}""")
+
+        assertFalse(result.isDisplayable)
+    }
+
+    @Test
     fun `lecture opens the lecture`() {
         val result = decode("""{"id":"7","type":"lecture","metadata":{"courseId":3,"startDate":"2026-10-01T08:00:00Z"}}""")
 

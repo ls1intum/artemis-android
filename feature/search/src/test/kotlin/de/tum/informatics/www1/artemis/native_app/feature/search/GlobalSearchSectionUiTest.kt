@@ -57,12 +57,6 @@ class GlobalSearchSectionUiTest {
         title = "general",
         metadata = SearchResultMetadata(courseId = 4)
     )
-    private val post = SearchResultDto(
-        id = "1",
-        type = "post",
-        title = "A message",
-        metadata = SearchResultMetadata(courseId = 4)
-    )
 
     private fun setSection(
         query: String,
@@ -106,11 +100,9 @@ class GlobalSearchSectionUiTest {
     }
 
     @Test
-    fun `tapping a result opens its target and messages are not shown`() {
+    fun `tapping a result opens its target`() {
         val clicked = mutableListOf<SearchResultTarget>()
-        setSection(query = "abc", results = listOf(exercise, lectureUnit, faq, channel, post)) { clicked += it }
-
-        composeTestRule.onNodeWithTag(testTagForSearchResult(post)).assertDoesNotExist()
+        setSection(query = "abc", results = listOf(exercise, lectureUnit, faq, channel)) { clicked += it }
 
         composeTestRule.onNodeWithTag(testTagForSearchResult(exercise)).performClick()
         composeTestRule.onNodeWithTag(testTagForSearchResult(lectureUnit)).performClick()

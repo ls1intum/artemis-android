@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
+import de.tum.informatics.www1.artemis.native_app.feature.search.model.DISPLAYABLE_TYPES
 import de.tum.informatics.www1.artemis.native_app.feature.search.model.SearchFilter
 import de.tum.informatics.www1.artemis.native_app.feature.search.model.SearchResultDto
 import de.tum.informatics.www1.artemis.native_app.feature.search.model.SearchScope
@@ -119,14 +120,16 @@ class SearchViewModel(
         _isLoading.value = true
         try {
             val response = searchService.search(
-                types = request.filter?.apiTypes,
+                types = request.filter?.apiTypes ?: DISPLAYABLE_TYPES,
                 courseId = request.courseId,
                 searchTerm = request.searchTerm
             )
             _results.value = when (response) {
                 is NetworkResponse.Response -> {
                     val limit = configuration.limitResults
-                    DataState.Success(if (limit != null) response.data.take(limit) else response.data)
+                    // Only what the app can open is shown, like the iOS app, so nothing else may count for the limit.
+                    val displayable = response.data.filter { it.isDisplayable }
+                    DataState.Success(if (limit != null) displayable.take(limit) else displayable)
                 }
                 is NetworkResponse.Failure -> DataState.Failure(response.exception)
             }

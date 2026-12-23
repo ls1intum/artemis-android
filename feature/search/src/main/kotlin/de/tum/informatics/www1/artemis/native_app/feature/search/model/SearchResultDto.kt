@@ -22,10 +22,11 @@ data class SearchResultDto(
         get() = SearchResultType.fromApiType(type)
 
     /**
-     * Only these types can be opened in the app; others (exams, courses, messages) are hidden.
+     * Only these types can be opened in the app; others (exams, courses, messages) are hidden. So are the exercises of
+     * an exam, which can only be opened within the exam.
      */
     val isDisplayable: Boolean
-        get() = resultType in DISPLAYABLE_TYPES
+        get() = resultType in DISPLAYABLE_TYPES && metadata?.examId == null
 
     /**
      * Where a tap on this result leads, or null if the result lacks what is needed to open it.
@@ -49,7 +50,7 @@ data class SearchResultDto(
 
 // Top level rather than in a private companion object: the serialization plugin places serializer() in the
 // companion, and a private companion cannot be reached when the serializer is looked up by reflection.
-private val DISPLAYABLE_TYPES = setOf(
+internal val DISPLAYABLE_TYPES = listOf(
     SearchResultType.Exercise,
     SearchResultType.Lecture,
     SearchResultType.Faq,
@@ -66,6 +67,7 @@ data class SearchResultMetadata(
     val points: Double? = null,
     val difficulty: String? = null,
     val lectureId: Long? = null,
+    val examId: Long? = null,
     val unitType: String? = null,
     val startDate: String? = null,
     val endDate: String? = null

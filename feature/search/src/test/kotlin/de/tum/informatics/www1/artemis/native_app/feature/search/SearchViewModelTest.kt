@@ -3,7 +3,9 @@ package de.tum.informatics.www1.artemis.native_app.feature.search
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
+import de.tum.informatics.www1.artemis.native_app.feature.search.model.DISPLAYABLE_TYPES
 import de.tum.informatics.www1.artemis.native_app.feature.search.model.SearchFilter
+import de.tum.informatics.www1.artemis.native_app.feature.search.model.SearchResultMetadata
 import de.tum.informatics.www1.artemis.native_app.feature.search.model.SearchResultDto
 import de.tum.informatics.www1.artemis.native_app.feature.search.model.SearchResultType
 import de.tum.informatics.www1.artemis.native_app.feature.search.model.SearchScope
@@ -103,7 +105,7 @@ class SearchViewModelTest {
     fun `start loads the recent items of the course at once`() = runTest(dispatcher) {
         val viewModel = startedViewModel()
 
-        assertEquals(listOf(Call(null, COURSE_ID, "")), service.calls)
+        assertEquals(listOf(Call(DISPLAYABLE_TYPES, COURSE_ID, "")), service.calls)
         assertEquals(DataState.Success(emptyList<SearchResultDto>()), viewModel.results.value)
     }
 
@@ -138,7 +140,7 @@ class SearchViewModelTest {
 
         advanceTimeBy(1)
         runCurrent()
-        assertEquals(Call(null, COURSE_ID, "abc"), service.calls.last())
+        assertEquals(Call(DISPLAYABLE_TYPES, COURSE_ID, "abc"), service.calls.last())
     }
 
     @Test
@@ -152,7 +154,7 @@ class SearchViewModelTest {
         advanceTimeBy(1_000)
         runCurrent()
 
-        assertEquals(listOf(Call(null, COURSE_ID, ""), Call(null, COURSE_ID, "sorti")), service.calls)
+        assertEquals(listOf(Call(DISPLAYABLE_TYPES, COURSE_ID, ""), Call(DISPLAYABLE_TYPES, COURSE_ID, "sorti")), service.calls)
     }
 
     @Test
@@ -185,6 +187,24 @@ class SearchViewModelTest {
         assertNull(service.calls.single().courseId)
         val results = viewModel.results.value as DataState.Success
         assertEquals(listOf("0", "1", "2"), results.data.map { it.id })
+    }
+
+    @Test
+    fun `results the app cannot open neither show nor count for the limit`() = runTest(dispatcher) {
+        service.response = NetworkResponse.Response(
+            listOf(
+                SearchResultDto(id = "0", type = "course"),
+                SearchResultDto(id = "1", type = "exam"),
+                SearchResultDto(id = "2", type = "exercise", metadata = SearchResultMetadata(courseId = 1, examId = 5)),
+                SearchResultDto(id = "3", type = "post"),
+                SearchResultDto(id = "4", type = "exercise"),
+                SearchResultDto(id = "5", type = "channel")
+            )
+        )
+        val viewModel = startedViewModel(defaultScope = SearchScope.Global, limitResults = 3)
+
+        val results = viewModel.results.value as DataState.Success
+        assertEquals(listOf("4", "5"), results.data.map { it.id })
     }
 
     @Test

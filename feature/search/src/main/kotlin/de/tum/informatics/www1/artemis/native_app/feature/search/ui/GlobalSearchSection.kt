@@ -245,9 +245,7 @@ private fun SearchResults(
             if (results.data.isEmpty()) {
                 NoResults()
             } else {
-                // Only types the app can open are shown, like the iOS app.
-                val displayable = results.data.filter { it.isDisplayable }
-                displayable.forEachIndexed { index, result ->
+                results.data.forEachIndexed { index, result ->
                     if (index > 0) {
                         HorizontalDivider()
                     }

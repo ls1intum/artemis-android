@@ -7,7 +7,7 @@ enum class SearchFilter(val apiTypes: List<SearchResultType>) {
     Exercises(listOf(SearchResultType.Exercise)),
     Lectures(listOf(SearchResultType.Lecture, SearchResultType.LectureUnit)),
     Faq(listOf(SearchResultType.Faq)),
-    Communication(listOf(SearchResultType.Post, SearchResultType.AnswerPost, SearchResultType.Channel))
+    Communication(listOf(SearchResultType.Channel))
 }
 
 enum class SearchScope {
