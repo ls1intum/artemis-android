@@ -1,227 +1,167 @@
 package de.tum.informatics.www1.artemis.native_app.core.datastore.impl
 
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionEndCleanup
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionEnvironment
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionJournal
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionRestoreHook
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
-import de.tum.informatics.www1.artemis.native_app.core.data.service.KtorProvider
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
-import io.ktor.client.engine.mock.MockRequestHandleScope
-import io.ktor.client.engine.mock.respond
-import io.ktor.client.engine.mock.respondError
-import io.ktor.client.request.HttpRequestData
-import io.ktor.client.request.HttpResponseData
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpMethod
-import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import java.io.IOException
 import java.util.Base64
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+/**
+ * Ends the session through a real [SessionGate], when the user signs out and when the server rejects its credentials.
+ */
 @Category(UnitTest::class)
 @RunWith(RobolectricTestRunner::class)
 class AccountServiceImplTest {
 
-    private val serverUrl = "https://artemis.example"
-    private val token = jwt("kate", expiresInDays = 30)
+    private companion object {
+        private const val SERVER_URL = "https://artemis.example"
+        private val REQUEST_URL = Url("$SERVER_URL/api/course/courses")
+    }
 
-    private val requests = mutableListOf<HttpRequestData>()
+    private val context = RuntimeEnvironment.getApplication()
+    private val credentialStore = JwtCredentialStore(context)
+    private val journalStore = DataStoreSessionJournalStore(context)
 
-    private fun service(
-        timeout: Duration = 3.seconds,
-        handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = { respond("") },
-    ): AccountServiceImpl {
-        val engine = MockEngine { request ->
-            requests += request
-            handler(request)
-        }
-        val ktorProvider = object : KtorProvider {
-            // Like the real client, which fails on every non 2xx unless a request says otherwise.
-            override val ktorClient = HttpClient(engine) { expectSuccess = true }
-        }
-        val serverConfigurationService = object : ServerConfigurationService {
-            override val serverUrl: Flow<String> = flowOf(this@AccountServiceImplTest.serverUrl)
-            override suspend fun updateServerUrl(serverUrl: String) = Unit
-        }
-        return AccountServiceImpl(RuntimeEnvironment.getApplication(), serverConfigurationService, ktorProvider, timeout)
+    /**
+     * The credentials every ended session was cleaned up with.
+     */
+    private val endedWith = mutableListOf<String?>()
+    private var onCleanup: suspend () -> Unit = {}
+
+    private val environment = object : SessionEnvironment {
+        override suspend fun currentServerUrl(): String = SERVER_URL
+
+        override fun cleanups(): List<SessionEndCleanup> = listOf(
+            object : SessionEndCleanup {
+                override val id: String = "test"
+                override val order: Int = 1
+
+                override suspend fun onSessionEnded(ended: SessionToken, authToken: String?) {
+                    onCleanup()
+                    endedWith += authToken
+                }
+
+                override suspend fun hardPurge() = Unit
+            }
+        )
+
+        override fun restoreHooks(): List<SessionRestoreHook> = emptyList()
+    }
+
+    private val token = jwt("kate", validFor = 30.days)
+
+    private suspend fun loggedInService(): AccountServiceImpl {
+        journalStore.write(SessionJournal(bootstrapped = true))
+        credentialStore.remove()
+        val service = AccountServiceImpl(
+            SessionGate(journalStore, credentialStore, environment),
+            object : ServerConfigurationService {
+                override val serverUrl: Flow<String> = flowOf(SERVER_URL)
+                override suspend fun updateServerUrl(serverUrl: String) = Unit
+            }
+        )
+        service.storeAccessToken(token, rememberMe = true)
+        assertEquals(token, service.loggedInToken())
+        return service
     }
 
     private suspend fun AccountService.loggedInToken(): String? =
-        (authenticationData.first() as? AccountService.AuthenticationData.LoggedIn)?.authToken
+        (withTimeout(10.seconds) { authenticationData.first() } as? AccountService.AuthenticationData.LoggedIn)
+            ?.authToken
 
-    private suspend fun AccountService.awaitLoggedOut() {
-        withTimeout(5.seconds) { authenticationData.first { it is AccountService.AuthenticationData.NotLoggedIn } }
-    }
-
-    private suspend fun AccountService.awaitLoggedIn(): String =
-        withTimeout(5.seconds) {
-            authenticationData.first { it is AccountService.AuthenticationData.LoggedIn }.authToken
+    @Test
+    fun `a sign-out is finished even if the screen is left at once`() = runBlocking {
+        val service = loggedInService()
+        val cleanupStarted = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        onCleanup = {
+            cleanupStarted.complete(Unit)
+            release.await()
         }
 
-    @Test
-    fun `GIVEN a token WHEN logging out THEN the server gets a logout with the token as cookie only`() =
-        runBlocking {
-            val sut = service()
-            sut.storeAccessToken(token, rememberMe = true)
-            assertEquals(token, sut.awaitLoggedIn())
+        val screen = launch(Dispatchers.Default) { service.logout() }
+        withTimeout(10.seconds) { cleanupStarted.await() }
+        screen.cancelAndJoin()
+        release.complete(Unit)
 
-            sut.logout()
-
-            val request = requests.single()
-            assertEquals(HttpMethod.Post, request.method)
-            assertEquals("artemis.example", request.url.host)
-            assertEquals("/api/core/public/logout", request.url.encodedPath)
-            assertEquals("jwt=$token", request.headers[HttpHeaders.Cookie])
-            assertEquals(null, request.headers[HttpHeaders.Authorization])
-            sut.awaitLoggedOut()
-        }
-
-    @Test
-    fun `GIVEN a token WHEN logging out THEN the server is called while the token is still stored`() =
-        runBlocking {
-            lateinit var sut: AccountServiceImpl
-            var tokenDuringCall: String? = null
-            sut = service {
-                tokenDuringCall = sut.loggedInToken()
-                respond("")
-            }
-            sut.storeAccessToken(token, rememberMe = false)
-            sut.awaitLoggedIn()
-
-            sut.logout()
-
-            assertEquals(token, tokenDuringCall)
-            sut.awaitLoggedOut()
-        }
-
-    private fun logoutDeletesTokenDespite(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) =
-        runBlocking {
-            val sut = service(handler = handler)
-            sut.storeAccessToken(token, rememberMe = false)
-            sut.awaitLoggedIn()
-
-            sut.logout()
-
-            sut.awaitLoggedOut()
-            assertEquals(1, requests.size)
-        }
-
-    @Test
-    fun `GIVEN an unreachable server WHEN logging out THEN the token is deleted anyway`() =
-        logoutDeletesTokenDespite { throw IOException("offline") }
-
-    @Test
-    fun `GIVEN a server error WHEN logging out THEN the token is deleted anyway`() =
-        logoutDeletesTokenDespite { respondError(HttpStatusCode.InternalServerError) }
-
-    @Test
-    fun `GIVEN a 401 from the server WHEN logging out THEN the token is deleted anyway`() =
-        logoutDeletesTokenDespite { respondError(HttpStatusCode.Unauthorized) }
-
-    @Test
-    fun `GIVEN a server that does not answer WHEN logging out THEN the token is deleted after the timeout`() =
-        runBlocking {
-            val sut = service(timeout = 200.milliseconds) { awaitCancellation() }
-            sut.storeAccessToken(token, rememberMe = false)
-            sut.awaitLoggedIn()
-
-            withTimeout(5.seconds) { sut.logout() }
-
-            sut.awaitLoggedOut()
-        }
-
-    @Test
-    fun `GIVEN no token WHEN logging out THEN the server is not called`() = runBlocking {
-        val sut = service()
-
-        sut.logout()
-
-        assertTrue(requests.isEmpty())
-        sut.awaitLoggedOut()
+        assertNull(service.loggedInToken())
+        withTimeout(10.seconds) { service.logout() }
+        assertNull(credentialStore.read())
+        // A next login waits until the interrupted sign-out is finished.
+        onCleanup = {}
+        service.storeAccessToken(jwt("bob", validFor = 30.days), rememberMe = true)
+        assertEquals(listOf<String?>(token), endedWith)
     }
 
     @Test
-    fun `GIVEN the current token WHEN the server rejects it THEN it is deleted without calling the server`() =
-        runBlocking {
-            val sut = service()
-            sut.storeAccessToken(token, rememberMe = true)
-            sut.awaitLoggedIn()
+    fun `rejected current credentials end the session with all its local state`() = runBlocking {
+        val service = loggedInService()
 
-            sut.onSessionRejected(Url("$serverUrl/api/course/courses"), token)
+        service.onSessionRejected(REQUEST_URL, token)
 
-            sut.awaitLoggedOut()
-            assertTrue(requests.isEmpty())
-        }
-
-    @Test
-    fun `GIVEN parallel rejections WHEN a new login happened in between THEN the new token is kept`() =
-        runBlocking {
-            val sut = service()
-            sut.storeAccessToken(token, rememberMe = false)
-            sut.awaitLoggedIn()
-            val url = Url("$serverUrl/api/course/courses")
-
-            sut.onSessionRejected(url, token)
-            sut.awaitLoggedOut()
-            val newToken = jwt("kate", expiresInDays = 29)
-            sut.storeAccessToken(newToken, rememberMe = false)
-            assertEquals(newToken, sut.awaitLoggedIn())
-
-            // A late answer to a request that was sent with the first token.
-            sut.onSessionRejected(url, token)
-
-            assertEquals(newToken, sut.loggedInToken())
-        }
-
-    @Test
-    fun `GIVEN a rejection WHEN the request did not go to the configured server THEN the token is kept`() =
-        runBlocking {
-            val sut = service()
-            sut.storeAccessToken(token, rememberMe = false)
-            sut.awaitLoggedIn()
-
-            listOf(
-                "https://other.example/api/course/courses",
-                "http://artemis.example/api/course/courses",
-                "https://artemis.example:8443/api/course/courses",
-                "https://artemis.example.evil.example/api/course/courses",
-            ).forEach { sut.onSessionRejected(Url(it), token) }
-
-            assertEquals(token, sut.loggedInToken())
-        }
-
-    @Test
-    fun `GIVEN a rejection WHEN the token is not the current one THEN the current token is kept`() = runBlocking {
-        val sut = service()
-        sut.storeAccessToken(token, rememberMe = false)
-        sut.awaitLoggedIn()
-
-        sut.onSessionRejected(Url("$serverUrl/api/course/courses"), jwt("kate", expiresInDays = 12))
-
-        assertEquals(token, sut.loggedInToken())
+        assertNull(service.loggedInToken())
+        assertNull(credentialStore.read())
+        assertEquals(listOf<String?>(token), endedWith)
     }
 
-    private fun jwt(subject: String, expiresInDays: Int): String {
+    @Test
+    fun `a late rejection of the previous credentials keeps a new login`() = runBlocking {
+        val service = loggedInService()
+        // The same user, so only the credentials differ.
+        val newToken = jwt("kate", validFor = 29.days)
+        service.storeAccessToken(newToken, rememberMe = true)
+
+        service.onSessionRejected(REQUEST_URL, token)
+
+        assertEquals(newToken, service.loggedInToken())
+        assertEquals(emptyList(), endedWith)
+    }
+
+    @Test
+    fun `a rejection by another server keeps the session`() = runBlocking {
+        val service = loggedInService()
+
+        listOf(
+            "https://other.example/api/course/courses",
+            "http://artemis.example/api/course/courses",
+            "https://artemis.example:8443/api/course/courses",
+            "https://artemis.example.evil.example/api/course/courses",
+        ).forEach { service.onSessionRejected(Url(it), token) }
+
+        assertEquals(token, service.loggedInToken())
+        assertEquals(emptyList(), endedWith)
+    }
+
+    private fun jwt(subject: String, validFor: Duration): String {
         val encoder = Base64.getUrlEncoder().withoutPadding()
         fun part(json: String) = encoder.encodeToString(json.toByteArray())
-        val expiresAt = System.currentTimeMillis() / 1000 + expiresInDays.days.inWholeSeconds
+        val expiresAt = (Clock.System.now() + validFor).epochSeconds
         return "${part("""{"alg":"none"}""")}.${part("""{"sub":"$subject","exp":$expiresAt}""")}.signature"
     }
 }

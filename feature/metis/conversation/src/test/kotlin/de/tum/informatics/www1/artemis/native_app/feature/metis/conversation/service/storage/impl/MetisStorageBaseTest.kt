@@ -1,9 +1,5 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.impl
 
-import androidx.paging.Pager
-import androidx.paging.PagingConfig
-import androidx.paging.PagingSource
-import androidx.paging.testing.asSnapshot
 import androidx.test.platform.app.InstrumentationRegistry
 import de.tum.informatics.www1.artemis.native_app.core.model.account.User
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisContext
@@ -15,6 +11,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.pojo.AnswerPostPojo
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.pojo.PostPojo
 import de.tum.informatics.www1.artemis.native_app.feature.metistest.MetisDatabaseProviderMock
+import de.tum.informatics.www1.artemis.native_app.feature.metistest.loadAsList
 import kotlin.time.Clock
 
 abstract class MetisStorageBaseTest {
@@ -83,14 +80,10 @@ abstract class MetisStorageBaseTest {
     internal val basePostTwo = StandalonePost(basePostPojo, conversationTwo)
     internal val localAnswer = AnswerPost(localAnswerPojo, basePost)
 
-    internal suspend fun getStoredPosts(metisContext: MetisContext) = sut.getStoredPosts(
-        serverId = host,
-        metisContext = metisContext
-    ).loadAsList()
-
-    internal suspend fun <T : Any> PagingSource<Int, T>.loadAsList(): List<T> {
-        return Pager(PagingConfig(pageSize = 10), pagingSourceFactory = { this }).flow.asSnapshot {
-            scrollTo(50)
-        }
+    internal suspend fun getStoredPosts(metisContext: MetisContext) = loadAsList {
+        sut.getStoredPosts(
+            serverId = host,
+            metisContext = metisContext
+        )
     }
 }

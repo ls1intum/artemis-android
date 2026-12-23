@@ -11,5 +11,7 @@ dependencies {
     implementation(project(":feature:metis:shared"))
 
     implementation(libs.placeholder.material)
+
+    testImplementation("io.ktor:ktor-client-mock:${libs.versions.ktor.get()}")
 }
 

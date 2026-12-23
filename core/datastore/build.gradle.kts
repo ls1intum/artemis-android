@@ -40,6 +40,4 @@ dependencies {
     implementation(project(":core:common"))
 
     testImplementation(project(":core:common-test"))
-    testImplementation(libs.kotlinx.coroutines.test)
-    testImplementation("io.ktor:ktor-client-mock:${libs.versions.ktor.get()}")
 }

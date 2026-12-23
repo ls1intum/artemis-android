@@ -47,7 +47,7 @@ Paths are relative to the server URL. `{…}` marks a path variable.
 | GET | `api/core/public/login-options` | `LoginServiceImpl` |
 | POST | `api/core/public/exchange-code` | `LoginServiceImpl` |
 | POST | `api/core/public/register` | `RegisterServiceImpl` |
-| POST | `api/core/public/logout` | `AccountServiceImpl` |
+| POST | `api/core/public/logout` | `LogoutServiceImpl` |
 | GET | `api/core/public/account` | `AccountDataServiceImpl` |
 | PUT | `api/account/profile-picture` | `ChangeProfilePictureServiceImpl` |
 | DELETE | `api/account/profile-picture` | `ChangeProfilePictureServiceImpl` |
@@ -140,8 +140,9 @@ listed here.
 | POST | `api/communication/courses/{courseId}/conversations/{conversationId}/favorite` | `ConversationServiceImpl` |
 | POST | `api/communication/courses/{courseId}/conversations/{conversationId}/muted` | `ConversationServiceImpl` |
 | PATCH | `api/communication/courses/{courseId}/conversations/{conversationId}/mark-as-read` | `ConversationServiceImpl` |
+| PATCH | `api/communication/courses/{courseId}/conversations/{conversationId}/messages/{messageId}/mark-as-unread` | `ConversationServiceImpl` |
 | GET | `api/communication/courses/{courseId}/conversations/{conversationId}/members/search` | `ConversationServiceImpl` |
-| GET | `api/communication/courses/{courseId}/messages` | `MetisServiceImpl`, `ChannelServiceImpl` |
+| GET | `api/communication/courses/{courseId}/messages` | `MetisServiceImpl`, `ChannelServiceImpl`, `ConversationServiceImpl` |
 | POST | `api/communication/courses/{courseId}/messages` | `MetisModificationServiceImpl` |
 | PUT | `api/communication/courses/{courseId}/messages/{messageId}` | `MetisModificationServiceImpl` |
 | PUT | `api/communication/courses/{courseId}/messages/{messageId}/display-priority` | `MetisModificationServiceImpl` |

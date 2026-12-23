@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
 import de.tum.informatics.www1.artemis.native_app.core.datastore.BuildConfig
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.defaults.ArtemisInstances
@@ -20,7 +21,8 @@ import kotlinx.coroutines.flow.shareIn
  * Provides data about which instance of artemis is communicated with.
  */
 internal class ServerConfigurationServiceImpl(
-    private val context: Context
+    private val context: Context,
+    private val sessionGate: SessionGate
 ) : ServerConfigurationService {
 
     private companion object {
@@ -63,8 +65,11 @@ internal class ServerConfigurationServiceImpl(
             serverUrl
         }
 
-        context.serverCommunicationPreferences.edit { data ->
-            data[SERVER_URL_KEY] = actualUrl
+        // A session of another server is ended before the server changes.
+        sessionGate.changeServer(actualUrl) {
+            context.serverCommunicationPreferences.edit { data ->
+                data[SERVER_URL_KEY] = actualUrl
+            }
         }
     }
 }
