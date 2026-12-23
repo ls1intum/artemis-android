@@ -33,6 +33,7 @@ dependencies {
     implementation(libs.androidx.paging.common)
     
     testImplementation(libs.androidx.paging.testing)
+    testImplementation(libs.androidx.work.testing)
     testImplementation(libs.mockk.android)
     testImplementation(libs.mockk.agent)
 }

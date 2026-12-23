@@ -20,6 +20,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.ScreenshotFrame
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.CourseSearchConfiguration
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.CollapsingContentState
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProviderStub
+import de.tum.informatics.www1.artemis.native_app.device.test.AppForegroundProviderStub
 import de.tum.informatics.www1.artemis.native_app.device.test.NetworkStatusProviderStub
 import de.tum.informatics.www1.artemis.native_app.feature.courseview.ui.course_overview.CourseScaffold
 import de.tum.informatics.www1.artemis.native_app.feature.courseview.ui.course_overview.CourseTab
@@ -83,6 +84,7 @@ fun `Metis - Conversation Overview`() {
         },
         websocketProvider = WebsocketProviderStub(),
         networkStatusProvider = NetworkStatusProviderStub(),
+        appForegroundProvider = AppForegroundProviderStub(),
         accountDataService = AccountDataServiceStub(),
         courseService = CourseServiceFake(course)
     )
