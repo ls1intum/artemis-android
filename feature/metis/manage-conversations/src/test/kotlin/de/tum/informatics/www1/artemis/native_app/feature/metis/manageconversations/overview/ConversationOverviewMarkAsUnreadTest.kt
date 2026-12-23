@@ -13,6 +13,7 @@ import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigura
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.model.account.User
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
+import de.tum.informatics.www1.artemis.native_app.device.test.AppForegroundProviderStub
 import de.tum.informatics.www1.artemis.native_app.device.test.NetworkStatusProviderStub
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.service.network.impl.ChannelServiceStub
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.service.storage.ConversationPreferenceService
@@ -298,6 +299,7 @@ class ConversationOverviewMarkAsUnreadTest {
                 conversationPreferenceService = conversationPreferenceService,
                 websocketProvider = websocketProvider,
                 networkStatusProvider = NetworkStatusProviderStub(),
+                appForegroundProvider = AppForegroundProviderStub(),
                 accountDataService = accountDataService,
                 courseService = courseService,
                 coroutineContext = dispatcher

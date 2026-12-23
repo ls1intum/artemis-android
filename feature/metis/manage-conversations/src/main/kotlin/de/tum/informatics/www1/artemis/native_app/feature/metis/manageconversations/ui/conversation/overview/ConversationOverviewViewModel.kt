@@ -21,7 +21,9 @@ import de.tum.informatics.www1.artemis.native_app.core.data.stateIn
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.authToken
+import de.tum.informatics.www1.artemis.native_app.core.device.AppForegroundProvider
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
+import de.tum.informatics.www1.artemis.native_app.core.device.returnsToForeground
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.service.network.ChannelService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.service.storage.ConversationPreferenceService
@@ -37,9 +39,9 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.n
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.subscribeToConversationUpdates
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.subscribeToPostUpdates
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.MetisViewModel
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.connection.notConnectedBannerVisible
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContext
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContextReporter
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -68,6 +70,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration.Companion.seconds
@@ -90,6 +94,7 @@ class ConversationOverviewViewModel(
     private val conversationPreferenceService: ConversationPreferenceService,
     websocketProvider: WebsocketProvider,
     networkStatusProvider: NetworkStatusProvider,
+    appForegroundProvider: AppForegroundProvider,
     accountDataService: AccountDataService,
     courseService: CourseService,
     private val coroutineContext: CoroutineContext = EmptyCoroutineContext
@@ -112,6 +117,7 @@ class ConversationOverviewViewModel(
         conversationPreferenceService: ConversationPreferenceService,
         websocketProvider: WebsocketProvider,
         networkStatusProvider: NetworkStatusProvider,
+        appForegroundProvider: AppForegroundProvider,
         accountDataService: AccountDataService,
         courseService: CourseService,
         coroutineContext: CoroutineContext = EmptyCoroutineContext
@@ -125,6 +131,7 @@ class ConversationOverviewViewModel(
         conversationPreferenceService,
         websocketProvider,
         networkStatusProvider,
+        appForegroundProvider,
         accountDataService,
         courseService,
         coroutineContext
@@ -181,27 +188,59 @@ class ConversationOverviewViewModel(
     private val manualConversationUpdates = MutableSharedFlow<MarkMessagesRead>()
 
     /**
-     * Conversations as loaded from the server.
+     * Updates may have been missed while the websocket was disconnected or the app was in the background.
      */
-    private val loadedConversations: StateFlow<DataState<List<Conversation>>> =
+    private val silentReloadRequests: Flow<Unit> = merge(
+        websocketProvider.connectionState.reconnects(),
+        appForegroundProvider.returnsToForeground()
+    )
+
+    private val loadRequestIds = AtomicLong()
+
+    /**
+     * Conversations as loaded from the server. The first load, explicit reloads, server or account changes and
+     * silent reloads share one cancellation boundary, so a newer request always cancels an older one.
+     */
+    private val loadedConversations: StateFlow<ConversationsLoad> =
         flatMapLatest(
             serverConfigurationService.serverUrl,
-            accountService.authToken,
-            requestReload.onStart { emit(Unit) }
-        ) { serverUrl, authToken, _ ->
-            retryOnInternet(networkStatusProvider.currentNetworkStatus) {
-                conversationService.getConversations(courseId, authToken, serverUrl)
-            }
+            accountService.authToken
+        ) { serverUrl, authToken ->
+            val hasLoaded = AtomicBoolean(false)
+
+            merge(
+                requestReload.map { LoadMode.EXPLICIT },
+                silentReloadRequests.map { LoadMode.SILENT }
+            )
+                .onStart { emit(LoadMode.EXPLICIT) }
+                .flatMapLatest { requestedMode ->
+                    // Without loaded conversations there is nothing to keep, so the load shows its states.
+                    val mode = if (hasLoaded.get()) requestedMode else LoadMode.EXPLICIT
+                    val requestId = loadRequestIds.incrementAndGet()
+                    val load = retryOnInternet(networkStatusProvider.currentNetworkStatus) {
+                        conversationService.getConversations(courseId, authToken, serverUrl)
+                    }
+
+                    // A silent reload emits only its success. Until then, the live updates keep applying
+                    // to the last loaded conversations, and a failure keeps them.
+                    (if (mode == LoadMode.SILENT) load.keepSuccess() else load)
+                        .map { state -> ConversationsLoad(requestId, mode, state) }
+                }
+                .onEach { load -> hasLoaded.set(load.state is Success) }
         }
-            .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly)
+            .stateIn(
+                viewModelScope + coroutineContext,
+                SharingStarted.Eagerly,
+                ConversationsLoad(requestId = 0, mode = LoadMode.EXPLICIT, state = DataState.Loading())
+            )
 
     /**
      * Conversations of the server updates by the websocket.
      */
     private val updatedConversations: StateFlow<DataState<List<Conversation>>> =
         loadedConversations
-            .flatMapLatest { loadedConversationsDataState ->
-                when (loadedConversationsDataState) {
+            .flatMapLatest { load ->
+                when (val loadedConversationsDataState = load.state) {
                     is Success -> getUpdateConversationsFlow(loadedConversationsDataState.data)
 
                     is DataState.Loading -> flowOf(DataState.Loading())
@@ -211,18 +250,20 @@ class ConversationOverviewViewModel(
             .stateIn(viewModelScope + coroutineContext, SharingStarted.WhileSubscribed())
 
     private val unresolvedChannels: StateFlow<DataState<List<Conversation>>> =
-        loadedConversations.flatMapLatest { conversations ->
-            when (conversations) {
+        loadedConversations.flatMapLatest { load ->
+            when (val conversations = load.state) {
                 is Success -> {
                     val channelIds = conversations.data.filterIsInstance<ChannelChat>()
                         .filter { channel -> !channel.isAnnouncementChannel && channel.isCourseWide }
                         .map { it.id }
 
-                    retryOnInternet(networkStatusProvider.currentNetworkStatus) {
+                    val unresolvedChannels = retryOnInternet(networkStatusProvider.currentNetworkStatus) {
                         channelService.getUnresolvedChannels(
                             channelIds
                         )
                     }
+                    // During a silent reload, keep showing the last unresolved channels until the new ones are loaded.
+                    if (load.mode == LoadMode.SILENT) unresolvedChannels.keepSuccess() else unresolvedChannels
                 }
                 is DataState.Loading -> flowOf(DataState.Loading())
                 is DataState.Failure -> flowOf(DataState.Failure(conversations.throwable))
@@ -249,11 +290,12 @@ class ConversationOverviewViewModel(
             }
         }.stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, DataState.Loading())
 
-    val isConnected: StateFlow<Boolean> =
+    val isNotConnectedBannerVisible: StateFlow<Boolean> =
         websocketProvider
             .isConnected
+            .notConnectedBannerVisible()
             .flowOn(coroutineContext)
-            .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private val currentPreferences: Flow<ConversationPreferenceService.Preferences> =
         serverConfigurationService
@@ -679,3 +721,34 @@ enum class MarkAsUnreadError {
      */
     RequestFailed
 }
+
+/**
+ * Emits each time the websocket connects again after a session was lost.
+ * The first connect does not count, as the conversations are loaded anyway.
+ */
+private fun Flow<WebsocketProvider.WebsocketConnectionState>.reconnects(): Flow<Unit> = flow {
+    var sessionLost = false
+    collect { state ->
+        if (state.isConnected) {
+            if (sessionLost) emit(Unit)
+            sessionLost = false
+        } else if (state is WebsocketProvider.WebsocketConnectionState.WithSession) {
+            sessionLost = true
+        }
+    }
+}
+
+private enum class LoadMode {
+    EXPLICIT,
+    SILENT
+}
+
+/**
+ * One state of one load of the conversations. The request id makes every load a distinct value,
+ * even when the server returns the same conversations again.
+ */
+private data class ConversationsLoad(
+    val requestId: Long,
+    val mode: LoadMode,
+    val state: DataState<List<Conversation>>
+)

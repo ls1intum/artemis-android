@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Tag
-import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -66,6 +65,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.codeofconduct.ui
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.R
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.overview.model.ConversationCollections
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.overview.util.ConversationOverviewUtils
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.connection.NotConnectedBanner
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -118,7 +118,7 @@ fun ConversationOverviewBody(
     val currentFilter by viewModel.currentFilter.collectAsState()
     val availableFilters by viewModel.availableFilters.collectAsState()
 
-    val isConnected by viewModel.isConnected.collectAsState()
+    val isNotConnectedBannerVisible by viewModel.isNotConnectedBannerVisible.collectAsState()
 
     LaunchedEffect(Unit) {
         viewModel.onRequestReload()
@@ -142,27 +142,12 @@ fun ConversationOverviewBody(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                AnimatedVisibility(
+                NotConnectedBanner(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 8.dp),
-                    visible = !isConnected
-                ) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.align(Alignment.Center),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(imageVector = Icons.Default.WifiOff, contentDescription = null)
-
-                            Text(
-                                text = stringResource(id = R.string.conversation_overview_not_connected_banner),
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        }
-                    }
-                }
+                    visible = isNotConnectedBannerVisible
+                )
 
                 FilterRow(
                     modifier = Modifier.fillMaxWidth(),

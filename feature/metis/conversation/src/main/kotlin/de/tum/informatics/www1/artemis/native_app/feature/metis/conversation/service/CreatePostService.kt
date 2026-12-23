@@ -17,7 +17,7 @@ interface CreatePostService {
         configure: CreatePostConfigurationBlock = { this }
     )
 
-    fun retryCreatePost(
+    suspend fun retryCreatePost(
         courseId: Long,
         conversationId: Long,
         clientSidePostId: String,
@@ -35,7 +35,7 @@ interface CreatePostService {
         configure: CreatePostConfigurationBlock = { this }
     )
 
-    fun retryCreateAnswerPost(
+    suspend fun retryCreateAnswerPost(
         courseId: Long,
         conversationId: Long,
         parentPostId: Long,
