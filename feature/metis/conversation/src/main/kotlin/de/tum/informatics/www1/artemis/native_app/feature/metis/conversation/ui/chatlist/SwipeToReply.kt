@@ -116,8 +116,10 @@ internal fun SwipeToReplyBox(
                 isArmed = false
 
                 val drag = awaitTouchSlopOrCancellation(down.id) { change, overSlop ->
-                    // Leave vertically dominant movements to the list.
-                    if (abs(overSlop.x) > abs(overSlop.y)) {
+                    // Leave vertically dominant movements to the list. After a long press the action sheet is open. The
+                    // message text (a TextView) handles its long press without consuming the events here, so check the time.
+                    val isLongPress = change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis
+                    if (abs(overSlop.x) > abs(overSlop.y) && !isLongPress) {
                         change.consume()
                     }
                 } ?: return@awaitEachGesture

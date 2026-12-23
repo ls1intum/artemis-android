@@ -121,4 +121,22 @@ class SwipeToReplyBoxTest : BaseComposeTest() {
         assertEquals(listOf(HapticFeedbackType.GestureThresholdActivate), hapticFeedbackTypes)
         assertEquals(0, swipeCount)
     }
+
+    @Test
+    fun `test GIVEN a finger held longer than a long press WHEN dragging afterwards THEN no swipe starts`() {
+        setupSwipeBox()
+
+        // The content does not consume the long press, like the message text: it is a TextView with its own listener.
+        composeTestRule.onNodeWithTag(swipeBoxTag).performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            moveHorizontallyBy(-60f)
+            moveHorizontallyBy(-60f)
+            up()
+        }
+        composeTestRule.waitForIdle()
+
+        assertEquals(emptyList<HapticFeedbackType>(), hapticFeedbackTypes)
+        assertEquals(0, swipeCount)
+    }
 }
