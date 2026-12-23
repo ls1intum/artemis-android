@@ -35,6 +35,7 @@ import de.tum.informatics.www1.artemis.native_app.android.ui.theme.AppTheme
 import de.tum.informatics.www1.artemis.native_app.core.common.app_version.AppVersion
 import de.tum.informatics.www1.artemis.native_app.core.common.app_version.AppVersionProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.app_version.AppVersionProviderImpl
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
 import de.tum.informatics.www1.artemis.native_app.core.common.withPrevious
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
@@ -89,6 +90,7 @@ class MainActivity : AppCompatActivity(),
     private val accountService: AccountService = get()
     private val oidcAuthService: OidcAuthService = get()
     private val communicationNotificationManager: CommunicationNotificationManager = get()
+    private val sessionGate: SessionGate = get()
 
     override val visibleMetisContexts: MutableStateFlow<List<VisibleMetisContext>> =
         MutableStateFlow(
@@ -115,17 +117,18 @@ class MainActivity : AppCompatActivity(),
         // Must happen before anything reads the intent, the navigation also handles the deep link of the intent itself.
         IncomingLinkNormalizer.normalizeIntent(intent)
 
-        // A recreated activity already handled the tap of its notification.
-        if (savedInstanceState == null) {
-            CommunicationNotificationTap.consume(intent)?.let(communicationNotificationManager::onNotificationTapped)
-        }
-
         // When the user is logged in, immediately display the course overview.
+        // Waiting for the login state also waits until the session was restored.
         val startDestination = runBlocking {
             when (accountService.authenticationData.first()) {
                 is AccountService.AuthenticationData.LoggedIn -> DashboardScreenRoute
                 AccountService.AuthenticationData.NotLoggedIn -> LoginScreenRoute(null)
             }
+        }
+
+        // A recreated activity already handled the tap of its notification.
+        if (savedInstanceState == null) {
+            handleNotificationTap(intent)
         }
 
         val appVersionProvider = get<AppVersionProvider>() as AppVersionProviderImpl
@@ -260,7 +263,7 @@ class MainActivity : AppCompatActivity(),
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        CommunicationNotificationTap.consume(intent)?.let(communicationNotificationManager::onNotificationTapped)
+        handleNotificationTap(intent)
         if (oidcAuthService.handleRedirectUri(intent.data)) {
             intent.data = null
             return
@@ -396,6 +399,13 @@ class MainActivity : AppCompatActivity(),
     }
 
 
+    /**
+     * A notification of an ended session only opens the app, without navigating to its target.
+     */
+    private fun handleNotificationTap(intent: Intent) {
+        CommunicationNotificationTap.handle(this, intent, sessionGate, communicationNotificationManager)
+    }
+
     override fun onResume() {
         super.onResume()
 
@@ -405,21 +415,33 @@ class MainActivity : AppCompatActivity(),
     private fun cancelCommunicationNotifications(visibleMetisContext: VisibleMetisContext) {
         when (visibleMetisContext) {
             is VisibleStandalonePostDetails -> lifecycleScope.launch {
-                communicationNotificationManager.deleteCommunication(
-                    PushCommunicationKey(PushCommunicationKind.THREAD, visibleMetisContext.postId)
-                )
+                commitForCurrentSession {
+                    communicationNotificationManager.deleteCommunication(
+                        PushCommunicationKey(PushCommunicationKind.THREAD, visibleMetisContext.postId)
+                    )
+                }
             }
 
             // The conversation is open, so all of its notifications are cleared, including those of its threads.
             is VisiblePostList -> lifecycleScope.launch {
-                communicationNotificationManager.deleteConversationCommunications(
-                    courseId = visibleMetisContext.metisContext.courseId,
-                    conversationId = visibleMetisContext.metisContext.conversationId
-                )
+                commitForCurrentSession {
+                    communicationNotificationManager.deleteConversationCommunications(
+                        courseId = visibleMetisContext.metisContext.courseId,
+                        conversationId = visibleMetisContext.metisContext.conversationId
+                    )
+                }
             }
 
             else -> Unit
         }
+    }
+
+    /**
+     * The stored notifications belong to the session, they are only changed while it is current.
+     */
+    private suspend fun commitForCurrentSession(block: suspend () -> Unit) {
+        val token = sessionGate.currentSnapshot()?.token ?: return
+        sessionGate.commitIfCurrent(token, block = block)
     }
 
     private fun openPlayStore() {

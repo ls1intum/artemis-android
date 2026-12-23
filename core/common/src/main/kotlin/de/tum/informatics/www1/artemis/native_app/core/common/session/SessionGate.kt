@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
@@ -195,6 +196,17 @@ class SessionGate(
         }
         return current.snapshot
     }
+
+    /**
+     * Waits until the gate is ready, for work that may have started the process and must not mistake a session that
+     * is not restored yet for an ended one. Call it before [commitIfCurrent] or [isCurrent], never inside a commit.
+     * @return false if the gate is still not ready after [timeout].
+     */
+    suspend fun awaitReady(timeout: Duration): Boolean =
+        withTimeoutOrNull(timeout) {
+            awaitSnapshot()
+            true
+        } ?: false
 
     /**
      * Non-mutating check whether [token] (and [revision], if given) is the admitted session. A provisional attempt

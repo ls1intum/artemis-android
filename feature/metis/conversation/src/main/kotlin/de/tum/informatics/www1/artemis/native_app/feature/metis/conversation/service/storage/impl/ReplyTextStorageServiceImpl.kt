@@ -5,6 +5,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.ReplyTextStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.StoredReplyDraft
 import kotlinx.coroutines.flow.Flow
@@ -23,7 +25,10 @@ internal suspend fun clearAllReplyDrafts(context: Context) {
     context.replyTextDataStore.edit { data -> data.clear() }
 }
 
-internal class ReplyTextStorageServiceImpl(private val context: Context) : ReplyTextStorageService {
+internal class ReplyTextStorageServiceImpl(
+    private val context: Context,
+    private val sessionGate: SessionGate
+) : ReplyTextStorageService {
     override suspend fun getStoredReplyText(serverHost: String, courseId: Long, conversationId: Long, postId: Long?): String =
         observeStoredReplyDraft(serverHost, courseId, conversationId, postId).first().text
 
@@ -32,26 +37,29 @@ internal class ReplyTextStorageServiceImpl(private val context: Context) : Reply
         return context.replyTextDataStore.data.map { it.draft(key) }.distinctUntilChanged()
     }
 
-    override suspend fun updateStoredReplyText(serverHost: String, courseId: Long, conversationId: Long, postId: Long?, text: String) {
-        updateStoredReplyDraft(serverHost, courseId, conversationId, postId, StoredReplyDraft(text, UUID.randomUUID().toString()))
-    }
+    override suspend fun updateStoredReplyText(token: SessionToken, serverHost: String, courseId: Long, conversationId: Long, postId: Long?, text: String): Boolean =
+        updateStoredReplyDraft(token, serverHost, courseId, conversationId, postId, StoredReplyDraft(text, UUID.randomUUID().toString()))
 
-    override suspend fun updateStoredReplyDraft(serverHost: String, courseId: Long, conversationId: Long, postId: Long?, draft: StoredReplyDraft) {
+    override suspend fun updateStoredReplyDraft(token: SessionToken, serverHost: String, courseId: Long, conversationId: Long, postId: Long?, draft: StoredReplyDraft): Boolean {
         val key = getKey(serverHost, courseId, conversationId, postId)
-        context.replyTextDataStore.edit { data ->
-            data[key] = draft.text
-            data[revisionKey(key)] = draft.revision ?: UUID.randomUUID().toString()
-        }
-    }
-
-    override suspend fun clearStoredReplyDraftAfterSend(serverHost: String, courseId: Long, conversationId: Long, postId: Long?, sentDraft: StoredReplyDraft): StoredReplyDraft {
-        val key = getKey(serverHost, courseId, conversationId, postId)
-        val data = context.replyTextDataStore.edit { data ->
-            if (data.draft(key) == sentDraft) {
-                data[key] = ""
-                data[revisionKey(key)] = UUID.randomUUID().toString()
+        return sessionGate.commitIfCurrent(token) {
+            context.replyTextDataStore.edit { data ->
+                data[key] = draft.text
+                data[revisionKey(key)] = draft.revision ?: UUID.randomUUID().toString()
             }
-        }
+        } != null
+    }
+
+    override suspend fun clearStoredReplyDraftAfterSend(token: SessionToken, serverHost: String, courseId: Long, conversationId: Long, postId: Long?, sentDraft: StoredReplyDraft): StoredReplyDraft? {
+        val key = getKey(serverHost, courseId, conversationId, postId)
+        val data = sessionGate.commitIfCurrent(token) {
+            context.replyTextDataStore.edit { data ->
+                if (data.draft(key) == sentDraft) {
+                    data[key] = ""
+                    data[revisionKey(key)] = UUID.randomUUID().toString()
+                }
+            }
+        } ?: return null
         return data.draft(key)
     }
 
