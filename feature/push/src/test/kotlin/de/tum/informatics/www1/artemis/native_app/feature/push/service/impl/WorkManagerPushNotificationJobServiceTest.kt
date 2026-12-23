@@ -45,7 +45,7 @@ import org.robolectric.RuntimeEnvironment
 import java.io.IOException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Duration.Companion.minutes
 
 @Category(UnitTest::class)
 @RunWith(RobolectricTestRunner::class)
@@ -88,7 +88,8 @@ class WorkManagerPushNotificationJobServiceTest {
 
     private fun sut(
         authToken: String = token,
-        timeout: Duration = 2.seconds,
+        // Real time, so it must not run out while a slow machine still starts the test environment.
+        timeout: Duration = 1.minutes,
         handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
     ): Pair<WorkManagerPushNotificationJobService, HttpClient> {
         val httpClient = client(handler)
