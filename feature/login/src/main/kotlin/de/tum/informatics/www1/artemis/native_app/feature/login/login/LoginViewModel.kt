@@ -19,6 +19,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.login.service.oidc.Oid
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.network.LoginService
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.network.PasskeyLoginService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationJobService
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +44,7 @@ class LoginViewModel(
     private val accountService: AccountService,
     private val loginService: LoginService,
     private val pushNotificationConfigurationService: PushNotificationConfigurationService,
+    private val pushNotificationJobService: PushNotificationJobService,
     private val serverConfigurationService: ServerConfigurationService,
     serverProfileInfoService: ServerProfileInfoService,
     networkStatusProvider: NetworkStatusProvider,
@@ -219,32 +221,14 @@ class LoginViewModel(
             val serverUrl = serverUrl.value
             val rememberMe = rememberMe.first()
 
-            val hasToRegisterForPushNotifications =
-                pushNotificationConfigurationService.getArePushNotificationsEnabledFlow(serverUrl)
-                    .first()
-
             loginService.loginWithCredentials(
                 username.first(),
                 password.first(),
                 rememberMe,
                 serverUrl
             )
-                .then {
-                    if (hasToRegisterForPushNotifications) {
-                        val wasSuccess =
-                            pushNotificationConfigurationService.updateArePushNotificationEnabled(
-                                true,
-                                serverUrl,
-                                it.idToken
-                            )
-
-                        if (wasSuccess) NetworkResponse.Response(it) else NetworkResponse.Failure(
-                            RuntimeException("Could not register for push notifications")
-                        )
-                    } else NetworkResponse.Response(it)
-                }
                 .onSuccess {
-                    accountService.storeAccessToken(it.idToken, rememberMe)
+                    startSession(it.idToken, rememberMe, serverUrl)
                 }
                 .bind { true }
                 .or(false)
@@ -254,10 +238,6 @@ class LoginViewModel(
     fun loginWithPasskey(): Deferred<PasskeyLoginResult> {
         return viewModelScope.async(coroutineContext) {
             val serverUrl = serverUrl.value
-            val hasToRegisterForPushNotifications =
-                pushNotificationConfigurationService.getArePushNotificationsEnabledFlow(serverUrl)
-                    .first()
-
 
             // Get challenge from server
             val challengeResponse = passkeyLoginService.getAuthenticationOptions()
@@ -279,22 +259,8 @@ class LoginViewModel(
             val publicKeyCredentialResponseJson = (result as AndroidCredentialService.SignInResult.WithPasskey).responseJson
             passkeyLoginService
                 .loginWithPasskey(publicKeyCredentialResponseJson)
-                .then {
-                    if (hasToRegisterForPushNotifications) {
-                        val wasSuccess =
-                            pushNotificationConfigurationService.updateArePushNotificationEnabled(
-                                true,
-                                serverUrl,
-                                it.idToken
-                            )
-
-                        if (wasSuccess) NetworkResponse.Response(it) else NetworkResponse.Failure(
-                            RuntimeException("Could not register for push notifications")
-                        )
-                    } else NetworkResponse.Response(it)
-                }
                 .onSuccess {
-                    accountService.storeAccessToken(it.idToken, rememberMe = true)
+                    startSession(it.idToken, rememberMe = true, serverUrl)
                 }
                 .bind { PasskeyLoginResult.LOGGED_IN }
                 .or(PasskeyLoginResult.FAILED)
@@ -302,6 +268,30 @@ class LoginViewModel(
 //            serverResponse.bind { it.authenticated }.or(false)
         }
     }
+
+    /**
+     * The user is logged in even if this device cannot be registered for push notifications. The registration is then
+     * repeated in the background, because push notifications stay enabled on this device.
+     */
+    private suspend fun startSession(idToken: String, rememberMe: Boolean, serverUrl: String) {
+        val hasToRegisterForPushNotifications =
+            pushNotificationConfigurationService.getArePushNotificationsEnabledFlow(serverUrl)
+                .first()
+
+        val isRegistrationMissing = hasToRegisterForPushNotifications &&
+                !pushNotificationConfigurationService.updateArePushNotificationEnabled(
+                    true,
+                    serverUrl,
+                    idToken
+                )
+
+        accountService.storeAccessToken(idToken, rememberMe)
+
+        if (isRegistrationMissing) {
+            pushNotificationJobService.scheduleUploadPushNotificationDeviceConfigurationToServer()
+        }
+    }
+
     // Start the oidc authentication flow
     fun loginWithOidc() {
         oidcAuthService.launchOidcFlow(
@@ -317,25 +307,9 @@ class LoginViewModel(
             val rememberMeVal = rememberMe.first()
             val verifier = oidcAuthService.getAndClearCodeVerifier() ?: return@async false
 
-            val hasToRegisterForPushNotifications =
-                pushNotificationConfigurationService.getArePushNotificationsEnabledFlow(serverUrlVal)
-                    .first()
-
             loginService.exchangeCodeForJwtToken(code, verifier, serverUrlVal)
-                .then {
-                    if (hasToRegisterForPushNotifications) {
-                        val wasSuccess =
-                            pushNotificationConfigurationService.updateArePushNotificationEnabled(
-                                true,
-                                serverUrlVal,
-                                it.idToken
-                            )
-                        if (wasSuccess) NetworkResponse.Response(it)
-                        else NetworkResponse.Failure(RuntimeException("Could not register for push notifications"))
-                    } else NetworkResponse.Response(it)
-                }
                 .onSuccess {
-                    accountService.storeAccessToken(it.idToken, rememberMeVal)
+                    startSession(it.idToken, rememberMeVal, serverUrlVal)
                 }
                 .bind { true }
                 .or(false)

@@ -11,11 +11,13 @@ import de.tum.informatics.www1.artemis.native_app.core.model.server_config.Profi
 import de.tum.informatics.www1.artemis.native_app.device.test.NetworkStatusProviderStub
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.AndroidCredentialService
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.AndroidCredentialService.SignInResult
+import de.tum.informatics.www1.artemis.native_app.feature.login.service.network.LoginService
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.network.LoginService.LoginResponse
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.network.PasskeyLoginService
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.oidc.OidcAuthService
 import de.tum.informatics.www1.artemis.native_app.feature.login.test.DefaultLoginService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationJobService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -41,6 +43,13 @@ import kotlin.test.assertEquals
 class LoginViewModelTest {
 
     private val storedTokens = mutableListOf<String>()
+
+    private var arePushNotificationsEnabled = false
+    private var isPushRegistrationSuccessful = true
+    private val registeredTokens = mutableListOf<String>()
+
+    // The stored tokens at the time of each scheduled registration, which needs the session.
+    private val scheduledRegistrations = mutableListOf<List<String>>()
 
     @After
     fun tearDown() {
@@ -71,6 +80,43 @@ class LoginViewModelTest {
         assertEquals(emptyList(), storedTokens)
     }
 
+    @Test
+    fun `a failed push registration keeps the login and is repeated in the background`() = runTest {
+        arePushNotificationsEnabled = true
+        isPushRegistrationSuccessful = false
+
+        val logins: List<suspend (LoginViewModel) -> Any> = listOf(
+            { it.login().await() },
+            { it.handleOidcCallback("code").await() },
+            { it.loginWithPasskey().await() }
+        )
+        val results = logins.map { login ->
+            storedTokens.clear()
+            login(createViewModel(SignInResult.WithPasskey("{}")))
+        }
+
+        assertEquals(listOf(true, true, PasskeyLoginResult.LOGGED_IN), results)
+        assertEquals(List(3) { listOf("token") }, scheduledRegistrations)
+    }
+
+    @Test
+    fun `a successful push registration is not repeated`() = runTest {
+        arePushNotificationsEnabled = true
+
+        assertEquals(true, createViewModel(SignInResult.NoCredential).login().await())
+        assertEquals(listOf("token"), storedTokens)
+        assertEquals(listOf("token"), registeredTokens)
+        assertEquals(emptyList(), scheduledRegistrations)
+    }
+
+    @Test
+    fun `a login without push notifications registers nothing`() = runTest {
+        assertEquals(true, createViewModel(SignInResult.NoCredential).login().await())
+        assertEquals(listOf("token"), storedTokens)
+        assertEquals(emptyList(), registeredTokens)
+        assertEquals(emptyList(), scheduledRegistrations)
+    }
+
     private fun TestScope.createViewModel(signInResult: SignInResult): LoginViewModel {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         return LoginViewModel(
@@ -84,8 +130,30 @@ class LoginViewModelTest {
 
                 override suspend fun logout() = Unit
             },
-            loginService = DefaultLoginService(),
-            pushNotificationConfigurationService = PushDisabledService,
+            loginService = object : LoginService by DefaultLoginService() {
+                override suspend fun loginWithCredentials(
+                    username: String,
+                    password: String,
+                    rememberMe: Boolean,
+                    serverUrl: String
+                ) = NetworkResponse.Response(LoginResponse("token"))
+
+                override suspend fun exchangeCodeForJwtToken(
+                    code: String,
+                    codeVerifier: String,
+                    serverUrl: String
+                ) = NetworkResponse.Response(LoginResponse("token"))
+            },
+            pushNotificationConfigurationService = PushConfigurationService(),
+            pushNotificationJobService = object : PushNotificationJobService {
+                override fun scheduleUploadPushNotificationDeviceConfigurationToServer() {
+                    scheduledRegistrations += storedTokens.toList()
+                }
+
+                override suspend fun cancelPendingUploadPushNotificationDeviceConfigurationToServer() = Unit
+
+                override suspend fun scheduleUnsubscribeFromNotifications(firebaseToken: String) = Unit
+            },
             serverConfigurationService = object : ServerConfigurationService {
                 override val serverUrl: Flow<String> = MutableStateFlow("https://artemis.example.org")
                 override suspend fun updateServerUrl(serverUrl: String) = Unit
@@ -105,7 +173,7 @@ class LoginViewModelTest {
                 override val authCodeFlow: Flow<String> = emptyFlow()
                 override fun launchOidcFlow(serverUrl: String, rememberMe: Boolean) = Unit
                 override fun handleRedirectUri(uri: Uri?): Boolean = false
-                override fun getAndClearCodeVerifier(): String? = null
+                override fun getAndClearCodeVerifier(): String? = "verifier"
             },
             androidCredentialService = object : AndroidCredentialService {
                 override suspend fun createPasskey(
@@ -118,10 +186,11 @@ class LoginViewModelTest {
         )
     }
 
-    private object PushDisabledService : PushNotificationConfigurationService {
+    private inner class PushConfigurationService : PushNotificationConfigurationService {
         override val firebaseToken: Flow<String?> = flowOf(null)
 
-        override fun getArePushNotificationsEnabledFlow(serverUrl: String): Flow<Boolean> = flowOf(false)
+        override fun getArePushNotificationsEnabledFlow(serverUrl: String): Flow<Boolean> =
+            flowOf(arePushNotificationsEnabled)
 
         override fun getIsPushNotificationSetupSkippedFlow(serverUrl: String, username: String): Flow<Boolean> =
             flowOf(true)
@@ -133,7 +202,10 @@ class LoginViewModelTest {
             newIsEnabled: Boolean,
             serverUrl: String,
             authToken: String
-        ): Boolean = throw NotImplementedError()
+        ): Boolean {
+            registeredTokens += authToken
+            return isPushRegistrationSuccessful
+        }
 
         override suspend fun getCurrentAESKey(): SecretKey? = null
 
