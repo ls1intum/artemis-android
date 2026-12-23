@@ -18,6 +18,7 @@ import de.tum.informatics.www1.artemis.native_app.core.websocket.impl.WebsocketT
 import de.tum.informatics.www1.artemis.native_app.device.test.NetworkStatusProviderStub
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.emoji_picker.service.EmojiService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.emoji_picker.service.impl.EmojiServiceStub
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.MetisStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisCrudAction
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.StandalonePostId
@@ -46,6 +47,7 @@ import org.koin.dsl.module
 import org.koin.test.KoinTestRule
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.assertEquals
+import org.robolectric.RuntimeEnvironment
 
 @Category(UnitTest::class)
 @RunWith(RobolectricTestRunner::class)
@@ -92,6 +94,8 @@ class ConversationRemovalUiTest : BaseComposeTest() {
         metisService = mockk(relaxed = true) {
             coEvery { getPosts(any(), any(), any(), any(), any()) } returns NetworkResponse.Response(emptyList())
         },
+        pendingConversationShares = PendingConversationShares(),
+        applicationContext = RuntimeEnvironment.getApplication(),
         coroutineContext = testDispatcher
     )
 

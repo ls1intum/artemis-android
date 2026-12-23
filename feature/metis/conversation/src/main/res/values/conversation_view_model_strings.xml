@@ -6,4 +6,14 @@
     <string name="conversation_vm_file_type_unsupported">Unsupported file type selected.</string>
     <string name="conversation_vm_file_upload_failed">There has been a problem with the file upload.</string>
     <string name="conversation_vm_file_not_selected">No file selected</string>
+    <plurals name="share_files_not_added">
+        <item quantity="one">%1$d of %2$d file could not be added.</item>
+        <item quantity="other">%1$d of %2$d files could not be added.</item>
+    </plurals>
+    <plurals name="share_files_cut">
+        <item quantity="one">Only the first %1$d file was taken.</item>
+        <item quantity="other">Only the first %1$d files were taken.</item>
+    </plurals>
+    <string name="share_files_draft_full">The draft is full.</string>
+    <string name="share_files_permission_lost">You can no longer post in this conversation.</string>
 </resources>

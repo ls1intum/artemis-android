@@ -15,9 +15,11 @@ import androidx.room.withTransaction
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ArtemisNotificationManager
+import de.tum.informatics.www1.artemis.native_app.core.datastore.LoginSession
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.humanReadableName
 import de.tum.informatics.www1.artemis.native_app.feature.push.PushCommunicationDatabaseProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.R
@@ -63,7 +65,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.security.MessageDigest
 import kotlin.time.Instant
 
 private const val TAG = "CommunicationNotificationManagerImpl"
@@ -89,6 +90,10 @@ internal class CommunicationNotificationManagerImpl(
      * The account that the stored communications and shortcuts belong to, and the login session that was closed.
      */
     private val scopeStore: NotificationScopeStore = NotificationScopeStore(context),
+    /**
+     * The text shared to conversations of the account, dropped together with its shortcuts.
+     */
+    private val pendingConversationShares: PendingConversationShares = PendingConversationShares(),
     /**
      * The notifications that are really shown, the stored communications can outlive them.
      */
@@ -226,7 +231,7 @@ internal class CommunicationNotificationManagerImpl(
         val serverUrl = serverConfigurationService.serverUrl.first()
         return SignedIn(
             scope = notificationAccountScope(authenticationData.username, serverUrl),
-            session = sha256(authenticationData.authToken)
+            session = LoginSession.of(authenticationData.authToken)
         )
     }
 
@@ -282,6 +287,7 @@ internal class CommunicationNotificationManagerImpl(
             val signedIn = signedIn()
             // Once started, the cleanup completes, see clearScopeLocked.
             withContext(NonCancellable) {
+                pendingConversationShares.clear()
                 clearScopeLocked()
                 // The account stays signed in until the logout completes, its pushes must not be shown meanwhile.
                 scopeStore.closedSession = signedIn?.session
@@ -352,11 +358,6 @@ internal class CommunicationNotificationManagerImpl(
             }
         }
     }
-
-    private fun sha256(value: String): String =
-        MessageDigest.getInstance("SHA-256")
-            .digest(value.toByteArray(Charsets.UTF_8))
-            .joinToString(separator = "") { byte -> "%02x".format(byte) }
 
     /**
      * A second push for a stored message adds no message and does not alert again. If one post falls into two classes,

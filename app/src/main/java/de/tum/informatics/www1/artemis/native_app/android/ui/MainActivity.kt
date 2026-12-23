@@ -31,12 +31,14 @@ import androidx.navigation.compose.rememberNavController
 import com.google.android.gms.oss.licenses.OssLicensesMenuActivity
 import de.tum.informatics.www1.artemis.native_app.android.BuildConfig
 import de.tum.informatics.www1.artemis.native_app.android.R
+import de.tum.informatics.www1.artemis.native_app.android.ui.share_picker.navigateToSharePicker
 import de.tum.informatics.www1.artemis.native_app.android.ui.theme.AppTheme
 import de.tum.informatics.www1.artemis.native_app.core.common.app_version.AppVersion
 import de.tum.informatics.www1.artemis.native_app.core.common.app_version.AppVersionProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.app_version.AppVersionProviderImpl
 import de.tum.informatics.www1.artemis.native_app.core.common.withPrevious
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
+import de.tum.informatics.www1.artemis.native_app.core.datastore.LoginSession
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.isLoggedIn
 import de.tum.informatics.www1.artemis.native_app.core.ui.LinkOpener
@@ -55,6 +57,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.login.LoginScreenRoute
 import de.tum.informatics.www1.artemis.native_app.feature.login.PendingLoginDestination
 import de.tum.informatics.www1.artemis.native_app.feature.login.navigateToLogin
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.oidc.OidcAuthService
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.LocalVisibleMetisContextManager
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContext
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContextManager
@@ -90,6 +93,8 @@ class MainActivity : AppCompatActivity(),
     private val accountService: AccountService = get()
     private val oidcAuthService: OidcAuthService = get()
     private val communicationNotificationManager: CommunicationNotificationManager = get()
+    private val pendingConversationShares: PendingConversationShares = get()
+    private val shareToConversationIntake = ShareToConversationIntake(get(), get(), pendingConversationShares)
 
     override val visibleMetisContexts: MutableStateFlow<List<VisibleMetisContext>> =
         MutableStateFlow(
@@ -110,6 +115,10 @@ class MainActivity : AppCompatActivity(),
     private var wrongServerRequest by mutableStateOf<WrongServerRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // A share from another app is replaced before anything reads the intent, see ShareToConversationIntake.
+        intent?.let { received ->
+            intent = shareToConversationIntake.sanitise(this, received, isRecreated = savedInstanceState != null)
+        }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
@@ -261,18 +270,20 @@ class MainActivity : AppCompatActivity(),
     }
 
     override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        CommunicationNotificationTap.consume(intent)?.let(communicationNotificationManager::onNotificationTapped)
-        if (oidcAuthService.handleRedirectUri(intent.data)) {
-            intent.data = null
+        // A share from another app is replaced before anything reads the intent, see ShareToConversationIntake.
+        val sanitised = shareToConversationIntake.sanitise(this, intent, isRecreated = false)
+        super.onNewIntent(sanitised)
+        setIntent(sanitised)
+        CommunicationNotificationTap.consume(sanitised)?.let(communicationNotificationManager::onNotificationTapped)
+        if (oidcAuthService.handleRedirectUri(sanitised.data)) {
+            sanitised.data = null
             return
         }
 
         // MainActivity is singleTask, so a deep link that arrives while it is running, e.g. from a notification,
         // ends up here and is not handled by the navigation on its own.
-        IncomingLinkNormalizer.normalizeIntent(intent)
-        val uri = intent.data ?: return
+        IncomingLinkNormalizer.normalizeIntent(sanitised)
+        val uri = sanitised.data ?: return
         nextPendingDeepLinkId += 1
         pendingDeepLink.value = PendingDeepLink(id = nextPendingDeepLinkId, uri = uri)
     }
@@ -302,10 +313,19 @@ class MainActivity : AppCompatActivity(),
 
         when {
             isLoginShown -> PendingLoginDestination.destination.value = uri.toString()
-            isLoggedIn -> try {
-                navController.navigate(uri)
-            } catch (_: IllegalArgumentException) {
-                // The link does not match any destination of the app.
+            // The picker of a share keeps a single copy of itself, see navigateToSharePicker.
+            isLoggedIn -> {
+                val identity = currentShareIdentity()
+                val isWaiting = { requestId: String ->
+                    identity != null && pendingConversationShares.isWaiting(requestId, identity)
+                }
+                if (!navController.navigateToSharePicker(uri, isWaiting)) {
+                    try {
+                        navController.navigate(uri)
+                    } catch (_: IllegalArgumentException) {
+                        // The link does not match any destination of the app.
+                    }
+                }
             }
 
             else -> navController.navigateToLogin(nextDestination = uri.toString()) {
@@ -314,6 +334,16 @@ class MainActivity : AppCompatActivity(),
                 }
             }
         }
+    }
+
+    /**
+     * The login that is signed in now, as the shares of PendingConversationShares record it.
+     */
+    private suspend fun currentShareIdentity(): PendingConversationShares.Identity? {
+        val signedIn = accountService.authenticationData.first() as? AccountService.AuthenticationData.LoggedIn
+            ?: return null
+        val serverUrl = serverConfigurationService.serverUrl.first()
+        return PendingConversationShares.Identity(serverUrl, signedIn.username, LoginSession.of(signedIn.authToken))
     }
 
     @Composable

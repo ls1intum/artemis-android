@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_picker_title">Share to</string>
+    <string name="share_picker_no_courses">You are not enrolled in any course.</string>
+    <string name="share_picker_close">Close</string>
+    <string name="share_picker_expired">This share expired. Share it again.</string>
+</resources>

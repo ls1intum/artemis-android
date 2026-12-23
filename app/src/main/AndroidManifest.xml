@@ -49,6 +49,24 @@
                     android:scheme="de.tum.cit.ase.artemis"
                     android:host="oauth2callback" />
             </intent-filter>
+
+            <!-- Text, images and PDFs shared from other apps, one or several at once, directly to a conversation through its shortcut, see res/xml/shortcuts.xml, or to the app itself, which then asks for the conversation. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/png" />
+                <data android:mimeType="image/jpeg" />
+                <data android:mimeType="image/gif" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <activity

@@ -16,6 +16,7 @@ plugins {
     id("com.google.android.gms.oss-licenses-plugin")
     id("io.sentry.android.gradle") version "6.29.0"
     id("artemis.android.room")
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 android {

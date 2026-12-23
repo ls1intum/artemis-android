@@ -58,7 +58,8 @@ val pushModule = module {
             accountService = get(),
             serverConfigurationService = get(),
             shortcutPublisher = get(),
-            scopeStore = get()
+            scopeStore = get(),
+            pendingConversationShares = get()
         )
     }
     single<NotificationScopeTracker> {

@@ -18,6 +18,7 @@ import de.tum.informatics.www1.artemis.native_app.core.test.BaseComposeTest
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.device.test.NetworkStatusProviderStub
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.MetisStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.service.network.MetisService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.pojo.PostPojo
@@ -86,6 +87,8 @@ class ConversationLoadFailureUiTest : BaseComposeTest() {
         faqRepository = mockk(relaxed = true),
         accountDataService = AccountDataServiceStub(Account(id = 20)),
         metisService = metisService,
+        pendingConversationShares = PendingConversationShares(),
+        applicationContext = RuntimeEnvironment.getApplication(),
         coroutineContext = testDispatcher
     )
 

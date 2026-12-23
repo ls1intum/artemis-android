@@ -14,6 +14,7 @@ import de.tum.informatics.www1.artemis.native_app.core.model.account.CourseAcces
 import de.tum.informatics.www1.artemis.native_app.core.model.account.CourseRole
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.device.test.NetworkStatusProviderStub
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.MetisStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.PostActionFlags
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
@@ -39,6 +40,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import org.robolectric.RuntimeEnvironment
 
 /**
  * A reload (e.g. after saving a post, or on a websocket reconnect) must not make the post actions flicker:
@@ -138,6 +140,8 @@ class ConversationReloadPostActionsTest {
         faqRepository = mockk(relaxed = true),
         accountDataService = accountDataService,
         metisService = mockk(relaxed = true),
+        pendingConversationShares = PendingConversationShares(),
+        applicationContext = RuntimeEnvironment.getApplication(),
         coroutineContext = testDispatcher
     )
 
