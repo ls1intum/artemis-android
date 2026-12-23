@@ -13,6 +13,11 @@
     <string name="conversation_overview_conversation_item_mark_as_muted">Mute</string>
     <string name="conversation_overview_conversation_item_unmark_as_muted">Unmute</string>
 
+    <string name="conversation_overview_conversation_item_mark_as_unread">Mark as unread</string>
+    <string name="conversation_overview_mark_as_unread_failed_title">Could not mark as unread</string>
+    <string name="conversation_overview_mark_as_unread_no_message">There is no message from someone else that could be marked as unread.</string>
+    <string name="conversation_overview_mark_as_unread_failed_message">Something went wrong while marking the conversation as unread. Please try again.</string>
+
     <string name="conversation_overview_section_unread">Unread Messages (%d)</string>
     <string name="conversation_overview_section_favorites">Favorites (%d)</string>
     <string name="conversation_overview_section_general_channels">General (%d)</string>
