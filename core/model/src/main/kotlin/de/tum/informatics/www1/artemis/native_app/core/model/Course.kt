@@ -19,6 +19,7 @@ data class Course(
     val lectures: List<Lecture> = emptyList(),
     val semester: String = "",
     val enrollmentConfirmationMessage: String = "",
+    val prerequisites: List<CoursePrerequisite> = emptyList(),
     val accuracyOfScores: Float = 1f,
     val courseInformationSharingConfiguration: CourseInformationSharingConfiguration = CourseInformationSharingConfiguration.DISABLED,
     val color: String? = null,
