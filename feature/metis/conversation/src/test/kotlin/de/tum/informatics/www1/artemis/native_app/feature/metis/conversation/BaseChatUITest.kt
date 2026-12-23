@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +21,9 @@ import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.model.Course
 import de.tum.informatics.www1.artemis.native_app.core.model.account.User
 import de.tum.informatics.www1.artemis.native_app.core.test.BaseComposeTest
+import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.ProvideMarkwon
+import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.StandalonePostId
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.LocalArtemisImageProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.impl.ArtemisImageProviderStub
 import de.tum.informatics.www1.artemis.native_app.core.ui.test.BottomSheetClickWorkaroundTheme
@@ -43,7 +47,6 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.thread.ConversationThreadUseCase
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.thread.MetisThreadUi
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisContext
-import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.StandalonePostId
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.AnswerPost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.DisplayPriority
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IBasePost
@@ -225,6 +228,7 @@ abstract class BaseChatUITest : BaseComposeTest() {
         isAtLeastTutorInCourse: Boolean = false,
         hasModerationRights: Boolean = false,
         conversation: Conversation = this.conversation,
+        imageProvider: ArtemisImageProvider? = null,
         postDataState: () -> DataState<IStandalonePost> = { DataState.Success(post) },
         requestReplyFocus: () -> Boolean = { false },
         onReplyFocused: () -> Unit = {},
@@ -242,38 +246,52 @@ abstract class BaseChatUITest : BaseComposeTest() {
 
         composeTestRule.setContent {
             BottomSheetClickWorkaroundTheme {
-                MetisThreadUi(
-                    modifier = Modifier.fillMaxSize(),
-                    courseId = course.id!!,
-                    clientId = clientId,
-                    postDataState = postDataState(),
-                    conversationDataState = DataState.Success(conversation),
-                    postActionFlags = PostActionFlags(
-                        isAbleToPin = isAbleToPin,
-                        isAtLeastTutorInCourse = isAtLeastTutorInCourse,
-                        hasModerationRights = hasModerationRights,
-                    ),
-                    generateLinkPreviews = { _ -> linkPreviewStateFlow },
-                    onRemoveLinkPreview = { _, _, _ -> CompletableDeferred<MetisModificationFailure>() },
-                    serverUrl = "",
-                    forwardMessageUseCase = forwardMessageUseCaseMock,
-                    isMarkedAsDeleteList = mutableStateListOf(),
-                    emojiService = EmojiServiceStub,
-                    chatListContextItem = chatListItem,
-                    answerChatListItemState = { answer -> threadUseCase.getAnswerChatListItem(answer) },
-                    initialReplyTextProvider = remember { TestInitialReplyTextProvider() },
-                    actions = MetisReplyHandlerInputActions.empty<IBasePost>().copy(
-                        pin = onPinPost,
-                        resolve = onResolvePost,
-                    ),
-                    onUndoDeletePost = {},
-                    onRequestReload = {},
-                    onRequestRetrySend = { _, _ -> },
-                    onFileSelect = { _, _, _ -> },
-                    requestReplyFocus = requestReplyFocus(),
-                    onReplyFocused = onReplyFocused,
-                )
+                ProvideImagesIfGiven(imageProvider) {
+                    MetisThreadUi(
+                        modifier = Modifier.fillMaxSize(),
+                        courseId = course.id!!,
+                        clientId = clientId,
+                        postDataState = postDataState(),
+                        conversationDataState = DataState.Success(conversation),
+                        postActionFlags = PostActionFlags(
+                            isAbleToPin = isAbleToPin,
+                            isAtLeastTutorInCourse = isAtLeastTutorInCourse,
+                            hasModerationRights = hasModerationRights,
+                        ),
+                        generateLinkPreviews = { _ -> linkPreviewStateFlow },
+                        onRemoveLinkPreview = { _, _, _ -> CompletableDeferred<MetisModificationFailure>() },
+                        serverUrl = "",
+                        forwardMessageUseCase = forwardMessageUseCaseMock,
+                        isMarkedAsDeleteList = mutableStateListOf(),
+                        emojiService = EmojiServiceStub,
+                        chatListContextItem = chatListItem,
+                        answerChatListItemState = { answer -> threadUseCase.getAnswerChatListItem(answer) },
+                        initialReplyTextProvider = remember { TestInitialReplyTextProvider() },
+                        actions = MetisReplyHandlerInputActions.empty<IBasePost>().copy(
+                            pin = onPinPost,
+                            resolve = onResolvePost,
+                        ),
+                        onUndoDeletePost = {},
+                        onRequestReload = {},
+                        onRequestRetrySend = { _, _ -> },
+                        onFileSelect = { _, _, _ -> },
+                        requestReplyFocus = requestReplyFocus(),
+                        onReplyFocused = onReplyFocused,
+                    )
+                }
             }
+        }
+    }
+
+    // In the app, the screen around the thread provides Markwon with the image loader.
+    @Composable
+    private fun ProvideImagesIfGiven(imageProvider: ArtemisImageProvider?, content: @Composable () -> Unit) {
+        if (imageProvider == null) {
+            content()
+            return
+        }
+        CompositionLocalProvider(LocalArtemisImageProvider provides imageProvider) {
+            ProvideMarkwon(content = content)
         }
     }
 
@@ -288,6 +306,7 @@ abstract class BaseChatUITest : BaseComposeTest() {
         isReplyEnabled: Boolean = true,
         postsDataState: PostsDataState? = null,
         initialReplyTextProvider: InitialReplyTextProvider = TestInitialReplyTextProvider(),
+        imageProvider: ArtemisImageProvider? = null,
         onPinPost: (IStandalonePost) -> Deferred<MetisModificationFailure> = { CompletableDeferred() },
         onClickViewPost: (StandalonePostId) -> Unit = {},
         onSwipeToReply: ((StandalonePostId) -> Unit)? = null,
@@ -323,36 +342,38 @@ abstract class BaseChatUITest : BaseComposeTest() {
                         }
                     }.toMutableList()
                     val forwardMessageUseCaseMock = mockk<ForwardMessageUseCase>()
-                    MetisChatList(
-                        modifier = Modifier.fillMaxSize(),
-                        initialReplyTextProvider = initialReplyTextProvider,
-                        posts = postsDataState ?: PostsDataState.Loaded.WithList(list, PostsDataState.NotLoading),
-                        clientId = currentUser.id,
-                        postActionFlags = PostActionFlags(
-                            isAbleToPin = isAbleToPin,
-                            isAtLeastTutorInCourse = isAtLeastTutorInCourse,
-                            hasModerationRights = hasModerationRights,
-                        ),
-                        serverUrl = "",
-                        forwardMessageUseCase = forwardMessageUseCaseMock,
-                        courseId = course.id!!,
-                        state = listState ?: rememberLazyListState(),
-                        emojiService = EmojiServiceStub,
-                        isMarkedAsDeleteList = mutableStateListOf(),
-                        bottomItem = null,
-                        isReplyEnabled = isReplyEnabled,
-                        generateLinkPreviews = { _ -> linkPreviewStateFlow },
-                        onRemoveLinkPreview = { _, _, _ -> CompletableDeferred<MetisModificationFailure>() },
-                        actions = MetisReplyHandlerInputActions.empty<IStandalonePost>().copy(
-                            pin = onPinPost,
-                        ),
-                        onUndoDeletePost = {},
-                        onClickViewPost = onClickViewPost,
-                        onSwipeToReply = onSwipeToReply,
-                        onRequestRetrySend = { _ -> },
-                        conversationName = "Title",
-                        onFileSelected = { _, _ -> }
-                    )
+                    ProvideImagesIfGiven(imageProvider) {
+                        MetisChatList(
+                            modifier = Modifier.fillMaxSize(),
+                            initialReplyTextProvider = initialReplyTextProvider,
+                            posts = postsDataState ?: PostsDataState.Loaded.WithList(list, PostsDataState.NotLoading),
+                            clientId = currentUser.id,
+                            postActionFlags = PostActionFlags(
+                                isAbleToPin = isAbleToPin,
+                                isAtLeastTutorInCourse = isAtLeastTutorInCourse,
+                                hasModerationRights = hasModerationRights,
+                            ),
+                            serverUrl = "",
+                            forwardMessageUseCase = forwardMessageUseCaseMock,
+                            courseId = course.id!!,
+                            state = listState ?: rememberLazyListState(),
+                            emojiService = EmojiServiceStub,
+                            isMarkedAsDeleteList = mutableStateListOf(),
+                            bottomItem = null,
+                            isReplyEnabled = isReplyEnabled,
+                            generateLinkPreviews = { _ -> linkPreviewStateFlow },
+                            onRemoveLinkPreview = { _, _, _ -> CompletableDeferred<MetisModificationFailure>() },
+                            actions = MetisReplyHandlerInputActions.empty<IStandalonePost>().copy(
+                                pin = onPinPost,
+                            ),
+                            onUndoDeletePost = {},
+                            onClickViewPost = onClickViewPost,
+                            onSwipeToReply = onSwipeToReply,
+                            onRequestRetrySend = { _ -> },
+                            conversationName = "Title",
+                            onFileSelected = { _, _ -> }
+                        )
+                    }
                 }
             }
         }
