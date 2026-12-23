@@ -282,7 +282,7 @@ class ConversationOverviewViewModel(
      */
     private val updatedConversations: StateFlow<DataState<List<Conversation>>> =
         merge(
-            loadedConversations.map { load -> ConversationsLoaded(load.state) },
+            loadedConversations.map { load -> ConversationsLoaded(load.state, load.mode == LoadMode.SILENT) },
             silentReloadStarts,
             manualConversationUpdates,
             conversationUpdates.map(::ServerSentConversationUpdate),
@@ -476,13 +476,15 @@ class ConversationOverviewViewModel(
                     }
 
                     if (update is ConversationsLoaded) {
+                        // An explicit reload replaced the silent one, and its request started after these updates.
+                        if (isReloadingSilently && !update.isSilentReload) pendingReadSync.clear()
+                        isReloadingSilently = false
                         shownConversations = null
                         when (val loaded = update.conversations) {
                             is Success -> {
                                 val loadedConversations = loaded.data.associateBy { it.id }.toMutableMap()
                                 loadedConversations.applyReadSync(pendingReadSync)
                                 pendingReadSync.clear()
-                                isReloadingSilently = false
                                 shownConversations = loadedConversations
                                 emit(Success(loadedConversations.values.toList()))
                             }

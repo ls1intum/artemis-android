@@ -8,7 +8,10 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 
 sealed interface ConversationUpdate
 
-data class ConversationsLoaded(val conversations: DataState<List<Conversation>>) : ConversationUpdate
+data class ConversationsLoaded(
+    val conversations: DataState<List<Conversation>>,
+    val isSilentReload: Boolean
+) : ConversationUpdate
 
 /**
  * A reload starts that keeps the shown conversations until its response arrives.

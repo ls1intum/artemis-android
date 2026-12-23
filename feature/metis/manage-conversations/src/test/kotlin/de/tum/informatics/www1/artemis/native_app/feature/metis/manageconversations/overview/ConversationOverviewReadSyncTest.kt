@@ -239,6 +239,21 @@ class ConversationOverviewReadSyncTest {
         assertEquals(mapOf(1L to 4L, 2L to 5L, 3L to 6L), viewModel.awaitUnreadCounts())
     }
 
+    @Test
+    fun `read event during a silent reload does not change the response of a later explicit reload`() =
+        runTest(dispatcher) {
+            val viewModel = createViewModel()
+            viewModel.conversations.filterSuccess().first()
+            startSilentReload()
+            websocketProvider.readEvents.emit(ConversationReadDto(conversationIds = listOf(1)))
+
+            // E.g. after the user marked the conversation as unread again.
+            viewModel.onRequestReload()
+            conversationsRequestGate?.complete(Unit)
+
+            assertEquals(mapOf(1L to 4L, 2L to 5L, 3L to 6L), viewModel.awaitUnreadCounts())
+        }
+
     /**
      * Returns to the foreground and leaves the list request open until [conversationsRequestGate] is completed.
      */

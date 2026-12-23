@@ -297,6 +297,7 @@ class ConversationOverviewMarkAsUnreadTest {
                 serverConfigurationService = serverConfigurationService,
                 accountService = accountService,
                 conversationPreferenceService = conversationPreferenceService,
+                conversationNotificationRemover = mockk(relaxed = true),
                 websocketProvider = websocketProvider,
                 networkStatusProvider = NetworkStatusProviderStub(),
                 appForegroundProvider = AppForegroundProviderStub(),
