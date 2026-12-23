@@ -10,6 +10,11 @@ sealed interface ConversationUpdate
 
 data class ConversationsLoaded(val conversations: DataState<List<Conversation>>) : ConversationUpdate
 
+/**
+ * A reload starts that keeps the shown conversations until its response arrives.
+ */
+data object SilentReloadStarted : ConversationUpdate
+
 data class MarkMessagesRead(val conversationId: Long) : ConversationUpdate
 
 data class ServerSentConversationsRead(val update: ConversationReadDto) : ConversationUpdate

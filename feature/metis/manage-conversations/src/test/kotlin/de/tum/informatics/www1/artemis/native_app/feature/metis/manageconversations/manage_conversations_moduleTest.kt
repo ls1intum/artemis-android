@@ -8,6 +8,7 @@ import de.tum.informatics.www1.artemis.native_app.core.data.service.network.Acco
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.CourseService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
+import de.tum.informatics.www1.artemis.native_app.core.device.AppForegroundProvider
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.service.storage.ConversationPreferenceService
@@ -50,6 +51,7 @@ internal class manage_conversations_moduleTest {
             extraTypes = listOf(
                 ServerConfigurationService::class,
                 NetworkStatusProvider::class,
+                AppForegroundProvider::class,
                 WebsocketProvider::class,
                 AccountService::class,
                 AccountDataService::class,

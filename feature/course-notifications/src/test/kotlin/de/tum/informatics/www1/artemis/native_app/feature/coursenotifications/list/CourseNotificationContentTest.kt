@@ -206,6 +206,21 @@ class CourseNotificationContentTest {
     }
 
     @Test
+    fun `assessment, update and feedback request notifications of an exam exercise open the course`() {
+        listOf(
+            "exerciseAssessedNotification",
+            "exerciseUpdatedNotification",
+            "newManualFeedbackRequestNotification"
+        ).forEach { type ->
+            val ofExam = content(type, "GENERAL", """{"exerciseId":8,"examId":2,"exerciseTitle":"E","exerciseType":"text"}""")
+            assertEquals(type, CourseDeeplinks.ToCourse.inAppLink(courseId), ofExam?.deeplink)
+
+            val ofCourse = content(type, "GENERAL", """{"exerciseId":8,"exerciseTitle":"E","exerciseType":"text"}""")
+            assertEquals(type, ExerciseDeeplinks.ToExercise.inAppLink(courseId, 8), ofCourse?.deeplink)
+        }
+    }
+
+    @Test
     fun `an attachment opens the exercise, else the lecture, else the course`() {
         val ofLecture = content(
             "attachmentChangedNotification",

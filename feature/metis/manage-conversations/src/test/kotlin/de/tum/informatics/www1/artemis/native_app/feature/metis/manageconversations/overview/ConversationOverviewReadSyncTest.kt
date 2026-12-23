@@ -10,6 +10,7 @@ import de.tum.informatics.www1.artemis.native_app.core.data.service.network.Cour
 import de.tum.informatics.www1.artemis.native_app.core.data.test.AccountDataServiceStub
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
+import de.tum.informatics.www1.artemis.native_app.core.device.AppForegroundProvider
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
 import de.tum.informatics.www1.artemis.native_app.core.model.Course
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
@@ -89,6 +90,8 @@ class ConversationOverviewReadSyncTest {
 
 
     private val visibleMetisContexts = MutableStateFlow<List<VisibleMetisContext>>(emptyList())
+
+    private val foreground = MutableStateFlow(true)
 
     private val conversations = listOf(
         OneToOneChat(id = 1, unreadMessagesCount = 4),
@@ -198,6 +201,54 @@ class ConversationOverviewReadSyncTest {
     }
 
     @Test
+    fun `read event during a silent reload is applied to a response with the earlier count`() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        viewModel.conversations.filterSuccess().first()
+        startSilentReload()
+
+        websocketProvider.readEvents.emit(ConversationReadDto(conversationIds = listOf(1)))
+        assertEquals(mapOf(1L to 0L, 2L to 5L, 3L to 6L), viewModel.awaitUnreadCounts())
+        conversationsRequestGate?.complete(Unit)
+
+        assertEquals(mapOf(1L to 0L, 2L to 5L, 3L to 6L), viewModel.awaitUnreadCounts())
+    }
+
+    @Test
+    fun `message after a read event during a silent reload still counts as unread`() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        viewModel.conversations.filterSuccess().first()
+        startSilentReload()
+
+        websocketProvider.readEvents.emit(ConversationReadDto(conversationIds = listOf(1)))
+        websocketProvider.postEvents.emit(newMessage(conversationId = 1))
+        conversationsRequestGate?.complete(Unit)
+
+        assertEquals(mapOf(1L to 1L, 2L to 5L, 3L to 6L), viewModel.awaitUnreadCounts())
+    }
+
+    @Test
+    fun `read event before a silent reload does not change its response`() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        viewModel.conversations.filterSuccess().first()
+
+        websocketProvider.readEvents.emit(ConversationReadDto(conversationIds = listOf(1)))
+        startSilentReload()
+        conversationsRequestGate?.complete(Unit)
+
+        // The response was created after the read event, so its four messages are new.
+        assertEquals(mapOf(1L to 4L, 2L to 5L, 3L to 6L), viewModel.awaitUnreadCounts())
+    }
+
+    /**
+     * Returns to the foreground and leaves the list request open until [conversationsRequestGate] is completed.
+     */
+    private fun startSilentReload() {
+        conversationsRequestGate = CompletableDeferred()
+        foreground.value = false
+        foreground.value = true
+    }
+
+    @Test
     fun `read topic subscription ends when the view model is cleared`() = runTest(dispatcher) {
         val viewModel = createViewModel()
         viewModel.conversations.filterSuccess().first()
@@ -263,6 +314,9 @@ class ConversationOverviewReadSyncTest {
         websocketProvider = websocketProvider,
         networkStatusProvider = mockk<NetworkStatusProvider> {
             every { currentNetworkStatus } returns flowOf(NetworkStatusProvider.NetworkStatus.Internet)
+        },
+        appForegroundProvider = object : AppForegroundProvider {
+            override val isInForeground: Flow<Boolean> = foreground
         },
         accountDataService = AccountDataServiceStub(Account(id = userId)),
         courseService = mockk<CourseService>(relaxed = true) {
