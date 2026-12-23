@@ -5,9 +5,13 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionSnapshot
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.service.KtorProvider
 import de.tum.informatics.www1.artemis.native_app.core.data.service.impl.JsonProvider
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.UnsubscribeFromNotificationsWorker
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.network.impl.NotificationSettingsServiceImpl
 import io.ktor.client.HttpClient
@@ -19,8 +23,10 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.experimental.categories.Category
@@ -45,6 +51,19 @@ class UnsubscribeFromNotificationsWorkerTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val requests = mutableListOf<HttpRequestData>()
+
+    /**
+     * The session that is admitted when the work runs.
+     */
+    private var currentSession: SessionToken? = null
+    private var isPushEnabled = true
+
+    private val sessionGate: SessionGate = mockk {
+        coEvery { awaitSnapshot() } answers { currentSession?.let { SessionSnapshot(it, 1, "next-jwt") } }
+    }
+    private val configurationService: PushNotificationConfigurationService = mockk {
+        every { getArePushNotificationsEnabledFlow(any()) } answers { flowOf(isPushEnabled) }
+    }
 
     @Test
     fun `a confirmed unsubscribe removes exactly its own operation`() = runBlocking {
@@ -100,6 +119,36 @@ class UnsubscribeFromNotificationsWorkerTest {
     }
 
     @Test
+    fun `a late unsubscribe keeps the registration of the next login of the same user`() = runBlocking {
+        val journal = journalWithOperations("op-1")
+        currentSession = SessionToken(SERVER_URL, "alice", 2)
+
+        val result = worker(respondWith(HttpStatusCode.OK), journal, operationId = "op-1").doWork()
+
+        assertEquals(ListenableWorker.Result.success(), result)
+        assertTrue(requests.isEmpty())
+        assertTrue(journal.outstandingUnsubscribes().isEmpty())
+    }
+
+    @Test
+    fun `a late unsubscribe is sent if the next login does not use its registration`() = runBlocking {
+        val next = listOf(
+            SessionToken(SERVER_URL, "bob", 2) to true,
+            SessionToken("https://other.example/", "alice", 2) to true,
+            SessionToken(SERVER_URL, "alice", 2) to false
+        )
+        for ((session, isEnabled) in next) {
+            requests.clear()
+            currentSession = session
+            isPushEnabled = isEnabled
+
+            worker(respondWith(HttpStatusCode.OK), journalWithOperations("op-1"), operationId = "op-1").doWork()
+
+            assertEquals(1, requests.size, "$session, push enabled: $isEnabled")
+        }
+    }
+
+    @Test
     fun `incomplete work fails without a request`() = runBlocking {
         val parameters: WorkerParameters = mockk(relaxed = true) {
             every { inputData } returns workDataOf(UnsubscribeFromNotificationsWorker.SERVER_URL_KEY to SERVER_URL)
@@ -108,7 +157,9 @@ class UnsubscribeFromNotificationsWorkerTest {
             context,
             parameters,
             settingsService(respondWith(HttpStatusCode.OK)),
-            InMemoryPushTokenJournal()
+            InMemoryPushTokenJournal(),
+            configurationService,
+            sessionGate
         )
 
         assertEquals(ListenableWorker.Result.failure(), worker.doWork())
@@ -159,12 +210,13 @@ class UnsubscribeFromNotificationsWorkerTest {
         val parameters: WorkerParameters = mockk(relaxed = true) {
             every { inputData } returns workDataOf(
                 UnsubscribeFromNotificationsWorker.SERVER_URL_KEY to SERVER_URL,
+                UnsubscribeFromNotificationsWorker.LOGIN_NAME_KEY to "alice",
                 UnsubscribeFromNotificationsWorker.AUTH_TOKEN_KEY to "jwt",
                 UnsubscribeFromNotificationsWorker.FIREBASE_TOKEN_KEY to FIREBASE_TOKEN,
                 UnsubscribeFromNotificationsWorker.TOKEN_HASH_KEY to TOKEN_HASH,
                 UnsubscribeFromNotificationsWorker.OPERATION_ID_KEY to operationId
             )
         }
-        return UnsubscribeFromNotificationsWorker(context, parameters, settingsService(handler), journal)
+        return UnsubscribeFromNotificationsWorker(context, parameters, settingsService(handler), journal, configurationService, sessionGate)
     }
 }

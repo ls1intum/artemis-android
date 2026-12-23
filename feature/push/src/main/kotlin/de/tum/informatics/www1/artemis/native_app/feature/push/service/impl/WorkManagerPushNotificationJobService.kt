@@ -74,6 +74,7 @@ internal class WorkManagerPushNotificationJobService(
             Data
                 .Builder()
                 .putString(UnsubscribeFromNotificationsWorker.SERVER_URL_KEY, serverUrl)
+                .putString(UnsubscribeFromNotificationsWorker.LOGIN_NAME_KEY, loginName)
                 .putString(UnsubscribeFromNotificationsWorker.AUTH_TOKEN_KEY, authToken)
                 .putString(UnsubscribeFromNotificationsWorker.FIREBASE_TOKEN_KEY, firebaseToken)
                 .putString(UnsubscribeFromNotificationsWorker.TOKEN_HASH_KEY, tokenHash)
