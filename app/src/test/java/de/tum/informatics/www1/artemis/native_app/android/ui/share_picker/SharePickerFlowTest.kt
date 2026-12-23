@@ -272,6 +272,17 @@ class SharePickerFlowTest {
     }
 
     @Test
+    fun `the course step shows only the courses, without scores and exercises that lead elsewhere`() {
+        showApp()
+        openPicker(addRequest())
+
+        composeTestRule.onNodeWithText("First course").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Third course").assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("Score").assertCountEquals(0)
+        composeTestRule.onAllNodesWithText("Next Exercise").assertCountEquals(0)
+    }
+
+    @Test
     fun `a conversation that takes no share cannot be picked`() {
         showApp()
         openPicker(addRequest())
