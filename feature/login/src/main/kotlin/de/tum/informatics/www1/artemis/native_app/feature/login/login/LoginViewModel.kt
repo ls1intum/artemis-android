@@ -251,7 +251,7 @@ class LoginViewModel(
         }
     }
 
-    fun loginWithPasskey(): Deferred<Boolean> {
+    fun loginWithPasskey(): Deferred<PasskeyLoginResult> {
         return viewModelScope.async(coroutineContext) {
             val serverUrl = serverUrl.value
             val hasToRegisterForPushNotifications =
@@ -262,17 +262,17 @@ class LoginViewModel(
             // Get challenge from server
             val challengeResponse = passkeyLoginService.getAuthenticationOptions()
             if (challengeResponse is NetworkResponse.Failure) {
-                return@async false
+                return@async PasskeyLoginResult.FAILED
             }
 
             // Use passkey to create response
             val authenticationOptionsResponse = (challengeResponse as NetworkResponse.Response).data
             val result = androidCredentialService.signIn(authenticationOptionsResponse)
             if (result is AndroidCredentialService.SignInResult.NoCredential) {
-                return@async true       // We do not consider this a failure
+                return@async PasskeyLoginResult.NO_PASSKEY
             }
             if (result is AndroidCredentialService.SignInResult.Failure) {
-                return@async false
+                return@async PasskeyLoginResult.FAILED
             }
 
             // Send response to server
@@ -296,8 +296,8 @@ class LoginViewModel(
                 .onSuccess {
                     accountService.storeAccessToken(it.idToken, rememberMe = true)
                 }
-                .bind { true }
-                .or(false)
+                .bind { PasskeyLoginResult.LOGGED_IN }
+                .or(PasskeyLoginResult.FAILED)
 
 //            serverResponse.bind { it.authenticated }.or(false)
         }
