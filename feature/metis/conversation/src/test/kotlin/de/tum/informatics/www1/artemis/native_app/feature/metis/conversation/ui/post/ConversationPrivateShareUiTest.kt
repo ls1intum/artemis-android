@@ -18,12 +18,13 @@ import androidx.core.content.IntentCompat
 import androidx.test.core.app.ApplicationProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
+import de.tum.informatics.www1.artemis.native_app.core.ui.R as UiR
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.TEST_TAG_PRIVATE_SHARE_DIALOG
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.BaseChatUITest
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.R
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.TEST_TAG_POST_CONTEXT_BOTTOM_SHEET
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.testTagForMessageLinkCopy
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.testTagForMessageLinkShare
-import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.TEST_TAG_PRIVATE_SHARE_DIALOG
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.isPrivate
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
@@ -127,7 +128,7 @@ class ConversationPrivateShareUiTest : BaseChatUITest() {
         setupChatUi(posts = listOf(simplePost(otherUser)), serverUrl = serverUrl, isConversationPrivate = true)
 
         shareFromBottomSheet()
-        dialogButton(context.getString(R.string.private_share_dialog_cancel)).performClick()
+        dialogButton(context.getString(UiR.string.share_dialog_cancel)).performClick()
 
         composeTestRule.onNodeWithTag(TEST_TAG_PRIVATE_SHARE_DIALOG).assertDoesNotExist()
         assertNoActivityStarted()

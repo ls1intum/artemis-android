@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.AddReaction
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.BookmarkRemove
 import androidx.compose.material.icons.filled.Check
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.HorizontalDivider
@@ -68,6 +70,7 @@ internal const val TEST_TAG_POST_CONTEXT_BOTTOM_SHEET = "TEST_TAG_POST_CONTEXT_B
 internal val predefinedEmojiIds = listOf("joy", "+1", "heavy_plus_sign", "rocket")
 
 internal fun testTagForMessageLinkShare(url: String) = "message_link_share_$url"
+internal fun testTagForMessageFileShare(url: String) = "messageFileShare_$url"
 
 internal fun testTagForMessageLinkCopy(url: String) = "message_link_copy_$url"
 
@@ -77,6 +80,7 @@ internal fun PostContextBottomSheet(
     clientId: Long,
     postActions: PostActions,
     onShare: (text: String) -> Unit,
+    onShareFile: (file: MessageFile) -> Unit,
     onDismissRequest: () -> Unit
 ) {
     var displayAllEmojis by remember { mutableStateOf(false) }
@@ -249,6 +253,17 @@ internal fun PostContextBottomSheet(
                 )
             }
 
+            val files = remember(postActions) { postActions.findFiles() }
+            if (files.isNotEmpty()) {
+                MessageFilesSection(
+                    files = files,
+                    onShareFile = { file ->
+                        onDismissRequest()
+                        onShareFile(file)
+                    }
+                )
+            }
+
             val links = remember(postActions) { postActions.findLinks() }
             if (links.isNotEmpty()) {
                 MessageLinksSection(
@@ -261,6 +276,50 @@ internal fun PostContextBottomSheet(
                         onDismissRequest()
                         postActions.onCopyUrl(url)
                     }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageFilesSection(
+    files: List<MessageFile>,
+    onShareFile: (file: MessageFile) -> Unit
+) {
+    HorizontalDivider()
+
+    Text(
+        modifier = Modifier.padding(top = 8.dp),
+        text = stringResource(id = R.string.post_files_title),
+        style = MaterialTheme.typography.labelLarge
+    )
+
+    files.fastForEach { file ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (file.isImage) Icons.Default.Image else Icons.Default.AttachFile,
+                contentDescription = null
+            )
+
+            Text(
+                modifier = Modifier.weight(1f),
+                text = file.name,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            IconButton(
+                modifier = Modifier.testTag(testTagForMessageFileShare(file.file.url)),
+                onClick = { onShareFile(file) }
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Share,
+                    contentDescription = stringResource(id = R.string.post_file_share)
                 )
             }
         }

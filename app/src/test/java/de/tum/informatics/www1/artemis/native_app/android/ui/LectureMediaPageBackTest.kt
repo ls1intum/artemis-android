@@ -15,6 +15,7 @@ import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.*
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.ui.*
 import de.tum.informatics.www1.artemis.native_app.core.ui.media.*
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
 import de.tum.informatics.www1.artemis.native_app.feature.lectureview.completeLectureMediaReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -75,6 +76,7 @@ class LectureMediaPageBackTest {
                     AttachmentHandler(
                         "https://a.test/slides.pdf",
                         {},
+                        ShareNotice.COPYRIGHT,
                         3,
                         onPageOpened = { nav.completeLectureMediaReference(lookup) },
                     )
@@ -108,6 +110,7 @@ class LectureMediaPageBackTest {
                 "lecture/1/attachment/3",
                 mediaPageScope(session),
                 MediaPageKind.PDF,
+                ShareNotice.COPYRIGHT,
                 3,
             )
         val intent = LectureMediaActivity.intent(context, request).putExtra("epoch", "dead-process")

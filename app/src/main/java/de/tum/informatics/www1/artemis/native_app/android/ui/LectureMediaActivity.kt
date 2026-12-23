@@ -21,6 +21,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.compose.NavigationBack
 import de.tum.informatics.www1.artemis.native_app.core.ui.compose.PdfPage
 import de.tum.informatics.www1.artemis.native_app.core.ui.media.*
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.PdfFile
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
 import de.tum.informatics.www1.artemis.native_app.feature.lectureview.LectureVideoPlayer
 import java.util.UUID
 import org.koin.compose.koinInject
@@ -41,6 +42,8 @@ class LectureMediaActivity : ComponentActivity() {
         private const val RELATED_SOURCE = "related_source"
         private const val RELATED_TITLE = "related_title"
         private const val RELATED_IDENTITY = "related_identity"
+        internal const val SHARE_NOTICE = "share_notice"
+        private const val RELATED_SHARE_NOTICE = "related_share_notice"
 
         internal fun writeMetadata(intent: Intent, request: MediaPageRequest) {
             intent.putExtra(TITLE, request.title)
@@ -51,6 +54,7 @@ class LectureMediaActivity : ComponentActivity() {
                 intent.putExtra(RELATED_SOURCE, it.url)
                 intent.putExtra(RELATED_TITLE, it.title)
                 intent.putExtra(RELATED_IDENTITY, it.identity)
+                intent.putExtra(RELATED_SHARE_NOTICE, it.shareNotice.name)
             }
         }
 
@@ -68,8 +72,13 @@ class LectureMediaActivity : ComponentActivity() {
                     intent.getStringExtra(RELATED_IDENTITY).orEmpty(),
                     intent.getStringExtra(SCOPE).orEmpty(),
                     MediaPageKind.PDF,
+                    shareNotice(intent, RELATED_SHARE_NOTICE),
                 )
             }
+
+        /** Without a known notice in the intent the strictest one applies. */
+        internal fun shareNotice(intent: Intent, extra: String = SHARE_NOTICE): ShareNotice =
+            ShareNotice.entries.firstOrNull { it.name == intent.getStringExtra(extra) } ?: ShareNotice.COPYRIGHT
 
         private val processEpoch = UUID.randomUUID().toString()
 
@@ -80,6 +89,7 @@ class LectureMediaActivity : ComponentActivity() {
                 putExtra(IDENTITY, request.identity)
                 putExtra(SCOPE, request.scope)
                 putExtra(KIND, request.kind.name)
+                putExtra(SHARE_NOTICE, request.shareNotice.name)
                 putExtra(EPOCH, processEpoch)
                 request.initialPage?.let { putExtra(PAGE, it) }
                 writeMetadata(this, request)
@@ -166,6 +176,7 @@ class LectureMediaActivity : ComponentActivity() {
                                     progress,
                                     intent.getIntExtra(PAGE, -1).takeIf { it > 0 },
                                     ::finish,
+                                    shareNotice = shareNotice(intent),
                                     description = description,
                                 )
                             }

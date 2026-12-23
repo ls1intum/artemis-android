@@ -25,7 +25,8 @@ data class PostActions(
     val shareSubject: String? = null,
     val onCopyLink: (() -> Unit)? = null,
     val findLinks: () -> List<String> = { emptyList() },
-    val onCopyUrl: (String) -> Unit = {}
+    val onCopyUrl: (String) -> Unit = {},
+    val findFiles: () -> List<MessageFile> = { emptyList() }
 ) {
     val canPerformAnyAction: Boolean get() = requestDeletePost != null || requestEditPost != null
 }
@@ -133,6 +134,9 @@ fun rememberPostActions(
             },
             onCopyUrl = { url ->
                 clipboardManager.setText(AnnotatedString(url))
+            },
+            findFiles = {
+                if (canShare) MessageFiles.find(content, serverUrl, courseId) else emptyList()
             },
         )
     }

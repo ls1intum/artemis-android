@@ -59,6 +59,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.media.normalizedMediaO
 import de.tum.informatics.www1.artemis.native_app.core.ui.media.sameMediaOrigin
 import de.tum.informatics.www1.artemis.native_app.core.ui.navigation.animatedComposable
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.LocalArtemisImageProvider
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
 import io.github.fornewid.placeholder.material3.placeholder
 import kotlinx.coroutines.Deferred
@@ -386,6 +387,7 @@ internal fun LectureScreen(
             AttachmentHandler(
                 url = pendingOpenFileAttachmentByUrl,
                 onDismiss = { pendingOpenFileAttachmentByUrl = null },
+                shareNotice = ShareNotice.COPYRIGHT,
             )
 
             val currentPendingOpenFileAttachment = pendingOpenFileAttachment
@@ -408,6 +410,7 @@ internal fun LectureScreen(
                 AttachmentHandler(
                     url = formattedUrl,
                     onDismiss = { attachmentDispatch.clear() },
+                    shareNotice = ShareNotice.COPYRIGHT,
                     initialPage = attachmentDispatch.pending?.page,
                     displayName = currentPendingOpenFileAttachment.name,
                     onPageOpened = onMediaPageOpened,

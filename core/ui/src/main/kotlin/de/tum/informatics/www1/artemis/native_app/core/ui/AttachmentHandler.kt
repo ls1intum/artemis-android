@@ -20,6 +20,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.media.mediaHttpUri
 import de.tum.informatics.www1.artemis.native_app.core.ui.media.mediaProgressKey
 import de.tum.informatics.www1.artemis.native_app.core.ui.media.sameMediaOrigin
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.ImageFile
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -27,6 +28,7 @@ import kotlinx.coroutines.launch
 fun AttachmentHandler(
     url: String?,
     onDismiss: () -> Unit,
+    shareNotice: ShareNotice,
     initialPage: Int? = null,
     mediaIdentity: String = "attachment",
     onPageOpened: (() -> Unit)? = null,
@@ -77,6 +79,7 @@ fun AttachmentHandler(
                             artemisContext
                         ),
                         de.tum.informatics.www1.artemis.native_app.core.ui.media.MediaPageKind.PDF,
+                        shareNotice,
                         initialPage,
                     )
                 if (opener.openMediaPage(request)) {
@@ -108,7 +111,7 @@ fun AttachmentHandler(
                 )
             LinkBottomSheet(
                 modifier = Modifier.fillMaxSize(),
-                state = LinkBottomSheetState.IMAGEVIEWSTATE(imageFile),
+                state = LinkBottomSheetState.IMAGEVIEWSTATE(imageFile, shareNotice),
                 onDismissRequest = onDismiss,
             )
         }

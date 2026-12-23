@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="private_share_dialog_title">Aus einer privaten Unterhaltung teilen?</string>
+    <string name="private_share_dialog_text">Nur Mitglieder können diese Unterhaltung sehen. Was du teilst, können alle lesen, denen du es schickst.</string>
+    <string name="copyright_share_dialog_title">Urheberrechtswarnung</string>
+    <string name="copyright_share_dialog_text">Diese Datei ist Kursmaterial und in der Regel urheberrechtlich geschützt. Ohne Erlaubnis der Rechteinhaber darfst du sie weder weitergeben noch veröffentlichen. Verstöße können rechtliche Folgen haben.</string>
+    <string name="copyright_share_dialog_permission">Ich habe die Erlaubnis, diese Datei zu teilen</string>
+    <string name="share_dialog_confirm">Teilen</string>
+    <string name="share_dialog_cancel">Abbrechen</string>
+</resources>

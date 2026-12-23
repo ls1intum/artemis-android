@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -78,8 +79,6 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.autocomplete.LocalReplyAutoCompleteHintProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.ConversationDataStatusButton
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.isNewPostEnabled
-import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.isPrivate
-import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.rememberPrivateShareConfirmation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisFilter
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.StandalonePostId
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
@@ -213,9 +212,8 @@ fun ConversationChatListScreen(
 
     val searchBarFocusRequester = remember { FocusRequester() }
     val conversation = conversationDataState.orNull()
+    val context = LocalContext.current
     val artemisContext by LocalArtemisContextProvider.current.collectArtemisContextAsState()
-    // Outside of the menu, which closes itself before the share runs
-    val shareConversationLink = rememberPrivateShareConfirmation(conversation?.isPrivate, conversationId)
     val hasExercise = conversation?.filterPredicate(FILTER_EXERCISE) == true
     val hasLecture = conversation?.filterPredicate(FILTER_LECTURE) == true
 
@@ -316,7 +314,7 @@ fun ConversationChatListScreen(
                                 serverUrl = artemisContext.serverUrl,
                                 conversation = conversation ?: return@IconButton,
                                 onDismissRequest = { isInfoDropdownExpanded = false },
-                                onShareLink = shareConversationLink,
+                                onShareLink = { text -> ShareText.share(context, text) },
                                 onOpenFilterDropdown = { isFilterDropdownExpanded = true },
                                 onNavigateToSettings = onNavigateToSettings
                             )
@@ -398,7 +396,7 @@ private fun InfoDropdownMenu(
     serverUrl: String,
     conversation: Conversation,
     onDismissRequest: () -> Unit,
-    onShareLink: (text: String, subject: String?) -> Unit,
+    onShareLink: (text: String) -> Unit,
     onNavigateToSettings: () -> Unit,
     onOpenFilterDropdown: () -> Unit,
 ) {
@@ -447,7 +445,7 @@ private fun InfoDropdownMenu(
                         conversation.humanReadableName
                     }
                     val webLink = ArtemisWebLinks.conversation(serverUrl, courseId, conversation.id)
-                    onShareLink(ShareText.titleWithLink(name, webLink), null)
+                    onShareLink(ShareText.titleWithLink(name, webLink))
                 }
             )
         }

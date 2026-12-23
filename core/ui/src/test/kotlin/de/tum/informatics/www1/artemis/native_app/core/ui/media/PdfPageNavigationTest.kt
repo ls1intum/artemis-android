@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.ui.compose.PdfPage
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.PdfFile
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -36,7 +37,7 @@ class PdfPageNavigationTest {
             )
         compose.setContent {
             MaterialTheme {
-                PdfPage(Modifier.fillMaxSize(), file, "Lecture slides", null, 3, { backs++ })
+                PdfPage(Modifier.fillMaxSize(), file, "Lecture slides", null, 3, { backs++ }, ShareNotice.NONE)
             }
         }
         compose

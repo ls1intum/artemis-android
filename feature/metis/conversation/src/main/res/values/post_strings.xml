@@ -43,8 +43,8 @@
 
     <string name="post_sending_failed">Sending post failed. Click to try again.</string>
 
-    <string name="private_share_dialog_title">Share from a private conversation?</string>
-    <string name="private_share_dialog_text">Only members can see this conversation. What you share can be read by anyone you send it to.</string>
-    <string name="private_share_dialog_confirm">Share</string>
-    <string name="private_share_dialog_cancel">Cancel</string>
+    <string name="post_files_title">Files in this message</string>
+    <string name="post_file_share">Share file</string>
+    <string name="post_file_share_preparing">Preparing the file…</string>
+    <string name="post_file_share_error">The file could not be shared</string>
 </resources>

@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -40,6 +41,8 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.common.selectionBorder
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.CollapsingContentState
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.MarkdownText
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.ProvideMarkwon
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.LocalShareNotice
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
 import de.tum.informatics.www1.artemis.native_app.feature.faq.R
 import de.tum.informatics.www1.artemis.native_app.feature.faq.repository.data.Faq
 import de.tum.informatics.www1.artemis.native_app.feature.faq.repository.data.FaqState
@@ -107,18 +110,20 @@ fun FaqOverviewUi(
         retryButtonText = stringResource(id = R.string.faq_loading_faqs_try_again),
         onClickRetry = onReloadRequest
     ) { faqs ->
-        ProvideMarkwon {
-            FaqOverviewBody(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .imePadding(),
-                faqs = faqs,
-                filterChips = filterChips,
-                collapsingContentState = collapsingContentState,
-                query = query,
-                onNavigateToFaq = onNavigateToFaq,
-                selectedFaqId = selectedFaqId
-            )
+        CompositionLocalProvider(LocalShareNotice provides ShareNotice.COPYRIGHT) {
+            ProvideMarkwon {
+                FaqOverviewBody(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .imePadding(),
+                    faqs = faqs,
+                    filterChips = filterChips,
+                    collapsingContentState = collapsingContentState,
+                    query = query,
+                    onNavigateToFaq = onNavigateToFaq,
+                    selectedFaqId = selectedFaqId
+                )
+            }
         }
     }
 }

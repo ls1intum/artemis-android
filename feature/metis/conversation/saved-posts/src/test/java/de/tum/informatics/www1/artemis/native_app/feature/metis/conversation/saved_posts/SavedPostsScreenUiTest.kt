@@ -1,5 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.saved_posts
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.onNodeWithText
@@ -8,6 +10,10 @@ import androidx.compose.ui.test.performSemanticsAction
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.test.BaseComposeTest
+import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.link_resolving.LocalMarkdownLinkResolver
+import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.link_resolving.MarkdownLinkResolver
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.LocalShareNotice
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
 import de.tum.informatics.www1.artemis.native_app.core.ui.test.BottomSheetClickWorkaroundTheme
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.saved_posts.ui.SavedPostsScreen
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.ui.ChatListItem
@@ -16,6 +22,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.SavedPostStatus
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.StandalonePost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.getStringResId
+import io.noties.markwon.LinkResolver
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -90,7 +97,21 @@ class SavedPostsScreenUiTest : BaseComposeTest() {
         assert(removeCalled)
     }
 
+    @Test
+    fun `test GIVEN a Saved Post WHEN rendering its links THEN their files count as private`() {
+        var shareNotice: ShareNotice? = null
+        val linkResolver = object : MarkdownLinkResolver {
+            @Composable
+            override fun rememberMarkdownLinkResolver(): LinkResolver {
+                shareNotice = LocalShareNotice.current
+                return LinkResolver { _, _ -> }
+            }
+        }
 
+        setupUi(linkResolver = linkResolver)
+
+        composeTestRule.runOnIdle { assertEquals(ShareNotice.PRIVATE_CONVERSATION, shareNotice) }
+    }
 
     private fun getActionButtonTextForStatus(status: SavedPostStatus): String {
         val statusString = context.getString(status.getStringResId())
@@ -100,25 +121,30 @@ class SavedPostsScreenUiTest : BaseComposeTest() {
     private fun setupUi(
         savedPost: ISavedPost = createSavedPost(),
         onChangeStatus: (ISavedPost, SavedPostStatus) -> MetisModificationTask = { _, _ -> CompletableDeferred() },
-        onRemoveFromSavedPosts: (ISavedPost) -> MetisModificationTask = { CompletableDeferred() }
+        onRemoveFromSavedPosts: (ISavedPost) -> MetisModificationTask = { CompletableDeferred() },
+        linkResolver: MarkdownLinkResolver? = null
     ) {
         composeTestRule.setContent {
-            BottomSheetClickWorkaroundTheme {
-                SavedPostsScreen(
-                    modifier = Modifier,
-                    savedPostsChatListItemsDataState = DataState.Success(
-                        listOf(
-                            ChatListItem.PostItem.SavedItem.SavedPost(
-                                savedPost
+            CompositionLocalProvider(
+                LocalMarkdownLinkResolver provides (linkResolver ?: LocalMarkdownLinkResolver.current)
+            ) {
+                BottomSheetClickWorkaroundTheme {
+                    SavedPostsScreen(
+                        modifier = Modifier,
+                        savedPostsChatListItemsDataState = DataState.Success(
+                            listOf(
+                                ChatListItem.PostItem.SavedItem.SavedPost(
+                                    savedPost
+                                )
                             )
-                        )
-                    ),
-                    onRequestReload = {},
-                    onNavigateToPost = { _ -> },
-                    onChangeStatus = onChangeStatus,
-                    onRemoveFromSavedPosts = onRemoveFromSavedPosts,
-                    onSidebarToggle = {}
-                )
+                        ),
+                        onRequestReload = {},
+                        onNavigateToPost = { _ -> },
+                        onChangeStatus = onChangeStatus,
+                        onRemoveFromSavedPosts = onRemoveFromSavedPosts,
+                        onSidebarToggle = {}
+                    )
+                }
             }
         }
     }

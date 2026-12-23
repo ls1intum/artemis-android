@@ -15,10 +15,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.TextFieldValue
+import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextProvider
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.model.Course
 import de.tum.informatics.www1.artemis.native_app.core.model.account.User
 import de.tum.informatics.www1.artemis.native_app.core.test.BaseComposeTest
+import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.LocalArtemisImageProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.impl.ArtemisImageProviderStub
 import de.tum.informatics.www1.artemis.native_app.core.ui.test.BottomSheetClickWorkaroundTheme
@@ -288,12 +290,14 @@ abstract class BaseChatUITest : BaseComposeTest() {
         serverUrl: String = "",
         isConversationPrivate: Boolean? = true,
         isMarkedAsDeleteList: SnapshotStateList<IBasePost> = mutableStateListOf(),
+        artemisContextProvider: ArtemisContextProvider? = null,
         onPinPost: (IStandalonePost) -> Deferred<MetisModificationFailure> = { CompletableDeferred() }
     ) {
         composeTestRule.setContent {
             BottomSheetClickWorkaroundTheme {
                 CompositionLocalProvider(
                     LocalArtemisImageProvider provides ArtemisImageProviderStub(),
+                    LocalArtemisContextProvider provides (artemisContextProvider ?: LocalArtemisContextProvider.current),
                     LocalVisibleMetisContextManager provides VisibleMetisContextManagerMock.also {
                         it.registerMetisContext(
                             VisiblePostList(

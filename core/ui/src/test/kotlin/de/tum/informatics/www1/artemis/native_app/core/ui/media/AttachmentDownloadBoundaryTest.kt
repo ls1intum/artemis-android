@@ -14,6 +14,7 @@ import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.ui.AttachmentHandler
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
 import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,7 +77,7 @@ class AttachmentDownloadBoundaryTest {
             val dismissed = java.util.concurrent.atomic.AtomicBoolean(false)
             compose.setContent { MaterialTheme {
                 CompositionLocalProvider(LocalArtemisContextProvider provides provider) {
-                    AttachmentHandler(if (redirect) "$origin/file.zip" else foreignUrl, { dismissed.set(true) })
+                    AttachmentHandler(if (redirect) "$origin/file.zip" else foreignUrl, { dismissed.set(true) }, ShareNotice.NONE)
                 }
             } }
             compose.onNodeWithText(context.getString(R.string.download_file_attachment_dialog_positive)).performClick()

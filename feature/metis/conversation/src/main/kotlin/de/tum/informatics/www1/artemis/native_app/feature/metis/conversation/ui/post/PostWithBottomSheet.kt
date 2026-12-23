@@ -30,6 +30,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.PostContextBottomSheet
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.PostForwardBottomSheet
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.post.post_actions.PostReactionBottomSheet
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.MessageShare
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.DisplayPriority
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IAnswerPost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IBasePost
@@ -38,8 +39,8 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 fun getTestTagForPost(clientPostId: Long) = "post_$clientPostId"
 
 /**
- * Wrapps [PostItem] and can display the bottom sheet for the post. [sharePrivately] comes from
- * rememberPrivateShareConfirmation outside of the list, so that its dialog outlives the list item.
+ * Wrapps [PostItem] and can display the bottom sheet for the post. [messageShare] comes from
+ * rememberMessageShare outside of the list, so that its dialog outlives the list item.
  */
 @Composable
 internal fun PostWithBottomSheet(
@@ -56,7 +57,7 @@ internal fun PostWithBottomSheet(
     joinedItemType: PostItemViewJoinedType,
     onRemoveLinkPreview: (LinkPreview) -> Unit,
     dismissForwardBottomSheet: () -> Unit,
-    sharePrivately: (text: String, subject: String?) -> Unit,
+    messageShare: MessageShare,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
@@ -146,7 +147,8 @@ internal fun PostWithBottomSheet(
             postActions = postActions,
             post = post,
             clientId = clientId,
-            onShare = { text -> sharePrivately(text, postActions.shareSubject) },
+            onShare = { text -> messageShare.shareText(text, postActions.shareSubject) },
+            onShareFile = messageShare.shareFile,
             onDismissRequest = {
                 displayBottomSheet = false
             }
