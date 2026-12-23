@@ -360,6 +360,7 @@ class ConversationOverviewE2eTest : ConversationBaseTest() {
             conversationPreferenceService = get(),
             websocketProvider = get(),
             networkStatusProvider = get(),
+            appForegroundProvider = get(),
             accountDataService = get(),
             courseService = get(),
             coroutineContext = testDispatcher
