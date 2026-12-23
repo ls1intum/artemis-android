@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.text.Spanned
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,6 +43,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
 
 /**
  * Taps are dispatched as real touch events to the text view, so the span hit testing of the link movement method
@@ -63,6 +65,7 @@ class MarkdownTextImageClickTest {
     private val imageProvider = RecordingImageProvider()
     private val openedLinks = mutableListOf<String>()
     private var messageClicks = 0
+    private var messageLongClicks = 0
     private var previewsEnabled by mutableStateOf(true)
 
     private val contextProvider = object : ArtemisContextProvider {
@@ -101,7 +104,7 @@ class MarkdownTextImageClickTest {
                                 modifier = Modifier.fillMaxWidth(),
                                 viewId = textViewId,
                                 onClick = { messageClicks++ },
-                                onLongClick = {}
+                                onLongClick = { messageLongClicks++ }
                             )
                         }
                     }
@@ -119,8 +122,11 @@ class MarkdownTextImageClickTest {
 
     private fun textView(): TextView = compose.activity.findViewById(textViewId)
 
-    /** Taps the middle of the characters from [start] (inclusive) to [end] (exclusive). */
-    private fun tapCharacters(start: Int, end: Int) {
+    /**
+     * Taps the middle of the characters from [start] (inclusive) to [end] (exclusive), or holds the finger there for a
+     * long press before lifting it.
+     */
+    private fun tapCharacters(start: Int, end: Int, isLongPress: Boolean = false) {
         val textView = textView()
         val layout = textView.layout
         val line = layout.getLineForOffset(start)
@@ -135,26 +141,28 @@ class MarkdownTextImageClickTest {
 
         val downTime = SystemClock.uptimeMillis()
         val down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0)
-        val up = MotionEvent.obtain(downTime, downTime + 50, MotionEvent.ACTION_UP, x, y, 0)
-        compose.runOnUiThread {
-            textView.dispatchTouchEvent(down)
-            textView.dispatchTouchEvent(up)
+        compose.runOnUiThread { textView.dispatchTouchEvent(down) }
+        if (isLongPress) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ViewConfiguration.getLongPressTimeout() + 200L))
         }
+        val upTime = if (isLongPress) SystemClock.uptimeMillis() else downTime + 50
+        val up = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_UP, x, y, 0)
+        compose.runOnUiThread { textView.dispatchTouchEvent(up) }
         down.recycle()
         up.recycle()
         idle()
     }
 
-    private fun tapImage() {
+    private fun tapImage(isLongPress: Boolean = false) {
         val text = textView().text as Spanned
         val imageSpan = text.getSpans(0, text.length, AsyncDrawableSpan::class.java).single()
-        tapCharacters(text.getSpanStart(imageSpan), text.getSpanEnd(imageSpan))
+        tapCharacters(text.getSpanStart(imageSpan), text.getSpanEnd(imageSpan), isLongPress)
     }
 
-    private fun tapText(fragment: String) {
+    private fun tapText(fragment: String, isLongPress: Boolean = false) {
         val start = textView().text.indexOf(fragment)
         assertTrue("'$fragment' not found", start >= 0)
-        tapCharacters(start, start + fragment.length)
+        tapCharacters(start, start + fragment.length, isLongPress)
     }
 
     private fun assertViewerShown(shown: Boolean) {
@@ -172,6 +180,33 @@ class MarkdownTextImageClickTest {
         assertEquals(imageUrl, imageProvider.viewerRequestedUrls.last())
         assertEquals(0, messageClicks)
         assertEquals(emptyList<String>(), openedLinks)
+    }
+
+    @Test
+    fun `long pressing an image does not open the viewer, a tap afterwards does`() {
+        setMessage("Here is the diagram ![diagram.png]($imageUrl) for you")
+
+        tapImage(isLongPress = true)
+
+        assertEquals(1, messageLongClicks)
+        assertViewerShown(false)
+        assertEquals(0, messageClicks)
+
+        tapImage()
+
+        assertViewerShown(true)
+        assertEquals(1, messageLongClicks)
+    }
+
+    @Test
+    fun `long pressing a link does not open the link`() {
+        setMessage("Read [the docs]($linkUrl) first")
+
+        tapText("the docs", isLongPress = true)
+
+        assertEquals(1, messageLongClicks)
+        assertEquals(emptyList<String>(), openedLinks)
+        assertEquals(0, messageClicks)
     }
 
     @Test

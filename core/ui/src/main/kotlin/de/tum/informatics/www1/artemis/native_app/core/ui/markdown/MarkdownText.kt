@@ -4,6 +4,7 @@ import android.content.Context
 import android.text.Spanned
 import android.text.method.LinkMovementMethod
 import android.util.TypedValue
+import android.view.MotionEvent
 import android.view.View
 import android.widget.TextView
 import androidx.annotation.FontRes
@@ -161,9 +162,32 @@ fun MarkdownText(
     if (imagePreviewsEnabled && image != null) {
         ImageViewerDialog(
             url = image.url,
-            description = image.description.ifBlank { null },
+            // Without an alt text, the image span covers a placeholder character.
+            description = image.description.replace("\uFFFC", "").ifBlank { null },
             onDismissRequest = { previewedImage = null }
         )
+    }
+}
+
+/**
+ * A text view that does not open the link or image under the finger when the finger is lifted after a long press.
+ * The long press is already handled then, but [TextView] still passes the lifting to its movement method.
+ */
+private class MarkdownTextView(context: Context) : TextView(context) {
+
+    private var isLongPressHandled = false
+
+    override fun performLongClick(): Boolean = super.performLongClick().also { isLongPressHandled = it }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) isLongPressHandled = false
+        // Selectable text handles the lifting after a long press itself, to show the selection.
+        if (event.actionMasked != MotionEvent.ACTION_UP || !isLongPressHandled || isTextSelectable) {
+            return super.onTouchEvent(event)
+        }
+
+        val cancelEvent = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+        return super.onTouchEvent(cancelEvent).also { cancelEvent.recycle() }
     }
 }
 
@@ -180,7 +204,7 @@ private fun createTextView(
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null
 ): TextView {
-    return TextView(context).apply {
+    return MarkdownTextView(context).apply {
         onClick?.let { setOnClickListener { onClick() } }
         onLongClick?.let {
             setOnLongClickListener {

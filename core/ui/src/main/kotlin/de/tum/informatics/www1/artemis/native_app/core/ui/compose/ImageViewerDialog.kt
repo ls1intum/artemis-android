@@ -60,13 +60,12 @@ import coil3.toBitmap
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.LocalArtemisImageProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.ImageFile
+import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.ImageShareFiles
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.net.URI
-import java.util.UUID
 
 const val TEST_TAG_IMAGE_VIEWER_IMAGE = "image_viewer_image"
 const val TEST_TAG_IMAGE_VIEWER_CLOSE = "image_viewer_close"
@@ -74,7 +73,6 @@ const val TEST_TAG_IMAGE_VIEWER_SHARE = "image_viewer_share"
 
 private const val MAX_ZOOM_SCALE = 5f
 private const val DOUBLE_TAP_ZOOM_SCALE = 2.5f
-private const val SHARED_IMAGES_DIRECTORY = "shared_images"
 
 internal val ImageZoomScaleKey = SemanticsPropertyKey<Float>("ImageZoomScale")
 private var SemanticsPropertyReceiver.imageZoomScale by ImageZoomScaleKey
@@ -179,6 +177,7 @@ private fun ImageViewerContent(
     val coroutineScope = rememberCoroutineScope()
     val zoomState = remember { ImageZoomState() }
     var containerSize by remember { mutableStateOf(Size.Zero) }
+    var isSharing by remember { mutableStateOf(false) }
     val zoomInLabel = stringResource(id = R.string.image_view_zoom_in)
     val zoomOutLabel = stringResource(id = R.string.image_view_zoom_out)
 
@@ -279,11 +278,17 @@ private fun ImageViewerContent(
 
             IconButton(
                 modifier = Modifier.testTag(TEST_TAG_IMAGE_VIEWER_SHARE),
-                enabled = loadedImage != null,
+                enabled = loadedImage != null && !isSharing,
                 onClick = {
                     val image = loadedImage ?: return@IconButton
+                    if (isSharing) return@IconButton
+                    isSharing = true
                     coroutineScope.launch {
-                        shareImage(context, url, image.toBitmap())
+                        try {
+                            shareImage(context, url, image.toBitmap())
+                        } finally {
+                            isSharing = false
+                        }
                     }
                 },
                 colors = IconButtonDefaults.iconButtonColors(
@@ -304,22 +309,9 @@ private fun ImageViewerContent(
  * Writes the loaded image to the cache directory, which the app's file provider exposes, and opens the share sheet.
  */
 private suspend fun shareImage(context: Context, url: String, bitmap: Bitmap) {
-    val fileName = imageShareFileName(url)
     val file = try {
         withContext(Dispatchers.IO) {
-            // A directory per share, so a file handed to another app is never overwritten by a later share.
-            val directory = File(File(context.cacheDir, SHARED_IMAGES_DIRECTORY), UUID.randomUUID().toString())
-                .apply { mkdirs() }
-            val target = File(directory, fileName)
-            val softwareBitmap = if (bitmap.config == Bitmap.Config.HARDWARE) {
-                bitmap.copy(Bitmap.Config.ARGB_8888, false)
-            } else {
-                bitmap
-            }
-            target.outputStream().use { stream ->
-                softwareBitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
-            }
-            target
+            ImageShareFiles.write(context.cacheDir, imageShareFileName(url), bitmap)
         }
     } catch (error: CancellationException) {
         throw error
@@ -328,7 +320,7 @@ private suspend fun shareImage(context: Context, url: String, bitmap: Bitmap) {
         return
     }
 
-    ImageFile(url = url, authToken = "", filename = fileName, serverUrl = "").share(context, file)
+    ImageFile(url = url, authToken = "", filename = file.name, serverUrl = "").share(context, file)
 }
 
 /**
