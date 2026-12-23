@@ -374,7 +374,7 @@ class SessionGate(
             SessionPhase.LoggedOut -> {
                 val stored = credentialStore.read() ?: return null
                 val decoded = credentialStore.decode(stored.jwt)
-                if (decoded == null || !isValid(decoded.expiresAt)) {
+                if (decoded == null || !isStillRunning(decoded.expiresAt)) {
                     credentialStore.remove()
                     return null
                 }
@@ -383,7 +383,8 @@ class SessionGate(
                     jwt = stored.jwt,
                     persistent = stored.persistent,
                     provisionalStart = false,
-                    callerJob = null
+                    callerJob = null,
+                    isRestore = true
                 )
                 if (isBootstrapStart) return attempt.snapshot
             }
@@ -398,10 +399,13 @@ class SessionGate(
         jwt: String,
         persistent: Boolean,
         provisionalStart: Boolean,
-        callerJob: Job?
+        callerJob: Job?,
+        isRestore: Boolean = false
     ): Attempt {
         val decoded = credentialStore.decode(jwt)
-        require(decoded != null && isValid(decoded.expiresAt)) { "The credentials are invalid or about to expire" }
+        val isAcceptable = decoded != null &&
+                if (isRestore) isStillRunning(decoded.expiresAt) else isValid(decoded.expiresAt)
+        require(decoded != null && isAcceptable) { "The credentials are invalid or about to expire" }
 
         ensureAdmissionLocked()
 
@@ -643,17 +647,18 @@ class SessionGate(
     private suspend fun validStoredCredentials(): Pair<StoredCredentials, DecodedCredentials>? {
         val stored = credentialStore.read() ?: return null
         val decoded = credentialStore.decode(stored.jwt) ?: return null
-        return if (isValid(decoded.expiresAt)) stored to decoded else null
+        return if (isStillRunning(decoded.expiresAt)) stored to decoded else null
     }
 
     /**
-     * The rule for storing or restoring credentials.
+     * The rule for the credentials of a new login. A session that was already admitted is restored as long as
+     * [isStillRunning]: ending it earlier would unregister push notifications and delete unsent messages.
      */
     private fun isValid(expiresAt: Instant?): Boolean =
         expiresAt == null || expiresAt - clock.now() > MIN_REMAINING_VALIDITY
 
     /**
-     * The rule for an admitted session, the same moment as the expiry timer.
+     * The rule for an admitted session, also when it is restored on startup, the same moment as the expiry timer.
      */
     private fun isStillRunning(expiresAt: Instant?): Boolean =
         expiresAt == null || clock.now() < expiresAt - RUNNING_EXPIRY_TOLERANCE
