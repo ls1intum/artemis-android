@@ -26,6 +26,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.n
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -69,10 +70,14 @@ class ConversationMembersLiveUpdateTest {
     private var accountAvailable = true
     private var getMembersCalls = 0
 
+    /** While set, the server does not answer requests for the conversation and its members. */
+    private var pendingAnswer: CompletableDeferred<Unit>? = null
+
     private val conversationUpdates = MutableSharedFlow<ConversationWebsocketDto>()
 
     private val conversationService = mockk<ConversationService> {
-        coEvery { getConversations(COURSE_ID, any(), any()) } answers {
+        coEvery { getConversations(COURSE_ID, any(), any()) } coAnswers {
+            pendingAnswer?.await()
             NetworkResponse.Response(
                 listOf(
                     ChannelChat(id = CONVERSATION_ID, name = "general", numberOfMembers = serverMembers.size),
@@ -80,8 +85,9 @@ class ConversationMembersLiveUpdateTest {
                 )
             )
         }
-        coEvery { getMembers(COURSE_ID, CONVERSATION_ID, any(), any(), any(), any(), any()) } answers {
+        coEvery { getMembers(COURSE_ID, CONVERSATION_ID, any(), any(), any(), any(), any()) } coAnswers {
             getMembersCalls++
+            pendingAnswer?.await()
             val size = arg<Int>(3)
             val page = arg<Int>(4)
             NetworkResponse.Response(serverMembers.drop(page * size).take(size))
@@ -189,6 +195,36 @@ class ConversationMembersLiveUpdateTest {
         sendUpdate(CONVERSATION_ID)
 
         assertEquals(listOf(alice, carol), viewModel.previewMembers.value.orNull())
+    }
+
+    @Test
+    fun `an update keeps the shown data until the new data is loaded`() = runTest {
+        val viewModel = createSettingsViewModel()
+        val answer = CompletableDeferred<Unit>().also { pendingAnswer = it }
+
+        serverMembers = listOf(alice, bob, carol)
+        sendUpdate(CONVERSATION_ID)
+
+        assertEquals(listOf(alice, bob), viewModel.previewMembers.value.orNull())
+        assertEquals(2, (viewModel.conversation.value.orNull() as ChannelChat).numberOfMembers)
+
+        answer.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf(alice, bob, carol), viewModel.previewMembers.value.orNull())
+        assertEquals(3, (viewModel.conversation.value.orNull() as ChannelChat).numberOfMembers)
+    }
+
+    @Test
+    fun `a requested reload shows that it is loading`() = runTest {
+        val viewModel = createSettingsViewModel()
+        pendingAnswer = CompletableDeferred()
+
+        viewModel.onRequestReload()
+        advanceUntilIdle()
+
+        assertEquals(true, viewModel.previewMembers.value is DataState.Loading)
+        assertEquals(true, viewModel.conversation.value is DataState.Loading)
     }
 
     @Test
