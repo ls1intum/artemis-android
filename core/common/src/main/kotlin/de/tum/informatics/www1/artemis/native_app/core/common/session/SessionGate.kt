@@ -28,7 +28,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -56,12 +55,8 @@ class SessionGate(
         private const val TAG = "SessionGate"
 
         /**
-         * Credentials that expire sooner are not admitted when they are stored or restored.
-         */
-        val MIN_REMAINING_VALIDITY: Duration = 5.days
-
-        /**
-         * An admitted session ends this long before its credentials expire.
+         * An admitted session ends this long before its credentials expire. Credentials that expire sooner are not
+         * admitted.
          */
         val RUNNING_EXPIRY_TOLERANCE: Duration = 1.hours
     }
@@ -395,8 +390,7 @@ class SessionGate(
                     jwt = stored.jwt,
                     persistent = stored.persistent,
                     provisionalStart = false,
-                    callerJob = null,
-                    isRestore = true
+                    callerJob = null
                 )
                 if (isBootstrapStart) return attempt.snapshot
             }
@@ -411,13 +405,12 @@ class SessionGate(
         jwt: String,
         persistent: Boolean,
         provisionalStart: Boolean,
-        callerJob: Job?,
-        isRestore: Boolean = false
+        callerJob: Job?
     ): Attempt {
         val decoded = credentialStore.decode(jwt)
-        val isAcceptable = decoded != null &&
-                if (isRestore) isStillRunning(decoded.expiresAt) else isValid(decoded.expiresAt)
-        require(decoded != null && isAcceptable) { "The credentials are invalid or about to expire" }
+        require(decoded != null && isStillRunning(decoded.expiresAt)) {
+            "The credentials are invalid or about to expire"
+        }
 
         ensureAdmissionLocked()
 
@@ -663,14 +656,9 @@ class SessionGate(
     }
 
     /**
-     * The rule for the credentials of a new login. A session that was already admitted is restored as long as
-     * [isStillRunning]: ending it earlier would unregister push notifications and delete unsent messages.
-     */
-    private fun isValid(expiresAt: Instant?): Boolean =
-        expiresAt == null || expiresAt - clock.now() > MIN_REMAINING_VALIDITY
-
-    /**
-     * The rule for an admitted session, also when it is restored on startup, the same moment as the expiry timer.
+     * The rule for the credentials of a new login and for an admitted session, also when it is restored on startup,
+     * the same moment as the expiry timer. How long a login lasts is up to the server, without "remember me" it is
+     * only a day by default.
      */
     private fun isStillRunning(expiresAt: Instant?): Boolean =
         expiresAt == null || clock.now() < expiresAt - RUNNING_EXPIRY_TOLERANCE

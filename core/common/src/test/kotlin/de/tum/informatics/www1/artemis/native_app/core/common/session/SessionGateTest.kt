@@ -660,12 +660,21 @@ class SessionGateTest {
     }
 
     @Test
+    fun `the one day credentials of a login that is not remembered are admitted`() = runTest {
+        val gate = newGate()
+
+        val session = gate.begin(SERVER_A, jwt("alice", validFor = 1.days), persistent = false)
+
+        assertEquals(session, gate.awaitSnapshot())
+    }
+
+    @Test
     fun `invalid or almost expired credentials are not admitted`() = runTest {
         val gate = newGate()
 
         assertFailsWith<IllegalArgumentException> { gate.begin(SERVER_A, "garbage", persistent = true) }
         assertFailsWith<IllegalArgumentException> {
-            gate.begin(SERVER_A, jwt("alice", validFor = 4.days), persistent = true)
+            gate.begin(SERVER_A, jwt("alice", validFor = 59.minutes), persistent = true)
         }
         assertNull(credentialStore.read())
         assertTrue(gate.isLoggedOut())
