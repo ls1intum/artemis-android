@@ -11,6 +11,5 @@ data class Saml2Config(
     val identityProviderName: String? = null,
     @SerialName("button-label")
     val buttonLabel: String? = null,
-    val passwordLoginDisabled: Boolean = false,
-    val enablePassword: Boolean = false
+    val passwordLoginDisabled: Boolean = false
 )
