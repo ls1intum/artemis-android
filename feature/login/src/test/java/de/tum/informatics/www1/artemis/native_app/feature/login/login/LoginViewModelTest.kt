@@ -41,6 +41,7 @@ import kotlin.test.assertEquals
 class LoginViewModelTest {
 
     private val storedTokens = mutableListOf<String>()
+    private var canStartSession = true
 
     @After
     fun tearDown() {
@@ -64,6 +65,14 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun `a session that cannot be started does not log in`() = runTest {
+        canStartSession = false
+        val viewModel = createViewModel(SignInResult.WithPasskey("{}"))
+
+        assertEquals(PasskeyLoginResult.FAILED, viewModel.loginWithPasskey().await())
+    }
+
+    @Test
     fun `a failed passkey request does not log in`() = runTest {
         val viewModel = createViewModel(SignInResult.Failure(Exception("failed")))
 
@@ -78,8 +87,9 @@ class LoginViewModelTest {
             accountService = object : AccountService {
                 override val authenticationData: Flow<AccountService.AuthenticationData> = emptyFlow()
 
-                override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean) {
+                override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean): Boolean {
                     storedTokens += jwt
+                    return canStartSession
                 }
 
                 override suspend fun logout() = Unit
@@ -138,6 +148,8 @@ class LoginViewModelTest {
         override suspend fun getCurrentAESKey(): SecretKey? = null
 
         override suspend fun storeAESKey(key: SecretKey) = Unit
+
+        override suspend fun deleteAESKey() = Unit
 
         override suspend fun storeFirebaseToken(token: String?) = Unit
     }

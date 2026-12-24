@@ -3,6 +3,8 @@ package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.se
 import android.util.Log
 import androidx.paging.PagingSource
 import androidx.room.withTransaction
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.MetisStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.MetisDatabaseProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisContext
@@ -25,6 +27,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.entiti
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.pojo.PostPojo
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.pojo.StandalonePostSnapshot
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlin.time.Instant
 import java.util.UUID
 
@@ -33,9 +36,11 @@ private const val TAG = "MetisStorageServiceImpl"
 
 /**
  * This implementation only displays live created posts, but ignores them when counting the posts for the next page request.
+ * Every write runs its whole transaction inside [SessionGate.commitIfCurrent], so the order is always gate -> Room.
  */
 internal class MetisStorageServiceImpl(
-    private val databaseProvider: MetisDatabaseProvider
+    private val databaseProvider: MetisDatabaseProvider,
+    private val sessionGate: SessionGate
 ) : MetisStorageService {
 
     companion object {
@@ -173,19 +178,48 @@ internal class MetisStorageServiceImpl(
         private val MetisContext.conversationId: Long get() = if (this is MetisContext.Conversation) conversationId else -1
     }
 
-    override suspend fun <T> withTransaction(block: suspend () -> T): T {
-        return databaseProvider.database.withTransaction(block)
-    }
+    /**
+     * Runs [block] in one database transaction, only if the session of [token] is current.
+     * @return the result of [block], or null if the session is not current.
+     */
+    private suspend fun <T> commitTransaction(token: SessionToken, block: suspend () -> T): T? =
+        sessionGate.commitIfCurrent(token) {
+            databaseProvider.database.withTransaction(block)
+        }
 
     override suspend fun insertOrUpdatePosts(
+        token: SessionToken,
         host: String,
         metisContext: MetisContext,
         posts: List<StandalonePost>
-    ) {
+    ): Boolean {
         val metisDao = databaseProvider.metisDao
 
-        databaseProvider.database.withTransaction {
+        return commitTransaction(token) {
             insertOrUpdateImpl(posts, metisDao, host, metisContext)
+        } != null
+    }
+
+    override suspend fun insertOrUpdatePostAndLoad(
+        token: SessionToken,
+        host: String,
+        metisContext: MetisContext,
+        post: StandalonePost
+    ): PostPojo? {
+        val metisDao = databaseProvider.metisDao
+
+        // Storing and re-reading the post in one transaction keeps other transactions, e.g. a reload of the chat list
+        // that deletes outdated posts, from interfering.
+        return commitTransaction(token) {
+            insertOrUpdateImpl(listOf(post), metisDao, host, metisContext)
+
+            val clientSidePostId = metisDao.queryClientPostId(
+                serverId = host,
+                postId = post.id ?: 0L,
+                postingType = BasePostingEntity.PostingType.STANDALONE
+            ) ?: return@commitTransaction null
+
+            metisDao.queryStandalonePost(clientSidePostId).first()
         }
     }
 
@@ -228,15 +262,16 @@ internal class MetisStorageServiceImpl(
     }
 
     override suspend fun insertOrUpdatePostsAndRemoveDeletedPosts(
+        token: SessionToken,
         host: String,
         metisContext: MetisContext,
         posts: List<StandalonePost>,
         removeAllOlderPosts: Boolean
-    ) {
+    ): Boolean {
         val metisDao = databaseProvider.metisDao
 
         // We do not have to do anything
-        if (posts.isEmpty()) return
+        if (posts.isEmpty()) return sessionGate.isCurrent(token)
 
         val sortedByDate = posts
             .sortedByDescending { it.creationDate }
@@ -244,7 +279,7 @@ internal class MetisStorageServiceImpl(
         val oldestPost = sortedByDate.last()
         val newestPost = sortedByDate.first()
 
-        databaseProvider.database.withTransaction {
+        return commitTransaction(token) {
             insertOrUpdateImpl(posts, metisDao, host, metisContext)
 
             // Remove posts that do no longer exist.
@@ -266,7 +301,7 @@ internal class MetisStorageServiceImpl(
                     threshold = oldestPost.creationDate
                 )
             }
-        }
+        } != null
     }
 
     override suspend fun getServerSidePostSnapshots(
@@ -281,13 +316,14 @@ internal class MetisStorageServiceImpl(
     }
 
     override suspend fun insertOrUpdatePostsAndRemoveDeletedNewestPosts(
+        token: SessionToken,
         host: String,
         metisContext: MetisContext,
         posts: List<StandalonePost>,
         firstPage: List<StandalonePost>,
         deletionCandidates: List<StandalonePostSnapshot>,
         removeAllOlderPosts: Boolean
-    ) {
+    ): Boolean {
         val metisDao = databaseProvider.metisDao
 
         val firstPageServerIds = firstPage.mapNotNull { it.serverPostId }.toSet()
@@ -300,7 +336,7 @@ internal class MetisStorageServiceImpl(
                 (candidate.serverPostId !in firstPageServerIds && candidate.creationDate.epochSeconds > oldestFirstPageEpochSeconds)
         }
 
-        databaseProvider.database.withTransaction {
+        return commitTransaction(token) {
             insertOrUpdateImpl(posts, metisDao, host, metisContext)
 
             for (deletedPost in deletedPosts) {
@@ -322,18 +358,19 @@ internal class MetisStorageServiceImpl(
                     threshold = oldestPost.creationDate
                 )
             }
-        }
+        } != null
     }
 
     override suspend fun insertClientSidePost(
+        token: SessionToken,
         host: String,
         metisContext: MetisContext,
         post: BasePost,
         clientSidePostId: String
-    ) {
+    ): Boolean {
         val metisDao = databaseProvider.metisDao
 
-        databaseProvider.database.withTransaction {
+        return commitTransaction(token) {
             when (post) {
                 is StandalonePost -> {
                     insertOrUpdatePost(
@@ -351,9 +388,9 @@ internal class MetisStorageServiceImpl(
                     // First figure out the parent and then insert it normally
                     val parentClientPostId = metisDao.queryClientPostId(
                         serverId = host,
-                        postId = post.post?.serverPostId ?: return@withTransaction null,
+                        postId = post.post?.serverPostId ?: return@commitTransaction Unit,
                         postingType = BasePostingEntity.PostingType.STANDALONE
-                    ) ?: return@withTransaction null
+                    ) ?: return@commitTransaction Unit
 
                     insertOrUpdateAnswerPost(
                         isNewPost = true,
@@ -369,21 +406,23 @@ internal class MetisStorageServiceImpl(
 
                 is SavedPost -> throw IllegalArgumentException("Storing a SavedPost is not supported")
             }
-        }
+            Unit
+        } != null
     }
 
     override suspend fun upgradeClientSidePost(
+        token: SessionToken,
         host: String,
         metisContext: MetisContext,
         clientSidePostId: String,
         post: StandalonePost
-    ) {
+    ): Boolean {
         val metisDao = databaseProvider.metisDao
 
-        databaseProvider.database.withTransaction {
+        return commitTransaction(token) {
             val doesPostAlreadyExist = metisDao.isPostPresentInContext(
                 serverId = host,
-                serverPostId = post.id ?: return@withTransaction,
+                serverPostId = post.id ?: return@commitTransaction,
                 courseId = metisContext.courseId,
                 conversationId = metisContext.conversationId
             )
@@ -392,12 +431,12 @@ internal class MetisStorageServiceImpl(
             if (doesPostAlreadyExist) {
                 // instead of upgrading, we delete the client side post
                 metisDao.deletePostingWithClientSideId(clientPostId = clientSidePostId)
-                return@withTransaction
+                return@commitTransaction
             }
 
             metisDao.upgradePost(
                 clientSidePostId = clientSidePostId,
-                serverSidePostId = post.id ?: return@withTransaction
+                serverSidePostId = post.id ?: return@commitTransaction
             )
 
             insertOrUpdatePost(
@@ -409,21 +448,23 @@ internal class MetisStorageServiceImpl(
                 sp = post,
                 isLiveCreated = false
             )
-        }
+            Unit
+        } != null
     }
 
     override suspend fun upgradeClientSideAnswerPost(
+        token: SessionToken,
         host: String,
         metisContext: MetisContext,
         clientSidePostId: String,
         post: AnswerPost
-    ) {
+    ): Boolean {
         val metisDao = databaseProvider.metisDao
 
-        databaseProvider.database.withTransaction {
+        return commitTransaction(token) {
             val doesPostAnswerAlreadyExist = metisDao.isPostPresentInContext(
                 serverId = host,
-                serverPostId = post.id ?: return@withTransaction,
+                serverPostId = post.id ?: return@commitTransaction,
                 courseId = metisContext.courseId,
                 conversationId = metisContext.conversationId
             )
@@ -431,19 +472,19 @@ internal class MetisStorageServiceImpl(
             // In rare cases, the websocket connection already inserted the post answer. In that case, we can delete the client side post.
             if (doesPostAnswerAlreadyExist) {
                 metisDao.deletePostingWithClientSideId(clientPostId = clientSidePostId)
-                return@withTransaction
+                return@commitTransaction
             }
 
             metisDao.upgradePost(
                 clientSidePostId = clientSidePostId,
-                serverSidePostId = post.id ?: return@withTransaction
+                serverSidePostId = post.id ?: return@commitTransaction
             )
 
             val parentClientSidePostId = metisDao.queryClientPostId(
                 host,
-                post.post?.serverPostId ?: return@withTransaction,
+                post.post?.serverPostId ?: return@commitTransaction,
                 BasePostingEntity.PostingType.STANDALONE
-            ) ?: return@withTransaction
+            ) ?: return@commitTransaction
 
             insertOrUpdateAnswerPost(
                 isNewPost = false,
@@ -455,21 +496,22 @@ internal class MetisStorageServiceImpl(
                 metisContext = metisContext,
                 answerPostId = post.serverPostId
             )
-        }
+        } != null
     }
 
     override suspend fun updatePost(
+        token: SessionToken,
         host: String,
         metisContext: MetisContext,
         post: StandalonePost
-    ) {
+    ): Boolean {
         val metisDao = databaseProvider.metisDao
-        databaseProvider.database.withTransaction {
+        return commitTransaction(token) {
             val clientSidePostId = metisDao.queryClientPostId(
                 serverId = host,
-                postId = post.id ?: return@withTransaction,
+                postId = post.id ?: return@commitTransaction,
                 postingType = BasePostingEntity.PostingType.STANDALONE
-            ) ?: return@withTransaction
+            ) ?: return@commitTransaction
 
             //The author role seems to be omitted when sending an update. Therefore, we just load the one still cached.
             val actPost = if (post.authorRole == null) {
@@ -486,16 +528,18 @@ internal class MetisStorageServiceImpl(
                 actPost,
                 isLiveCreated = false
             )
-        }
+            Unit
+        } != null
     }
 
     override suspend fun insertLiveCreatedPost(
+        token: SessionToken,
         host: String,
         metisContext: MetisContext,
         post: StandalonePost
     ): String? {
         val metisDao = databaseProvider.metisDao
-        return databaseProvider.database.withTransaction {
+        return commitTransaction(token) {
             // First check, if by any chance there is a client side post id for this already.
             // If the post already exists, do nothing
             metisDao.queryClientPostId(
@@ -697,11 +741,11 @@ internal class MetisStorageServiceImpl(
         insertReactions(reactions)
     }
 
-    override suspend fun deletePosts(host: String, postIds: List<Long>) {
+    override suspend fun deletePosts(token: SessionToken, host: String, postIds: List<Long>): Boolean {
         val metisDao = databaseProvider.metisDao
-        databaseProvider.database.withTransaction {
+        return commitTransaction(token) {
             metisDao.deletePostingsWithServerIds(host, postIds)
-        }
+        } != null
     }
 
     override fun getStoredPosts(

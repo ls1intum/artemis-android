@@ -22,6 +22,7 @@ class MetisStorageServiceImplUpgradeLocalAnswerPostTest : MetisStorageBaseTest()
     fun testInsertClientSidePost() = runTest {
         // GIVEN: A base post
         sut.insertOrUpdatePosts(
+            token = token,
             host = host,
             metisContext = metisContext,
             posts = listOf(basePost),
@@ -29,6 +30,7 @@ class MetisStorageServiceImplUpgradeLocalAnswerPostTest : MetisStorageBaseTest()
 
         // WHEN: Inserting a client side answer post
         sut.insertClientSidePost(
+            token = token,
             host = host,
             metisContext = metisContext,
             post = localAnswer,
@@ -49,6 +51,7 @@ class MetisStorageServiceImplUpgradeLocalAnswerPostTest : MetisStorageBaseTest()
 
         // Called by the WebSocket
         sut.updatePost(
+            token = token,
             host = host,
             metisContext = metisContext,
             post = basePostUpdated
@@ -56,6 +59,7 @@ class MetisStorageServiceImplUpgradeLocalAnswerPostTest : MetisStorageBaseTest()
 
         // Called by SendConversationPostWorker
         sut.upgradeClientSideAnswerPost(
+            token = token,
             host = host,
             metisContext = metisContext,
             clientSidePostId = answerClientPostId,
@@ -77,6 +81,7 @@ class MetisStorageServiceImplUpgradeLocalAnswerPostTest : MetisStorageBaseTest()
 
         // Called by SendConversationPostWorker
         sut.upgradeClientSideAnswerPost(
+            token = token,
             host = host,
             metisContext = metisContext,
             clientSidePostId = answerClientPostId,
@@ -85,6 +90,7 @@ class MetisStorageServiceImplUpgradeLocalAnswerPostTest : MetisStorageBaseTest()
 
         // Called by the WebSocket
         sut.updatePost(
+            token = token,
             host = host,
             metisContext = metisContext,
             post = basePostUpdated
@@ -97,11 +103,13 @@ class MetisStorageServiceImplUpgradeLocalAnswerPostTest : MetisStorageBaseTest()
 
     private suspend fun setupPostWithLocalAnswer() {
         sut.insertOrUpdatePosts(
+            token = token,
             host = host,
             metisContext = metisContext,
             posts = listOf(basePost)
         )
         sut.insertClientSidePost(
+            token = token,
             host = host,
             metisContext = metisContext,
             clientSidePostId = answerClientPostId,

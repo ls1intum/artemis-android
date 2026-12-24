@@ -1,7 +1,9 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.impl
 
 import androidx.test.platform.app.InstrumentationRegistry
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.model.account.User
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisContext
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.AnswerPost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.DisplayPriority
@@ -11,13 +13,23 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.pojo.AnswerPostPojo
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.pojo.PostPojo
 import de.tum.informatics.www1.artemis.native_app.feature.metistest.MetisDatabaseProviderMock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
 import de.tum.informatics.www1.artemis.native_app.feature.metistest.loadAsList
 import kotlin.time.Clock
 
 abstract class MetisStorageBaseTest {
 
     private val databaseProviderMock = MetisDatabaseProviderMock(InstrumentationRegistry.getInstrumentation().context)
-    internal val sut = MetisStorageServiceImpl(databaseProviderMock)
+    internal val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    internal val sut = MetisStorageServiceImpl(databaseProviderMock, sessions.gate)
+
+    /**
+     * The session the stored posts belong to.
+     */
+    internal val token: SessionToken = runBlocking { sessions.login() }.token
 
     internal val host = "host"
 

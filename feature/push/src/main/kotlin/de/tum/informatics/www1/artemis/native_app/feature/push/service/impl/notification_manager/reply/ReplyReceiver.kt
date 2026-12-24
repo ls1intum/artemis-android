@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.RemoteInput
 import androidx.work.OneTimeWorkRequestBuilder
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.CreatePostConfigurationBlock
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.CreatePostService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work.BaseCreatePostWorker
@@ -25,6 +26,7 @@ class ReplyReceiver : BaseCommunicationNotificationReceiver() {
     }
 
     override suspend fun onReceive(
+        token: SessionToken,
         communicationEntity: PushCommunicationEntity,
         context: Context,
         intent: Intent
@@ -39,13 +41,16 @@ class ReplyReceiver : BaseCommunicationNotificationReceiver() {
         val metisContext = communicationEntity.target.metisContext
         if (metisContext.courseId <= 0L || metisContext.conversationId <= 0L) return
 
+        // This already runs inside the gated commit of the notification's session.
         val createPostService: CreatePostService = get()
         when (communicationEntity.kind) {
-            PushCommunicationKind.CONVERSATION -> createPostService.createPost(
+            PushCommunicationKind.CONVERSATION -> createPostService.enqueueCreatePostInCommit(
+                token = token,
                 courseId = metisContext.courseId,
                 conversationId = metisContext.conversationId,
                 content = response,
                 configure = updateNotificationAfterUpload(
+                    token = token,
                     communicationEntity = communicationEntity,
                     response = response,
                     postType = BaseCreatePostWorker.PostType.POST,
@@ -54,12 +59,14 @@ class ReplyReceiver : BaseCommunicationNotificationReceiver() {
             )
 
             // The key of a thread is the id of its root post.
-            PushCommunicationKind.THREAD -> createPostService.createAnswerPost(
+            PushCommunicationKind.THREAD -> createPostService.enqueueCreateAnswerPostInCommit(
+                token = token,
                 courseId = metisContext.courseId,
                 conversationId = metisContext.conversationId,
                 parentPostId = communicationEntity.parentId,
                 content = response,
                 configure = updateNotificationAfterUpload(
+                    token = token,
                     communicationEntity = communicationEntity,
                     response = response,
                     postType = BaseCreatePostWorker.PostType.ANSWER_POST,
@@ -78,6 +85,7 @@ class ReplyReceiver : BaseCommunicationNotificationReceiver() {
      */
     @SuppressLint("EnqueueWork")        // This is already done in CreatePostServiceImpl.scheduleCreatePostWork
     private fun updateNotificationAfterUpload(
+        token: SessionToken,
         communicationEntity: PushCommunicationEntity,
         response: String,
         postType: BaseCreatePostWorker.PostType,
@@ -89,6 +97,7 @@ class ReplyReceiver : BaseCommunicationNotificationReceiver() {
                 .setInputData(
                     UpdateReplyNotificationWorker.createWorkInput(
                         postInput = BaseCreatePostWorker.createWorkInput(
+                            token = token,
                             courseId = metisContext.courseId,
                             conversationId = metisContext.conversationId,
                             clientSidePostId = clientSidePostId,
