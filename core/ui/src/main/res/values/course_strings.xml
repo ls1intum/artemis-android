@@ -27,4 +27,7 @@
     <string name="course_list_time_frame_due_soon">Due soon</string>
     <string name="course_sub_title_no_date">No Date Associated</string>
     <string name="course_without_title">Course without title</string>
+    <string name="course_prerequisites_title">Prerequisites</string>
+    <string name="course_prerequisites_expanded">Expanded</string>
+    <string name="course_prerequisites_collapsed">Collapsed</string>
 </resources>

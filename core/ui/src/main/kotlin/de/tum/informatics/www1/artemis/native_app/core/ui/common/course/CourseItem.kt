@@ -185,6 +185,13 @@ fun CourseItemPreview(
                 )
             }
 
+            CoursePrerequisites(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                prerequisites = course.prerequisites
+            )
+
             Button(
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
