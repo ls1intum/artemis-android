@@ -13,11 +13,16 @@ import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work.BaseCreatePostWorker
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work.CreateClientSidePostWorker
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work.SendConversationPostWorker
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import kotlinx.coroutines.runBlocking
@@ -46,6 +51,9 @@ class CreatePostServiceImplTest {
 
     private val context: Context = RuntimeEnvironment.getApplication()
 
+    private val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    private val token: SessionToken = runBlocking { sessions.login() }.token
+
     private val sendRuns = AtomicInteger(0)
 
     @Volatile
@@ -72,7 +80,7 @@ class CreatePostServiceImplTest {
             .build()
         WorkManagerTestInitHelper.initializeTestWorkManager(context, configuration)
         workManager = WorkManager.getInstance(context)
-        service = CreatePostServiceImpl(context)
+        service = CreatePostServiceImpl(context, sessions.gate)
     }
 
     @After
@@ -138,14 +146,17 @@ class CreatePostServiceImplTest {
     fun `retrying a failed thread answer sends an answer for the parent post`() {
         sendResult = ListenableWorker.Result.failure()
         var createdPostId: String? = null
-        service.createAnswerPost(
-            courseId = COURSE_ID,
-            conversationId = CONVERSATION_ID,
-            parentPostId = PARENT_POST_ID,
-            content = CONTENT
-        ) { clientSidePostId ->
-            createdPostId = clientSidePostId
-            this
+        runBlocking {
+            service.createAnswerPost(
+                token = token,
+                courseId = COURSE_ID,
+                conversationId = CONVERSATION_ID,
+                parentPostId = PARENT_POST_ID,
+                content = CONTENT
+            ) { clientSidePostId ->
+                createdPostId = clientSidePostId
+                this
+            }
         }
         val postId = checkNotNull(createdPostId)
         val failedSend = awaitSend(postId, WorkInfo.State.ENQUEUED)
@@ -156,6 +167,7 @@ class CreatePostServiceImplTest {
         lastSendInput = null
         runBlocking {
             service.retryCreateAnswerPost(
+                token = token,
                 courseId = COURSE_ID,
                 conversationId = CONVERSATION_ID,
                 parentPostId = PARENT_POST_ID,
@@ -274,13 +286,16 @@ class CreatePostServiceImplTest {
         child: androidx.work.WorkContinuation.() -> androidx.work.WorkContinuation = { this }
     ): String {
         var postId: String? = null
-        service.createPost(
-            courseId = COURSE_ID,
-            conversationId = CONVERSATION_ID,
-            content = CONTENT
-        ) { clientSidePostId ->
-            postId = clientSidePostId
-            child()
+        runBlocking {
+            service.createPost(
+                token = token,
+                courseId = COURSE_ID,
+                conversationId = CONVERSATION_ID,
+                content = CONTENT
+            ) { clientSidePostId ->
+                postId = clientSidePostId
+                child()
+            }
         }
         return checkNotNull(postId)
     }
@@ -289,6 +304,7 @@ class CreatePostServiceImplTest {
 
     private suspend fun retry(postId: String, childTag: String?) {
         service.retryCreatePost(
+            token = token,
             courseId = COURSE_ID,
             conversationId = CONVERSATION_ID,
             clientSidePostId = postId,

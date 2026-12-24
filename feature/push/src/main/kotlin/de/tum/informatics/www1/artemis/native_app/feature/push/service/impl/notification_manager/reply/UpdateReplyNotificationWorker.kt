@@ -3,6 +3,8 @@ package de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.not
 import android.content.Context
 import androidx.work.Data
 import androidx.work.WorkerParameters
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionSnapshot
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.ui.post.util.ForwardedSourcePostContent
@@ -21,7 +23,8 @@ class UpdateReplyNotificationWorker(
     params: WorkerParameters,
     private val accountDataService: AccountDataService,
     private val communicationNotificationManager: CommunicationNotificationManager,
-) : BaseCreatePostWorker(appContext, params) {
+    sessionGate: SessionGate,
+) : BaseCreatePostWorker(appContext, params, sessionGate) {
 
     companion object {
         private const val KEY_COMMUNICATION_KIND = "push_communication_kind"
@@ -39,6 +42,7 @@ class UpdateReplyNotificationWorker(
     }
 
     override suspend fun doWork(
+        session: SessionSnapshot,
         courseId: Long,
         conversationId: Long,
         clientSidePostId: String,
@@ -63,7 +67,9 @@ class UpdateReplyNotificationWorker(
             is NetworkResponse.Response -> {
                 val account = accountData.data
 
+                // Only shown while the session that sent the reply is current.
                 communicationNotificationManager.addSelfMessage(
+                    token = session.token,
                     key = key,
                     notificationId = notificationId,
                     // The same id as the author id of received messages, so that the message is shown as the user's.

@@ -4,7 +4,6 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
-import de.tum.informatics.www1.artemis.native_app.core.data.onSuccess
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerProfileInfoService
@@ -227,10 +226,7 @@ class LoginViewModel(
                 rememberMe,
                 serverUrl
             )
-                .onSuccess {
-                    startSession(it.idToken, rememberMe, serverUrl)
-                }
-                .bind { true }
+                .bind { startSession(it.idToken, rememberMe, serverUrl) }
                 .or(false)
         }
     }
@@ -259,10 +255,10 @@ class LoginViewModel(
             val publicKeyCredentialResponseJson = (result as AndroidCredentialService.SignInResult.WithPasskey).responseJson
             passkeyLoginService
                 .loginWithPasskey(publicKeyCredentialResponseJson)
-                .onSuccess {
-                    startSession(it.idToken, rememberMe = true, serverUrl)
+                .bind {
+                    if (startSession(it.idToken, rememberMe = true, serverUrl)) PasskeyLoginResult.LOGGED_IN
+                    else PasskeyLoginResult.FAILED
                 }
-                .bind { PasskeyLoginResult.LOGGED_IN }
                 .or(PasskeyLoginResult.FAILED)
 
 //            serverResponse.bind { it.authenticated }.or(false)
@@ -272,8 +268,9 @@ class LoginViewModel(
     /**
      * The user is logged in even if this device cannot be registered for push notifications. The registration is then
      * repeated in the background, because push notifications stay enabled on this device.
+     * @return false if the session could not be started, the login fails then.
      */
-    private suspend fun startSession(idToken: String, rememberMe: Boolean, serverUrl: String) {
+    private suspend fun startSession(idToken: String, rememberMe: Boolean, serverUrl: String): Boolean {
         val hasToRegisterForPushNotifications =
             pushNotificationConfigurationService.getArePushNotificationsEnabledFlow(serverUrl)
                 .first()
@@ -285,11 +282,13 @@ class LoginViewModel(
                     idToken
                 )
 
-        accountService.storeAccessToken(idToken, rememberMe)
+        val isSessionStarted = accountService.storeAccessToken(idToken, rememberMe)
 
-        if (isRegistrationMissing) {
+        if (isSessionStarted && isRegistrationMissing) {
             pushNotificationJobService.scheduleUploadPushNotificationDeviceConfigurationToServer()
         }
+
+        return isSessionStarted
     }
 
     // Start the oidc authentication flow
@@ -308,10 +307,7 @@ class LoginViewModel(
             val verifier = oidcAuthService.getAndClearCodeVerifier() ?: return@async false
 
             loginService.exchangeCodeForJwtToken(code, verifier, serverUrlVal)
-                .onSuccess {
-                    startSession(it.idToken, rememberMeVal, serverUrlVal)
-                }
-                .bind { true }
+                .bind { startSession(it.idToken, rememberMeVal, serverUrlVal) }
                 .or(false)
         }
     }

@@ -3,6 +3,7 @@ package de.tum.informatics.www1.artemis.native_app.feature.push.service.impl
 import android.content.Context
 import android.util.Log
 import de.tum.informatics.www1.artemis.native_app.core.common.CurrentActivityListener
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContext
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContextReporter
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisiblePostList
@@ -65,7 +66,7 @@ class PushNotificationHandlerImpl(
         }
     }
 
-    override fun handleServerPushNotification(payload: String) {
+    override fun handleServerPushNotification(token: SessionToken, payload: String) {
         if (!validatePushNotificationVersion(payload)) return
 
         val notification = decodeNotification(payload) ?: return
@@ -78,6 +79,7 @@ class PushNotificationHandlerImpl(
         runBlocking {
             notificationManager.popNotification(
                 context = context,
+                token = token,
                 artemisNotification = notification
             )
         }

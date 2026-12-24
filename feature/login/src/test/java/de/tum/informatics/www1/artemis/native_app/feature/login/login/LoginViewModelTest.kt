@@ -43,6 +43,7 @@ import kotlin.test.assertEquals
 class LoginViewModelTest {
 
     private val storedTokens = mutableListOf<String>()
+    private var canStartSession = true
 
     private var arePushNotificationsEnabled = false
     private var isPushRegistrationSuccessful = true
@@ -70,6 +71,19 @@ class LoginViewModelTest {
 
         assertEquals(PasskeyLoginResult.LOGGED_IN, viewModel.loginWithPasskey().await())
         assertEquals(listOf("token"), storedTokens)
+    }
+
+    @Test
+    fun `a session that cannot be started does not log in`() = runTest {
+        canStartSession = false
+        arePushNotificationsEnabled = true
+        isPushRegistrationSuccessful = false
+        val viewModel = createViewModel(SignInResult.WithPasskey("{}"))
+
+        assertEquals(PasskeyLoginResult.FAILED, viewModel.loginWithPasskey().await())
+        assertEquals(false, viewModel.login().await())
+        assertEquals(false, viewModel.handleOidcCallback("code").await())
+        assertEquals(emptyList(), scheduledRegistrations)
     }
 
     @Test
@@ -124,8 +138,9 @@ class LoginViewModelTest {
             accountService = object : AccountService {
                 override val authenticationData: Flow<AccountService.AuthenticationData> = emptyFlow()
 
-                override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean) {
+                override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean): Boolean {
                     storedTokens += jwt
+                    return canStartSession
                 }
 
                 override suspend fun logout() = Unit
@@ -152,7 +167,15 @@ class LoginViewModelTest {
 
                 override suspend fun cancelPendingUploadPushNotificationDeviceConfigurationToServer() = Unit
 
-                override suspend fun scheduleUnsubscribeFromNotifications(firebaseToken: String) = Unit
+                override suspend fun scheduleSignOutOnServer(
+                    serverUrl: String,
+                    loginName: String,
+                    authToken: String,
+                    firebaseToken: String?,
+                    operationId: String
+                ) = Unit
+
+                override suspend fun cancelNotificationActionWork() = Unit
             },
             serverConfigurationService = object : ServerConfigurationService {
                 override val serverUrl: Flow<String> = MutableStateFlow("https://artemis.example.org")
@@ -210,6 +233,8 @@ class LoginViewModelTest {
         override suspend fun getCurrentAESKey(): SecretKey? = null
 
         override suspend fun storeAESKey(key: SecretKey) = Unit
+
+        override suspend fun deleteAESKey() = Unit
 
         override suspend fun storeFirebaseToken(token: String?) = Unit
     }
