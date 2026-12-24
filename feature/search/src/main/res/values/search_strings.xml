@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_tab_label">Search</string>
+    <string name="search_hint">Search</string>
+    <string name="search_scope_this_course">This course</string>
+    <string name="search_scope_all_courses">All courses</string>
+    <string name="search_filter_exercises">Exercises</string>
+    <string name="search_filter_lectures">Lectures</string>
+    <string name="search_filter_faq">FAQs</string>
+    <string name="search_filter_communication">Channels</string>
+    <string name="search_remove_filter">Remove filter</string>
+    <string name="search_no_results_title">No Results</string>
+    <string name="search_no_results_details">Check the spelling or try a new search.</string>
+    <string name="search_failed">The search failed.</string>
+    <string name="search_try_again">Try again</string>
+    <string name="search_result_due_date">Due: %1$s</string>
+    <string name="search_result_points">%1$s Points</string>
+</resources>

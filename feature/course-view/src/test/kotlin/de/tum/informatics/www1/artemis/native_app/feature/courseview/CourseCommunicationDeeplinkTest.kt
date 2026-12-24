@@ -46,6 +46,7 @@ class CourseCommunicationDeeplinkTest {
                 onNavigateToLecture = { _, _ -> },
                 onNavigateToFaq = { },
                 onNavigateBack = { },
+                onNavigateToSearchResult = { },
                 notificationSheet = { _, _ -> }
             )
         }

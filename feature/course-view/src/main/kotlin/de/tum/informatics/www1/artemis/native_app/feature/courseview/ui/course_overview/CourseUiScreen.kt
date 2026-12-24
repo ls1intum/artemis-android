@@ -63,6 +63,11 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.U
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.ReportVisibleMetisContext
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleCourse
 import de.tum.informatics.www1.artemis.native_app.feature.metis.ui.SinglePageConversationBody
+import de.tum.informatics.www1.artemis.native_app.feature.search.model.SearchResultTarget
+import de.tum.informatics.www1.artemis.native_app.feature.search.model.SearchScope
+import de.tum.informatics.www1.artemis.native_app.feature.search.ui.SearchConfiguration
+import de.tum.informatics.www1.artemis.native_app.feature.search.ui.SearchTabBody
+import de.tum.informatics.www1.artemis.native_app.feature.search.ui.SearchViewModel
 import kotlinx.serialization.Serializable
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -75,7 +80,8 @@ private data class CourseScreenRoute(
     val postId: Long? = null,
     val username: String? = null,
     val userId: Long? = null,
-    val openCommunication: Boolean = false
+    val openCommunication: Boolean = false,
+    val openFaq: Boolean = false
 )
 
 /**
@@ -102,10 +108,28 @@ sealed class CourseTab {
 
     @Serializable
     data object Faq : CourseTab()
+
+    @Serializable
+    data object Search : CourseTab()
 }
 
 fun NavController.navigateToCourse(courseId: Long, builder: NavOptionsBuilder.() -> Unit) {
     navigate(CourseScreenRoute(courseId), builder)
+}
+
+/**
+ * Opens the course with its FAQ tab.
+ */
+fun NavController.navigateToCourseFaq(courseId: Long) {
+    navigate(CourseScreenRoute(courseId = courseId, openFaq = true))
+}
+
+/**
+ * Opens the conversation in the communication tab of the course. Back then shows the conversation overview of the
+ * course.
+ */
+fun NavController.navigateToCourseConversation(courseId: Long, conversationId: Long) {
+    navigate(CourseCommunicationRoute(courseId = courseId, conversationId = conversationId))
 }
 
 fun NavGraphBuilder.course(
@@ -118,6 +142,7 @@ fun NavGraphBuilder.course(
     onNavigateToLecture: (courseId: Long, lectureId: Long) -> Unit,
     onNavigateToFaq: (faqId: Long) -> Unit,
     onNavigateBack: () -> Unit,
+    onNavigateToSearchResult: (SearchResultTarget) -> Unit,
     notificationSheet: @Composable (courseId: Long, onDismissRequest: () -> Unit) -> Unit
 ) {
     val deepLinks = CourseDeeplinks.ToCourse.generateLinks() +
@@ -151,6 +176,7 @@ fun NavGraphBuilder.course(
             username = username,
             userId = userId,
             openCommunication = route.openCommunication,
+            openFaq = route.openFaq,
             onNavigateToExercise = onNavigateToExercise,
             onNavigateToTextExerciseParticipation = onNavigateToTextExerciseParticipation,
             onNavigateToExerciseResultView = onNavigateToExerciseResultView,
@@ -166,7 +192,8 @@ fun NavGraphBuilder.course(
             onNavigateToLecture = { lectureId -> onNavigateToLecture(courseId, lectureId) },
             onNavigateToFaq = onNavigateToFaq,
             onNavigateBack = onNavigateBack,
-            onNavigateNotificationSection = { showNotifications = true }
+            onNavigateNotificationSection = { showNotifications = true },
+            onNavigateToSearchResult = onNavigateToSearchResult
         )
 
         if (showNotifications) {
@@ -204,6 +231,7 @@ fun CourseUiScreen(
     username: String? = null,
     userId: Long? = null,
     openCommunication: Boolean = false,
+    openFaq: Boolean = false,
     onNavigateToExercise: (exerciseId: Long) -> Unit,
     onNavigateToTextExerciseParticipation: (exerciseId: Long, participationId: Long) -> Unit,
     onNavigateToExerciseResultView: (exerciseId: Long) -> Unit,
@@ -213,7 +241,8 @@ fun CourseUiScreen(
     onNavigateToLecture: (lectureId: Long) -> Unit,
     onNavigateToFaq: (faqId: Long) -> Unit,
     onNavigateBack: () -> Unit,
-    onNavigateNotificationSection: (courseId: Long) -> Unit
+    onNavigateNotificationSection: (courseId: Long) -> Unit,
+    onNavigateToSearchResult: (SearchResultTarget) -> Unit
 ) {
     ReportVisibleMetisContext(VisibleCourse(MetisContext.Course(courseId)))
 
@@ -247,6 +276,7 @@ fun CourseUiScreen(
         username = username,
         userId = userId,
         openCommunication = openCommunication,
+        openFaq = openFaq,
         lectureSearchConfiguration = lectureSearchConfiguration,
         exerciseSearchConfiguration = exerciseSearchConfiguration,
         collapsingContentState = collapsingContentState,
@@ -272,7 +302,8 @@ fun CourseUiScreen(
                 )
             }
         },
-        onNavigateNotificationSection = { onNavigateNotificationSection(courseId) }
+        onNavigateNotificationSection = { onNavigateNotificationSection(courseId) },
+        onNavigateToSearchResult = onNavigateToSearchResult
     )
 }
 
@@ -285,6 +316,7 @@ internal fun CourseUiScreen(
     username: String? = null,
     userId: Long? = null,
     openCommunication: Boolean = false,
+    openFaq: Boolean = false,
     lectureSearchConfiguration: CourseSearchConfiguration,
     collapsingContentState: CollapsingContentState,
     exerciseSearchConfiguration: CourseSearchConfiguration,
@@ -302,7 +334,8 @@ internal fun CourseUiScreen(
     onNavigateToFaq: (faqId: Long) -> Unit,
     onNavigateBack: () -> Unit,
     onReloadCourse: () -> Unit,
-    onNavigateNotificationSection: () -> Unit
+    onNavigateNotificationSection: () -> Unit,
+    onNavigateToSearchResult: (SearchResultTarget) -> Unit
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -317,6 +350,18 @@ internal fun CourseUiScreen(
 
 
 
+    val selectCourseTab = { tab: CourseTab ->
+        // Reset the collapsing content state when switching tabs to show the search bar again
+        collapsingContentState.resetCollapsingContent()
+        navController.navigate(tab) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     // This scaffold function is needed because of the way the navigation in the communication tab
     // is handled and the fact that the communicationTab supports the tablet layout. In the tablet
     // layout we want to display the scaffold always, while for the normal (phone) layout the
@@ -330,17 +375,7 @@ internal fun CourseUiScreen(
                     val currentDestination = navBackStackEntry?.destination
                     currentDestination?.hierarchy?.any { it.hasRoute(tab::class) } == true
                 },
-                updateSelectedCourseTab = {
-                    // Reset the collapsing content state when switching tabs to show the search bar again
-                    collapsingContentState.resetCollapsingContent()
-                    navController.navigate(it) {
-                        popUpTo(navController.graph.findStartDestination().id) {
-                            saveState = true
-                        }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
+                updateSelectedCourseTab = selectCourseTab,
                 onNavigateBack = onNavigateBack,
                 onReloadCourse = onReloadCourse,
                 searchConfiguration = searchConfiguration,
@@ -354,6 +389,7 @@ internal fun CourseUiScreen(
         conversationId != null || postId != null -> CourseTab.Communication
         username != null || userId != null -> CourseTab.Communication
         openCommunication -> CourseTab.Communication
+        openFaq -> CourseTab.Faq
         else -> CourseTab.Exercises
     }
 
@@ -475,6 +511,25 @@ internal fun CourseUiScreen(
             )
         }
 
+        composable<CourseTab.Search> {
+            scaffold(CourseSearchConfiguration.DisabledSearch) {
+                val searchViewModel: SearchViewModel = koinViewModel {
+                    parametersOf(SearchConfiguration(courseId = courseId, defaultScope = SearchScope.Course))
+                }
+                SearchTabBody(
+                    modifier = Modifier.fillMaxSize(),
+                    viewModel = searchViewModel,
+                    onClickResult = { target ->
+                        // Like the iOS app, a FAQ opens the FAQ tab of its course; in this course just switch tabs.
+                        if (target is SearchResultTarget.Faq && target.courseId == courseId) {
+                            selectCourseTab(CourseTab.Faq)
+                        } else {
+                            onNavigateToSearchResult(target)
+                        }
+                    }
+                )
+            }
+        }
     }
 }
 
