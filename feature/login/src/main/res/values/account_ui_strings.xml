@@ -81,6 +81,8 @@
     <string name="login_dialog_login_failed_title">Login failed.</string>
     <string name="login_dialog_login_failed_message">Something went wrong while logging you in. Please try again.</string>
     <string name="login_dialog_login_failed_confirm">@android:string/ok</string>
+    <string name="login_dialog_no_passkey_title">No passkey found.</string>
+    <string name="login_dialog_no_passkey_message">There is no passkey for this server on your device. Please sign in another way. You can then add a passkey in the settings.</string>
 
     <string name="login_password_or_saml_divider_text">or</string>
 

@@ -180,4 +180,19 @@ interface PushCommunicationDao {
 
     @Query("delete from push_communication where kind = :kind and parent_id = :parentId")
     suspend fun deleteCommunication(kind: PushCommunicationKind, parentId: Long)
+
+    @Query("delete from push_communication_message")
+    suspend fun deleteAllCommunicationMessages()
+
+    @Query("delete from push_communication")
+    suspend fun deleteAllCommunications()
+
+    /**
+     * Deletes all stored communications and their messages, e.g. when the session ends.
+     */
+    @Transaction
+    suspend fun deleteAll() {
+        deleteAllCommunicationMessages()
+        deleteAllCommunications()
+    }
 }

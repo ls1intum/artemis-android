@@ -15,9 +15,6 @@ import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvi
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.ui.ReloadableViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.AndroidCredentialService
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationJobService
-import de.tum.informatics.www1.artemis.native_app.feature.push.unsubscribeFromNotifications
 import de.tum.informatics.www1.artemis.native_app.feature.settings.service.ChangeProfilePictureService
 import de.tum.informatics.www1.artemis.native_app.feature.settings.service.PasskeySettingsService
 import de.tum.informatics.www1.artemis.native_app.feature.settings.ui.passkeys.PasskeysUseCase
@@ -41,8 +38,6 @@ class SettingsViewModel(
     private val accountService: AccountService,
     accountDataService: AccountDataService,
     networkStatusProvider: NetworkStatusProvider,
-    private val pushNotificationJobService: PushNotificationJobService,
-    private val pushNotificationConfigurationService: PushNotificationConfigurationService,
     private val changeProfilePictureService: ChangeProfilePictureService,
     passkeySettingsService: PasskeySettingsService,
     androidCredentialService: AndroidCredentialService,
@@ -81,12 +76,7 @@ class SettingsViewModel(
 
     fun onRequestLogout() {
         viewModelScope.launch(coroutineContext) {
-            // the user manually logs out. Therefore we need to tell the server asap.
-            unsubscribeFromNotifications(
-                pushNotificationConfigurationService,
-                pushNotificationJobService
-            )
-
+            // Ending the session also unsubscribes this device from the push notifications of the account.
             accountService.logout()
         }
     }

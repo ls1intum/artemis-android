@@ -27,6 +27,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.member
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -37,6 +38,10 @@ class ForwardMessageUseCase(
     conversationService: ConversationService,
     accountService: AccountService,
     private val createPostService: CreatePostService,
+    /**
+     * The session the forwarded posts belong to, or null if it is not available.
+     */
+    private val sessionToken: suspend () -> SessionToken?,
     serverConfigurationService: ServerConfigurationService,
     networkStatusProvider: NetworkStatusProvider,
     savedStateHandle: SavedStateHandle,
@@ -111,13 +116,16 @@ class ForwardMessageUseCase(
      * Passes the information to the worker, which creates or schedules the post.
      * @param targetConversationId the id of the conversation to create the post in
      * @param forwardedSourcePostList a list of posts that are forwarded in the new post
+     * @return true if the post was accepted for the session
      */
-    fun createPost(
+    suspend fun createPost(
         targetConversationId: Long,
         forwardedSourcePostList: List<ForwardedSourcePostContent>,
         comment: String = MarkdownStyleUtil.prepareForSend(newMessageText.value.text)
-    ) {
-        createPostService.createPost(
+    ): Boolean {
+        val token = sessionToken() ?: return false
+        return createPostService.createPost(
+            token,
             courseId,
             targetConversationId,
             comment,
@@ -166,7 +174,7 @@ class ForwardMessageUseCase(
         }
     }
 
-    private fun forwardPostToConversations(
+    private suspend fun forwardPostToConversations(
         conversations: List<MemberSelectionItem.Conversation>,
         forwardedSourcePostList: List<ForwardedSourcePostContent>,
         comment: String
@@ -192,8 +200,7 @@ class ForwardMessageUseCase(
                 authToken,
                 serverUrl
             ).onSuccess { conversation ->
-                createPost(conversation.id, forwardedSourcePostList = forwardedSourcePostList, comment = comment)
-                return true
+                return createPost(conversation.id, forwardedSourcePostList = forwardedSourcePostList, comment = comment)
             }.onFailure {
                 forwardingMessageError.value = ForwardingMessageError.DM_CREATION_ERROR
                 return false
@@ -205,8 +212,7 @@ class ForwardMessageUseCase(
                 authToken,
                 serverUrl
             ).onSuccess { conversation ->
-                createPost(conversation.id, forwardedSourcePostList = forwardedSourcePostList, comment = comment)
-                return true
+                return createPost(conversation.id, forwardedSourcePostList = forwardedSourcePostList, comment = comment)
             }.onFailure {
                 forwardingMessageError.value = ForwardingMessageError.GROUP_CHAT_CREATION_ERROR
                 return false

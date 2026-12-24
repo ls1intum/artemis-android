@@ -4,7 +4,8 @@ import android.util.Log
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContext
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextImpl
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextProvider
-import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionSnapshot
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
@@ -16,9 +17,13 @@ import kotlinx.coroutines.flow.stateIn
 
 const val TAG = "ArtemisContextProviderImpl"
 
+/**
+ * The server and the credentials of a logged in context both come from the same [SessionGate] snapshot, so a new
+ * server can never be paired with the credentials of another one.
+ */
 class ArtemisContextProviderImpl(
+    sessionGate: SessionGate,
     serverConfigurationService: ServerConfigurationService,
-    accountService: AccountService,
     scope: CoroutineScope = MainScope()
 ) : ArtemisContextProvider {
 
@@ -26,41 +31,41 @@ class ArtemisContextProviderImpl(
 
     override val stateFlow: StateFlow<ArtemisContext> = combine(
         serverConfigurationService.serverUrl,
-        accountService.authenticationData,
+        sessionGate.sessions,
         _courseId
-    ) { serverUrl, authData, courseId ->
+    ) { serverUrl, session, courseId ->
         getArtemisContext(
             serverUrl = serverUrl,
-            authData = authData,
+            session = session,
             courseId = courseId
         )
     }.stateIn(scope, SharingStarted.Eagerly, ArtemisContextImpl.Empty)
 
     private fun getArtemisContext(
         serverUrl: String,
-        authData: AccountService.AuthenticationData,
+        session: SessionSnapshot?,
         courseId: Long?
     ): ArtemisContext {
-        if (serverUrl.isEmpty()) {
-            return ArtemisContextImpl.Empty
-        }
-
-        if (authData !is AccountService.AuthenticationData.LoggedIn) {
-            return ArtemisContextImpl.ServerSelected(serverUrl)
+        if (session == null) {
+            return if (serverUrl.isEmpty()) {
+                ArtemisContextImpl.Empty
+            } else {
+                ArtemisContextImpl.ServerSelected(serverUrl)
+            }
         }
 
         if (courseId == null) {
             return ArtemisContextImpl.LoggedIn(
-                serverUrl = serverUrl,
-                authToken = authData.authToken,
-                loginName = authData.username
+                serverUrl = session.token.serverUrl,
+                authToken = session.authToken,
+                loginName = session.token.loginName
             )
         }
 
         return ArtemisContextImpl.Course(
-            serverUrl = serverUrl,
-            authToken = authData.authToken,
-            loginName = authData.username,
+            serverUrl = session.token.serverUrl,
+            authToken = session.authToken,
+            loginName = session.token.loginName,
             courseId = courseId
         )
     }

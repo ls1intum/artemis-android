@@ -8,6 +8,7 @@ import de.tum.informatics.www1.artemis.native_app.core.data.test.AccountDataServ
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.core.websocket.impl.WebsocketTopic
 import de.tum.informatics.www1.artemis.native_app.device.test.NetworkStatusProviderStub
@@ -39,6 +40,9 @@ import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.assertEquals
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @Category(UnitTest::class)
@@ -130,6 +134,9 @@ class ConversationUpdateWebsocketTest {
     }
 
     private class Fixture(private val scope: TestScope) {
+        private val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default)).also { sessions ->
+            runBlocking { sessions.login() }
+        }
         private val conversationUpdates = MutableSharedFlow<ConversationWebsocketDto>()
         val viewModel: ConversationViewModel
 
@@ -174,6 +181,7 @@ class ConversationUpdateWebsocketTest {
                 metisService = mockk(relaxed = true) {
                     coEvery { getPosts(any(), any(), any(), any(), any()) } returns NetworkResponse.Response(emptyList())
                 },
+                sessionGate = sessions.gate,
                 coroutineContext = dispatcher
             )
             scope.runCurrent()

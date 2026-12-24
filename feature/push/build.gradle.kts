@@ -39,6 +39,7 @@ dependencies {
 
     testImplementation(libs.mockk.android)
     testImplementation(libs.mockk.agent)
+    testImplementation("io.ktor:ktor-client-mock:${libs.versions.ktor.get()}")
 
     // Room needs to process the in-memory database that the unit tests define.
     add("kspTest", libs.androidx.room.compiler)

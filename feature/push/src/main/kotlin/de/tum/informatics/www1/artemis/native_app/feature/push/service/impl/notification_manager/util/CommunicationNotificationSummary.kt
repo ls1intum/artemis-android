@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.feature.push.R
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.DeleteCourseNotificationsReceiver
 
@@ -24,9 +25,10 @@ internal object CommunicationNotificationSummary {
     private fun summaryTag(courseId: Long): String = "communication_course_summary_$courseId"
 
     /**
-     * Posts or updates the summary of the course. Tapping it opens the communication of the course.
+     * Posts or updates the summary of the course for the session of [token]. Tapping it opens the communication of the
+     * course.
      */
-    fun show(context: Context, courseId: Long, courseTitle: String) {
+    fun show(context: Context, token: SessionToken, courseId: Long, courseTitle: String) {
         val notification = NotificationCompat.Builder(context, ArtemisNotificationChannel.CommunicationNotificationChannel.id)
             .setSmallIcon(R.drawable.push_notification_icon)
             .setContentTitle(courseTitle)
@@ -36,8 +38,8 @@ internal object CommunicationNotificationSummary {
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             // The system removes an auto cancel summary together with the last notification of the group that is tapped.
             .setAutoCancel(true)
-            .setContentIntent(NotificationTargetManager.getCourseCommunicationContentIntent(context, courseId))
-            .setDeleteIntent(DeleteCourseNotificationsReceiver.buildPendingIntent(context, courseId))
+            .setContentIntent(NotificationTargetManager.getCourseCommunicationContentIntent(context, token, courseId))
+            .setDeleteIntent(DeleteCourseNotificationsReceiver.buildPendingIntent(context, token, courseId))
             .build()
 
         try {

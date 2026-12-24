@@ -5,7 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationParameters
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.GeneralArtemisNotification
@@ -28,6 +30,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import kotlin.test.assertEquals
 import kotlin.time.Clock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
 
 /**
  * A tap on a general notification opens the screen the notification is about, and unknown types show the
@@ -40,6 +46,13 @@ class GeneralNotificationTargetTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     private val courseId = 3L
+
+    private val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+
+    /**
+     * The session the notifications are received for.
+     */
+    private val token: SessionToken = runBlocking { sessions.login() }.token
 
     private val tutorialGroupTypes = listOf(
         GeneralNotificationType.TUTORIAL_GROUP_ASSIGNED_NOTIFICATION,
@@ -79,7 +92,7 @@ class GeneralNotificationTargetTest {
     )
 
     private fun assertOpens(expectedDeeplink: String, notification: GeneralArtemisNotification) {
-        val intent = shadowOf(NotificationTargetManager.buildOnClickIntent(context, notification)).savedIntent
+        val intent = shadowOf(NotificationTargetManager.buildOnClickIntent(context, token, notification)).savedIntent
         assertEquals(Intent.ACTION_VIEW, intent.action)
         assertEquals(Uri.parse(expectedDeeplink), intent.data)
         assertEquals(context.packageName, intent.component?.packageName)
@@ -222,8 +235,9 @@ class GeneralNotificationTargetTest {
     }
 
     @Test
-    fun `general notification of an unknown type shows the outdated app notification`() {
-        GeneralNotificationManager(context).popGeneralNotification(
+    fun `general notification of an unknown type shows the outdated app notification`() = runBlocking {
+        GeneralNotificationManager(context, sessions.gate).popGeneralNotification(
+            token,
             notification(UnknownNotificationType)
         )
 
@@ -231,8 +245,9 @@ class GeneralNotificationTargetTest {
     }
 
     @Test
-    fun `general notification of a known type is shown`() {
-        GeneralNotificationManager(context).popGeneralNotification(
+    fun `general notification of a known type is shown`() = runBlocking {
+        GeneralNotificationManager(context, sessions.gate).popGeneralNotification(
+            token,
             notification(GeneralNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION)
         )
 

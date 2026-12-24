@@ -15,6 +15,7 @@ import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.test.BaseComposeTest
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.device.test.NetworkStatusProviderStub
@@ -25,10 +26,14 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.n
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Test
 import org.junit.experimental.categories.Category
@@ -55,6 +60,10 @@ class ConversationLoadFailureUiTest : BaseComposeTest() {
 
     private val metisService = mockk<MetisService>(relaxed = true) {
         coEvery { getPosts(any(), any(), any(), any(), any()) } returns NetworkResponse.Failure(RuntimeException("403 Forbidden"))
+    }
+
+    private val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default)).also { sessions ->
+        runBlocking { sessions.login() }
     }
 
     private val viewModel = ConversationViewModel(
@@ -86,6 +95,7 @@ class ConversationLoadFailureUiTest : BaseComposeTest() {
         faqRepository = mockk(relaxed = true),
         accountDataService = AccountDataServiceStub(Account(id = 20)),
         metisService = metisService,
+        sessionGate = sessions.gate,
         coroutineContext = testDispatcher
     )
 
