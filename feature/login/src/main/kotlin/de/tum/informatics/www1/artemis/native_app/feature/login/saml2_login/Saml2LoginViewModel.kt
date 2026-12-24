@@ -10,6 +10,8 @@ import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvi
 import de.tum.informatics.www1.artemis.native_app.core.ui.ReloadableViewModel
 import de.tum.informatics.www1.artemis.native_app.core.ui.serverUrlStateFlow
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.network.LoginService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationJobService
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import io.ktor.http.setCookie
@@ -18,6 +20,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -28,7 +31,9 @@ class Saml2LoginViewModel(
     serverConfigurationService: ServerConfigurationService,
     networkStatusProvider: NetworkStatusProvider,
     loginService: LoginService,
-    private val accountService: AccountService
+    private val accountService: AccountService,
+    private val pushNotificationConfigurationService: PushNotificationConfigurationService,
+    private val pushNotificationJobService: PushNotificationJobService
 ) : ReloadableViewModel() {
 
     // The cookies of each sign-in the user has finished on the login page.
@@ -52,7 +57,7 @@ class Saml2LoginViewModel(
                         when {
                             // Without a started session the user is not logged in, which is reported as an error.
                             response.status.isSuccess() && jwt != null &&
-                                    accountService.storeAccessToken(jwt, rememberMe) -> Saml2LoginResponse.Success
+                                    startSession(jwt, serverUrl) -> Saml2LoginResponse.Success
 
                             // After a finished sign-in this is an error, asking again would lead to the same answer.
                             response.status == HttpStatusCode.Unauthorized && sessionCookies == null ->
@@ -70,6 +75,24 @@ class Saml2LoginViewModel(
             .stateIn(viewModelScope, SharingStarted.Eagerly)
 
     val serverUrl: StateFlow<String> = serverUrlStateFlow(serverConfigurationService)
+
+    /**
+     * Signing out removed the registration of this device for push notifications. If they are still enabled, the device
+     * is registered again in the background, so that the user is logged in even if that is not possible yet.
+     * @return false if the session could not be started.
+     */
+    private suspend fun startSession(jwt: String, serverUrl: String): Boolean {
+        val hasToRegisterForPushNotifications =
+            pushNotificationConfigurationService.getArePushNotificationsEnabledFlow(serverUrl).first()
+
+        val isSessionStarted = accountService.storeAccessToken(jwt, rememberMe)
+
+        if (isSessionStarted && hasToRegisterForPushNotifications) {
+            pushNotificationJobService.scheduleUploadPushNotificationDeviceConfigurationToServer()
+        }
+
+        return isSessionStarted
+    }
 
     fun onSignInFinished(sessionCookies: String) {
         finishedSignIns.tryEmit(sessionCookies)

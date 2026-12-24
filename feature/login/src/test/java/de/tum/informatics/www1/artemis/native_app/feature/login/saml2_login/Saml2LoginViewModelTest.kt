@@ -9,6 +9,8 @@ import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvi
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider.NetworkStatus
 import de.tum.informatics.www1.artemis.native_app.feature.login.saml2_login.Saml2LoginViewModel.Saml2LoginResponse
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.network.impl.LoginServiceImpl
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationJobService
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -24,6 +26,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -35,6 +38,7 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import javax.crypto.SecretKey
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -54,6 +58,10 @@ class Saml2LoginViewModelTest {
     private val storedTokens = mutableListOf<String>()
 
     private var canStartSession = true
+    private var serverWithPushNotifications: String? = null
+
+    // The stored tokens at the time of each scheduled registration, which needs the session.
+    private val scheduledRegistrations = mutableListOf<List<String>>()
     private var onStoreToken: suspend () -> Unit = {}
     private val networkStatus = MutableStateFlow<NetworkStatus>(NetworkStatus.Internet)
 
@@ -89,6 +97,30 @@ class Saml2LoginViewModelTest {
     }
 
     @Test
+    fun `a sign-in registers the device again if push notifications are enabled`() = runTest {
+        serverWithPushNotifications = SERVER_URL
+        val viewModel = createViewModel()
+        viewModel.awaitResponse()
+
+        viewModel.onSignInFinished(SESSION)
+        viewModel.awaitResponse { it == Saml2LoginResponse.Success }
+
+        assertEquals(listOf(listOf("header.payload.signature")), scheduledRegistrations)
+    }
+
+    @Test
+    fun `a sign-in registers nothing if push notifications are only enabled for another server`() = runTest {
+        serverWithPushNotifications = "https://other.example.org"
+        val viewModel = createViewModel()
+        viewModel.awaitResponse()
+
+        viewModel.onSignInFinished(SESSION)
+        viewModel.awaitResponse { it == Saml2LoginResponse.Success }
+
+        assertEquals(emptyList(), scheduledRegistrations)
+    }
+
+    @Test
     fun `a lost connection does not interrupt the start of the session`() = runTest {
         val isStoring = CompletableDeferred<Unit>()
         val sessionStart = CompletableDeferred<Unit>()
@@ -116,6 +148,7 @@ class Saml2LoginViewModelTest {
     @Test
     fun `a session that cannot be started is an error`() = runTest {
         canStartSession = false
+        serverWithPushNotifications = SERVER_URL
         val viewModel = createViewModel()
         viewModel.awaitResponse()
 
@@ -125,6 +158,7 @@ class Saml2LoginViewModelTest {
             Saml2LoginResponse.Error(200, ""),
             viewModel.awaitResponse { it != Saml2LoginResponse.SignInRequired }
         )
+        assertEquals(emptyList(), scheduledRegistrations)
     }
 
     @Test
@@ -215,6 +249,12 @@ class Saml2LoginViewModelTest {
         assertFalse(isSaml2SignInFinished("about:blank", SERVER_URL))
     }
 
+    @Test
+    fun `capital letters in the address of the server do not matter`() {
+        // The web view reports the host in lower case.
+        assertTrue(isSaml2SignInFinished("$SERVER_URL/", "https://Artemis.Example.org"))
+    }
+
     private suspend fun Saml2LoginViewModel.awaitResponse(
         predicate: (Saml2LoginResponse) -> Boolean = { true }
     ): Saml2LoginResponse {
@@ -257,7 +297,9 @@ class Saml2LoginViewModelTest {
                     }
                 }
             ),
-            accountService = RecordingAccountService()
+            accountService = RecordingAccountService(),
+            pushNotificationConfigurationService = PushConfigurationService(),
+            pushNotificationJobService = RecordingPushJobService()
         )
     }
 
@@ -272,5 +314,52 @@ class Saml2LoginViewModelTest {
         }
 
         override suspend fun logout() = throw NotImplementedError()
+    }
+
+    private inner class RecordingPushJobService : PushNotificationJobService {
+        override fun scheduleUploadPushNotificationDeviceConfigurationToServer() {
+            scheduledRegistrations += storedTokens.toList()
+        }
+
+        override suspend fun cancelPendingUploadPushNotificationDeviceConfigurationToServer() =
+            throw NotImplementedError()
+
+        override suspend fun scheduleSignOutOnServer(
+            serverUrl: String,
+            loginName: String,
+            authToken: String,
+            firebaseToken: String?,
+            operationId: String
+        ) = throw NotImplementedError()
+
+        override suspend fun cancelNotificationActionWork() = throw NotImplementedError()
+    }
+
+    private inner class PushConfigurationService : PushNotificationConfigurationService {
+        override val firebaseToken: Flow<String?>
+            get() = throw NotImplementedError()
+
+        override fun getArePushNotificationsEnabledFlow(serverUrl: String): Flow<Boolean> =
+            flowOf(serverUrl == serverWithPushNotifications)
+
+        override fun getIsPushNotificationSetupSkippedFlow(serverUrl: String, username: String) =
+            throw NotImplementedError()
+
+        override suspend fun setPushNotificationSetupSkipped(serverUrl: String, username: String, isSkipped: Boolean) =
+            throw NotImplementedError()
+
+        override suspend fun updateArePushNotificationEnabled(
+            newIsEnabled: Boolean,
+            serverUrl: String,
+            authToken: String
+        ) = throw NotImplementedError()
+
+        override suspend fun getCurrentAESKey(): SecretKey = throw NotImplementedError()
+
+        override suspend fun storeAESKey(key: SecretKey) = throw NotImplementedError()
+
+        override suspend fun deleteAESKey() = throw NotImplementedError()
+
+        override suspend fun storeFirebaseToken(token: String?) = throw NotImplementedError()
     }
 }

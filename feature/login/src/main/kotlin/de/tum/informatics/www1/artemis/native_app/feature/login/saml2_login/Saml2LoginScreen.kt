@@ -144,7 +144,8 @@ internal fun isSaml2SignInFinished(pageUrl: String, serverUrl: String): Boolean 
     val server = parseUrl(serverUrl) ?: return false
 
     return page.protocol == server.protocol &&
-            page.host == server.host &&
+            // The web view reports the host in lower case, the entered address may contain capital letters.
+            page.host.equals(server.host, ignoreCase = true) &&
             page.port == server.port &&
             page.encodedPath.trimEnd('/') == server.encodedPath.trimEnd('/')
 }
