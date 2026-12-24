@@ -28,8 +28,16 @@ interface SessionEndCleanup {
 }
 
 /**
- * Called once after the first start of this app version restored a session that never passed through a login screen.
+ * Called when a session goes on without passing through a login screen.
  */
 interface SessionRestoreHook {
+    /**
+     * Called once after the first start of this app version restored a session.
+     */
     suspend fun onRestoredAfterBootstrap(snapshot: SessionSnapshot)
+
+    /**
+     * Called after a running session got new credentials, see [SessionGate.renew].
+     */
+    suspend fun onCredentialsRenewed(snapshot: SessionSnapshot)
 }

@@ -27,7 +27,7 @@ import org.koin.dsl.module
 
 val dataModule = module {
     singleOf(::JsonProvider)
-    single<KtorProvider> { KtorProviderImpl(get(), inject()) }
+    single<KtorProvider> { KtorProviderImpl(get(), inject(), inject()) }
 
     single<CourseService> { CourseServiceImpl(get(), get()) }
     single<ExerciseService> { ExerciseServiceImpl(get(), get()) }

@@ -131,17 +131,20 @@ class PushSessionEndCleanupTest {
     }
 
     @Test
-    fun `a session restored by the upgrade registers again only if push is enabled for its server`() = runBlocking {
+    fun `a restored or renewed session registers again only if push is enabled for its server`() = runBlocking {
         for (isEnabled in listOf(true, false)) {
             events.clear()
             val configurationService: PushNotificationConfigurationService = mockk {
                 every { getArePushNotificationsEnabledFlow(ENDED.serverUrl) } returns flowOf(isEnabled)
             }
+            val registration = PushRestoreRegistration(configurationService, jobService)
+            val expected = if (isEnabled) listOf("scheduleUpload") else emptyList()
 
-            PushRestoreRegistration(configurationService, jobService)
-                .onRestoredAfterBootstrap(SessionSnapshot(ENDED, 1, "jwt"))
+            registration.onRestoredAfterBootstrap(SessionSnapshot(ENDED, 1, "jwt"))
+            assertEquals(expected, events)
 
-            assertEquals(if (isEnabled) listOf("scheduleUpload") else emptyList(), events)
+            registration.onCredentialsRenewed(SessionSnapshot(ENDED, 2, "renewed"))
+            assertEquals(expected + expected, events)
         }
     }
 

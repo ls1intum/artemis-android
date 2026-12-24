@@ -173,7 +173,7 @@ class SessionGate(
             }
 
             // Requested only after the transition lock was released.
-            restored?.let { snapshot -> runRestoreHooks(snapshot) }
+            restored?.let { snapshot -> runRestoreHooks { it.onRestoredAfterBootstrap(snapshot) } }
         }
     }
 
@@ -265,6 +265,35 @@ class SessionGate(
      */
     suspend fun retire(expectedToken: SessionToken, expectedRevision: Long?, reason: RetireReason): RetireResult =
         transition { retireLocked(expectedToken, expectedRevision, reason) }
+
+    /**
+     * Continues the session of [expected] with the credentials [jwt], which the server renewed. The session keeps its
+     * generation and thus its local state. Nothing happens if [expected] is no longer current, or if [jwt] belongs to
+     * another login or does not expire later.
+     */
+    suspend fun renew(expected: SessionSnapshot, jwt: String) {
+        val expiresAt = live?.takeIf { it.snapshot == expected }?.expiresAt ?: return
+        val decoded = credentialStore.decode(jwt) ?: return
+        val renewedExpiresAt = decoded.expiresAt ?: return
+        // Shortly before the maximum lifetime of a login, every response brings new credentials with the same expiry.
+        if (decoded.loginName != expected.token.loginName || renewedExpiresAt <= expiresAt) return
+
+        transition {
+            val ready = journal.phase as? SessionPhase.Ready
+            // Another response was first, or the session has ended in the meantime.
+            if (ready == null || ready.revision != expected.revision) return@transition
+
+            credentialStore.write(jwt, ready.persistent)
+            val revision = journal.credentialRevision + 1
+            persist(journal.copy(credentialRevision = revision, phase = ready.copy(revision = revision)))
+
+            val renewed = Live(SessionSnapshot(ready.token, revision, jwt), renewedExpiresAt)
+            publishLocked(renewed)
+            scheduleExpiry(renewed)
+            // Not by the caller: a screen that loads again with the new credentials cancels the request that brought them.
+            scope.launch { runRestoreHooks { it.onCredentialsRenewed(renewed.snapshot) } }
+        }
+    }
 
     /**
      * Ends the active session if it belongs to another server, then runs [applyServerUrl].
@@ -698,10 +727,10 @@ class SessionGate(
         if (result == RetireResult.BLOCKED) throw SessionAdmissionBlockedException()
     }
 
-    private suspend fun runRestoreHooks(snapshot: SessionSnapshot) {
+    private suspend fun runRestoreHooks(run: suspend (SessionRestoreHook) -> Unit) {
         for (hook in environment.restoreHooks()) {
             try {
-                hook.onRestoredAfterBootstrap(snapshot)
+                run(hook)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

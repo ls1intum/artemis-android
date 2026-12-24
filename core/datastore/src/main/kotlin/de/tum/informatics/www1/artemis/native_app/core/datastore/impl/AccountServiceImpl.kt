@@ -3,7 +3,9 @@ package de.tum.informatics.www1.artemis.native_app.core.datastore.impl
 import android.util.Log
 import de.tum.informatics.www1.artemis.native_app.core.common.session.RetireReason
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionSnapshot
 import de.tum.informatics.www1.artemis.native_app.core.data.service.SessionRejectedListener
+import de.tum.informatics.www1.artemis.native_app.core.data.service.SessionRenewedListener
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import io.ktor.http.Url
@@ -19,7 +21,7 @@ import kotlinx.coroutines.flow.map
 internal class AccountServiceImpl(
     private val sessionGate: SessionGate,
     private val serverConfigurationService: ServerConfigurationService
-) : AccountService, SessionRejectedListener {
+) : AccountService, SessionRejectedListener, SessionRenewedListener {
 
     private companion object {
         private const val TAG = "AccountServiceImpl"
@@ -70,12 +72,24 @@ internal class AccountServiceImpl(
      * rejected as well, but by then the session is gone, and the credentials of a new login are left alone.
      */
     override suspend fun onSessionRejected(requestUrl: Url, rejectedToken: String) {
-        val snapshot = sessionGate.currentSnapshot() ?: return
-        if (snapshot.authToken != rejectedToken || !requestUrl.hasOriginOf(snapshot.token.serverUrl)) return
+        val snapshot = currentSnapshotOf(requestUrl, rejectedToken) ?: return
 
         Log.i(TAG, "The server rejected the credentials of the session, ending it")
         sessionGate.retire(snapshot.token, snapshot.revision, RetireReason.REJECTED)
     }
+
+    override suspend fun onSessionRenewed(requestUrl: Url, sentToken: String, renewedToken: String) {
+        val snapshot = currentSnapshotOf(requestUrl, sentToken) ?: return
+        sessionGate.renew(snapshot, renewedToken)
+    }
+
+    /**
+     * The current session, if the request went to its server and carried its current credentials.
+     */
+    private fun currentSnapshotOf(requestUrl: Url, sentToken: String): SessionSnapshot? =
+        sessionGate.currentSnapshot()?.takeIf {
+            it.authToken == sentToken && requestUrl.hasOriginOf(it.token.serverUrl)
+        }
 
     private fun Url.hasOriginOf(serverUrl: String): Boolean {
         val server = runCatching { Url(serverUrl) }.getOrNull() ?: return false

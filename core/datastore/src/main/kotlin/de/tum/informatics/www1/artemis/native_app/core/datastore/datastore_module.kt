@@ -8,6 +8,7 @@ import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGat
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionJournalStore
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionRestoreHook
 import de.tum.informatics.www1.artemis.native_app.core.data.service.SessionRejectedListener
+import de.tum.informatics.www1.artemis.native_app.core.data.service.SessionRenewedListener
 import de.tum.informatics.www1.artemis.native_app.core.datastore.impl.AccountServiceImpl
 import de.tum.informatics.www1.artemis.native_app.core.datastore.impl.ArtemisContextProviderImpl
 import de.tum.informatics.www1.artemis.native_app.core.datastore.impl.DataStoreSessionJournalStore
@@ -38,7 +39,8 @@ val datastoreModule = module {
 
     single { AccountServiceImpl(get(), get()) } binds arrayOf(
         AccountService::class,
-        SessionRejectedListener::class
+        SessionRejectedListener::class,
+        SessionRenewedListener::class
     )
     single<ServerConfigurationService> { ServerConfigurationServiceImpl(androidContext(), get()) }
     single<ArtemisContextProvider> { ArtemisContextProviderImpl(get(), get()) }
