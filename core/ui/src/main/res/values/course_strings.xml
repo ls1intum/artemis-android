@@ -26,4 +26,5 @@
     <string name="course_list_time_frame_no_date">No date</string>
     <string name="course_list_time_frame_due_soon">Due soon</string>
     <string name="course_sub_title_no_date">No Date Associated</string>
+    <string name="course_without_title">Course without title</string>
 </resources>
