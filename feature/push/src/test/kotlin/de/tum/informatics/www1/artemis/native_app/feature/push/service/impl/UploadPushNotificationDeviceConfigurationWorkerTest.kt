@@ -15,6 +15,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -31,8 +32,10 @@ class UploadPushNotificationDeviceConfigurationWorkerTest {
 
     private companion object {
         private const val SERVER_URL = "https://artemis.example.org"
+        private const val OTHER_SERVER_URL = "https://other.example.org"
     }
 
+    private val currentServerUrl = MutableStateFlow(SERVER_URL)
     private val firebaseMessaging: FirebaseMessaging = mockk()
     private val configurationService: PushNotificationConfigurationService = mockk(relaxed = true)
     private val settingsService: NotificationSettingsService = mockk()
@@ -76,13 +79,36 @@ class UploadPushNotificationDeviceConfigurationWorkerTest {
         coVerify { configurationService.storeFirebaseToken("firebase-token") }
     }
 
+    @Test
+    fun `after a change of the server only the new server is used`() = runTest {
+        every { firebaseMessaging.token } answers {
+            currentServerUrl.value = OTHER_SERVER_URL
+            Tasks.forResult("firebase-token")
+        }
+
+        listOf(true, false).forEach { isEnabledOnOtherServer ->
+            currentServerUrl.value = SERVER_URL
+            every { configurationService.getArePushNotificationsEnabledFlow(OTHER_SERVER_URL) } returns
+                    flowOf(isEnabledOnOtherServer)
+            assertEquals(Result.success(), createWorker().doWork())
+        }
+
+        // Only the first run registers, on the second one push notifications are disabled on the new server.
+        coVerify(exactly = 1) {
+            settingsService.uploadPushNotificationDeviceConfigurationsToServer(OTHER_SERVER_URL, any(), any(), any())
+        }
+        coVerify(exactly = 0) {
+            settingsService.uploadPushNotificationDeviceConfigurationsToServer(SERVER_URL, any(), any(), any())
+        }
+    }
+
     private fun createWorker() = UploadPushNotificationDeviceConfigurationWorker(
         appContext = mockk(relaxed = true),
         params = mockk(relaxed = true),
         notificationConfigurationService = configurationService,
         notificationSettingsService = settingsService,
         serverConfigurationService = mockk<ServerConfigurationService> {
-            every { serverUrl } returns flowOf(SERVER_URL)
+            every { serverUrl } returns currentServerUrl
         },
         accountService = mockk<AccountService> {
             every { authenticationData } returns flowOf(

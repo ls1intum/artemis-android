@@ -30,11 +30,8 @@ internal class UploadPushNotificationDeviceConfigurationWorker(
     }
 
     override suspend fun doWork(): Result {
-        val serverUrl = serverConfigurationService.serverUrl.first()
         // The user may have turned push notifications off since this job was scheduled.
-        if (!notificationConfigurationService.getArePushNotificationsEnabledFlow(serverUrl).first()) {
-            return Result.success()
-        }
+        if (!arePushNotificationsEnabled(serverConfigurationService.serverUrl.first())) return Result.success()
 
         val token = try {
             FirebaseMessaging
@@ -53,6 +50,10 @@ internal class UploadPushNotificationDeviceConfigurationWorker(
                 return Result.failure()
             }
         }
+
+        // Read again, the user may have signed in to another server while waiting for the firebase token.
+        val serverUrl = serverConfigurationService.serverUrl.first()
+        if (!arePushNotificationsEnabled(serverUrl)) return Result.success()
 
         val secretKeyResponse = notificationSettingsService
             .uploadPushNotificationDeviceConfigurationsToServer(
@@ -74,4 +75,7 @@ internal class UploadPushNotificationDeviceConfigurationWorker(
             }
         }
     }
+
+    private suspend fun arePushNotificationsEnabled(serverUrl: String): Boolean =
+        notificationConfigurationService.getArePushNotificationsEnabledFlow(serverUrl).first()
 }
