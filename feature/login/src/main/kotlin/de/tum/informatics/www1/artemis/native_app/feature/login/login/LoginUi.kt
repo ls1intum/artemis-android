@@ -87,13 +87,14 @@ internal fun LoginUi(
     val serverUrl: String by viewModel.serverUrl.collectAsState()
 
     var displayLoginFailedDialog by rememberSaveable { mutableStateOf(false) }
+    var displayNoPasskeyDialog by rememberSaveable { mutableStateOf(false) }
 
     val profileInfo = viewModel.serverProfileInfo.collectAsState().value
     val accountName = fromProfileInfo(profileInfo, "") { it.accountName.orEmpty() }
 
     var fetchOptionsJob: Deferred<Boolean>? by remember { mutableStateOf(null) }
     var loginJob: Deferred<Boolean>? by remember { mutableStateOf(null) }
-    var loginWithPasskeyJob: Deferred<Boolean>? by remember { mutableStateOf(null) }
+    var loginWithPasskeyJob: Deferred<PasskeyLoginResult>? by remember { mutableStateOf(null) }
     val oidcLoginJob by viewModel.oidcLoginJob.collectAsState()
 
     AwaitDeferredCompletion(job = fetchOptionsJob) { wasSuccessful ->
@@ -112,12 +113,12 @@ internal fun LoginUi(
         }
     }
 
-    AwaitDeferredCompletion(job = loginWithPasskeyJob) { wasSuccessful ->
+    AwaitDeferredCompletion(job = loginWithPasskeyJob) { result ->
         loginWithPasskeyJob = null
-        if (wasSuccessful) {
-            onLoggedIn()
-        } else {
-            displayLoginFailedDialog = true
+        when (result) {
+            PasskeyLoginResult.LOGGED_IN -> onLoggedIn()
+            PasskeyLoginResult.NO_PASSKEY -> displayNoPasskeyDialog = true
+            PasskeyLoginResult.FAILED -> displayLoginFailedDialog = true
         }
     }
 
@@ -303,6 +304,19 @@ internal fun LoginUi(
             text = { Text(text = stringResource(id = R.string.login_dialog_login_failed_message)) },
             confirmButton = {
                 TextButton(onClick = { displayLoginFailedDialog = false }) {
+                    Text(text = stringResource(id = R.string.login_dialog_login_failed_confirm))
+                }
+            }
+        )
+    }
+
+    if (displayNoPasskeyDialog) {
+        AlertDialog(
+            onDismissRequest = { displayNoPasskeyDialog = false },
+            title = { Text(text = stringResource(id = R.string.login_dialog_no_passkey_title)) },
+            text = { Text(text = stringResource(id = R.string.login_dialog_no_passkey_message)) },
+            confirmButton = {
+                TextButton(onClick = { displayNoPasskeyDialog = false }) {
                     Text(text = stringResource(id = R.string.login_dialog_login_failed_confirm))
                 }
             }
