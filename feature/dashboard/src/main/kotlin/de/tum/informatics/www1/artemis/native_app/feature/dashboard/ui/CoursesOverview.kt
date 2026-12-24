@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.dashboard.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -113,9 +115,18 @@ internal fun CoursesOverview(
     val coursesDataState by viewModel.dashboard.collectAsState()
     val query by viewModel.query.collectAsState()
     val sorting by viewModel.sorting.collectAsState()
+    val isRefreshing by viewModel.isRefreshing.collectAsState()
+
+    val context = LocalContext.current
+    LaunchedEffect(viewModel) {
+        viewModel.refreshFailed.collect {
+            Toast.makeText(context, R.string.courses_refresh_failure, Toast.LENGTH_LONG).show()
+        }
+    }
 
     CoursesOverview(
         coursesDataState = coursesDataState,
+        isRefreshing = isRefreshing,
         sorting = sorting,
         query = query,
         modifier = modifier,
@@ -140,6 +151,7 @@ internal fun CoursesOverview(
 fun CoursesOverview(
     modifier: Modifier,
     coursesDataState: DataState<Dashboard>,
+    isRefreshing: Boolean = coursesDataState is DataState.Loading,
     sorting: CourseSorting,
     query: String,
     isBeta: Boolean,
@@ -251,6 +263,7 @@ fun CoursesOverview(
                 loadingText = stringResource(id = R.string.courses_loading_loading),
                 failureText = stringResource(id = R.string.courses_loading_failure),
                 retryButtonText = stringResource(id = R.string.courses_loading_try_again),
+                isRefreshing = isRefreshing,
                 onClickRetry = onRequestReloadDashboard,
             ) { dashboard: Dashboard ->
                 if (dashboard.courses.isEmpty() && dashboard.recentCourses.isEmpty()) {

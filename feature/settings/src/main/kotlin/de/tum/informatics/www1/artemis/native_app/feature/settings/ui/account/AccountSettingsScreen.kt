@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -416,14 +415,7 @@ private fun PasskeyCreationResultHandler(
                     Text(stringResource(R.string.passkey_settings_create_failure_dialog_title))
                 },
                 text = {
-                    Column {
-                        Text(stringResource(R.string.passkey_settings_create_failure_dialog_desc))
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = result.error,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
+                    Text(stringResource(R.string.passkey_settings_create_failure_dialog_desc))
                 },
                 confirmButton = {
                     FilledTonalButton(

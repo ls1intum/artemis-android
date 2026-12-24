@@ -116,7 +116,7 @@ fun CourseItem(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
+                    .heightIn(min = Spacings.CourseItem.minContentHeight)
                     .padding(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -134,7 +134,7 @@ fun CourseItem(
 
                     Box(
                         modifier = Modifier
-                            .width(if (isTablet) 150.dp else 120.dp)
+                            .width(if (isTablet) 132.dp else 120.dp)
                             .aspectRatio(1f)
                     ) {
                         CircularCourseProgress(
@@ -217,6 +217,7 @@ private fun CourseItemHeader(
     height: Dp = Spacings.CourseItem.headerHeight
 ) {
     val painter = CourseUtil.getCourseIconPainter(course)
+    val title = CourseUtil.getDisplayTitle(course)
 
     val courseColor: Color = remember {
         try {
@@ -258,7 +259,7 @@ private fun CourseItemHeader(
             ) {
                 Text(
                     modifier = Modifier.align(Alignment.Center),
-                    text = course.title.first().toString(),
+                    text = title.first().toString(),
                     style = MaterialTheme.typography.headlineMedium,
                 )
             }
@@ -269,7 +270,7 @@ private fun CourseItemHeader(
                 .fillMaxWidth()
                 .padding(vertical = 8.dp)
                 .padding(end = 16.dp),
-            text = course.title,
+            text = title,
             color = BackgroundColorBasedTextColor.of(courseColor),
             textAlign = TextAlign.Center,
             fontSizeRange = FontSizeRange(min = 14.sp, max = 20.sp),

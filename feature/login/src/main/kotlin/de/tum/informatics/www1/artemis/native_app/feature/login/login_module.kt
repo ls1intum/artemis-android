@@ -29,6 +29,7 @@ val loginModule = module {
             accountService = get(),
             loginService = get(),
             pushNotificationConfigurationService = get(),
+            pushNotificationJobService = get(),
             serverConfigurationService = get(),
             serverProfileInfoService = get(),
             networkStatusProvider = get(),

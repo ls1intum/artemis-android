@@ -44,6 +44,7 @@ inline fun <T> BasicDataStateUi(
     failureImageVector: ImageVector = Icons.Outlined.SignalWifiOff,
     showRetryButton: Boolean = true,
     enablePullToRefresh: Boolean = true,
+    isRefreshing: Boolean = dataState is DataState.Loading,
     noinline onClickRetry: () -> Unit,
     crossinline successUi: @Composable (BoxScope.(data: T) -> Unit)
 ) {
@@ -52,13 +53,13 @@ inline fun <T> BasicDataStateUi(
     if (enablePullToRefresh) {
         PullToRefreshBox(
             modifier = modifier,
-            isRefreshing = dataState is DataState.Loading,
+            isRefreshing = isRefreshing,
             onRefresh = onClickRetry,
             state = pullToRefreshState,
             indicator = {
                 Indicator(
                     modifier = Modifier.align(Alignment.TopCenter),
-                    isRefreshing = dataState is DataState.Loading,
+                    isRefreshing = isRefreshing,
                     color = MaterialTheme.colorScheme.primary,
                     state = pullToRefreshState
                 )

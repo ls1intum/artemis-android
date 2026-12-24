@@ -25,7 +25,7 @@
     <string name="passkey_settings_create_success">Successfully created new passkey</string>
     <string name="passkey_settings_create_cancelled">Passkey creation was cancelled by the User</string>
     <string name="passkey_settings_create_failure_dialog_title">Passkey creation failed!</string>
-    <string name="passkey_settings_create_failure_dialog_desc">Consider retrying the creation.\nDetails:</string>
+    <string name="passkey_settings_create_failure_dialog_desc">The passkey could not be created. Please try again.</string>
     <string name="passkey_settings_create_failure_dialog_ok">@android:string/ok</string>
 
     <string name="passkey_settings_delete_key">Delete passkey</string>
