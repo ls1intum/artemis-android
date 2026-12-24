@@ -47,9 +47,9 @@ internal fun Saml2LoginScreen(
     val serverUrl: String by viewModel.serverUrl.collectAsState()
 
     LaunchedEffect(saml2LoginResponseDataState) {
-        val loginResponse = (saml2LoginResponseDataState as? DataState.Success)?.data
-        if (loginResponse is Saml2LoginViewModel.Saml2LoginResponse.Success) {
-            viewModel.saveAccessToken(loginResponse.jwt, onLoggedIn)
+        val currentDataState = saml2LoginResponseDataState
+        if (currentDataState is DataState.Success && currentDataState.data == Saml2LoginViewModel.Saml2LoginResponse.Success) {
+            onLoggedIn()
         }
     }
 
@@ -62,7 +62,7 @@ internal fun Saml2LoginScreen(
         onClickRetry = viewModel::onRequestReload
     ) { loginResponse ->
         when (loginResponse) {
-            is Saml2LoginViewModel.Saml2LoginResponse.Success -> {
+            Saml2LoginViewModel.Saml2LoginResponse.Success -> {
                 // Simply display a loading bar. The user is navigated back by the LaunchedEffect
                 CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center)

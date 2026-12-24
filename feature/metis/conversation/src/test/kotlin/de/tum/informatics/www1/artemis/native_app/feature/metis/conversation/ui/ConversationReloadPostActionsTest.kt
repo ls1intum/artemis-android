@@ -12,6 +12,7 @@ import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigura
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.model.account.CourseAccessRights
 import de.tum.informatics.www1.artemis.native_app.core.model.account.CourseRole
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.device.test.NetworkStatusProviderStub
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.MetisStorageService
@@ -39,6 +40,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
 
 /**
  * A reload (e.g. after saving a post, or on a websocket reconnect) must not make the post actions flicker:
@@ -48,6 +53,10 @@ import kotlin.test.assertIs
 @Category(UnitTest::class)
 @RunWith(RobolectricTestRunner::class)
 class ConversationReloadPostActionsTest {
+
+    private val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default)).also { sessions ->
+        runBlocking { sessions.login() }
+    }
 
     private val courseId = 1L
 
@@ -138,6 +147,7 @@ class ConversationReloadPostActionsTest {
         faqRepository = mockk(relaxed = true),
         accountDataService = accountDataService,
         metisService = mockk(relaxed = true),
+        sessionGate = sessions.gate,
         coroutineContext = testDispatcher
     )
 

@@ -21,7 +21,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.launch
 
 class Saml2LoginViewModel(
     private val rememberMe: Boolean,
@@ -48,7 +47,9 @@ class Saml2LoginViewModel(
                         .bind { response ->
                             val jwt = response.setCookie().firstOrNull { it.name == "jwt" }?.value
                             when {
-                                response.status.isSuccess() && jwt != null -> Saml2LoginResponse.Success(jwt)
+                                // Without a started session the user is not logged in, which is reported as an error.
+                                response.status.isSuccess() && jwt != null &&
+                                        accountService.storeAccessToken(jwt, rememberMe) -> Saml2LoginResponse.Success
 
                                 // After a finished sign-in this is an error, asking again would lead to the same answer.
                                 response.status == HttpStatusCode.Unauthorized && sessionCookies == null ->
@@ -71,15 +72,8 @@ class Saml2LoginViewModel(
         finishedSignIns.tryEmit(sessionCookies)
     }
 
-    fun saveAccessToken(token: String, onDone: () -> Unit) {
-        viewModelScope.launch {
-            accountService.storeAccessToken(token, rememberMe)
-            onDone()
-        }
-    }
-
     sealed interface Saml2LoginResponse {
-        data class Success(val jwt: String) : Saml2LoginResponse
+        data object Success : Saml2LoginResponse
 
         /**
          * The user has to sign in on the login page of the identity provider.

@@ -301,7 +301,7 @@ class QuizInitialAutosaveTest {
         }
         private val account = object : AccountService {
             override val authenticationData = flowOf(AccountService.AuthenticationData.LoggedIn(session.authToken, session.loginName))
-            override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean) = Unit
+            override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean) = true
             override suspend fun logout() = Unit
         }
         private val network = object : NetworkStatusProvider {

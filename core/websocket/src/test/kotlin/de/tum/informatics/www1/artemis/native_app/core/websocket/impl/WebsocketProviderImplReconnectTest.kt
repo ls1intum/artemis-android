@@ -70,7 +70,7 @@ class WebsocketProviderImplReconnectTest {
         override val authenticationData: Flow<AccountService.AuthenticationData> =
             this@WebsocketProviderImplReconnectTest.authenticationData
 
-        override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean) = Unit
+        override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean) = true
         override suspend fun logout() = Unit
     }
 

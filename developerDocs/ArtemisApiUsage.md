@@ -47,6 +47,7 @@ Paths are relative to the server URL. `{…}` marks a path variable.
 | GET | `api/core/public/login-options` | `LoginServiceImpl` |
 | POST | `api/core/public/exchange-code` | `LoginServiceImpl` |
 | POST | `api/core/public/register` | `RegisterServiceImpl` |
+| POST | `api/core/public/logout` | `LogoutServiceImpl` |
 | GET | `api/core/public/account` | `AccountDataServiceImpl` |
 | PUT | `api/account/profile-picture` | `ChangeProfilePictureServiceImpl` |
 | DELETE | `api/account/profile-picture` | `ChangeProfilePictureServiceImpl` |

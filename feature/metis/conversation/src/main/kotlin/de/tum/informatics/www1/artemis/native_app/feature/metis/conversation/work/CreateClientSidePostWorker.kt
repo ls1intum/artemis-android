@@ -3,6 +3,8 @@ package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.wo
 import android.content.Context
 import android.util.Log
 import androidx.work.WorkerParameters
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionSnapshot
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
@@ -17,7 +19,7 @@ import kotlin.time.Clock
 
 /**
  * Worker that inserts a client post into the database.
- * This worker only fails when the input is wrong.
+ * This worker only fails when the input is wrong or the work does not belong to the current session.
  */
 class CreateClientSidePostWorker(
     appContext: Context,
@@ -25,13 +27,15 @@ class CreateClientSidePostWorker(
     private val accountDataService: AccountDataService,
     private val metisStorageService: MetisStorageService,
     private val serverConfigurationService: ServerConfigurationService,
-) : BaseCreatePostWorker(appContext, params) {
+    sessionGate: SessionGate,
+) : BaseCreatePostWorker(appContext, params, sessionGate) {
 
     companion object {
         private const val TAG = "CreateClientSidePostWorker"
     }
 
     override suspend fun doWork(
+        session: SessionSnapshot,
         courseId: Long,
         conversationId: Long,
         clientSidePostId: String,
@@ -52,9 +56,10 @@ class CreateClientSidePostWorker(
             imageUrl = authorAccount.imageUrl
         )
 
-        when (postType) {
+        val isStored = when (postType) {
             PostType.POST -> {
                 metisStorageService.insertClientSidePost(
+                    token = session.token,
                     host = serverConfigurationService.host.first(),
                     metisContext = MetisContext.Conversation(courseId, conversationId),
                     post = StandalonePost(
@@ -73,6 +78,7 @@ class CreateClientSidePostWorker(
 
             PostType.ANSWER_POST -> {
                 metisStorageService.insertClientSidePost(
+                    token = session.token,
                     host = serverConfigurationService.host.first(),
                     metisContext = MetisContext.Conversation(courseId, conversationId),
                     post = AnswerPost(
@@ -88,6 +94,9 @@ class CreateClientSidePostWorker(
                 )
             }
         }
+
+        // The session ended in the meantime, the post must not be sent either.
+        if (!isStored) return Result.failure()
 
         Log.d(TAG, "Created client side post with id $clientSidePostId")
 

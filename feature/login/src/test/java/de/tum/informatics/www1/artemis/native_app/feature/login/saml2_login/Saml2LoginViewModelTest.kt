@@ -48,6 +48,9 @@ class Saml2LoginViewModelTest {
 
     private val serverUrl = MutableStateFlow(SERVER_URL)
     private val receivedCookies = mutableListOf<String?>()
+    private val storedTokens = mutableListOf<String>()
+
+    private var canStartSession = true
 
     private var statusAfterSignIn = HttpStatusCode.OK
     private var headersAfterSignIn = headersOf(HttpHeaders.SetCookie, "jwt=header.payload.signature; Path=/; HttpOnly")
@@ -73,10 +76,25 @@ class Saml2LoginViewModelTest {
         viewModel.onSignInFinished(SESSION)
 
         assertEquals(
-            Saml2LoginResponse.Success("header.payload.signature"),
+            Saml2LoginResponse.Success,
             viewModel.awaitResponse { it != Saml2LoginResponse.SignInRequired }
         )
         assertEquals(listOf(null, SESSION), receivedCookies)
+        assertEquals(listOf("header.payload.signature"), storedTokens)
+    }
+
+    @Test
+    fun `a session that cannot be started is an error`() = runTest {
+        canStartSession = false
+        val viewModel = createViewModel()
+        viewModel.awaitResponse()
+
+        viewModel.onSignInFinished(SESSION)
+
+        assertEquals(
+            Saml2LoginResponse.Error(200, ""),
+            viewModel.awaitResponse { it != Saml2LoginResponse.SignInRequired }
+        )
     }
 
     @Test
@@ -207,15 +225,18 @@ class Saml2LoginViewModelTest {
                     }
                 }
             ),
-            accountService = UnusedAccountService
+            accountService = RecordingAccountService()
         )
     }
 
-    private object UnusedAccountService : AccountService {
+    private inner class RecordingAccountService : AccountService {
         override val authenticationData: Flow<AccountService.AuthenticationData>
             get() = throw NotImplementedError()
 
-        override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean) = throw NotImplementedError()
+        override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean): Boolean {
+            storedTokens += jwt
+            return canStartSession
+        }
 
         override suspend fun logout() = throw NotImplementedError()
     }
