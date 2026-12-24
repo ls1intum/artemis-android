@@ -83,7 +83,10 @@ class BrowseChannelsE2eTest : ConversationBaseTest() {
             .performScrollTo()
             .performClick()
 
-        composeTestRule.waitUntil(DefaultTimeoutMillis) { navigatedToChannelId != null }
+        composeTestRule.waitUntil(DefaultTimeoutMillis) {
+            composeTestRule.waitForIdle()
+            navigatedToChannelId != null
+        }
         assertEquals(channelToJoin.id, navigatedToChannelId, "Joined channel id is not the channel we navigated to")
 
         val conversations = runBlockingWithTestTimeout {
@@ -96,8 +99,9 @@ class BrowseChannelsE2eTest : ConversationBaseTest() {
     private fun setupUi(onNavigateToConversation: (Long) -> Unit = {}): BrowseChannelsViewModel {
         val viewModel = BrowseChannelsViewModel(
             channelService = get(),
-            networkStatusProvider = get(),
-            coroutineContext = testDispatcher
+            networkStatusProvider = get()
+            // No testDispatcher here: it would publish the loaded channels on the network thread. If they arrive while
+            // the screen is still being composed, the update is lost and the screen keeps showing the loading state.
         )
 
         get<ArtemisContextProvider>().setCourseId(course.id!!)
