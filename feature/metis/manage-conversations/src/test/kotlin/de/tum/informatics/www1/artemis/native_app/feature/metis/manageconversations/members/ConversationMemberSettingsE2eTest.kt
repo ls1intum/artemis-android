@@ -195,6 +195,7 @@ class ConversationMemberSettingsE2eTest : ConversationBaseTest() {
             serverConfigurationService = get(),
             networkStatusProvider = get(),
             accountDataService = get(),
+            websocketProvider = get(),
             savedStateHandle = SavedStateHandle(),
             coroutineContext = testDispatcher
         )

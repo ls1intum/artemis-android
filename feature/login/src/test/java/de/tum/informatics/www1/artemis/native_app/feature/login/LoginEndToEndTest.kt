@@ -13,7 +13,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import de.tum.informatics.www1.artemis.native_app.core.common.test.DefaultTestTimeoutMillis
 import de.tum.informatics.www1.artemis.native_app.core.common.test.EndToEndTest
 import de.tum.informatics.www1.artemis.native_app.core.common.test.testServerUrl
+import de.tum.informatics.www1.artemis.native_app.core.test.FakeAndroidKeyStoreRule
 import de.tum.informatics.www1.artemis.native_app.core.test.coreTestModules
+import de.tum.informatics.www1.artemis.native_app.core.test.initializeTestWorkManager
 import de.tum.informatics.www1.artemis.native_app.core.test.test_setup.DefaultTimeoutMillis
 import de.tum.informatics.www1.artemis.native_app.feature.login.login.LoginUi
 import de.tum.informatics.www1.artemis.native_app.feature.login.login.LoginViewModel
@@ -21,7 +23,9 @@ import de.tum.informatics.www1.artemis.native_app.feature.login.test.adminPasswo
 import de.tum.informatics.www1.artemis.native_app.feature.login.test.adminUsername
 import de.tum.informatics.www1.artemis.native_app.feature.login.test.user1Password
 import de.tum.informatics.www1.artemis.native_app.feature.login.test.user1Username
+import de.tum.informatics.www1.artemis.native_app.feature.push.PushCommunicationDatabaseProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.pushModule
+import io.mockk.mockk
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Before
 import org.junit.Rule
@@ -29,6 +33,7 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.koin.android.ext.koin.androidContext
+import org.koin.dsl.module
 import org.koin.test.KoinTest
 import org.koin.test.KoinTestRule
 import org.koin.test.get
@@ -46,10 +51,17 @@ class LoginEndToEndTest : KoinTest {
     val composeTestRule = createComposeRule()
 
     @get:Rule
+    val fakeAndroidKeyStoreRule = FakeAndroidKeyStoreRule()
+
+    @get:Rule
     val koinTestRule = KoinTestRule.create {
         androidContext(InstrumentationRegistry.getInstrumentation().context)
+        initializeTestWorkManager(InstrumentationRegistry.getInstrumentation().context)
         modules(coreTestModules)
         modules(loginModule, pushModule)
+        modules(module {
+            single<PushCommunicationDatabaseProvider> { mockk(relaxed = true) }
+        })
     }
 
     @Before

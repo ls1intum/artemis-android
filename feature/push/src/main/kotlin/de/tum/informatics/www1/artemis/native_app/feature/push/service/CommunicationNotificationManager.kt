@@ -1,12 +1,20 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.service
 
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKey
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
 import kotlin.time.Instant
 
+/**
+ * The stored communications and their notifications belong to a session. Methods that take a [SessionToken] only store
+ * and post in gated commits of that session, what takes long, e.g. loading images, happens outside of the gate. The
+ * methods that only delete do not check the session themselves: call them inside SessionGate.commitIfCurrent of the
+ * session the notification belongs to.
+ */
 interface CommunicationNotificationManager {
     suspend fun popNotification(
+        token: SessionToken,
         artemisNotification: ArtemisNotification<CommunicationNotificationType>
     )
 
@@ -20,6 +28,7 @@ interface CommunicationNotificationManager {
      * Nothing happens if the notification with [notificationId] was cleared in the meantime.
      */
     suspend fun addSelfMessage(
+        token: SessionToken,
         key: PushCommunicationKey,
         notificationId: Int,
         authorId: String,
@@ -32,7 +41,7 @@ interface CommunicationNotificationManager {
     /**
      * Reads the notification from the database and pops the notification
      */
-    suspend fun repopNotification(key: PushCommunicationKey)
+    suspend fun repopNotification(token: SessionToken, key: PushCommunicationKey)
 
     /**
      * Deletes a communication and clears the notification from the notification tray.
@@ -60,8 +69,9 @@ interface CommunicationNotificationManager {
     suspend fun deleteCourseCommunications(courseId: Long)
 
     /**
-     * Removes what the system removed from the tray when a notification was tapped. Returns immediately, the work is
-     * not bound to the caller, e.g. an activity that is destroyed in the meantime.
+     * Removes what the system removed from the tray when a notification of the session of [token] was tapped, only
+     * while that session is current. Returns immediately, the work is not bound to the caller, e.g. an activity that
+     * is destroyed in the meantime.
      */
-    fun onNotificationTapped(tap: CommunicationNotificationTap.Tap)
+    fun onNotificationTapped(token: SessionToken, tap: CommunicationNotificationTap.Tap)
 }

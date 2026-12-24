@@ -5,6 +5,7 @@ import de.tum.informatics.www1.artemis.native_app.core.model.Course
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.TextExercise
 import de.tum.informatics.www1.artemis.native_app.core.test.BaseComposeTest
 import de.tum.informatics.www1.artemis.native_app.core.test.coreTestModules
+import de.tum.informatics.www1.artemis.native_app.core.test.initializeTestWorkManager
 import de.tum.informatics.www1.artemis.native_app.core.test.testWebsocketModule
 import de.tum.informatics.www1.artemis.native_app.core.test.test_setup.course_creation.addInstructorToCourse
 import de.tum.informatics.www1.artemis.native_app.core.test.test_setup.course_creation.createCourse
@@ -32,6 +33,7 @@ abstract class ConversationBaseTest : BaseComposeTest() {
     @get:Rule
     val koinTestRule = KoinTestRule.create {
         androidContext(context)
+        initializeTestWorkManager(context)
 
         modules(coreTestModules)
         modules(loginModule, communicationModule, testLoginModule, module {

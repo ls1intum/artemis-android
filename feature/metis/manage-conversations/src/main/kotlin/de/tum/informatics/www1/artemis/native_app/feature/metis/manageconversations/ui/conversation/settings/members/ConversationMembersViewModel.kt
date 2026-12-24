@@ -13,16 +13,15 @@ import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.authToken
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
+import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.settings.SettingsBaseViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ConversationUser
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.plus
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -36,6 +35,7 @@ internal class ConversationMembersViewModel(
     serverConfigurationService: ServerConfigurationService,
     networkStatusProvider: NetworkStatusProvider,
     accountDataService: AccountDataService,
+    websocketProvider: WebsocketProvider,
     private val savedStateHandle: SavedStateHandle,
     coroutineContext: CoroutineContext = EmptyCoroutineContext
 ) : SettingsBaseViewModel(
@@ -46,6 +46,7 @@ internal class ConversationMembersViewModel(
     serverConfigurationService,
     networkStatusProvider,
     accountDataService,
+    websocketProvider,
     coroutineContext
 ) {
     companion object {
@@ -69,7 +70,7 @@ internal class ConversationMembersViewModel(
     val query: StateFlow<String> = savedStateHandle.getStateFlow(KEY_QUERY, "")
 
     val membersPagingData: Flow<PagingData<ConversationUser>> = flatMapLatest(
-        requestReload.onStart { emit(Unit) },
+        reloadConversationData.onStart { emit(Unit) },
         conversationSettings,
         serverConfigurationService.serverUrl,
         accountService.authToken,
@@ -88,9 +89,8 @@ internal class ConversationMembersViewModel(
             )
         }
             .flow
-            .cachedIn(viewModelScope + coroutineContext)
     }
-        .shareIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, replay = 1)
+        .cachedIn(viewModelScope + coroutineContext)
 
     fun updateQuery(newQuery: String) {
         savedStateHandle[KEY_QUERY] = newQuery

@@ -50,8 +50,10 @@ class Saml2LoginViewModel(
 
     fun saveAccessToken(token: String, onDone: () -> Unit) {
         viewModelScope.launch {
-            accountService.storeAccessToken(token, rememberMe)
-            onDone()
+            // Without a started session the user stays on the login screen.
+            if (accountService.storeAccessToken(token, rememberMe)) {
+                onDone()
+            }
         }
     }
 

@@ -6,7 +6,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTOExtractor
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationParameters
@@ -35,6 +37,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.assertEquals
 import kotlin.time.Clock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
 
 /**
  * Every general notification type the server can push must lead to a visible notification: Hermes sends Android
@@ -53,7 +59,14 @@ class GeneralNotificationDisplayTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private val generalNotificationManager = GeneralNotificationManager(context)
+    private val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+
+    /**
+     * The session the notifications are received for.
+     */
+    private val token: SessionToken = runBlocking { sessions.login() }.token
+
+    private val generalNotificationManager = GeneralNotificationManager(context, sessions.gate)
 
     private val parameters = CourseNotificationParameters(
         courseTitle = "Introduction to Informatics",
@@ -69,7 +82,7 @@ class GeneralNotificationDisplayTest {
     @Before
     fun setUp() {
         mockkObject(NotificationTargetManager)
-        every { NotificationTargetManager.buildOnClickIntent(any(), any()) } returns
+        every { NotificationTargetManager.buildOnClickIntent(any(), any(), any()) } returns
             PendingIntent.getActivity(context, 0, Intent(), PendingIntent.FLAG_IMMUTABLE)
     }
 
@@ -83,7 +96,7 @@ class GeneralNotificationDisplayTest {
         GeneralNotificationType.entries.forEach { type ->
             notificationManager().cancelAll()
 
-            generalNotificationManager.popGeneralNotification(notification(type))
+            runBlocking { generalNotificationManager.popGeneralNotification(token, notification(type)) }
 
             val shown = notificationManager().activeNotifications
             assertEquals(1, shown.size, "Expected exactly one notification for $type")
@@ -104,11 +117,11 @@ class GeneralNotificationDisplayTest {
         )
         val handler = PushNotificationHandlerImpl(
             context,
-            NotificationManagerImpl(generalNotificationManager, mockk<CommunicationNotificationManager>()),
+            NotificationManagerImpl(generalNotificationManager, mockk<CommunicationNotificationManager>(), sessions.gate),
             SUPPORTED_VERSION
         )
 
-        handler.handleServerPushNotification(unknownPayload.toString())
+        handler.handleServerPushNotification(token, unknownPayload.toString())
 
         val shown = notificationManager().activeNotifications.single().notification
         assertEquals(

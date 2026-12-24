@@ -80,6 +80,7 @@ val manageConversationsModule = module {
             get(),
             get(),
             get(),
+            get(),
             get()
         )
     }
@@ -88,6 +89,7 @@ val manageConversationsModule = module {
         ConversationMembersViewModel(
             params[0],
             params[1],
+            get(),
             get(),
             get(),
             get(),
