@@ -45,8 +45,8 @@ class Saml2LoginViewModel(
                 retryOnInternet(networkStatusProvider.currentNetworkStatus) {
                     loginService.loginSaml2(rememberMe, serverUrl, sessionCookies)
                 }.buffer().map { responseDataState ->
-                    // Buffered, so that the request is finished before the session starts: a changed connectivity must
-                    // neither interrupt the start nor repeat the request.
+                    // Outside of the retry, so that a changed connectivity neither interrupts nor repeats the session start.
+                    // The buffer lets the request end independently of it.
                     responseDataState.bind { response ->
                         val jwt = response.setCookie().firstOrNull { it.name == "jwt" }?.value
                         when {
