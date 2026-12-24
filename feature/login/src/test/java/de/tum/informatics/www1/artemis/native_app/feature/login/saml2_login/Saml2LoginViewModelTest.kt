@@ -5,7 +5,8 @@ import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.service.KtorProvider
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
-import de.tum.informatics.www1.artemis.native_app.device.test.NetworkStatusProviderStub
+import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
+import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider.NetworkStatus
 import de.tum.informatics.www1.artemis.native_app.feature.login.saml2_login.Saml2LoginViewModel.Saml2LoginResponse
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.network.impl.LoginServiceImpl
 import io.ktor.client.HttpClient
@@ -17,6 +18,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +27,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -51,6 +54,8 @@ class Saml2LoginViewModelTest {
     private val storedTokens = mutableListOf<String>()
 
     private var canStartSession = true
+    private var onStoreToken: suspend () -> Unit = {}
+    private val networkStatus = MutableStateFlow<NetworkStatus>(NetworkStatus.Internet)
 
     private var statusAfterSignIn = HttpStatusCode.OK
     private var headersAfterSignIn = headersOf(HttpHeaders.SetCookie, "jwt=header.payload.signature; Path=/; HttpOnly")
@@ -81,6 +86,31 @@ class Saml2LoginViewModelTest {
         )
         assertEquals(listOf(null, SESSION), receivedCookies)
         assertEquals(listOf("header.payload.signature"), storedTokens)
+    }
+
+    @Test
+    fun `a lost connection does not interrupt the start of the session`() = runTest {
+        val isStoring = CompletableDeferred<Unit>()
+        val sessionStart = CompletableDeferred<Unit>()
+        onStoreToken = {
+            isStoring.complete(Unit)
+            sessionStart.await()
+        }
+        val viewModel = createViewModel()
+        viewModel.awaitResponse()
+        viewModel.onSignInFinished(SESSION)
+        isStoring.await()
+
+        networkStatus.value = NetworkStatus.Unavailable
+        runCurrent()
+        sessionStart.complete(Unit)
+
+        assertEquals(
+            Saml2LoginResponse.Success,
+            viewModel.awaitResponse { it != Saml2LoginResponse.SignInRequired }
+        )
+        assertEquals(listOf("header.payload.signature"), storedTokens)
+        assertEquals(listOf(null, SESSION), receivedCookies)
     }
 
     @Test
@@ -213,7 +243,9 @@ class Saml2LoginViewModelTest {
                 override val serverUrl: Flow<String> = this@Saml2LoginViewModelTest.serverUrl
                 override suspend fun updateServerUrl(serverUrl: String) = Unit
             },
-            networkStatusProvider = NetworkStatusProviderStub(),
+            networkStatusProvider = object : NetworkStatusProvider {
+                override val currentNetworkStatus: Flow<NetworkStatus> = networkStatus
+            },
             loginService = LoginServiceImpl(
                 object : KtorProvider {
                     // Set up like KtorProviderImpl
@@ -235,6 +267,7 @@ class Saml2LoginViewModelTest {
 
         override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean): Boolean {
             storedTokens += jwt
+            onStoreToken()
             return canStartSession
         }
 

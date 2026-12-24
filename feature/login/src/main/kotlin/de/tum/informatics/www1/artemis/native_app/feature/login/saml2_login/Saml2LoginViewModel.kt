@@ -17,6 +17,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -42,25 +43,27 @@ class Saml2LoginViewModel(
                 finishedSignIns
             ).flatMapLatest { sessionCookies ->
                 retryOnInternet(networkStatusProvider.currentNetworkStatus) {
-                    loginService
-                        .loginSaml2(rememberMe, serverUrl, sessionCookies)
-                        .bind { response ->
-                            val jwt = response.setCookie().firstOrNull { it.name == "jwt" }?.value
-                            when {
-                                // Without a started session the user is not logged in, which is reported as an error.
-                                response.status.isSuccess() && jwt != null &&
-                                        accountService.storeAccessToken(jwt, rememberMe) -> Saml2LoginResponse.Success
+                    loginService.loginSaml2(rememberMe, serverUrl, sessionCookies)
+                }.buffer().map { responseDataState ->
+                    // Buffered, so that the request is finished before the session starts: a changed connectivity must
+                    // neither interrupt the start nor repeat the request.
+                    responseDataState.bind { response ->
+                        val jwt = response.setCookie().firstOrNull { it.name == "jwt" }?.value
+                        when {
+                            // Without a started session the user is not logged in, which is reported as an error.
+                            response.status.isSuccess() && jwt != null &&
+                                    accountService.storeAccessToken(jwt, rememberMe) -> Saml2LoginResponse.Success
 
-                                // After a finished sign-in this is an error, asking again would lead to the same answer.
-                                response.status == HttpStatusCode.Unauthorized && sessionCookies == null ->
-                                    Saml2LoginResponse.SignInRequired
+                            // After a finished sign-in this is an error, asking again would lead to the same answer.
+                            response.status == HttpStatusCode.Unauthorized && sessionCookies == null ->
+                                Saml2LoginResponse.SignInRequired
 
-                                else -> {
-                                    val errorHeader = response.headers["X-artemisApp-error"].orEmpty()
-                                    Saml2LoginResponse.Error(response.status.value, errorHeader)
-                                }
+                            else -> {
+                                val errorHeader = response.headers["X-artemisApp-error"].orEmpty()
+                                Saml2LoginResponse.Error(response.status.value, errorHeader)
                             }
                         }
+                    }
                 }
             }
         }
