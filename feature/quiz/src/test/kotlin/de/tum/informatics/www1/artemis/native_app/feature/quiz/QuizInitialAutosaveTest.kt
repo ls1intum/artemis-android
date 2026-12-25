@@ -144,6 +144,73 @@ class QuizInitialAutosaveTest {
         assertEquals(0L, testScheduler.currentTime)
     }
 
+    @Test fun `an answer that is not saved yet is saved before leaving`() = runTest(dispatcher) {
+        val fixture = Fixture(this)
+        val model = fixture.model()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.quizQuestionsWithData.collect {} }
+        runCurrent()
+        model.quizQuestionsWithData.value.orThrow().single().mc().onRequestChangeAnswerOptionSelectionState(101, true)
+        runCurrent()
+        model.quizQuestionsWithData.value.orThrow().single().mc().onRequestChangeAnswerOptionSelectionState(102, true)
+        runCurrent()
+        assertEquals(listOf(listOf(101L)), fixture.saves.map(::selected))
+        val saved = model.saveUnsavedAnswers()
+        runCurrent()
+        assertTrue(saved.await())
+        assertEquals(listOf(listOf(101L), listOf(101L, 102L)), fixture.saves.map(::selected))
+        assertEquals(0L, testScheduler.currentTime)
+    }
+
+    @Test fun `leaving without unsaved answers sends nothing`() = runTest(dispatcher) {
+        val fixture = Fixture(this, restoredOptions = listOf(101))
+        val model = fixture.model()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.quizQuestionsWithData.collect {} }
+        runCurrent()
+        val untouched = model.saveUnsavedAnswers()
+        runCurrent()
+        assertTrue(untouched.await())
+        assertTrue(fixture.saves.isEmpty())
+        model.quizQuestionsWithData.value.orThrow().single().mc().onRequestChangeAnswerOptionSelectionState(102, true)
+        runCurrent()
+        val alreadySaved = model.saveUnsavedAnswers()
+        runCurrent()
+        assertTrue(alreadySaved.await())
+        assertEquals(1, fixture.saves.size)
+    }
+
+    @Test fun `leaving waits for a running save and then saves the latest answer`() = runTest(dispatcher) {
+        val fixture = Fixture(this, restoredOptions = listOf(101))
+        fixture.blockedSave = CompletableDeferred()
+        val model = fixture.model()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.quizQuestionsWithData.collect {} }
+        runCurrent()
+        model.quizQuestionsWithData.value.orThrow().single().mc().onRequestChangeAnswerOptionSelectionState(101, false)
+        runCurrent()
+        // Back to the restored answer, while the server is about to store the other one
+        model.quizQuestionsWithData.value.orThrow().single().mc().onRequestChangeAnswerOptionSelectionState(101, true)
+        val saved = model.saveUnsavedAnswers()
+        runCurrent()
+        assertFalse(saved.isCompleted)
+        fixture.blockedSave!!.complete(Unit)
+        runCurrent()
+        assertTrue(saved.await())
+        assertEquals(listOf(emptyList<Long>(), listOf(101L)), fixture.saves.map(::selected))
+    }
+
+    @Test fun `answers that cannot be saved before leaving are reported`() = runTest(dispatcher) {
+        val fixture = Fixture(this)
+        fixture.saveFailure = true
+        val model = fixture.model()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.quizQuestionsWithData.collect {} }
+        runCurrent()
+        model.quizQuestionsWithData.value.orThrow().single().mc().onRequestChangeAnswerOptionSelectionState(101, true)
+        runCurrent()
+        val saved = model.saveUnsavedAnswers()
+        runCurrent()
+        assertFalse(saved.await())
+        assertEquals(2, fixture.saves.size)
+    }
+
     @Test fun `practice remains editable and submits its first answer without live autosave`() = runTest(dispatcher) {
         val fixture = Fixture(this)
         val model = fixture.model(QuizType.Practice)

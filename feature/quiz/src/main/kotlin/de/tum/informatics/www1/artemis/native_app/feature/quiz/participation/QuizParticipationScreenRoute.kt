@@ -122,6 +122,10 @@ internal fun QuizParticipationScreen(
 
     var displayLeaveQuizDialog by rememberSaveable { mutableStateOf(false) }
 
+    // Set while the latest answers are saved before leaving
+    var saveBeforeLeavingDeferred: Deferred<Boolean>? by remember { mutableStateOf(null) }
+    var saveBeforeLeavingFailed by rememberSaveable { mutableStateOf(false) }
+
     var displaySubmitDialog: Boolean by rememberSaveable { mutableStateOf(false) }
     var submissionDeferred: Deferred<Boolean>? by remember { mutableStateOf(null) }
     var displaySubmissionFailedDialog by rememberSaveable {
@@ -136,6 +140,17 @@ internal fun QuizParticipationScreen(
         }
 
         submissionDeferred = null
+    }
+
+    AwaitDeferredCompletion(job = saveBeforeLeavingDeferred) { successful ->
+        saveBeforeLeavingDeferred = null
+
+        if (successful || hasQuizEnded) {
+            onNavigateUp()
+        } else {
+            saveBeforeLeavingFailed = true
+            displayLeaveQuizDialog = true
+        }
     }
 
     val initSubmit = {
@@ -233,9 +248,23 @@ internal fun QuizParticipationScreen(
             )
         }
 
+        if (saveBeforeLeavingDeferred != null) {
+            AlertDialog(
+                onDismissRequest = {
+                    saveBeforeLeavingDeferred?.cancel()
+                    saveBeforeLeavingDeferred = null
+                },
+                text = {
+                    Text(text = stringResource(id = R.string.quiz_participation_saving_dialog_message))
+                },
+                confirmButton = {}
+            )
+        }
+
         if (displayLeaveQuizDialog) {
+            val hasSavingFailed = saveBeforeLeavingFailed || latestSavedSubmission?.isFailure == true
             val textRes =
-                if (latestSavedSubmission?.isFailure != true) R.string.quiz_participation_leave_without_submit_dialog_message
+                if (!hasSavingFailed) R.string.quiz_participation_leave_without_submit_dialog_message
                 else R.string.quiz_participation_leave_without_submit_dialog_message_unsaved_changes
 
             DestructiveMarkdownTextAlertDialog(
@@ -243,8 +272,20 @@ internal fun QuizParticipationScreen(
                 text = stringResource(id = textRes),
                 confirmButtonText = stringResource(id = R.string.quiz_participation_leave_without_submit_dialog_positive),
                 dismissButtonText = stringResource(id = R.string.quiz_participation_leave_without_submit_dialog_negative),
-                onPressPositiveButton = onNavigateUp,
-                onDismissRequest = { displayLeaveQuizDialog = false }
+                onPressPositiveButton = {
+                    displayLeaveQuizDialog = false
+
+                    if (hasSavingFailed) {
+                        // The dialog has warned about the changes that get lost
+                        onNavigateUp()
+                    } else {
+                        saveBeforeLeavingDeferred = viewModel.saveUnsavedAnswers()
+                    }
+                },
+                onDismissRequest = {
+                    displayLeaveQuizDialog = false
+                    saveBeforeLeavingFailed = false
+                }
             )
         }
     }
