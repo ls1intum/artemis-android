@@ -87,10 +87,14 @@ class SettingsViewModel(
         }
     }
 
-    fun onDeleteProfilePicture() {
-        viewModelScope.launch(coroutineContext) {
-            changeProfilePictureService.delete()
+    /**
+     * @return whether the profile picture has been deleted
+     */
+    fun onDeleteProfilePicture(): Deferred<Boolean> {
+        return viewModelScope.async(coroutineContext) {
+            val response = changeProfilePictureService.delete()
             onRequestReload()
+            response is NetworkResponse.Response
         }
     }
 

@@ -83,7 +83,7 @@ class PasskeyCreationFailureTest {
                 AccountSettingsScreen(
                     accountDataState = DataState.Success(Account(username = "ada")),
                     passkeys = DataState.Success(emptyList()),
-                    onDeleteProfilePicture = {},
+                    onDeleteProfilePicture = { CompletableDeferred() },
                     onUploadProfilePicture = { CompletableDeferred() },
                     onCreatePasskey = useCase::createPasskey,
                     onDeletePasskey = useCase::deletePasskey,
