@@ -243,7 +243,7 @@ class QuizInitialAutosaveTest {
         private val now = Clock.System.now()
         private val session = ArtemisContextImpl.LoggedIn("https://artemis.example", "token", "student")
         private val question = MultipleChoiceQuizQuestion(
-            id = 7, singleChoice = false,
+            id = 7, singleChoice = false, randomizeOrder = false,
             answerOptions = listOf(
                 MultipleChoiceQuizQuestion.AnswerOption(id = 101),
                 MultipleChoiceQuizQuestion.AnswerOption(id = 102),

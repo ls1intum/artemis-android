@@ -1,5 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.feature.quiz.question.draganddrop.body
 
+import de.tum.informatics.www1.artemis.native_app.feature.quiz.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,6 +42,7 @@ internal fun DragItemUiElement(
     modifier: Modifier,
     text: String?,
     pictureFilePath: String?,
+    pictureDescription: String? = null,
 ) {
     Box(
         modifier = modifier
@@ -51,8 +54,18 @@ internal fun DragItemUiElement(
             modifier = Modifier.padding(4.dp),
             text = text,
             pictureFilePath = pictureFilePath,
+            pictureDescription = pictureDescription,
         )
     }
+}
+
+/**
+ * Names a drag item that only consists of a picture, null if the item has a text that names it.
+ */
+@Composable
+internal fun DragAndDropQuizQuestion.getPictureDescription(dragItem: DragAndDropQuizQuestion.DragItem): String? {
+    if (!dragItem.text.isNullOrBlank()) return null
+    return stringResource(R.string.training_image_item, dragItems.indexOf(dragItem) + 1)
 }
 
 @Composable
@@ -60,7 +73,8 @@ internal fun DragItemUiElementContent(
     modifier: Modifier,
     text: String?,
     pictureFilePath: String?,
-    fontColor: Color = ExerciseColors.Quiz.dragItemText
+    fontColor: Color = ExerciseColors.Quiz.dragItemText,
+    pictureDescription: String? = null
 ) {
     Box(
         modifier = modifier,
@@ -76,7 +90,7 @@ internal fun DragItemUiElementContent(
                     .widthIn(max = 60.dp)
                     .heightIn(max = 60.dp),
                 painter = asyncImagePainter,
-                contentDescription = null
+                contentDescription = pictureDescription
             )
         }
 
