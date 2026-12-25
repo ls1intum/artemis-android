@@ -52,12 +52,13 @@ internal class CourseOverviewViewModel(
     val dashboard: StateFlow<DataState<Dashboard>> = combine(_dashboardState, query, sorting) { dashboardState, query, sorting ->
         if (dashboardState is DataState.Success) {
             val originalDashboard = dashboardState.data
+            val searchTerm = query.trim()
 
             val filteredCourses = originalDashboard.courses.filter {
-                it.course.title.contains(query, ignoreCase = true)
+                it.course.title.contains(searchTerm, ignoreCase = true)
             }.toMutableList()
             val filteredRecentCourses = originalDashboard.recentCourses.filter {
-                it.course.title.contains(query, ignoreCase = true)
+                it.course.title.contains(searchTerm, ignoreCase = true)
             }.toMutableList()
 
             // The recent courses keep their order, the last opened one comes first.
