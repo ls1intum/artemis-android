@@ -6,7 +6,12 @@ import kotlin.time.Instant
 
 object ExerciseParticipationLastRatedUtil {
     fun findLatestRatedResult(participation: Participation?): Result? {
-        return (participation?.submissions.orEmpty().flatMap { it.results.orEmpty() } + participation?.results.orEmpty())
+        // The server sends the result inside its submission, which knows whether the build failed.
+        val submissionResults = participation?.submissions.orEmpty().flatMap { submission ->
+            submission.results.orEmpty().map { it.copy(submission = it.submission ?: submission) }
+        }
+
+        return (submissionResults + participation?.results.orEmpty())
             .filter { it.rated == true }
             .maxWithOrNull(compareBy<Result> { it.completionDate ?: Instant.fromEpochSeconds(0L) }.thenBy { it.id })
     }
