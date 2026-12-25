@@ -8,6 +8,7 @@ import de.tum.informatics.www1.artemis.native_app.core.data.service.network.Cour
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
 import de.tum.informatics.www1.artemis.native_app.core.model.Course
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.Exercise
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.studentDueDate
 import de.tum.informatics.www1.artemis.native_app.core.model.lecture.Lecture
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.timeframe.TimeFrame
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.timeframe.TimeFrameUtils.groupByTimeFrame
@@ -23,8 +24,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.plus
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
 
 class CourseViewModel(
     private val courseId: Long,
@@ -104,12 +110,12 @@ class CourseViewModel(
                     .filter { exercise -> query.isBlank() || exercise.title?.contains(query, ignoreCase = true) ?: false }
                     .groupByTimeFrame(
                         getStartDate = { it.releaseDate },
-                        getEndDate = { it.dueDate },
+                        getEndDate = { it.studentDueDate },
                         isDueSoon = { ex ->
                             // Example: "due soon" if due - now < 3 days
                             val now = kotlin.time.Clock.System.now()
-                            val due = ex.dueDate ?: return@groupByTimeFrame false
-                            due > now && (due - now).inWholeDays <= 3
+                            val due = ex.studentDueDate ?: return@groupByTimeFrame false
+                            due > now && due - now < 3.days
                         }
                     )
             }
@@ -125,7 +131,7 @@ class CourseViewModel(
                     .filter { lecture -> query.isBlank() || lecture.title.contains(query, ignoreCase = true) }
                     .groupByTimeFrame(
                         getStartDate = { it.startDate },
-                        getEndDate = { it.endDate },
+                        getEndDate = { it.endDateOrOneWeekAfterStart(TimeZone.currentSystemDefault()) },
                         isDueSoon = { false }
                     )
             }
@@ -141,3 +147,9 @@ class CourseViewModel(
         _lectureQuery.value = query
     }
 }
+
+/**
+ * A lecture without an end stays current for a calendar week, as in the web client.
+ */
+internal fun Lecture.endDateOrOneWeekAfterStart(timeZone: TimeZone): Instant? =
+    endDate ?: startDate?.plus(1, DateTimeUnit.WEEK, timeZone)
