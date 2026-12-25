@@ -17,6 +17,8 @@ internal fun OidcBasedLogin(
     idpName: String?,
     rememberMe: Boolean,
     updateRememberMe: (Boolean) -> Unit,
+    isLoginButtonEnabled: Boolean,
+    termsCheckBox: @Composable () -> Unit,
     onLoginButtonClicked: () -> Unit
 ) {
     val elementModifier = Modifier.fillMaxWidth()
@@ -26,6 +28,9 @@ internal fun OidcBasedLogin(
             rememberMe = rememberMe,
             updateRememberMe = updateRememberMe
         )
+
+        termsCheckBox()
+
         val buttonText = if (!idpName.isNullOrBlank()) {
             "Sign in with $idpName"
         } else {
@@ -33,7 +38,8 @@ internal fun OidcBasedLogin(
         }
         Button(
             modifier = elementModifier,
-            onClick = onLoginButtonClicked
+            onClick = onLoginButtonClicked,
+            enabled = isLoginButtonEnabled
         ) {
             Text(text = buttonText)
         }

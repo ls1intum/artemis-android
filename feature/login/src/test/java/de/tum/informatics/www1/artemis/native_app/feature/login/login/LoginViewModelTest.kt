@@ -11,6 +11,8 @@ import de.tum.informatics.www1.artemis.native_app.core.model.server_config.Profi
 import de.tum.informatics.www1.artemis.native_app.device.test.NetworkStatusProviderStub
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.AndroidCredentialService
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.AndroidCredentialService.SignInResult
+import de.tum.informatics.www1.artemis.native_app.feature.login.service.LoginMethod
+import de.tum.informatics.www1.artemis.native_app.feature.login.service.LoginOptionsDto
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.network.LoginService
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.network.LoginService.LoginResponse
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.network.PasskeyLoginService
@@ -43,6 +45,7 @@ import kotlin.test.assertEquals
 class LoginViewModelTest {
 
     private val storedTokens = mutableListOf<String>()
+    private val sentUsernames = mutableListOf<String>()
     private var canStartSession = true
 
     private var arePushNotificationsEnabled = false
@@ -62,6 +65,14 @@ class LoginViewModelTest {
         val viewModel = createViewModel(SignInResult.NoCredential)
 
         assertEquals(PasskeyLoginResult.NO_PASSKEY, viewModel.loginWithPasskey().await())
+        assertEquals(emptyList(), storedTokens)
+    }
+
+    @Test
+    fun `a cancelled passkey selection does not log in and is no failure`() = runTest {
+        val viewModel = createViewModel(SignInResult.Cancelled)
+
+        assertEquals(PasskeyLoginResult.CANCELLED, viewModel.loginWithPasskey().await())
         assertEquals(emptyList(), storedTokens)
     }
 
@@ -131,10 +142,44 @@ class LoginViewModelTest {
         assertEquals(emptyList(), scheduledRegistrations)
     }
 
-    private fun TestScope.createViewModel(signInResult: SignInResult): LoginViewModel {
+    @Test
+    fun `spaces around the username are not sent to the server`() = runTest {
+        val viewModel = createViewModel(SignInResult.NoCredential)
+        viewModel.updateUsername(" ada ")
+
+        viewModel.login().await()
+
+        assertEquals(listOf("ada"), sentUsernames)
+    }
+
+    @Test
+    fun `the automatic login does not accept the terms`() = runTest {
+        val viewModel = createViewModel(SignInResult.NoCredential)
+
+        assertEquals(true, viewModel.rememberMe.value)
+        assertEquals(false, viewModel.hasUserAcceptedTerms.value)
+    }
+
+    @Test
+    fun `the login options survive the end of the process`() = runTest {
+        val savedStateHandle = SavedStateHandle()
+        val viewModel = createViewModel(SignInResult.NoCredential, savedStateHandle)
+        viewModel.updateUsername("ada")
+        viewModel.fetchLoginOptions().await()
+
+        val restoredViewModel = createViewModel(SignInResult.NoCredential, savedStateHandle)
+
+        assertEquals(AuthPhase.CREDENTIALS, restoredViewModel.authPhase.value)
+        assertEquals(LoginOptionsDto(LoginMethod.OIDC, "IdP"), restoredViewModel.loginOptions.value)
+    }
+
+    private fun TestScope.createViewModel(
+        signInResult: SignInResult,
+        savedStateHandle: SavedStateHandle = SavedStateHandle()
+    ): LoginViewModel {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         return LoginViewModel(
-            savedStateHandle = SavedStateHandle(),
+            savedStateHandle = savedStateHandle,
             accountService = object : AccountService {
                 override val authenticationData: Flow<AccountService.AuthenticationData> = emptyFlow()
 
@@ -151,7 +196,13 @@ class LoginViewModelTest {
                     password: String,
                     rememberMe: Boolean,
                     serverUrl: String
-                ) = NetworkResponse.Response(LoginResponse("token"))
+                ): NetworkResponse<LoginResponse> {
+                    sentUsernames += username
+                    return NetworkResponse.Response(LoginResponse("token"))
+                }
+
+                override suspend fun fetchLoginOptions(usernameOrEmail: String, serverUrl: String) =
+                    NetworkResponse.Response(LoginOptionsDto(LoginMethod.OIDC, "IdP"))
 
                 override suspend fun exchangeCodeForJwtToken(
                     code: String,

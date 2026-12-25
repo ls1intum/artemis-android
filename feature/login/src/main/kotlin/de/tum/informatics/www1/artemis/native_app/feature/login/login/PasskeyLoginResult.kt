@@ -7,5 +7,10 @@ enum class PasskeyLoginResult {
      * The device offers no passkey for the server, so the user is not logged in.
      */
     NO_PASSKEY,
+
+    /**
+     * The user closed the passkey selection, so there is nothing to report.
+     */
+    CANCELLED,
     FAILED
 }

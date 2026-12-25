@@ -22,6 +22,7 @@ internal fun Saml2BasedLogin(
     hasUserAcceptedTerms: Boolean,
     rememberMe: Boolean,
     updateRememberMe: (Boolean) -> Unit,
+    termsCheckBox: @Composable () -> Unit,
     onLoginButtonClicked: () -> Unit
 ) {
     val elementModifier = Modifier.fillMaxWidth()
@@ -49,6 +50,8 @@ internal fun Saml2BasedLogin(
             rememberMe = rememberMe,
             updateRememberMe = updateRememberMe
         )
+
+        termsCheckBox()
 
         Button(
             modifier = elementModifier,
