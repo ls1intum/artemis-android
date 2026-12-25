@@ -32,6 +32,7 @@ internal sealed interface DragAndDropDragItemsRowType {
 @Composable
 internal fun DragAndDropAvailableDragItemsContainer(
     modifier: Modifier,
+    question: DragAndDropQuizQuestion,
     dragItems: List<DragAndDropQuizQuestion.DragItem>,
     type: DragAndDropDragItemsRowType
 ) {
@@ -54,6 +55,7 @@ internal fun DragAndDropAvailableDragItemsContainer(
                         modifier = Modifier,
                         text = dragItem.text,
                         pictureFilePath = dragItem.pictureFilePath,
+                        pictureDescription = question.getPictureDescription(dragItem),
                     )
                 }
 

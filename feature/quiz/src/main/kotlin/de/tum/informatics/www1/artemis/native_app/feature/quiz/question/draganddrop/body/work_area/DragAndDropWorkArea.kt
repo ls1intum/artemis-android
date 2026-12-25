@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.quiz.question.draganddrop.body.work_area
 
+import de.tum.informatics.www1.artemis.native_app.feature.quiz.question.draganddrop.body.getPictureDescription
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.absoluteOffset
@@ -53,7 +54,7 @@ internal fun DragAndDropWorkArea(
     modifier: Modifier,
     dropLocationMapping: Map<DragAndDropQuizQuestion.DropLocation, DragAndDropQuizQuestion.DragItem>,
     imageUrl: String,
-    dropLocations: List<DragAndDropQuizQuestion.DropLocation>,
+    question: DragAndDropQuizQuestion,
     type: DragAndDropAreaType
 ) {
     val asyncImagePainter = LocalArtemisImageProvider.current.rememberArtemisAsyncImagePainter(
@@ -124,7 +125,7 @@ internal fun DragAndDropWorkArea(
 
             val (imageWidth: Float, imageHeight: Float) = actImageSize
 
-            dropLocations.forEach { dropLocation ->
+            question.dropLocations.forEachIndexed { index, dropLocation ->
                 val dragItem: DragAndDropQuizQuestion.DragItem? = dropLocationMapping[dropLocation]
 
                 with(LocalDensity.current) {
@@ -147,7 +148,9 @@ internal fun DragAndDropWorkArea(
                                 height = height.toDp()
                             )
                             .testTag(getTestTagForDropLocation(dropLocation.id)),
+                        label = stringResource(R.string.quiz_participation_drop_location, index + 1),
                         dragItem = dragItem,
+                        pictureDescription = dragItem?.let { question.getPictureDescription(it) },
                         type = when (type) {
                             is DragAndDropAreaType.Editable -> {
                                 WorkAreaDropLocationType.Editable(
