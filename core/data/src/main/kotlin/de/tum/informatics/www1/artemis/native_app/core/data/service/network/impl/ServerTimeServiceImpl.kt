@@ -32,7 +32,10 @@ internal class ServerTimeServiceImpl(
     artemisContextProvider: ArtemisContextProvider,
 ) : LoggedInBasedServiceImpl(ktorProvider, artemisContextProvider),  ServerTimeService {
 
-    override fun getServerClock(): Flow<ClockWithOffset> = flow {
+    override fun getServerClock(): Flow<ClockWithOffset> =
+        getSynchronizedServerClock().onStart { emit(Clock.System.offsetBy(Duration.ZERO)) }
+
+    override fun getSynchronizedServerClock(): Flow<ClockWithOffset> = flow {
         // Logic of implementation taken from: https://gamedev.stackexchange.com/a/93662
 
         val firstResponse = performClockSync(clock = Clock.System) ?: throw TimeSyncFailedException()
@@ -69,7 +72,6 @@ internal class ServerTimeServiceImpl(
             }
         }
     }
-        .onStart { emit(Clock.System.offsetBy(Duration.ZERO)) }
         .retryWhen { cause, attempt ->
             // Only retry when a time sync exception happened
             if (cause is TimeSyncFailedException) {

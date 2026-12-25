@@ -1,5 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.feature.quiz.participation
 
+import kotlin.time.Duration
+import de.tum.informatics.www1.artemis.native_app.core.common.offsetBy
 import android.os.Parcelable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -135,10 +137,25 @@ internal class QuizParticipationViewModel(
      * Use server time for best time approximation.
      * The server time may change multiple times, as new clocks may be emitted regularly
      */
-    val serverClock: Flow<ClockWithOffset> = serverTimeService.onArtemisContextChanged.flatMapLatest {
-        serverTimeService.getServerClock()
+    private val synchronizedServerClock: Flow<ClockWithOffset?> = serverTimeService.onArtemisContextChanged.flatMapLatest {
+        serverTimeService.getSynchronizedServerClock()
     }
+        .onStart<ClockWithOffset?> { emit(null) }
         .shareIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, replay = 1)
+
+    private val serverClock: Flow<ClockWithOffset> = synchronizedServerClock
+        .map { it ?: Clock.System.offsetBy(Duration.ZERO) }
+
+    /**
+     * The clock the working time of the quiz is measured with. The server decides when a live quiz ends. The working time
+     * of a practice quiz starts on this device, so a synchronisation with the server must not change it.
+     *
+     * Null as long as the server time is unknown. The clock of the device may be wrong, so it must not end a live quiz.
+     */
+    val quizClock: Flow<Clock?> = when (quizType) {
+        QuizType.Live -> synchronizedServerClock
+        QuizType.Practice -> flowOf(Clock.System)
+    }
 
     private val participationUpdater: Flow<Participation> = when (quizType) {
         QuizType.Live -> {
@@ -293,10 +310,21 @@ internal class QuizParticipationViewModel(
         startDate + (quizExercise.duration ?: 0).seconds
     }
 
+    private val endDateHasPassed: Flow<Boolean> =
+        combine(endDate, quizClock) { endDate, clock -> clock?.let { endDate.hasPassedFlow(it) } ?: flowOf(false) }
+            .flatMapLatest { it }
+
+    /**
+     * Whether the due date of the quiz, which the server sets when the quiz ends, has passed
+     */
+    private val dueDateHasPassed: Flow<Boolean> =
+        combine(quizExercise, quizClock) { exercise, clock -> clock?.let { exercise.quizEnded(it) } ?: flowOf(false) }
+            .flatMapLatest { it }
+
     val waitingForQuizStart: Flow<Boolean> = when (quizType) {
         QuizType.Live -> {
             combine(
-                quizExercise.flatMapLatest { it.quizEnded },
+                dueDateHasPassed,
                 quizBatch
             ) { quizEnded, batch ->
                 if (quizEnded) {
@@ -407,9 +435,9 @@ internal class QuizParticipationViewModel(
     val quizEndedStatus: Flow<Boolean> =
         when (quizType) {
             QuizType.Live -> combine(
-                quizExercise.flatMapLatest { it.quizEnded },
+                dueDateHasPassed,
                 quizBatch,
-                endDate.flatMapLatest { it.hasPassedFlow() },
+                endDateHasPassed,
                 latestParticipation,
                 latestSubmission
             ) { quizEnded, batch, endDateHasPassed, latestParticipation, latestSubmission ->
@@ -422,7 +450,7 @@ internal class QuizParticipationViewModel(
             QuizType.Practice ->
                 merge(
                     uploadedSubmission.map { it != null },
-                    endDate.flatMapLatest { it.hasPassedFlow() }
+                    endDateHasPassed
                 )
         }
 

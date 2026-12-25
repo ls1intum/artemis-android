@@ -30,9 +30,12 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -58,6 +61,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -94,6 +98,42 @@ class QuizInitialAutosaveTest {
         runCurrent()
         assertEquals(mapOf(101L to true), firstSelection)
         assertEquals(listOf(listOf(101L, 102L)), fixture.saves.map(::selected))
+    }
+
+    @Test fun `a device clock that is ahead does not end a live quiz`() = runTest(dispatcher) {
+        // The server has just started the quiz of ten minutes, the device is eleven minutes ahead
+        val model = Fixture(this, serverOffset = (-11).minutes).model()
+        runCurrent()
+        assertFalse(model.quizEndedStatus.first())
+    }
+
+    @Test fun `a live quiz does not end before the server time is known`() = runTest(dispatcher) {
+        // The device is eleven minutes ahead, and the server does not answer yet
+        val fixture = Fixture(this, serverOffset = (-11).minutes)
+        fixture.isServerTimeKnown.value = false
+        val model = fixture.model()
+        runCurrent()
+        assertFalse(model.quizEndedStatus.first())
+        assertNull(model.quizClock.first())
+        fixture.isServerTimeKnown.value = true
+        runCurrent()
+        assertFalse(model.quizEndedStatus.first())
+        assertNotNull(model.quizClock.first())
+    }
+
+    @Test fun `a device clock that is behind does not extend a live quiz`() = runTest(dispatcher) {
+        // The quiz of ten minutes has started eleven minutes ago, on the device it has not started yet
+        val model = Fixture(this, serverOffset = 11.minutes, startedAgo = 11.minutes).model()
+        runCurrent()
+        assertTrue(model.quizEndedStatus.first())
+    }
+
+    @Test fun `a wrong device clock does not change the working time of a practice quiz`() = runTest(dispatcher) {
+        val model = Fixture(this, serverOffset = 11.minutes).model(QuizType.Practice)
+        runCurrent()
+        assertFalse(model.quizEndedStatus.first())
+        val remaining = model.endDate.first() - model.quizClock.first()!!.now()
+        assertTrue("Remaining time is $remaining", remaining > 9.minutes && remaining <= 10.minutes)
     }
 
     @Test fun `untouched restored answers are not autosaved`() = runTest(dispatcher) {
@@ -239,8 +279,8 @@ class QuizInitialAutosaveTest {
         fun runLast(): Boolean = tasks.removeLastOrNull()?.let { it.run(); true } ?: false
     }
 
-    private class Fixture(private val scope: TestScope, restoredOptions: List<Long> = emptyList()) {
-        private val now = Clock.System.now()
+    private class Fixture(private val scope: TestScope, restoredOptions: List<Long> = emptyList(), serverOffset: Duration = Duration.ZERO, startedAgo: Duration = Duration.ZERO) {
+        private val now = Clock.System.now() + serverOffset
         private val session = ArtemisContextImpl.LoggedIn("https://artemis.example", "token", "student")
         private val question = MultipleChoiceQuizQuestion(
             id = 7, singleChoice = false,
@@ -251,7 +291,7 @@ class QuizInitialAutosaveTest {
         )
         private val quiz = QuizExercise(
             id = 42, duration = 600, quizQuestions = listOf(question),
-            quizBatches = listOf(QuizExercise.QuizBatch(id = 1, started = true, startTime = now)),
+            quizBatches = listOf(QuizExercise.QuizBatch(id = 1, started = true, startTime = now - startedAgo)),
         )
         private val participation = StudentParticipation.StudentParticipationImpl(
             id = 9, initializationState = Participation.InitializationState.INITIALIZED,
@@ -263,6 +303,7 @@ class QuizInitialAutosaveTest {
                 ),
             ))),
         )
+        val isServerTimeKnown = MutableStateFlow(true)
         val saves = mutableListOf<QuizSubmission>()
         var saveFailure = false
         var submitFailure = false
@@ -309,10 +350,12 @@ class QuizInitialAutosaveTest {
         }
         private val time = object : ServerTimeService {
             override val onArtemisContextChanged = flowOf(session)
-            override fun getServerClock() = flowOf(object : Clock {
-                override fun now() = now + scope.testScheduler.currentTime.milliseconds
-            }.offsetBy(Duration.ZERO))
+            override fun getServerClock() = getSynchronizedServerClock()
+            override fun getSynchronizedServerClock() = isServerTimeKnown.filter { it }.map { serverClock }
         }
+        private val serverClock = object : Clock {
+            override fun now() = now + scope.testScheduler.currentTime.milliseconds
+        }.offsetBy(Duration.ZERO)
         private val websocket = object : WebsocketProvider {
             override val connectionState = flowOf(WebsocketProvider.WebsocketConnectionState.WithSession(true))
             override val isConnected = flowOf(true)
