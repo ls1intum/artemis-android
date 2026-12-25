@@ -42,8 +42,8 @@ internal class AccountDataServiceImpl(
 ) : AccountDataService, LoggedInBasedServiceImpl(ktorProvider, artemisContextProvider) {
 
     /**
-     * The request uses the credentials of one session snapshot. Its result is cached under the JWT of that request and
-     * only while that session is current, so a late response never ends up in the cache of another session.
+     * The request uses the credentials of one session snapshot. Its result is cached for the login of that request
+     * and only while that session is current, so a late response never ends up in the cache of another session.
      */
     override suspend fun getAccountData(): NetworkResponse<Account> {
         val session = sessionGate.awaitSnapshot()
@@ -60,7 +60,7 @@ internal class AccountDataServiceImpl(
         }.onSuccess { account ->
             sessionGate.commitIfCurrent(session.token) {
                 context.accountDataCache.edit { data ->
-                    data[getAccountDataCacheKey(session.authToken)] =
+                    data[getAccountDataCacheKey(session.token.serverUrl, session.token.loginName)] =
                         jsonProvider.applicationJsonConfiguration.encodeToString(account)
                 }
             }
@@ -69,7 +69,8 @@ internal class AccountDataServiceImpl(
 
     override suspend fun getCachedAccountData(): Account? {
         val cacheData = context.accountDataCache.data.first()
-        val cacheKey = getAccountDataCacheKey(authToken())
+        val login = artemisContext()
+        val cacheKey = getAccountDataCacheKey(login.serverUrl, login.loginName)
         val cacheEntry = cacheData[cacheKey]
         if (cacheEntry != null) {
             try {
@@ -83,5 +84,6 @@ internal class AccountDataServiceImpl(
         return null
     }
 
-    private fun getAccountDataCacheKey(bearerToken: String) = stringPreferencesKey(bearerToken)
+    private fun getAccountDataCacheKey(serverUrl: String, loginName: String) =
+        stringPreferencesKey("$serverUrl $loginName")
 }
