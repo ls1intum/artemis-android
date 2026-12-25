@@ -109,6 +109,41 @@ class ArtemisContextBasedServiceImplTest {
     }
 
     @Test
+    fun `test GIVEN a LoggedInBasedService WHEN the server renews the token THEN only another account emits`() {
+        val sut = object : LoggedInBasedServiceImpl(ktorProvider, artemisContextProvider) {}
+        val otherAccount = initialContext.copy(loginName = "other-user")
+
+        assertEquals(
+            listOf(initialContext, otherAccount),
+            contextsEmittedBy(sut, initialContext.copy(authToken = "renewed"), otherAccount)
+        )
+    }
+
+    @Test
+    fun `test GIVEN a CourseBasedService WHEN the server renews the token THEN only another account or course emits`() {
+        val courseContext = ArtemisContextImpl.Course("server", "token", "user", courseId = 123L)
+        val otherAccount = courseContext.copy(loginName = "other-user")
+        val otherCourse = otherAccount.copy(courseId = 124L)
+        artemisContextFlow.value = courseContext
+        val sut = object : CourseBasedServiceImpl(ktorProvider, artemisContextProvider) {}
+
+        assertEquals(
+            listOf(courseContext, otherAccount, otherCourse),
+            contextsEmittedBy(sut, courseContext.copy(authToken = "renewed"), otherAccount, otherCourse)
+        )
+    }
+
+    private fun contextsEmittedBy(service: ArtemisContextBasedService<*>, vararg changes: ArtemisContext): List<ArtemisContext> {
+        val emittedContexts = mutableListOf<ArtemisContext>()
+        val job = CoroutineScope(Dispatchers.Unconfined).launch {
+            service.onArtemisContextChanged.collect { emittedContexts.add(it) }
+        }
+        changes.forEach { artemisContextFlow.value = it }
+        job.cancel()
+        return emittedContexts
+    }
+
+    @Test
     fun `test GIVEN a CourseBasedService WHEN context changes from Course to LoggedIn THEN onArtemisContextChanged does not emit again`() {
         // Create a Course context initially
         val initialLoggedInContext = ArtemisContextImpl.LoggedIn("server", "token", "user")

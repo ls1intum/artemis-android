@@ -6,6 +6,7 @@ import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGat
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionJournal
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionRestoreHook
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
+import de.tum.informatics.www1.artemis.native_app.core.common.session.StoredCredentials
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
@@ -156,6 +157,29 @@ class AccountServiceImplTest {
 
         assertEquals(token, service.loggedInToken())
         assertEquals(emptyList(), endedWith)
+    }
+
+    @Test
+    fun `a renewed token replaces the current one and keeps the session`() = runBlocking {
+        val service = loggedInService()
+        val renewed = jwt("kate", validFor = 31.days)
+
+        service.onSessionRenewed(REQUEST_URL, token, renewed)
+
+        assertEquals(renewed, service.loggedInToken())
+        assertEquals(StoredCredentials(renewed, persistent = true), credentialStore.read())
+        assertEquals(emptyList(), endedWith)
+    }
+
+    @Test
+    fun `a token of another server or for other credentials renews nothing`() = runBlocking {
+        val service = loggedInService()
+        val renewed = jwt("kate", validFor = 31.days)
+
+        service.onSessionRenewed(Url("https://other.example/api/course/courses"), token, renewed)
+        service.onSessionRenewed(REQUEST_URL, jwt("kate", validFor = 3.days), renewed)
+
+        assertEquals(token, service.loggedInToken())
     }
 
     private fun jwt(subject: String, validFor: Duration): String {

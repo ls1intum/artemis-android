@@ -96,7 +96,7 @@ internal abstract class BaseQuizViewModel<
                 }
                 val serverUrl = context.serverUrl
                 val token = context.authToken
-                val session = serverUrl to token
+                val session = serverUrl to context.loginName
                 if (selectedResultSession != session) {
                     selectedResultAttempt = null
                     selectedResultSession = session

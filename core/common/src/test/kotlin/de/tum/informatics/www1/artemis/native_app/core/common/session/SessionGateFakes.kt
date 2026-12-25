@@ -136,8 +136,13 @@ class FakeEnvironment(
 
 class RecordingRestoreHook : SessionRestoreHook {
     val restored = mutableListOf<SessionSnapshot>()
+    val renewed = mutableListOf<SessionSnapshot>()
 
     override suspend fun onRestoredAfterBootstrap(snapshot: SessionSnapshot) {
         restored += snapshot
+    }
+
+    override suspend fun onCredentialsRenewed(snapshot: SessionSnapshot) {
+        renewed += snapshot
     }
 }

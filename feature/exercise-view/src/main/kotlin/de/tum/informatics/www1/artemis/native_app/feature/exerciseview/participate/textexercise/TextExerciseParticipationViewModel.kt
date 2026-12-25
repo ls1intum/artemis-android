@@ -91,7 +91,7 @@ internal class TextExerciseParticipationViewModel(
     }
 
     private fun sameSession(context: ArtemisContext): Boolean = session != null && context is ArtemisContext.LoggedIn &&
-        context.serverUrl == session.serverUrl && context.loginName == session.loginName && context.authToken == session.authToken
+        context.serverUrl == session.serverUrl && context.loginName == session.loginName
 
     private fun sessionCurrent(): Boolean {
         val current = !_state.value.sessionExpired && sameSession(contextProvider.stateFlow.value) &&

@@ -129,7 +129,22 @@ class AccountDataCacheSessionTest {
     }
 
     @Test
-    fun `an account response of the current session is cached under the credentials of its request`() = runBlocking {
+    fun `the cached account stays available for its login after the server has renewed the token`() = runBlocking {
+        gate.begin(serverUrl, "alice", persistent = true)
+        val service = service { }
+
+        assertTrue(service.getAccountData() is NetworkResponse.Response)
+
+        artemisContext.value = ArtemisContextImpl.LoggedIn(serverUrl, "renewed", "alice")
+        assertEquals("alice", service.getCachedAccountData()?.username)
+        artemisContext.value = ArtemisContextImpl.LoggedIn(serverUrl, "alice", "bob")
+        assertNull(service.getCachedAccountData())
+        artemisContext.value = ArtemisContextImpl.LoggedIn("https://other.example", "alice", "alice")
+        assertNull(service.getCachedAccountData())
+    }
+
+    @Test
+    fun `an account response of the current session is cached`() = runBlocking {
         gate.begin(serverUrl, "alice", persistent = true)
         val service = service { }
 

@@ -7,15 +7,21 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotif
 import kotlinx.coroutines.flow.first
 
 /**
- * The first start of this app version removes the decryption key. A session restored on that start never passes
- * through the login, so it registers again if push notifications are enabled for its server.
+ * Registers again, if push notifications are enabled for the server, where a session does not pass through the login:
+ * - The first start of this app version removes the decryption key.
+ * - The server only sends push notifications until the token used for the registration expires, so a renewed token has
+ *   to be registered as well.
  */
 internal class PushRestoreRegistration(
     private val pushNotificationConfigurationService: PushNotificationConfigurationService,
     private val pushNotificationJobService: PushNotificationJobService
 ) : SessionRestoreHook {
 
-    override suspend fun onRestoredAfterBootstrap(snapshot: SessionSnapshot) {
+    override suspend fun onRestoredAfterBootstrap(snapshot: SessionSnapshot) = registerIfEnabled(snapshot)
+
+    override suspend fun onCredentialsRenewed(snapshot: SessionSnapshot) = registerIfEnabled(snapshot)
+
+    private suspend fun registerIfEnabled(snapshot: SessionSnapshot) {
         val isEnabled = pushNotificationConfigurationService
             .getArePushNotificationsEnabledFlow(snapshot.token.serverUrl)
             .first()

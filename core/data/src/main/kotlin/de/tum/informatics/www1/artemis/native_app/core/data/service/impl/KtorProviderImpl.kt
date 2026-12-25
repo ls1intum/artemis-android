@@ -2,6 +2,7 @@ package de.tum.informatics.www1.artemis.native_app.core.data.service.impl
 
 import de.tum.informatics.www1.artemis.native_app.core.data.service.KtorProvider
 import de.tum.informatics.www1.artemis.native_app.core.data.service.SessionRejectedListener
+import de.tum.informatics.www1.artemis.native_app.core.data.service.SessionRenewedListener
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
@@ -13,8 +14,9 @@ import kotlin.time.Duration.Companion.seconds
 
 internal class KtorProviderImpl(
     private val jsonProvider: JsonProvider,
-    // Lazy, because the listener (the account service) itself sends requests through this provider.
+    // Lazy, because the listeners (the account service) themselves send requests through this provider.
     private val sessionRejectedListener: Lazy<SessionRejectedListener>,
+    private val sessionRenewedListener: Lazy<SessionRenewedListener>,
     // Only set by tests, otherwise the default engine of the platform is used.
     engine: HttpClientEngine? = null
 ) : KtorProvider {
@@ -34,6 +36,10 @@ internal class KtorProviderImpl(
 
         install(SessionRejectionDetection) {
             listener = sessionRejectedListener
+        }
+
+        install(SessionRenewalDetection) {
+            listener = sessionRenewedListener
         }
 
         install(HttpTimeout) {

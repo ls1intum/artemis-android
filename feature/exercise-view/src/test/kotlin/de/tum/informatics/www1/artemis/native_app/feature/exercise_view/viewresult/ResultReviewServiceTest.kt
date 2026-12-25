@@ -100,7 +100,7 @@ class ResultReviewServiceTest {
         assertFalse(sameReviewSession(session, ArtemisContextImpl.Empty))
         assertFalse(sameReviewSession(session, session.copy(loginName = "other")))
         assertFalse(sameReviewSession(session, session.copy(serverUrl = "https://other.example")))
-        assertFalse(sameReviewSession(session, session.copy(authToken = "new-token")))
+        assertTrue(sameReviewSession(session, session.copy(authToken = "renewed")))
         assertTrue(sameReviewSession(session, session.copy()))
     }
 

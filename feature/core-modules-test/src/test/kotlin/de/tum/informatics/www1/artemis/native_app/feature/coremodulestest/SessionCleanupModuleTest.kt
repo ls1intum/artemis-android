@@ -8,6 +8,7 @@ import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGat
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionRestoreHook
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.service.SessionRejectedListener
+import de.tum.informatics.www1.artemis.native_app.core.data.service.SessionRenewedListener
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import org.junit.After
 import org.junit.Test
@@ -50,7 +51,8 @@ class SessionCleanupModuleTest {
         assertEquals(environment.restoreHooks().toSet(), koin.getAll<SessionRestoreHook>().toSet())
         // The gate resolves without a dependency cycle.
         koin.get<SessionGate>()
-        // The HTTP client reports rejected credentials to the account service.
+        // The HTTP client reports rejected and renewed credentials to the account service.
         assertSame<Any>(koin.get<AccountService>(), koin.get<SessionRejectedListener>())
+        assertSame<Any>(koin.get<AccountService>(), koin.get<SessionRenewedListener>())
     }
 }

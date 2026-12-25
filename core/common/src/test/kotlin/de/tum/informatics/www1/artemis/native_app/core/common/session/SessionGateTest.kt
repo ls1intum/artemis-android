@@ -3,6 +3,7 @@ package de.tum.informatics.www1.artemis.native_app.core.common.session
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -343,6 +344,139 @@ class SessionGateTest {
         runCurrent()
 
         assertEquals(refreshed, gate.awaitSnapshot())
+        assertTrue(firstCleanup.calls.isEmpty())
+    }
+
+    @Test
+    fun `renewed credentials continue the session with its local state`() = runTest {
+        val gate = newGate()
+        val first = gate.begin(SERVER_A, jwt("alice", validFor = 6.days), persistent = true)
+        val renewedJwt = jwt("alice", validFor = 7.days)
+
+        gate.renew(first, renewedJwt)
+        runCurrent()
+
+        val renewed = SessionSnapshot(first.token, first.revision + 1, renewedJwt)
+        assertEquals(renewed, gate.awaitSnapshot())
+        assertEquals(renewed, gate.sessions.first())
+        assertEquals(listOf(renewed), restoreHook.renewed)
+
+        // The timer of the first credentials would have ended the session by now.
+        advanceTimeBy(6.days)
+        runCurrent()
+        assertEquals(renewed, gate.awaitSnapshot())
+        assertTrue(firstCleanup.calls.isEmpty())
+
+        advanceTimeBy(1.days)
+        runCurrent()
+        assertTrue(gate.isLoggedOut())
+    }
+
+    @Test
+    fun `renewed credentials are stored like the ones they replace`() = runTest {
+        for (persistent in listOf(true, false)) {
+            journalStore.stored = SessionJournal(bootstrapped = true)
+            credentialStore = FakeCredentialStore()
+            val gate = newGate()
+            val first = gate.begin(SERVER_A, jwt("alice", validFor = 6.days), persistent)
+            val renewedJwt = jwt("alice", validFor = 7.days)
+
+            gate.renew(first, renewedJwt)
+
+            assertEquals(StoredCredentials(renewedJwt, persistent), credentialStore.read())
+            assertEquals(renewedJwt.takeIf { persistent }, restartedGate().awaitSnapshot()?.authToken)
+        }
+    }
+
+    @Test
+    fun `credentials that do not extend the session are ignored`() = runTest {
+        val gate = newGate()
+        val session = gate.begin(SERVER_A, jwt("alice", validFor = 6.days, variant = 1), persistent = true)
+
+        // Shortly before the maximum lifetime of a login, every response brings a token with the same expiry.
+        gate.renew(session, jwt("alice", validFor = 6.days, variant = 2))
+        gate.renew(session, jwt("alice", validFor = 5.days, variant = 3))
+        gate.renew(session, jwt("bob", validFor = 7.days))
+        gate.renew(session, "not a token")
+
+        assertEquals(session, gate.awaitSnapshot())
+        assertEquals(session.authToken, credentialStore.persistentJwt)
+    }
+
+    @Test
+    fun `only the first of several responses renews the credentials`() = runTest {
+        val gate = newGate()
+        val first = gate.begin(SERVER_A, jwt("alice", validFor = 6.days), persistent = true)
+        val renewedJwt = jwt("alice", validFor = 7.days, variant = 1)
+        val writeGate = CompletableDeferred<Unit>()
+        credentialStore.writeGate = writeGate
+
+        launch { gate.renew(first, renewedJwt) }
+        launch { gate.renew(first, jwt("alice", validFor = 8.days, variant = 2)) }
+        runCurrent()
+        writeGate.complete(Unit)
+        runCurrent()
+
+        assertEquals(SessionSnapshot(first.token, first.revision + 1, renewedJwt), gate.awaitSnapshot())
+    }
+
+    @Test
+    fun `a late response does not bring an ended session back`() = runTest {
+        val gate = newGate()
+        val session = gate.begin(SERVER_A, jwt("alice", validFor = 6.days), persistent = true)
+        gate.retire(session.token, null, RetireReason.LOGOUT)
+
+        gate.renew(session, jwt("alice", validFor = 7.days))
+
+        assertTrue(gate.isLoggedOut())
+        assertNull(credentialStore.read())
+    }
+
+    @Test
+    fun `a renewal is finished even if it cancels the request that brought it`() = runTest {
+        val gate = newGate()
+        val first = gate.begin(SERVER_A, jwt("alice", validFor = 6.days), persistent = true)
+        val renewedJwt = jwt("alice", validFor = 7.days)
+
+        val request = launch(start = CoroutineStart.LAZY) { gate.renew(first, renewedJwt) }
+        // Like a screen that loads again as soon as the credentials change.
+        backgroundScope.launch {
+            gate.sessions.first { it != first }
+            request.cancel()
+        }
+        runCurrent()
+        request.start()
+        runCurrent()
+
+        assertEquals(renewedJwt, gate.awaitSnapshot()?.authToken)
+        assertEquals(1, restoreHook.renewed.size)
+    }
+
+    @Test
+    fun `a renewal that cannot be stored keeps the session with its credentials`() = runTest {
+        val gate = newGate()
+        val session = gate.begin(SERVER_A, jwt("alice", validFor = 6.days), persistent = true)
+        credentialStore.crashOnWrite = true
+
+        assertFailsWith<SimulatedCrash> { gate.renew(session, jwt("alice", validFor = 7.days)) }
+
+        assertEquals(session, gate.awaitSnapshot())
+        assertTrue(firstCleanup.calls.isEmpty())
+    }
+
+    @Test
+    fun `a process death during a renewal keeps the session with the renewed credentials`() = runTest {
+        val gate = newGate()
+        val first = gate.begin(SERVER_A, jwt("alice", validFor = 6.days), persistent = true)
+        val renewedJwt = jwt("alice", validFor = 7.days)
+        journalStore.crashBeforeWrite = { true }
+        assertFailsWith<SimulatedCrash> { gate.renew(first, renewedJwt) }
+        journalStore.crashBeforeWrite = { false }
+
+        val restored = assertNotNull(restartedGate().awaitSnapshot())
+
+        assertEquals(first.token, restored.token)
+        assertEquals(renewedJwt, restored.authToken)
         assertTrue(firstCleanup.calls.isEmpty())
     }
 

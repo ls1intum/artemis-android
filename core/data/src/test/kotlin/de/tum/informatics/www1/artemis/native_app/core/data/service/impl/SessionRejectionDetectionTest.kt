@@ -5,6 +5,7 @@ import de.tum.informatics.www1.artemis.native_app.core.data.cookieAuth
 import de.tum.informatics.www1.artemis.native_app.core.data.jwtFromCookieHeader
 import de.tum.informatics.www1.artemis.native_app.core.data.service.KtorProvider
 import de.tum.informatics.www1.artemis.native_app.core.data.service.SessionRejectedListener
+import de.tum.informatics.www1.artemis.native_app.core.data.service.SessionRenewedListener
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
@@ -33,6 +34,7 @@ class SessionRejectionDetectionTest {
     private fun provider(engine: MockEngine): KtorProvider = KtorProviderImpl(
         JsonProvider(),
         lazy { SessionRejectedListener { url, token -> rejections += url to token } },
+        lazy { SessionRenewedListener { _, _, _ -> } },
         engine
     )
 
@@ -133,6 +135,7 @@ class SessionRejectionDetectionTest {
             val client = KtorProviderImpl(
                 JsonProvider(),
                 lazy { SessionRejectedListener { _, _ -> error("broken") } },
+                lazy { SessionRenewedListener { _, _, _ -> } },
                 unauthorized()
             ).ktorClient
 
