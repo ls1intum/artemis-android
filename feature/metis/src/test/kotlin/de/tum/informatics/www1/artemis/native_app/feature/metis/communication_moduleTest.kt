@@ -19,6 +19,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.MetisData
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.StandalonePostId
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.UserIdentifier
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.SavedPostStatus
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.ConversationNotificationRemover
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.profile_picture.UserProfileDialogViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.metis.ui.SinglePageConversationBodyViewModel
@@ -54,6 +55,7 @@ internal class communication_moduleTest {
                 AccountDataService::class,
                 CoroutineContext::class,
                 ConversationService::class,
+                ConversationNotificationRemover::class,
                 CourseService::class,
                 FaqRepository::class,
                 Long::class,

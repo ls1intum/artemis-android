@@ -385,6 +385,7 @@ class ConversationOverviewSilentReloadTest {
                         ConversationPreferenceService.Preferences(emptyMap())
                     )
                 },
+                conversationNotificationRemover = mockk(relaxed = true),
                 websocketProvider = websocket,
                 networkStatusProvider = mockk<NetworkStatusProvider> {
                     every { currentNetworkStatus } returns flowOf(NetworkStatusProvider.NetworkStatus.Internet)

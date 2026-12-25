@@ -31,11 +31,15 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversati
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.overview.model.ConversationsOverviewSection
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.overview.util.ConversationCollectionInitUtil
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.overview.util.ConversationOverviewUtils
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisCrudAction
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisPostDTO
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.ConversationReadDto
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.ConversationWebsocketDto
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.ConversationNotificationRemover
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.subscribeToConversationReads
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.subscribeToConversationUpdates
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.subscribeToPostUpdates
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.MetisViewModel
@@ -45,12 +49,14 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visibleme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.emitAll
@@ -92,6 +98,7 @@ class ConversationOverviewViewModel(
     private val serverConfigurationService: ServerConfigurationService,
     private val accountService: AccountService,
     private val conversationPreferenceService: ConversationPreferenceService,
+    private val conversationNotificationRemover: ConversationNotificationRemover,
     websocketProvider: WebsocketProvider,
     networkStatusProvider: NetworkStatusProvider,
     appForegroundProvider: AppForegroundProvider,
@@ -115,6 +122,7 @@ class ConversationOverviewViewModel(
         serverConfigurationService: ServerConfigurationService,
         accountService: AccountService,
         conversationPreferenceService: ConversationPreferenceService,
+        conversationNotificationRemover: ConversationNotificationRemover,
         websocketProvider: WebsocketProvider,
         networkStatusProvider: NetworkStatusProvider,
         appForegroundProvider: AppForegroundProvider,
@@ -129,6 +137,7 @@ class ConversationOverviewViewModel(
         serverConfigurationService,
         accountService,
         conversationPreferenceService,
+        conversationNotificationRemover,
         websocketProvider,
         networkStatusProvider,
         appForegroundProvider,
@@ -185,6 +194,35 @@ class ConversationOverviewViewModel(
             replay = 0
         )
 
+    /**
+     * Conversations the user has read, also on another device or in the browser.
+     */
+    private val conversationReads: Flow<ConversationReadDto> = clientId
+        .filterSuccess()
+        .flatMapLatest { userId ->
+            websocketProvider.subscribeToConversationReads(userId, courseId)
+        }
+        .flowOn(coroutineContext)
+        .shareIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(stopTimeout = 5.seconds),
+            replay = 0
+        )
+
+    init {
+        // Removing the notifications of conversations read elsewhere is collected on its own, so that a slow removal
+        // never holds up the conversation updates.
+        viewModelScope.launch(coroutineContext) {
+            conversationReads
+                .buffer(Channel.UNLIMITED)
+                .collect { conversationRead ->
+                    conversationRead.conversationIds.forEach { conversationId ->
+                        conversationNotificationRemover.removeConversationNotifications(courseId, conversationId)
+                    }
+                }
+        }
+    }
+
     private val manualConversationUpdates = MutableSharedFlow<MarkMessagesRead>()
 
     /**
@@ -196,6 +234,8 @@ class ConversationOverviewViewModel(
     )
 
     private val loadRequestIds = AtomicLong()
+
+    private val silentReloadStarts = MutableSharedFlow<SilentReloadStarted>()
 
     /**
      * Conversations as loaded from the server. The first load, explicit reloads, server or account changes and
@@ -223,7 +263,9 @@ class ConversationOverviewViewModel(
 
                     // A silent reload emits only its success. Until then, the live updates keep applying
                     // to the last loaded conversations, and a failure keeps them.
-                    (if (mode == LoadMode.SILENT) load.keepSuccess() else load)
+                    (if (mode == LoadMode.SILENT) {
+                        load.keepSuccess().onStart { silentReloadStarts.emit(SilentReloadStarted) }
+                    } else load)
                         .map { state -> ConversationsLoad(requestId, mode, state) }
                 }
                 .onEach { load -> hasLoaded.set(load.state is Success) }
@@ -235,19 +277,21 @@ class ConversationOverviewViewModel(
             )
 
     /**
-     * Conversations of the server updates by the websocket.
+     * Conversations of the server updates by the websocket. One reducer, alive as long as the view model, takes the
+     * list results and all updates in the order they arrived, so that no update is lost when a reload starts.
      */
     private val updatedConversations: StateFlow<DataState<List<Conversation>>> =
-        loadedConversations
-            .flatMapLatest { load ->
-                when (val loadedConversationsDataState = load.state) {
-                    is Success -> getUpdateConversationsFlow(loadedConversationsDataState.data)
-
-                    is DataState.Loading -> flowOf(DataState.Loading())
-                    is DataState.Failure -> flowOf(DataState.Failure(loadedConversationsDataState.throwable))
-                }
-            }
-            .stateIn(viewModelScope + coroutineContext, SharingStarted.WhileSubscribed())
+        merge(
+            loadedConversations.map { load -> ConversationsLoaded(load.state, load.mode == LoadMode.SILENT) },
+            silentReloadStarts,
+            manualConversationUpdates,
+            conversationUpdates.map(::ServerSentConversationUpdate),
+            conversationReads.map(::ServerSentConversationsRead),
+            postUpdates.map(::ServerSentPostUpdate)
+        )
+            .buffer(Channel.UNLIMITED)
+            .reduceConversationUpdates()
+            .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly)
 
     private val unresolvedChannels: StateFlow<DataState<List<Conversation>>> =
         loadedConversations.flatMapLatest { load ->
@@ -413,19 +457,59 @@ class ConversationOverviewViewModel(
         }
         .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, emptyList())
 
-    private fun getUpdateConversationsFlow(loadedConversations: List<Conversation>): Flow<Success<List<Conversation>>> =
+    private fun Flow<ConversationUpdate>.reduceConversationUpdates(): Flow<DataState<List<Conversation>>> =
         flow {
-            val currentConversations =
-                loadedConversations.associateBy { it.id }.toMutableMap()
+            // Null while no list is loaded, e.g. during the list request. Read events, and the new messages after
+            // them, then wait in pendingReadSync, because the response may still carry the counts from before.
+            // During a silent reload they are applied to the shown list and wait for the response as well.
+            var shownConversations: MutableMap<Long, Conversation>? = null
+            var isReloadingSilently = false
+            val pendingReadSync = mutableListOf<PendingReadSync>()
 
-            emit(loadedConversations)
-
-            merge(
-                manualConversationUpdates,
-                conversationUpdates.map(::ServerSentConversationUpdate),
-                postUpdates.map(::ServerSentPostUpdate)
-            )
+            this@reduceConversationUpdates
                 .collect { update ->
+                    if (update is SilentReloadStarted) {
+                        // The response covers everything that happened before its request.
+                        pendingReadSync.clear()
+                        isReloadingSilently = true
+                        return@collect
+                    }
+
+                    if (update is ConversationsLoaded) {
+                        // An explicit reload replaced the silent one, and its request started after these updates.
+                        if (isReloadingSilently && !update.isSilentReload) pendingReadSync.clear()
+                        isReloadingSilently = false
+                        shownConversations = null
+                        when (val loaded = update.conversations) {
+                            is Success -> {
+                                val loadedConversations = loaded.data.associateBy { it.id }.toMutableMap()
+                                loadedConversations.applyReadSync(pendingReadSync)
+                                pendingReadSync.clear()
+                                shownConversations = loadedConversations
+                                emit(Success(loadedConversations.values.toList()))
+                            }
+
+                            is DataState.Loading -> emit(DataState.Loading())
+                            is DataState.Failure -> emit(DataState.Failure(loaded.throwable))
+                        }
+                        return@collect
+                    }
+
+                    val currentConversations = shownConversations ?: run {
+                        recordPendingReadSync(pendingReadSync, update)
+                        return@collect
+                    }
+                    if (isReloadingSilently) recordPendingReadSync(pendingReadSync, update)
+
+                    if (update is ServerSentConversationsRead) {
+                        update.update.conversationIds.forEach { conversationId ->
+                            val readConversation = currentConversations[conversationId] ?: return@forEach
+                            currentConversations[conversationId] = readConversation.withUnreadMessagesCount(0L)
+                        }
+                        emit(Success(currentConversations.values.toList()))
+                        return@collect
+                    }
+
                     val effect = ConversationOverviewUpdateReducer.effectOf(
                         update = update,
                         cachedConversations = currentConversations,
@@ -462,10 +546,77 @@ class ConversationOverviewViewModel(
                         ConversationOverviewEffect.Ignore -> return@collect
                     }
 
-                    emit(currentConversations.values.toList())
+                    emit(Success(currentConversations.values.toList()))
                 }
         }
-            .map(::Success)
+
+    /**
+     * Keeps [update] for the next loaded list.
+     */
+    private fun recordPendingReadSync(pendingReadSync: MutableList<PendingReadSync>, update: ConversationUpdate) {
+        when (update) {
+            is ServerSentConversationsRead -> pendingReadSync += PendingReadSync.Read(update.update.conversationIds)
+
+            is ServerSentPostUpdate -> {
+                val postUpdate = update.update
+                if (postUpdate.action != MetisCrudAction.CREATE) return
+                // The server never counts the user's own messages as unread, see ConversationOverviewUpdateReducer.
+                val authorId = postUpdate.post.author?.id
+                if (authorId != null && authorId == clientId.value.orNull()) return
+                recordNewMessage(pendingReadSync, postUpdate.post.conversation?.id ?: return)
+            }
+
+            is ServerSentConversationUpdate -> {
+                // A new reply counts like a new post.
+                if (update.update.action != MetisCrudAction.NEW_MESSAGE) return
+                recordNewMessage(pendingReadSync, update.update.conversation.id)
+            }
+
+            // Like before, other updates are covered by the next loaded list.
+            else -> Unit
+        }
+    }
+
+    private fun recordNewMessage(pendingReadSync: MutableList<PendingReadSync>, conversationId: Long) {
+        // A message in a visible conversation is read at once.
+        if (visibleMetisContexts.value.any { it.isInConversation(conversationId) }) return
+
+        // Only messages after a pending read change the count, the loaded list already covers the others.
+        val isReadPending =
+            pendingReadSync.any { it is PendingReadSync.Read && conversationId in it.conversationIds }
+        if (isReadPending) {
+            pendingReadSync += PendingReadSync.NewMessage(conversationId)
+        }
+    }
+
+    /**
+     * Applies read events and the new messages after them, in the order they arrived.
+     */
+    private fun MutableMap<Long, Conversation>.applyReadSync(readSync: List<PendingReadSync>) {
+        val readConversationIds = mutableSetOf<Long>()
+        readSync.forEach { change ->
+            when (change) {
+                is PendingReadSync.Read -> change.conversationIds.forEach { conversationId ->
+                    readConversationIds += conversationId
+                    val conversation = this[conversationId] ?: return@forEach
+                    this[conversationId] = conversation.withUnreadMessagesCount(0L)
+                }
+
+                is PendingReadSync.NewMessage -> {
+                    if (change.conversationId !in readConversationIds) return@forEach
+                    val conversation = this[change.conversationId] ?: return@forEach
+                    this[change.conversationId] =
+                        conversation.withUnreadMessagesCount((conversation.unreadMessagesCount ?: 0) + 1)
+                }
+            }
+        }
+    }
+
+    private sealed interface PendingReadSync {
+        data class Read(val conversationIds: List<Long>) : PendingReadSync
+
+        data class NewMessage(val conversationId: Long) : PendingReadSync
+    }
 
     fun onUpdateQuery(newQuery: String) {
         _query.value = newQuery
