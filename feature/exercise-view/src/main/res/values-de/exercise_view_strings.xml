@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="exercise_view_start_failed">Die Aufgabe konnte nicht gestartet werden. Bitte versuche es erneut.</string>
+</resources>

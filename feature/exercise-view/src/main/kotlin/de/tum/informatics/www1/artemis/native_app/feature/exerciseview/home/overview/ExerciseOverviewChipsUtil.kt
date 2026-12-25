@@ -10,6 +10,7 @@ import de.tum.informatics.www1.artemis.native_app.core.model.exercise.currentUse
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.formatExerciseResultScore
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.formatExercisePoints
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.label
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.studentDueDate
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.ProvideDefaultExerciseTemplateStatus
 import de.tum.informatics.www1.artemis.native_app.core.ui.material.colors.ExerciseColors
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.R
@@ -53,7 +54,7 @@ object ExerciseOverviewChipUtil {
             }
 
             // Due date
-            exercise.dueDate?.let { due ->
+            exercise.studentDueDate?.let { due ->
                 val now = Clock.System.now()
                 val remaining = due - now
 

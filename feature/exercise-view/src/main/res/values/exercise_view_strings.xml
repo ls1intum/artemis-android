@@ -4,6 +4,7 @@
     <string name="exercise_view_suspended">Your internet may be unstable. Could not load exercise.</string>
     <string name="exercise_view_failure">Something went wrong while loading the exercise.</string>
     <string name="exercise_view_try_again">Try again</string>
+    <string name="exercise_view_start_failed">The exercise could not be started. Please try again.</string>
 
     <string name="exercise_view_tab_overview">Overview</string>
     <string name="exercise_view_tab_qna">Communication</string>

@@ -1,6 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.feature.exerciseview.home
 
 import android.webkit.WebView
+import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -26,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import com.google.accompanist.web.WebViewState
 import de.tum.informatics.www1.artemis.native_app.core.data.orNull
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.ProgrammingExercise
@@ -35,6 +37,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.collectArtemisContextA
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.ExerciseActions
 import de.tum.informatics.www1.artemis.native_app.core.ui.getWindowSizeClass
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.ExerciseViewModel
+import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.R
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.courseId
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.getProblemStatementWebViewState
 import kotlinx.coroutines.Deferred
@@ -93,11 +96,7 @@ internal fun ExerciseScreen(
     }
 
     var startExerciseParticipationDeferred: Deferred<Long?>? by remember { mutableStateOf(null) }
-    AwaitDeferredCompletion(startExerciseParticipationDeferred) { participationId ->
-        if (participationId != null) {
-            onViewTextExerciseParticipationScreen(participationId)
-        }
-    }
+    HandleExerciseStart(startExerciseParticipationDeferred, onViewTextExerciseParticipationScreen)
 
     Box(modifier = modifier) {
         val windowSizeClass = getWindowSizeClass()
@@ -179,6 +178,22 @@ internal fun ExerciseScreen(
                     onClickRetry = viewModel::onRequestReload
                 )
             }
+        }
+    }
+}
+
+/**
+ * Opens the participation once the exercise is started and tells the student if starting it failed.
+ */
+@Composable
+internal fun HandleExerciseStart(job: Deferred<Long?>?, onStarted: (participationId: Long) -> Unit) {
+    val context = LocalContext.current
+
+    AwaitDeferredCompletion(job) { participationId ->
+        if (participationId != null) {
+            onStarted(participationId)
+        } else {
+            Toast.makeText(context, R.string.exercise_view_start_failed, Toast.LENGTH_LONG).show()
         }
     }
 }
