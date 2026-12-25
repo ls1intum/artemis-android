@@ -15,7 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -30,7 +30,6 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.alert.TextAlertDialog
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.ButtonWithLoadingAnimation
 import de.tum.informatics.www1.artemis.native_app.feature.login.R
 import de.tum.informatics.www1.artemis.native_app.feature.login.login.PasswordTextField
-import kotlinx.coroutines.Deferred
 import org.koin.androidx.compose.koinViewModel
 
 internal const val TEST_TAG_TEXT_FIELD_FIRST_NAME = "TEST_TAG_TEXT_FIELD_FIRST_NAME"
@@ -44,7 +43,9 @@ internal const val TEST_TAG_TEXT_FIELD_CONFIRM_PASSWORD = "TEST_TAG_TEXT_FIELD_C
  * Extension that returns the localized string if [RegisterViewModel.Status.errorText] is set.
  */
 private val RegisterViewModel.Status.localizedErrorString: String?
-    @Composable get() = this.errorText?.let { stringResource(id = it) }
+    @Composable get() = errorText?.let { id ->
+        characterLimit?.let { stringResource(id = id, it) } ?: stringResource(id = id)
+    }
 
 @Composable
 internal fun RegisterUi(
@@ -73,23 +74,20 @@ internal fun RegisterUi(
 
     val isRegistrationAvailable by viewModel.isRegistrationAvailable.collectAsState()
 
-    var registerDeferred: Deferred<RegisterViewModel.RegistrationResponse>? by remember {
-        mutableStateOf(
-            null
-        )
-    }
+    val registerJob by viewModel.registerJob.collectAsState()
 
-    var displayPasswordMismatchDialog: Boolean by remember { mutableStateOf(false) }
-    var displayRegisterFailedDialog: Boolean by remember { mutableStateOf(false) }
+    var displayPasswordMismatchDialog: Boolean by rememberSaveable { mutableStateOf(false) }
+    var displayRegisterFailedDialog: Boolean by rememberSaveable { mutableStateOf(false) }
+    var displayRegistrationSavedDialog: Boolean by rememberSaveable { mutableStateOf(false) }
 
-    AwaitDeferredCompletion(job = registerDeferred) { response ->
+    AwaitDeferredCompletion(job = registerJob) { response ->
         when (response) {
             RegisterViewModel.RegistrationResponse.PASSWORD_MISMATCH -> displayPasswordMismatchDialog = true
-            RegisterViewModel.RegistrationResponse.SUCCESS -> onRegistered()
+            RegisterViewModel.RegistrationResponse.SUCCESS -> displayRegistrationSavedDialog = true
             RegisterViewModel.RegistrationResponse.FAILURE -> displayRegisterFailedDialog = true
         }
 
-        registerDeferred = null
+        viewModel.clearRegisterJob()
     }
 
     Column(
@@ -165,8 +163,8 @@ internal fun RegisterUi(
 
         ButtonWithLoadingAnimation(
             modifier = Modifier,
-            onClick = { registerDeferred = viewModel.register() },
-            isLoading = registerDeferred != null,
+            onClick = { viewModel.register() },
+            isLoading = registerJob != null,
             enabled = isRegistrationAvailable
         ) {
             Text(text = stringResource(id = R.string.register_button_register))
@@ -180,6 +178,20 @@ internal fun RegisterUi(
             confirmButtonText = stringResource(id = R.string.register_password_mismatch_dialog_positive),
             dismissButtonText = null,
             onPressPositiveButton = { displayPasswordMismatchDialog = false },
+            onDismissRequest = {}
+        )
+    }
+
+    if (displayRegistrationSavedDialog) {
+        TextAlertDialog(
+            title = stringResource(id = R.string.register_saved_dialog_title),
+            text = stringResource(id = R.string.register_saved_dialog_message),
+            confirmButtonText = stringResource(id = R.string.register_saved_dialog_positive),
+            dismissButtonText = null,
+            onPressPositiveButton = {
+                displayRegistrationSavedDialog = false
+                onRegistered()
+            },
             onDismissRequest = {}
         )
     }
