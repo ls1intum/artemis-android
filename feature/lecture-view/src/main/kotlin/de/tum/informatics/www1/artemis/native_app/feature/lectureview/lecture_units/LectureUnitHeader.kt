@@ -1,11 +1,9 @@
 package de.tum.informatics.www1.artemis.native_app.feature.lectureview.lecture_units
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -15,15 +13,12 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -39,15 +34,11 @@ import de.tum.informatics.www1.artemis.native_app.feature.lectureview.R
 
 internal const val TEST_TAG_CHECKBOX_LECTURE_UNIT_COMPLETED = "Checkbox Lecture Unit Completed"
 
-/**
- * @param isUploadingMarkedAsCompleted if we are currently uploading this a change the user has requested
- */
 @Composable
 internal fun LectureUnitHeader(
     modifier: Modifier,
     lectureUnit: LectureUnit,
     onClickExercise: (exerciseId: Long) -> Unit,
-    isUploadingMarkedAsCompleted: Boolean,
     onMarkAsCompleted: (isCompleted: Boolean) -> Unit,
     onHeaderClick: () -> Unit
 ) {
@@ -106,47 +97,18 @@ internal fun LectureUnitHeader(
                 modifier = Modifier.weight(1f)
             )
 
-            UploadingCheckbox(
-                isUploading = isUploadingMarkedAsCompleted,
-                checked = lectureUnit.completed,
-                onCheckedChange = { isChecked ->
-                    onMarkAsCompleted(isChecked)
-                }
-            )
+            Box(
+                modifier = Modifier.size(48.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                RoundGreenCheckbox(
+                    modifier = Modifier.testTag(TEST_TAG_CHECKBOX_LECTURE_UNIT_COMPLETED),
+                    checked = lectureUnit.completed,
+                    onCheckedChange = { isChecked ->
+                        onMarkAsCompleted(isChecked)
+                    }
+                )
+            }
         }
-    }
-}
-
-@Composable
-private fun UploadingCheckbox(
-    modifier: Modifier = Modifier,
-    isUploading: Boolean,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Box(
-        modifier = modifier.size(48.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        val alphaProgress by animateFloatAsState(
-            targetValue = if (isUploading) 1f else 0f
-        )
-        val alphaCheckbox by animateFloatAsState(
-            targetValue = if (isUploading) 0f else 1f
-        )
-
-        CircularProgressIndicator(
-            modifier = Modifier
-                .fillMaxSize()
-                .alpha(alphaProgress)
-        )
-
-        RoundGreenCheckbox(
-            modifier = Modifier
-                .testTag(TEST_TAG_CHECKBOX_LECTURE_UNIT_COMPLETED)
-                .alpha(alphaCheckbox),
-            checked = checked,
-            onCheckedChange = onCheckedChange
-        )
     }
 }

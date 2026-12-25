@@ -28,4 +28,15 @@ class LectureMediaTargetTest {
         val missing = unit.copy(attachment = slides.copy(link = null))
         assertEquals(LectureMediaDestination.Missing, resolveLectureMediaTarget(lecture, listOf(missing), 8, null, 3))
     }
+    @Test fun onlyLinksWithoutAFileOpenInTheBrowser() {
+        fun link(type: Attachment.AttachmentType, link: String) =
+            Attachment(id = 5, link = link, attachmentType = type).externalLink("https://a.test")
+        val file = Attachment.AttachmentType.FILE
+        val url = Attachment.AttachmentType.URL
+        assertEquals("https://b.test/book.pdf", link(url, "https://b.test/book.pdf"))
+        assertEquals("https://b.test/course/reading", link(file, "https://b.test/course/reading"))
+        assertNull(link(file, "https://b.test/archive.zip"))
+        assertNull(link(file, "https://a.test/api/files/3"))
+        assertNull(link(file, "attachments/unit/8/slides.pdf"))
+    }
 }

@@ -345,7 +345,9 @@ internal fun LectureScreen(
                 overviewListState = overviewListState,
                 onRequestViewLink = { pendingOpenLink = it },
                 onRequestOpenAttachment = {
-                    if (it.link.isNullOrBlank() && it.studentVersion.isNullOrBlank())
+                    val externalLink = it.externalLink(serverUrl)
+                    if (externalLink != null) pendingOpenLink = externalLink
+                    else if (it.link.isNullOrBlank() && it.studentVersion.isNullOrBlank())
                         missingTarget = true
                     else attachmentDispatch.openTarget(it, null, null)
                 },
