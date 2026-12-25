@@ -89,12 +89,9 @@ fun SinglePageExerciseBody(
         }
     }
 
-    // Handle system back button
-    BackHandler(enabled = config is OpenedExercise) {
-        if (isTabletPortrait) {
-            // In portrait mode, first back press resets to exercise list
-            resetToSidebar()
-        }
+    // In portrait mode, first back press resets to exercise list. In landscape mode, the list is always visible.
+    BackHandler(enabled = isTabletPortrait && config is OpenedExercise) {
+        resetToSidebar()
     }
 
     when (layout) {
