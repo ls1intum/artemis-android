@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.DialogProperties
 import com.attafitamim.krop.core.crop.AspectRatio
+import com.attafitamim.krop.core.crop.CropError
 import com.attafitamim.krop.core.crop.CropResult
 import com.attafitamim.krop.core.crop.CropState
 import com.attafitamim.krop.core.crop.ImageCropper
@@ -31,10 +32,11 @@ import kotlinx.coroutines.launch
 fun rememberCroppingImagePicker(
     imageCropper: ImageCropper,
     onCropSuccess: (ImageBitmap) -> Unit,
+    onUnreadableImage: () -> Unit,
 ): ImagePicker {
     val scope = rememberCoroutineScope()
 
-    return rememberImagePicker(onImage = { imageSource ->
+    return rememberImagePicker(onUnreadableImage = onUnreadableImage, onImage = { imageSource ->
         scope.launch {
             val result = imageCropper.crop { imageSource }
 
@@ -42,7 +44,8 @@ fun rememberCroppingImagePicker(
                 is CropResult.Success -> {
                     onCropSuccess(result.bitmap)
                 }
-                else -> { /* ignore */ }
+                is CropError -> onUnreadableImage()
+                CropResult.Cancelled -> { /* ignore */ }
             }
         }
     })
