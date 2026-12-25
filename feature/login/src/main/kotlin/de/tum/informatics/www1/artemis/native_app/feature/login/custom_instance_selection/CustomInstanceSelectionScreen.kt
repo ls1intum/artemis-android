@@ -45,6 +45,8 @@ import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import kotlin.time.Duration.Companion.seconds
 
+private const val ARTEMIS_CORE_PROFILE = "core"
+
 internal class CustomInstanceSelectionViewModel(
     serverProfileInfoService: ServerProfileInfoService,
     private val serverConfigurationService: ServerConfigurationService
@@ -70,7 +72,11 @@ internal class CustomInstanceSelectionViewModel(
         emit(
             when (response) {
                 is NetworkResponse.Failure -> CanReachState.FAILED
-                is NetworkResponse.Response -> CanReachState.CONNECTED
+                is NetworkResponse.Response -> {
+                    // Other servers may answer as well, but only an Artemis server has this profile.
+                    if (ARTEMIS_CORE_PROFILE in response.data.activeProfiles) CanReachState.CONNECTED
+                    else CanReachState.FAILED
+                }
             }
         )
     }

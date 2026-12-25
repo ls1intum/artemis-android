@@ -84,12 +84,25 @@ class CustomInstanceSelectionViewModelTest {
         assertEquals(CanReachState.UNKNOWN, viewModel.isServerReachable.value)
     }
 
+    @Test
+    fun `a server that is not an Artemis server fails`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        profileInfoService.profileInfo = ProfileInfo()
+        val viewModel = CustomInstanceSelectionViewModel(profileInfoService, serverConfigurationService)
+
+        viewModel.updateServerUrl("example.org")
+        advanceUntilIdle()
+
+        assertEquals(CanReachState.FAILED, viewModel.isServerReachable.value)
+    }
+
     private class RecordingProfileInfoService : ServerProfileInfoService {
         val requestedUrls = mutableListOf<String>()
+        var profileInfo = ProfileInfo(activeProfiles = listOf("core", "prod"))
 
         override suspend fun getServerProfileInfo(serverUrl: String): NetworkResponse<ProfileInfo> {
             requestedUrls += serverUrl
-            return NetworkResponse.Response(ProfileInfo())
+            return NetworkResponse.Response(profileInfo)
         }
     }
 
