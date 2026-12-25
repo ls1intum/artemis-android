@@ -83,7 +83,7 @@ fun NavGraphBuilder.faqDetail() {
 @Composable
 fun FaqDetailContent(
     faqId: Long,
-    onSidebarToggle: () -> Unit = {},
+    onSidebarToggle: (() -> Unit)? = null,
 ) {
     val viewModel: FaqDetailViewModel = koinViewModel(key = "faq|$faqId") {
         parametersOf(faqId)
@@ -109,7 +109,7 @@ fun FaqDetailUi(
     modifier: Modifier = Modifier,
     faqDataState: DataState<Faq>,
     onReloadRequest: () -> Unit,
-    onSidebarToggle: () -> Unit,
+    onSidebarToggle: (() -> Unit)?,
     serverUrl: String
 ) {
     Scaffold(
