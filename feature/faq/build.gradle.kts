@@ -13,4 +13,5 @@ android {
 dependencies {
     implementation(project(":core:device"))
     testImplementation(project(":feature:faq-test"))
+    testImplementation("io.ktor:ktor-client-mock:${libs.versions.ktor.get()}")
 }

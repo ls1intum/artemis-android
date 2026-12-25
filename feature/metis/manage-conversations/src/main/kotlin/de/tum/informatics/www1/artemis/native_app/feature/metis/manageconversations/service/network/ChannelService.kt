@@ -10,6 +10,7 @@ interface ChannelService : CourseBasedService {
     suspend fun getChannels(): NetworkResponse<List<ChannelChat>>
 
     suspend fun getExerciseChannel(
+        courseId: Long,
         exerciseId: Long,
     ): NetworkResponse<ChannelChat>
 

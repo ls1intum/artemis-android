@@ -123,8 +123,8 @@ fun NavGraphBuilder.rootNavGraph(
                 courseId = courseId,
             ) {}
         },
-        onNavigateToFaq = { faqId ->
-            navController.navigateToFaqDetail(faqId) {}
+        onNavigateToFaq = { courseId, faqId ->
+            navController.navigateToFaqDetail(courseId, faqId) {}
         },
         onNavigateBack = navController::navigateUp,
         notificationSheet = { courseId, onDismissRequest ->
