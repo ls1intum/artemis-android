@@ -23,6 +23,7 @@ object ChannelServiceStub : ChannelService {
     }
 
     override suspend fun getExerciseChannel(
+        courseId: Long,
         exerciseId: Long,
     ): NetworkResponse<ChannelChat> {
         return NetworkResponse.Response(ChannelChat(id = 1, name = "Exercise Chat"))

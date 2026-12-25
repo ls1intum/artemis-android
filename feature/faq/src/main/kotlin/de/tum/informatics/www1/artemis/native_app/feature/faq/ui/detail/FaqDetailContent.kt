@@ -18,6 +18,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +35,7 @@ import androidx.navigation.NavOptionsBuilder
 import androidx.navigation.toRoute
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.ui.AttachmentHandler
+import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalLinkOpener
 import de.tum.informatics.www1.artemis.native_app.core.ui.Spacings
 import de.tum.informatics.www1.artemis.native_app.core.ui.alert.TextAlertDialog
@@ -59,14 +61,16 @@ import org.koin.core.parameter.parametersOf
 
 @Serializable
 data class FaqDetailScreenRoute(
+    val courseId: Long,
     val faqId: Long,
 )
 
 fun NavController.navigateToFaqDetail(
+    courseId: Long,
     faqId: Long,
     builder: NavOptionsBuilder.() -> Unit
 ) {
-    navigate(FaqDetailScreenRoute(faqId), builder)
+    navigate(FaqDetailScreenRoute(courseId, faqId), builder)
 }
 
 fun NavGraphBuilder.faqDetail() {
@@ -74,19 +78,28 @@ fun NavGraphBuilder.faqDetail() {
         deepLinks = FaqDeeplinks.ToFaq.generateLinks(),
     ) { backStackEntry ->
         val route: FaqDetailScreenRoute = backStackEntry.toRoute()
-        val faqId = route.faqId
 
-        FaqDetailContent(faqId)
+        FaqDetailContent(
+            courseId = route.courseId,
+            faqId = route.faqId
+        )
     }
 }
 
 @Composable
 fun FaqDetailContent(
+    courseId: Long,
     faqId: Long,
     onSidebarToggle: () -> Unit = {},
 ) {
-    val viewModel: FaqDetailViewModel = koinViewModel(key = "faq|$faqId") {
-        parametersOf(faqId)
+    // The course is not selected yet if a link or the restored app opens this screen directly.
+    val artemisContextProvider = LocalArtemisContextProvider.current
+    LaunchedEffect(courseId) {
+        artemisContextProvider.setCourseId(courseId)
+    }
+
+    val viewModel: FaqDetailViewModel = koinViewModel(key = "faq|$courseId|$faqId") {
+        parametersOf(courseId, faqId)
     }
     val faq by viewModel.faq.collectAsState()
 

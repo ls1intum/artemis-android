@@ -23,10 +23,12 @@ class FaqRepositoryImpl(
     }
 
     override fun getFaq(
+        courseId: Long,
         faqId: Long,
     ): Flow<DataState<Faq>> {
         return remoteService.performAutoReloadingNetworkCall(networkStatusProvider) {
             remoteService.getFaq(
+                courseId = courseId,
                 faqId = faqId,
             ).bind {
                 it.toFaq()

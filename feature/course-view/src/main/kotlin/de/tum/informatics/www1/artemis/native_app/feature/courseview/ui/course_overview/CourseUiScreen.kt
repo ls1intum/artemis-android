@@ -116,7 +116,7 @@ fun NavGraphBuilder.course(
     onViewQuizResults: (courseId: Long, exerciseId: Long) -> Unit,
     onQuizTraining: (courseId: Long, scorePrecision: Int) -> Unit = { _, _ -> },
     onNavigateToLecture: (courseId: Long, lectureId: Long) -> Unit,
-    onNavigateToFaq: (faqId: Long) -> Unit,
+    onNavigateToFaq: (courseId: Long, faqId: Long) -> Unit,
     onNavigateBack: () -> Unit,
     notificationSheet: @Composable (courseId: Long, onDismissRequest: () -> Unit) -> Unit
 ) {
@@ -164,7 +164,7 @@ fun NavGraphBuilder.course(
             onClickViewQuizResults = onViewQuizResults,
             onQuizTraining = onQuizTraining,
             onNavigateToLecture = { lectureId -> onNavigateToLecture(courseId, lectureId) },
-            onNavigateToFaq = onNavigateToFaq,
+            onNavigateToFaq = { faqId -> onNavigateToFaq(courseId, faqId) },
             onNavigateBack = onNavigateBack,
             onNavigateNotificationSection = { showNotifications = true }
         )
@@ -468,6 +468,7 @@ internal fun CourseUiScreen(
         composable<CourseTab.Faq> {
             SinglePageFaqBody(
                 modifier = Modifier.fillMaxSize(),
+                courseId = courseId,
                 scaffold = scaffold,
                 collapsingContentState = collapsingContentState,
                 onNavigateToFaq = onNavigateToFaq,

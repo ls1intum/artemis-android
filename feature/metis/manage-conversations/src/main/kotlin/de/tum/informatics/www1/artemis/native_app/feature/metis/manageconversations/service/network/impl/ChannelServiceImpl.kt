@@ -67,9 +67,9 @@ class ChannelServiceImpl(
     }
 
     override suspend fun getExerciseChannel(
+        courseId: Long,
         exerciseId: Long,
     ): NetworkResponse<ChannelChat> {
-        val courseId = courseId()
         return getRequest {
             url {
                 appendPathSegments(
