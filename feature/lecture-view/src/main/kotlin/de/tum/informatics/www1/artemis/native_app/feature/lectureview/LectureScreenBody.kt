@@ -27,6 +27,7 @@ import kotlinx.coroutines.Deferred
 internal fun LectureScreenBody(
     modifier: Modifier,
     lectureDataState: DataState<Lecture>,
+    isRefreshing: Boolean,
     lectureChannel: DataState<ChannelChat>,
     lectureUnits: List<LectureUnit>,
     onViewExercise: (exerciseId: Long) -> Unit,
@@ -59,6 +60,7 @@ internal fun LectureScreenBody(
             loadingText = stringResource(id = R.string.lecture_view_lecture_loading),
             failureText = stringResource(id = R.string.lecture_view_lecture_loading_failure),
             retryButtonText = stringResource(id = R.string.lecture_view_lecture_loading_try_again),
+            isRefreshing = isRefreshing,
             onClickRetry = onReloadLecture,
         ) { lecture ->
             val lectureUnitsWithData by

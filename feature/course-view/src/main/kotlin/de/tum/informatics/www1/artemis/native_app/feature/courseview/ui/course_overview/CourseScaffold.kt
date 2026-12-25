@@ -48,6 +48,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.compose.NotificationBu
 internal fun CourseScaffold(
     modifier: Modifier = Modifier,
     courseDataState: DataState<Course>,
+    isRefreshing: Boolean = courseDataState is DataState.Loading,
     isCourseTabSelected: (CourseTab) -> Boolean,
     searchConfiguration: CourseSearchConfiguration,
     collapsingContentState: CollapsingContentState,
@@ -99,6 +100,7 @@ internal fun CourseScaffold(
             loadingText = stringResource(id = R.string.course_ui_loading_course_loading),
             failureText = stringResource(id = R.string.course_ui_loading_course_failed),
             retryButtonText = stringResource(id = R.string.course_ui_loading_course_try_again),
+            isRefreshing = isRefreshing,
             onClickRetry = onReloadCourse
         ) {
             content()

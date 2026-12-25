@@ -7,6 +7,9 @@
 
     <!--  Exercise list  -->
     <string name="course_ui_loading_course_failed">Something went wrong while loading your course.</string>
+    <string name="course_ui_loading_exercises_failed">Something went wrong while loading the exercises.</string>
+    <string name="course_ui_loading_lectures_failed">Something went wrong while loading the lectures.</string>
+    <string name="course_ui_refresh_failed">The course could not be refreshed. Please try again.</string>
     <string name="course_ui_loading_course_suspended">Your Internet connection may be unstable.</string>
     <string name="course_ui_loading_course_loading">Fetching your course from server…</string>
     <string name="course_ui_loading_course_try_again">Try again</string>

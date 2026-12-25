@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.courseview.ui.course_overview
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -37,6 +39,7 @@ import de.tum.informatics.www1.artemis.native_app.core.model.Course
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.Exercise
 import de.tum.informatics.www1.artemis.native_app.core.model.lecture.Lecture
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider
+import de.tum.informatics.www1.artemis.native_app.core.ui.common.BasicDataStateUi
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.EmptyDataStateUi
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.CourseSearchConfiguration
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.timeframe.TimeFrame
@@ -218,6 +221,15 @@ fun CourseUiScreen(
     ReportVisibleMetisContext(VisibleCourse(MetisContext.Course(courseId)))
 
     val courseDataState by viewModel.course.collectAsState()
+    val isRefreshing by viewModel.isRefreshing.collectAsState()
+
+    val context = LocalContext.current
+    LaunchedEffect(viewModel) {
+        viewModel.refreshFailed.collect {
+            Toast.makeText(context, R.string.course_ui_refresh_failed, Toast.LENGTH_LONG).show()
+        }
+    }
+
     val exercisesTimeFrameDataState by viewModel.exercisesTimeFrame.collectAsState()
     val lecturesTimeFrameDataState by viewModel.lecturesTimeFrame.collectAsState()
 
@@ -244,6 +256,7 @@ fun CourseUiScreen(
         modifier = modifier,
         conversationId = conversationId,
         courseDataState = courseDataState,
+        isRefreshing = isRefreshing,
         username = username,
         userId = userId,
         openCommunication = openCommunication,
@@ -289,6 +302,7 @@ internal fun CourseUiScreen(
     collapsingContentState: CollapsingContentState,
     exerciseSearchConfiguration: CourseSearchConfiguration,
     courseDataState: DataState<Course>,
+    isRefreshing: Boolean,
     exercisesTimeFrameDataState: DataState<List<TimeFrame<Exercise>>>,
     lecturesTimeFrameDataState: DataState<List<TimeFrame<Lecture>>>,
     onNavigateToExercise: (exerciseId: Long) -> Unit,
@@ -326,6 +340,7 @@ internal fun CourseUiScreen(
             CourseScaffold(
                 modifier = modifier,
                 courseDataState = courseDataState,
+                isRefreshing = isRefreshing,
                 isCourseTabSelected = { tab ->
                     val currentDestination = navBackStackEntry?.destination
                     currentDestination?.hierarchy?.any { it.hasRoute(tab::class) } == true
@@ -374,7 +389,11 @@ internal fun CourseUiScreen(
                     ) {
                         Text(stringResource(R.string.course_quiz_training))
                     }
-                    EmptyDataStateUi(dataState = exercisesTimeFrameDataState) { exercises ->
+                    CourseContentUi(
+                        dataState = exercisesTimeFrameDataState,
+                        failureText = stringResource(R.string.course_ui_loading_exercises_failed),
+                        onClickRetry = onReloadCourse
+                    ) { exercises ->
                         SinglePageExerciseBody(
                             modifier = Modifier.weight(1f),
                             exercises = exercises,
@@ -411,7 +430,11 @@ internal fun CourseUiScreen(
 
         composable<CourseTab.Lectures> {
             scaffold(lectureSearchConfiguration) {
-                EmptyDataStateUi(dataState = lecturesTimeFrameDataState) { lectures ->
+                CourseContentUi(
+                    dataState = lecturesTimeFrameDataState,
+                    failureText = stringResource(R.string.course_ui_loading_lectures_failed),
+                    onClickRetry = onReloadCourse
+                ) { lectures ->
                     SinglePageLectureBody(
                         modifier = Modifier.fillMaxSize(),
                         lectures = lectures,
@@ -475,6 +498,30 @@ internal fun CourseUiScreen(
             )
         }
 
+    }
+}
+
+/**
+ * Shows a part of the course. The course itself is loaded, so a part that could not be loaded has its own error.
+ */
+@Composable
+private fun <T> CourseContentUi(
+    dataState: DataState<T>,
+    failureText: String,
+    onClickRetry: () -> Unit,
+    content: @Composable (T) -> Unit
+) {
+    if (dataState is DataState.Failure) {
+        BasicDataStateUi(
+            modifier = Modifier.fillMaxSize(),
+            dataState = dataState,
+            failureText = failureText,
+            retryButtonText = stringResource(R.string.course_ui_loading_course_try_again),
+            enablePullToRefresh = false,
+            onClickRetry = onClickRetry
+        ) {}
+    } else {
+        EmptyDataStateUi(dataState = dataState, content = content)
     }
 }
 

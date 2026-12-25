@@ -2,6 +2,7 @@ package de.tum.informatics.www1.artemis.native_app.feature.exerciseview
 
 import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
+import de.tum.informatics.www1.artemis.native_app.core.data.ReloadingContent
 import de.tum.informatics.www1.artemis.native_app.core.data.onSuccess
 import de.tum.informatics.www1.artemis.native_app.core.data.service.artemis_context.performAutoReloadingNetworkCall
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.CourseExerciseService
@@ -45,10 +46,17 @@ internal class ExerciseViewModel(
     private val coroutineContext: CoroutineContext = EmptyCoroutineContext
 ) : ReloadableViewModel() {
 
+    private val reloadingExercise = ReloadingContent<Exercise>()
+
+    val isRefreshing: StateFlow<Boolean> = reloadingExercise.isRefreshing
+
+    val refreshFailed: Flow<Unit> = reloadingExercise.refreshFailed
+
     private val fetchedExercise: Flow<DataState<Exercise>> = exerciseService
         .performAutoReloadingNetworkCall(
             networkStatusProvider = networkStatusProvider,
-            manualReloadFlow = requestReload
+            manualReloadFlow = requestReload,
+            reloadingContent = reloadingExercise
         ) {
             getExerciseDetails(exerciseId)
         }

@@ -4,6 +4,7 @@ import de.tum.informatics.www1.artemis.native_app.core.model.exercise.Exercise
 import de.tum.informatics.www1.artemis.native_app.core.model.lecture.Lecture
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /**
  * Representation of a single course.
@@ -35,7 +36,32 @@ data class Course(
      * accepted FAQs, so the two agree on what is worth showing.
      */
     val faqEnabled: Boolean = false,
+    /**
+     * Not sent by the server. The parts of the course that could not be loaded, so that an empty list is not mistaken
+     * for a course without exercises or lectures.
+     */
+    @Transient val failedContent: Set<Content> = emptySet(),
 ) {
+    enum class Content {
+        AVAILABLE_TABS,
+        EXERCISES,
+        LECTURES
+    }
+
+    /**
+     * @return this course with the parts that could not be loaded taken from [previous], as far as it has them.
+     */
+    fun withFailedContentFrom(previous: Course): Course {
+        val recovered = failedContent - previous.failedContent
+
+        return copy(
+            exercises = if (Content.EXERCISES in recovered) previous.exercises else exercises,
+            lectures = if (Content.LECTURES in recovered) previous.lectures else lectures,
+            faqEnabled = if (Content.AVAILABLE_TABS in recovered) previous.faqEnabled else faqEnabled,
+            failedContent = failedContent - recovered
+        )
+    }
+
     enum class CourseInformationSharingConfiguration(val supportsMessaging: Boolean) {
         COMMUNICATION_AND_MESSAGING(true),
         COMMUNICATION_ONLY(false),

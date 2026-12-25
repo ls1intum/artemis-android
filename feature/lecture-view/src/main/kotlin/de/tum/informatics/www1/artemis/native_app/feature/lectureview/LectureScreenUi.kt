@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.lectureview
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -177,11 +178,20 @@ internal fun LectureScreen(
     val lectureChannel by viewModel.channelDataState.collectAsState()
     val lectureUnits by viewModel.lectureUnits.collectAsState()
     val unitsLoaded by viewModel.lectureUnitsLoaded.collectAsState()
+    val isRefreshing by viewModel.isRefreshing.collectAsState()
+
+    val context = LocalContext.current
+    LaunchedEffect(viewModel) {
+        viewModel.refreshFailed.collect {
+            Toast.makeText(context, R.string.lecture_view_lecture_refresh_failure, Toast.LENGTH_LONG).show()
+        }
+    }
 
     LectureScreen(
         modifier = modifier,
         serverUrl = serverUrl,
         lectureDataState = lectureDataState,
+        isRefreshing = isRefreshing,
         lectureChannel = lectureChannel,
         lectureUnits = lectureUnits,
         onViewExercise = onViewExercise,
@@ -202,6 +212,7 @@ internal fun LectureScreen(
 @Composable
 internal fun LectureScreen(
     lectureDataState: DataState<Lecture>,
+    isRefreshing: Boolean = lectureDataState is DataState.Loading,
     modifier: Modifier,
     serverUrl: String,
     lectureChannel: DataState<ChannelChat>,
@@ -339,6 +350,7 @@ internal fun LectureScreen(
                         .padding(top = padding.calculateTopPadding())
                         .consumeWindowInsets(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
                 lectureDataState = lectureDataState,
+                isRefreshing = isRefreshing,
                 lectureChannel = lectureChannel,
                 lectureUnits = lectureUnits,
                 onViewExercise = onViewExercise,

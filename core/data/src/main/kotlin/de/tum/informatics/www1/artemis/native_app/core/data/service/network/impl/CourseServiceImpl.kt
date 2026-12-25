@@ -37,19 +37,28 @@ internal class CourseServiceImpl(
                 // Only the course itself decides whether this screen can be shown. The rest is
                 // content: a course that answers but whose exercises momentarily do not is still
                 // worth rendering, and failing the whole screen would also take down everything
-                // else derived from it.
-                val tabs = availableTabs.await().or(CourseAvailableTabs())
+                // else derived from it. What is missing is noted in the course.
+                val tabs = availableTabs.await()
+                val loadedExercises = exercises.await()
 
                 // The lectures endpoint requires membership in this course specifically, unlike the
                 // other three, so it is only asked when the tabs say there are lectures to show.
-                val lectures =
-                    if (tabs.lectures) getLectures(courseId).or(emptyList()) else emptyList()
+                val lectures = tabs.then {
+                    if (it.lectures) getLectures(courseId) else NetworkResponse.Response(emptyList())
+                }
+
+                val failedContent = buildSet {
+                    if (tabs is NetworkResponse.Failure) add(Course.Content.AVAILABLE_TABS)
+                    if (loadedExercises is NetworkResponse.Failure) add(Course.Content.EXERCISES)
+                    if (lectures is NetworkResponse.Failure) add(Course.Content.LECTURES)
+                }
 
                 NetworkResponse.Response(
                     loadedCourse.copy(
-                        exercises = exercises.await().or(CourseExercisesForOverview()).exercises,
-                        lectures = lectures,
-                        faqEnabled = tabs.faq,
+                        exercises = loadedExercises.or(CourseExercisesForOverview()).exercises,
+                        lectures = lectures.or(emptyList()),
+                        faqEnabled = tabs.or(CourseAvailableTabs()).faq,
+                        failedContent = failedContent,
                     )
                 )
             }
