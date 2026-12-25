@@ -177,6 +177,20 @@ class CourseOverviewViewModelTest {
         assertEquals(0, reports)
     }
 
+    @Test
+    fun `spaces around the search term are ignored`() = runTest {
+        loadDashboard = { dashboard("Algebra", "Physics 1") }
+        val viewModel = createViewModel()
+
+        viewModel.onUpdateQuery(" ")
+        advanceUntilIdle()
+        assertEquals(listOf("Algebra", "Physics 1"), viewModel.shownDashboard.courses.titles)
+
+        viewModel.onUpdateQuery(" algebra ")
+        advanceUntilIdle()
+        assertEquals(listOf("Algebra"), viewModel.shownDashboard.courses.titles)
+    }
+
     private fun TestScope.createViewModel() = CourseOverviewViewModel(
         dashboardService = object : DashboardService {
             override val onArtemisContextChanged: Flow<ArtemisContext.LoggedIn> = emptyFlow()
