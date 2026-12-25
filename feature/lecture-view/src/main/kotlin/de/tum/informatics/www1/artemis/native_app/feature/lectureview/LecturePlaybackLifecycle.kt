@@ -1,5 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.feature.lectureview
 
+import androidx.media3.common.Player
+
 /** Owns the foreground playback resource and never reads a released player. */
 internal class LecturePlaybackLifecycle(
     private val position: () -> Long,
@@ -25,3 +27,7 @@ internal class LecturePlaybackLifecycle(
         }
     }
 }
+
+/** A video that was watched to its end starts from the beginning when it is opened again. */
+internal fun lectureResumePosition(playbackState: Int, currentPosition: Long): Long =
+    if (playbackState == Player.STATE_ENDED) 0L else currentPosition

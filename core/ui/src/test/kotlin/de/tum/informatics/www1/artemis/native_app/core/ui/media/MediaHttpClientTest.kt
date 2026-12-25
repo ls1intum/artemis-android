@@ -109,4 +109,23 @@ class MediaHttpClientTest {
             assertNull(finalCookie)
         } finally { source.stop(0); other.stop(0) }
     }
+    @Test fun renewedTokenIsUsedByAClientInUse() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val origin = "http://127.0.0.1:${server.address.port}"
+        val cookies = java.util.concurrent.CopyOnWriteArrayList<String?>()
+        server.createContext("/video") { exchange ->
+            cookies += exchange.requestHeaders.getFirst("Cookie")
+            exchange.sendResponseHeaders(200, -1); exchange.close()
+        }
+        server.start()
+        try {
+            var token = "first"
+            val client = mediaHttpClient(origin) { token }
+            val request = Request.Builder().url("$origin/video").build()
+            client.newCall(request).execute().close()
+            token = "second"
+            client.newCall(request).execute().close()
+            assertEquals(listOf("jwt=first", "jwt=second"), cookies)
+        } finally { server.stop(0) }
+    }
 }

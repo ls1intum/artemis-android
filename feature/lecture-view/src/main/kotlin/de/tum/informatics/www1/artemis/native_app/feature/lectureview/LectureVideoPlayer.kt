@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -59,6 +60,8 @@ fun LectureVideoPlayer(
         LaunchedEffect(scope) { onDismiss() }
         return
     }
+    // The server renews the token while the video is open. Another account or server never gets here.
+    val currentToken = rememberUpdatedState(session.authTokenOrEmptyString)
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val store = remember(context) { MediaProgressStore(context) }
@@ -151,13 +154,13 @@ fun LectureVideoPlayer(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                 else
-                    key(progressKey, attempt, session.authTokenOrEmptyString) {
+                    key(progressKey, attempt) {
                         if (foreground)
                             NativeLectureVideo(
                                 url,
                                 kind,
                                 session.serverUrl,
-                                session.authTokenOrEmptyString,
+                                { currentToken.value },
                                 progressKey,
                                 store,
                                 fullscreen,
@@ -178,7 +181,7 @@ private fun NativeLectureVideo(
     url: String,
     kind: MediaSourceKind,
     serverUrl: String,
-    token: String,
+    currentToken: () -> String,
     progressKey: String,
     store: MediaProgressStore,
     fullscreen: Boolean,
@@ -190,8 +193,8 @@ private fun NativeLectureVideo(
     var error by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     val player =
-        remember(url, token) {
-            val factory = OkHttpDataSource.Factory(mediaHttpClient(serverUrl, token))
+        remember(url) {
+            val factory = OkHttpDataSource.Factory(mediaHttpClient(serverUrl, currentToken))
             ExoPlayer.Builder(context)
                 .setMediaSourceFactory(DefaultMediaSourceFactory(factory))
                 .setAudioAttributes(
@@ -220,7 +223,7 @@ private fun NativeLectureVideo(
     val ownership =
         remember(player) {
             LecturePlaybackLifecycle(
-                { player.currentPosition },
+                { lectureResumePosition(player.playbackState, player.currentPosition) },
                 { store.save(progressKey, it) },
                 player::pause,
                 player::release,
