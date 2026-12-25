@@ -77,6 +77,21 @@ class FaqOverviewUiTest : BaseComposeTest() {
     }
 
     @Test
+    fun `test GIVEN faqs WHEN searching with spaces around the query THEN the spaces are ignored`() {
+        val viewModel = setupUiAndViewModel(listOf(faq1, faq2))
+
+        viewModel.updateQuery(" title1 ")
+
+        faq1.assertIsVisible()
+        faq2.assertIsHidden()
+
+        viewModel.updateQuery(" answer2 ")
+
+        faq1.assertIsHidden()
+        faq2.assertIsVisible()
+    }
+
+    @Test
     fun `test GIVEN faqs with categories WHEN displaying the overview THEN the categories are displayed`() {
         setupUiAndViewModel(listOf(faq1, faq2))
 

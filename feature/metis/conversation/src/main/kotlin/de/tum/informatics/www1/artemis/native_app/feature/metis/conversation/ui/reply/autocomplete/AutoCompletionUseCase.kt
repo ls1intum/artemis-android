@@ -174,7 +174,7 @@ class AutoCompletionUseCase(
                     }
 
                 val lectureAutoCompleteItems = course.lectures
-                    .filter { query in it.title }
+                    .filter { it.title.contains(query, ignoreCase = true) }
                     .mapNotNull { lecture ->
                         val lectureId = lecture.id ?: return@mapNotNull null
                         val link = LectureDeeplinks.ToLecture.markdownLink(courseId, lectureId)

@@ -44,6 +44,8 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.Col
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CourseDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.ExerciseDeeplinks
+import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.FaqDeeplinks
+import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.LectureDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.BoundExerciseActions
 import de.tum.informatics.www1.artemis.native_app.core.ui.navigation.animatedComposable
 import de.tum.informatics.www1.artemis.native_app.feature.courseview.R
@@ -89,6 +91,18 @@ private data class CourseCommunicationRoute(
     val conversationId: Long? = null
 )
 
+/**
+ * The course screen with its lecture tab opened, see [CourseCommunicationRoute] for why it needs its own route.
+ */
+@Serializable
+private data class CourseLecturesRoute(val courseId: Long)
+
+/**
+ * The course screen with its FAQ tab opened, see [CourseCommunicationRoute] for why it needs its own route.
+ */
+@Serializable
+private data class CourseFaqRoute(val courseId: Long)
+
 @Serializable
 sealed class CourseTab {
     @Serializable
@@ -126,7 +140,7 @@ fun NavGraphBuilder.course(
             CommunicationDeeplinks.ToOneToOneChatByUsername.generateLinks() +
             CommunicationDeeplinks.ToOneToOneChatByUserId.generateLinks() +
             CommunicationDeeplinks.ToPostById.generateLinks()
-    val courseScreen: @Composable (CourseScreenRoute) -> Unit = { route ->
+    val courseScreen: @Composable (CourseScreenRoute, CourseTab) -> Unit = { route, defaultTab ->
         val courseId = route.courseId
 
         val artemisContextProvider = LocalArtemisContextProvider.current
@@ -151,6 +165,7 @@ fun NavGraphBuilder.course(
             username = username,
             userId = userId,
             openCommunication = route.openCommunication,
+            defaultTab = defaultTab,
             onNavigateToExercise = onNavigateToExercise,
             onNavigateToTextExerciseParticipation = onNavigateToTextExerciseParticipation,
             onNavigateToExerciseResultView = onNavigateToExerciseResultView,
@@ -177,7 +192,7 @@ fun NavGraphBuilder.course(
     animatedComposable<CourseScreenRoute>(
         deepLinks = deepLinks
     ) { backStackEntry ->
-        courseScreen(backStackEntry.toRoute())
+        courseScreen(backStackEntry.toRoute(), CourseTab.Exercises)
     }
 
     animatedComposable<CourseCommunicationRoute>(
@@ -189,8 +204,23 @@ fun NavGraphBuilder.course(
                 courseId = route.courseId,
                 conversationId = route.conversationId,
                 openCommunication = true
-            )
+            ),
+            CourseTab.Exercises
         )
+    }
+
+    animatedComposable<CourseLecturesRoute>(
+        deepLinks = LectureDeeplinks.ToLectureOverview.generateLinks()
+    ) { backStackEntry ->
+        val route: CourseLecturesRoute = backStackEntry.toRoute()
+        courseScreen(CourseScreenRoute(route.courseId), CourseTab.Lectures)
+    }
+
+    animatedComposable<CourseFaqRoute>(
+        deepLinks = FaqDeeplinks.ToFaqOverview.generateLinks()
+    ) { backStackEntry ->
+        val route: CourseFaqRoute = backStackEntry.toRoute()
+        courseScreen(CourseScreenRoute(route.courseId), CourseTab.Faq)
     }
 }
 
@@ -204,6 +234,7 @@ fun CourseUiScreen(
     username: String? = null,
     userId: Long? = null,
     openCommunication: Boolean = false,
+    defaultTab: CourseTab = CourseTab.Exercises,
     onNavigateToExercise: (exerciseId: Long) -> Unit,
     onNavigateToTextExerciseParticipation: (exerciseId: Long, participationId: Long) -> Unit,
     onNavigateToExerciseResultView: (exerciseId: Long) -> Unit,
@@ -247,6 +278,7 @@ fun CourseUiScreen(
         username = username,
         userId = userId,
         openCommunication = openCommunication,
+        defaultTab = defaultTab,
         lectureSearchConfiguration = lectureSearchConfiguration,
         exerciseSearchConfiguration = exerciseSearchConfiguration,
         collapsingContentState = collapsingContentState,
@@ -285,6 +317,7 @@ internal fun CourseUiScreen(
     username: String? = null,
     userId: Long? = null,
     openCommunication: Boolean = false,
+    defaultTab: CourseTab = CourseTab.Exercises,
     lectureSearchConfiguration: CourseSearchConfiguration,
     collapsingContentState: CollapsingContentState,
     exerciseSearchConfiguration: CourseSearchConfiguration,
@@ -354,7 +387,7 @@ internal fun CourseUiScreen(
         conversationId != null || postId != null -> CourseTab.Communication
         username != null || userId != null -> CourseTab.Communication
         openCommunication -> CourseTab.Communication
-        else -> CourseTab.Exercises
+        else -> defaultTab
     }
 
     NavHost(

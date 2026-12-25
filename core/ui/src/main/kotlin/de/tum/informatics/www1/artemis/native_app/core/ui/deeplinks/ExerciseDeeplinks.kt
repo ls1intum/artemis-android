@@ -24,6 +24,14 @@ object ExerciseDeeplinks {
         }
     }
 
+    /**
+     * The web client puts the type of the exercise in front of its id, e.g. "text-exercises/5".
+     */
+    object ToExerciseOfType : ArtemisDeeplink() {
+        override val path = "courses/{courseId}/exercises/{exerciseType}-exercises/{exerciseId}"
+        override val type = Type.IN_APP_AND_WEB
+    }
+
     object ToExerciseCourseAgnostic : ArtemisDeeplink() {
         override val path = "exercises/{exerciseId}"
         override val type = Type.ONLY_IN_APP

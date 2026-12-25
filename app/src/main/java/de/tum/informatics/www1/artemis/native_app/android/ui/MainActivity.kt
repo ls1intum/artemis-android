@@ -218,6 +218,13 @@ class MainActivity : AppCompatActivity(),
                     LaunchedEffect(navController) {
                         // Deep links can only be handled once the navigation graph is set.
                         navController.currentBackStackEntryFlow.first()
+
+                        // The navigation handles the link that started the app and ignores it if it matches no destination.
+                        val initialLink = intent?.data
+                        if (isInitialStart && initialLink != null && !navController.graph.hasDeepLink(initialLink)) {
+                            showLinkCannotBeOpened(this@MainActivity)
+                        }
+
                         pendingDeepLink.filterNotNull().collect { request ->
                             handleDeepLinkWhileRunning(request.uri, navController)
                             // A newer request that arrived in the meantime is kept.
@@ -306,6 +313,7 @@ class MainActivity : AppCompatActivity(),
                 navController.navigate(uri)
             } catch (_: IllegalArgumentException) {
                 // The link does not match any destination of the app.
+                showLinkCannotBeOpened(this)
             }
 
             else -> navController.navigateToLogin(nextDestination = uri.toString()) {

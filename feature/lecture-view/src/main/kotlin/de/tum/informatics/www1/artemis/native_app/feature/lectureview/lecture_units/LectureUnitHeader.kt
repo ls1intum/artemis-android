@@ -146,7 +146,8 @@ private fun UploadingCheckbox(
                 .testTag(TEST_TAG_CHECKBOX_LECTURE_UNIT_COMPLETED)
                 .alpha(alphaCheckbox),
             checked = checked,
-            onCheckedChange = onCheckedChange
+            onCheckedChange = onCheckedChange,
+            description = stringResource(R.string.lecture_view_lecture_unit_completed)
         )
     }
 }
