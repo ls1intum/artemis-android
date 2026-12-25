@@ -158,6 +158,8 @@ internal class QuizParticipationViewModel(
                 quizExerciseChannel,
                 QuizExercise.serializer()
             )
+                // The channel announces every quiz of the course
+                .filter { it.id == exerciseId }
         }
 
         QuizType.Practice -> emptyFlow()
@@ -463,19 +465,25 @@ internal class QuizParticipationViewModel(
 
         // Handle disconnects in quiz waiting screen
         viewModelScope.launch(coroutineContext) {
+            // The quiz may have been loaded before the connection was established, so the first connection counts as a new one
+            var wasConnected = false
+
             combine(
                 waitingForQuizStart,
                 websocketProvider.connectionState
             ) { a, b -> a to b }
                 .distinctUntilChanged()
                 .collect { (isWaitingForQuizStart, connectionStatus) ->
-                    if (isWaitingForQuizStart
-                        && connectionStatus is WebsocketProvider.WebsocketConnectionState.WithSession
-                        && !connectionStatus.isConnected
-                    ) {
-                        // we may have missed the exercise start, trigger reload now
+                    val isDisconnected = connectionStatus is WebsocketProvider.WebsocketConnectionState.WithSession
+                            && !connectionStatus.isConnected
+
+                    if (isWaitingForQuizStart && (isDisconnected || (connectionStatus.isConnected && !wasConnected))) {
+                        // We may have missed the exercise start, trigger reload now. Reload again when the connection
+                        // is established, as the start may have been announced in the meantime.
                         requestReload.tryEmit(Unit)
                     }
+
+                    wasConnected = connectionStatus.isConnected
                 }
         }
 

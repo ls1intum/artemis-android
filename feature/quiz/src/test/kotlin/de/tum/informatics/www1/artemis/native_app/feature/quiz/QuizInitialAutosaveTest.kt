@@ -30,6 +30,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -228,6 +230,80 @@ class QuizInitialAutosaveTest {
         assertEquals(1, fixture.saves.size)
     }
 
+    @Test fun `the end of another quiz of the course does not end this quiz`() = runTest(dispatcher) {
+        val fixture = Fixture(this)
+        val model = fixture.model()
+        runCurrent()
+        fixture.quizzesOfCourse.emit(
+            QuizExercise(
+                id = 43,
+                duration = 60,
+                dueDate = Clock.System.now() - 60.seconds,
+                quizBatches = listOf(QuizExercise.QuizBatch(id = 2, started = true, ended = true, startTime = Clock.System.now() - 120.seconds)),
+            )
+        )
+        runCurrent()
+        assertFalse(model.quizEndedStatus.first())
+    }
+
+    @Test fun `another planned quiz of the course does not lead to the waiting screen`() = runTest(dispatcher) {
+        val fixture = Fixture(this)
+        val model = fixture.model()
+        runCurrent()
+        fixture.quizzesOfCourse.emit(QuizExercise(id = 43, duration = 60, quizBatches = listOf(QuizExercise.QuizBatch(id = 2, started = false))))
+        runCurrent()
+        assertFalse(model.waitingForQuizStart.first())
+    }
+
+    @Test fun `the announced end of this quiz still ends it`() = runTest(dispatcher) {
+        val fixture = Fixture(this)
+        val model = fixture.model()
+        runCurrent()
+        fixture.quizzesOfCourse.emit(QuizExercise(id = 42, duration = 600, dueDate = Clock.System.now() - 1.seconds))
+        runCurrent()
+        assertTrue(model.quizEndedStatus.first())
+    }
+
+    @Test fun `the waiting screen loads the quiz again when the connection is back`() = runTest(dispatcher) {
+        val fixture = Fixture(this, isStarted = false)
+        val model = fixture.model()
+        runCurrent()
+        assertTrue(model.waitingForQuizStart.first())
+        val requestsBefore = fixture.participationRequests
+        fixture.connection.value = WebsocketProvider.WebsocketConnectionState.WithSession(false)
+        runCurrent()
+        assertEquals(requestsBefore + 1, fixture.participationRequests)
+        fixture.connection.value = WebsocketProvider.WebsocketConnectionState.WithSession(true)
+        runCurrent()
+        assertEquals(requestsBefore + 2, fixture.participationRequests)
+    }
+
+    @Test fun `the waiting screen loads the quiz again when the first connection was late`() = runTest(dispatcher) {
+        val fixture = Fixture(this, isStarted = false)
+        fixture.connection.value = WebsocketProvider.WebsocketConnectionState.Empty
+        fixture.model()
+        runCurrent()
+        assertEquals(1, fixture.participationRequests)
+        fixture.connection.value = WebsocketProvider.WebsocketConnectionState.WithSession(true)
+        runCurrent()
+        assertEquals(2, fixture.participationRequests)
+    }
+
+    @Test fun `a start missed before the connection is noticed although the quiz was loaded late`() = runTest(dispatcher) {
+        val fixture = Fixture(this, isStarted = false)
+        fixture.blockedParticipation = CompletableDeferred()
+        fixture.connection.value = WebsocketProvider.WebsocketConnectionState.Empty
+        fixture.model()
+        runCurrent()
+        fixture.connection.value = WebsocketProvider.WebsocketConnectionState.WithSession(true)
+        runCurrent()
+        assertEquals(1, fixture.participationRequests)
+        fixture.blockedParticipation!!.complete(Unit)
+        runCurrent()
+        // Loaded once more, but not over and over again
+        assertEquals(2, fixture.participationRequests)
+    }
+
     private fun QuizQuestionData<*>.mc() = this as QuizQuestionData.MultipleChoiceData.Editable
     private fun selected(submission: QuizSubmission): List<Long> = submission.submittedAnswers
         .filterIsInstance<MultipleChoiceSubmittedAnswer>().single().selectedOptions.map { it.id }
@@ -239,7 +315,11 @@ class QuizInitialAutosaveTest {
         fun runLast(): Boolean = tasks.removeLastOrNull()?.let { it.run(); true } ?: false
     }
 
-    private class Fixture(private val scope: TestScope, restoredOptions: List<Long> = emptyList()) {
+    private class Fixture(private val scope: TestScope, restoredOptions: List<Long> = emptyList(), isStarted: Boolean = true) {
+        val quizzesOfCourse = MutableSharedFlow<QuizExercise>()
+        val connection = MutableStateFlow<WebsocketProvider.WebsocketConnectionState>(WebsocketProvider.WebsocketConnectionState.WithSession(true))
+        var participationRequests = 0
+        var blockedParticipation: CompletableDeferred<Unit>? = null
         private val now = Clock.System.now()
         private val session = ArtemisContextImpl.LoggedIn("https://artemis.example", "token", "student")
         private val question = MultipleChoiceQuizQuestion(
@@ -251,7 +331,7 @@ class QuizInitialAutosaveTest {
         )
         private val quiz = QuizExercise(
             id = 42, duration = 600, quizQuestions = listOf(question),
-            quizBatches = listOf(QuizExercise.QuizBatch(id = 1, started = true, startTime = now)),
+            quizBatches = listOf(QuizExercise.QuizBatch(id = 1, started = isStarted, startTime = now.takeIf { isStarted })),
         )
         private val participation = StudentParticipation.StudentParticipationImpl(
             id = 9, initializationState = Participation.InitializationState.INITIALIZED,
@@ -285,7 +365,11 @@ class QuizInitialAutosaveTest {
         }
         private val participationService = object : ParticipationService {
             override val onArtemisContextChanged = flowOf(session)
-            override suspend fun findParticipation(exerciseId: Long) = NetworkResponse.Response<Participation>(participation)
+            override suspend fun findParticipation(exerciseId: Long): NetworkResponse<Participation> {
+                participationRequests++
+                blockedParticipation?.await()
+                return NetworkResponse.Response(participation)
+            }
         }
         private val exerciseService = object : QuizExerciseService {
             override suspend fun findReviewAttempts(exerciseId: Long, serverUrl: String, authToken: String): NetworkResponse<List<QuizReviewAttempt>> = error("not reviewing attempts")
@@ -314,10 +398,12 @@ class QuizInitialAutosaveTest {
             }.offsetBy(Duration.ZERO))
         }
         private val websocket = object : WebsocketProvider {
-            override val connectionState = flowOf(WebsocketProvider.WebsocketConnectionState.WithSession(true))
+            override val connectionState = connection
             override val isConnected = flowOf(true)
             override fun <T : Any> subscribe(topic: String, deserializer: DeserializationStrategy<T>): Flow<WebsocketProvider.WebsocketData<T>> = emptyFlow()
-            override fun <T : Any> subscribeMessage(topic: String, deserializer: DeserializationStrategy<T>): Flow<T> = emptyFlow()
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : Any> subscribeMessage(topic: String, deserializer: DeserializationStrategy<T>): Flow<T> =
+                if (topic == "/topic/courses/1/quizExercises") quizzesOfCourse as Flow<T> else emptyFlow()
             override suspend fun <T> convertAndSend(headers: StompSendHeaders, body: T, serializer: SerializationStrategy<T>): StompReceipt? = null
             override fun requestTryReconnect() = Unit
         }
