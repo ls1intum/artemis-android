@@ -3,6 +3,7 @@
     <string name="exercise_view_loading">Loading exercise…</string>
     <string name="exercise_view_suspended">Your internet may be unstable. Could not load exercise.</string>
     <string name="exercise_view_failure">Something went wrong while loading the exercise.</string>
+    <string name="exercise_view_refresh_failure">The exercise could not be refreshed. Please try again.</string>
     <string name="exercise_view_try_again">Try again</string>
 
     <string name="exercise_view_tab_overview">Overview</string>

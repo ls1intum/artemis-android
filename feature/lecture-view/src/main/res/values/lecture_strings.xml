@@ -3,6 +3,7 @@
     <string name="lecture_view_lecture_loading">Loading lecture…</string>
     <string name="lecture_view_lecture_loading_suspended">Your internet connection may be unstable.</string>
     <string name="lecture_view_lecture_loading_failure">Something went wrong while loading the lecture.</string>
+    <string name="lecture_view_lecture_refresh_failure">The lecture could not be refreshed. Please try again.</string>
     <string name="lecture_view_lecture_loading_try_again">Try again</string>
 
     <string name="lecture_view_tab_overview">Overview</string>

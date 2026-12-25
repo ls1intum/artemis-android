@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="course_ui_loading_exercises_failed">Beim Laden der Aufgaben ist etwas schiefgelaufen.</string>
+    <string name="course_ui_loading_lectures_failed">Beim Laden der Vorlesungen ist etwas schiefgelaufen.</string>
+    <string name="course_ui_refresh_failed">Der Kurs konnte nicht aktualisiert werden. Bitte versuche es erneut.</string>
+</resources>

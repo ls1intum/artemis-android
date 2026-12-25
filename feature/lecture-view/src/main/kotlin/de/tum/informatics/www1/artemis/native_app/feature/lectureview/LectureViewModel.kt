@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.common.transformLatest
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
+import de.tum.informatics.www1.artemis.native_app.core.data.ReloadingContent
 import de.tum.informatics.www1.artemis.native_app.core.data.filterSuccess
 import de.tum.informatics.www1.artemis.native_app.core.data.onSuccess
 import de.tum.informatics.www1.artemis.native_app.core.data.retryOnInternet
@@ -37,11 +38,9 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlin.time.Clock
 import kotlin.coroutines.CoroutineContext
@@ -70,17 +69,25 @@ internal class LectureViewModel(
     private val lectureUnitCompletedMap: Flow<Map<Long, Boolean>> =
         savedStateHandle.getStateFlow(LECTURE_UNIT_COMPLETED_MAP_TAG, emptyMap())
 
+    private val reloadingLecture = ReloadingContent<Lecture>()
+
+    val isRefreshing: StateFlow<Boolean> = reloadingLecture.isRefreshing
+
+    val refreshFailed: Flow<Unit> = reloadingLecture.refreshFailed
+
     val lectureDataState: StateFlow<DataState<Lecture>> =
         combine(
             serverConfigurationService.serverUrl,
-            accountService.authToken,
-            requestReload.onStart { emit(Unit) }
-        ) { a, b, _ -> a to b }
+            accountService.authToken
+        ) { a, b -> a to b }
             .flatMapLatest { (serverUrl, authToken) ->
-                retryOnInternet(networkStatusProvider.currentNetworkStatus) {
-                    lectureService.loadLecture(
-                        lectureId, serverUrl, authToken
-                    )
+                reloadingLecture.load(requestReload) {
+                    retryOnInternet(networkStatusProvider.currentNetworkStatus) {
+                        lectureService.loadLecture(
+                            lectureId, serverUrl, authToken
+                        )
+                            .onSuccess { showLoadedCompletion(it) }
+                    }
                 }
             }
             .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, DataState.Loading())
@@ -193,16 +200,6 @@ internal class LectureViewModel(
     }
         .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, emptyList())
 
-    init {
-        viewModelScope.launch(coroutineContext) {
-            // Fill the completed map with the values from the http request
-            lectureDataState.filterSuccess().collect { lecture ->
-                savedStateHandle[LECTURE_UNIT_COMPLETED_MAP_TAG] =
-                    lecture.lectureUnits.associate { it.id to it.completed }
-            }
-        }
-    }
-
     val channelDataState: StateFlow<DataState<ChannelChat>> = lectureDataState.flatMapLatest { lecture ->
             when (lecture) {
                 is DataState.Success -> {
@@ -238,5 +235,14 @@ internal class LectureViewModel(
                 .bind { true }
                 .or(false)
         }
+    }
+
+    /**
+     * Has to happen for every answer. An answer equal to the one before does not change [lectureDataState], but the user
+     * may have changed the completion in the meantime.
+     */
+    private fun showLoadedCompletion(lecture: Lecture) {
+        savedStateHandle[LECTURE_UNIT_COMPLETED_MAP_TAG] =
+            lecture.lectureUnits.associate { it.id to it.completed }
     }
 }
