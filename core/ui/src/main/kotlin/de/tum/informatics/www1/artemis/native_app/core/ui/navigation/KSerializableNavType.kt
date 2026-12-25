@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.core.ui.navigation
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.navigation.NavType
 import kotlinx.serialization.KSerializer
@@ -22,6 +23,13 @@ class KSerializableNavType<T>(
 
     override fun parseValue(value: String): T {
         return json.decodeFromString(serializer, value)
+    }
+
+    /**
+     * The value is part of the route. Without this, the route holds the toString of the value, which cannot be parsed again.
+     */
+    override fun serializeAsValue(value: T): String {
+        return Uri.encode(json.encodeToString(serializer, value))
     }
 
     override fun put(bundle: Bundle, key: String, value: T) {
