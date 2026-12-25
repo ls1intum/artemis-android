@@ -89,6 +89,8 @@ fun NavGraphBuilder.lecture(
         deepLinks =
             LectureDeeplinks.ToLecture.generateLinks() +
                 LectureDeeplinks.ToLectureCourseAgnostic.generateLinks() +
+                LectureDeeplinks.ToLectureWithUnit.generateLinks() +
+                LectureDeeplinks.ToLectureWithUnitCourseAgnostic.generateLinks() +
                 LectureDeeplinks.ToLectureUnit.generateLinks()
     ) { backStackEntry ->
         val route: LectureScreenRoute = backStackEntry.toRoute()

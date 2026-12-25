@@ -66,8 +66,8 @@ class FaqOverviewViewModel(
 
         filteredByCategories.bind { faqs ->
             faqs.filter {
-                it.questionTitle.contains(query, ignoreCase = true) ||
-                it.questionAnswer.contains(query, ignoreCase = true)
+                it.questionTitle.contains(query.trim(), ignoreCase = true) ||
+                it.questionAnswer.contains(query.trim(), ignoreCase = true)
             }
         }
     }

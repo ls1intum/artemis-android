@@ -89,6 +89,7 @@ fun NavGraphBuilder.exercise(
             )
         ),
         deepLinks = ExerciseDeeplinks.ToExercise.generateLinks() +
+                ExerciseDeeplinks.ToExerciseOfType.generateLinks() +
                 ExerciseDeeplinks.ToExerciseCourseAgnostic.generateLinks(),
     ) { backStackEntry ->
         val route: ExerciseScreenRoute = backStackEntry.toRoute()

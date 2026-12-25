@@ -16,6 +16,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import de.tum.informatics.www1.artemis.native_app.core.model.lecture.Lecture
 import de.tum.informatics.www1.artemis.native_app.core.ui.ArtemisAppLayout
+import de.tum.informatics.www1.artemis.native_app.core.ui.R as CoreUiR
 import de.tum.informatics.www1.artemis.native_app.core.ui.R.drawable.sidebar_icon
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.CourseSearchConfiguration
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.timeframe.TimeFrame
@@ -80,7 +81,7 @@ fun SinglePageLectureBody(
                             IconButton(onClick = onSidebarToggle) {
                                 Icon(
                                     painter = painterResource(id = sidebar_icon),
-                                    contentDescription = null
+                                    contentDescription = stringResource(CoreUiR.string.sidebar_button_description)
                                 )
                             }
                             Box(

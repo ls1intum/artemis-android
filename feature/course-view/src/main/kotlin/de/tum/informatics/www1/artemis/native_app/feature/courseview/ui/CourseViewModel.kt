@@ -101,7 +101,7 @@ class CourseViewModel(
         combine(exerciseWithParticipationStatusFlow, exerciseQuery) { exercisesDataState, query ->
             exercisesDataState.bind { exercises ->
                 exercises
-                    .filter { exercise -> query.isBlank() || exercise.title?.contains(query, ignoreCase = true) ?: false }
+                    .filter { exercise -> query.isBlank() || exercise.title?.contains(query.trim(), ignoreCase = true) ?: false }
                     .groupByTimeFrame(
                         getStartDate = { it.releaseDate },
                         getEndDate = { it.dueDate },
@@ -122,7 +122,7 @@ class CourseViewModel(
             courseDataState.bind { course ->
                 course
                     .lectures
-                    .filter { lecture -> query.isBlank() || lecture.title.contains(query, ignoreCase = true) }
+                    .filter { lecture -> query.isBlank() || lecture.title.contains(query.trim(), ignoreCase = true) }
                     .groupByTimeFrame(
                         getStartDate = { it.startDate },
                         getEndDate = { it.endDate },
