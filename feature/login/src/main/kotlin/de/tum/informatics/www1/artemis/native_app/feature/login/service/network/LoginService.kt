@@ -13,7 +13,19 @@ interface LoginService {
      */
     suspend fun loginWithCredentials(username: String, password: String, rememberMe: Boolean, serverUrl: String): NetworkResponse<LoginResponse>
 
-    suspend fun loginSaml2(rememberMe: Boolean, serverUrl: String): NetworkResponse<HttpResponse>
+    /**
+     * Exchanges a finished SAML2 sign-in for a login of this app.
+     *
+     * The server answers with 401 if the user has to sign in first and with 403 if it refuses the user. Both are
+     * regular answers and therefore returned as a [NetworkResponse.Response].
+     *
+     * @param sessionCookies the cookies of the session the user signed in with, null if there is none yet.
+     */
+    suspend fun loginSaml2(
+        rememberMe: Boolean,
+        serverUrl: String,
+        sessionCookies: String?
+    ): NetworkResponse<HttpResponse>
 
     suspend fun fetchLoginOptions(usernameOrEmail: String, serverUrl: String): NetworkResponse<LoginOptionsDto>
 
