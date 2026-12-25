@@ -73,6 +73,10 @@
     <string name="register_password_mismatch_dialog_message">The password and its confirmation do not match!</string>
     <string name="register_password_mismatch_dialog_positive">@android:string/ok</string>
 
+    <string name="register_saved_dialog_title">Registration saved!</string>
+    <string name="register_saved_dialog_message">Please check your email for confirmation.</string>
+    <string name="register_saved_dialog_positive">@android:string/ok</string>
+
     <string name="register_failed_dialog_message">Something went wrong while registering you. Please try again.</string>
     <string name="register_failed_dialog_positive">@android:string/ok</string>
 
