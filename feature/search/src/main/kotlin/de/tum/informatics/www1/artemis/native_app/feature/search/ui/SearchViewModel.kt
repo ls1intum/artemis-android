@@ -1,5 +1,9 @@
 package de.tum.informatics.www1.artemis.native_app.feature.search.ui
 
+import kotlinx.coroutines.plus
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.SharingStarted
+import de.tum.informatics.www1.artemis.native_app.feature.search.service.MAX_SEARCH_RESULTS
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
@@ -63,6 +67,13 @@ class SearchViewModel(
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    /**
+     * Whether the term has one or two characters, for which nothing is searched and the results do not match
+     */
+    val isSearchTermTooShort: StateFlow<Boolean> = _query
+        .map { it.trim().length in 1 until MIN_SEARCH_TERM_LENGTH }
+        .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, false)
+
     private val reload = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     private var isStarted = false
@@ -74,7 +85,7 @@ class SearchViewModel(
         var isFirstRequest = true
         val requests = combine(_query, _scope, _selectedFilter) { query, scope, filter ->
             SearchRequest(
-                searchTerm = query,
+                searchTerm = query.trim(),
                 courseId = if (scope == SearchScope.Course) configuration.courseId else null,
                 filter = filter
             )
@@ -122,7 +133,9 @@ class SearchViewModel(
             val response = searchService.search(
                 types = request.filter?.apiTypes ?: DISPLAYABLE_TYPES,
                 courseId = request.courseId,
-                searchTerm = request.searchTerm
+                searchTerm = request.searchTerm,
+                // Some of them cannot be opened in the app, e.g. the exercises of an exam, and must not take the place of the others
+                limit = MAX_SEARCH_RESULTS
             )
             _results.value = when (response) {
                 is NetworkResponse.Response -> {

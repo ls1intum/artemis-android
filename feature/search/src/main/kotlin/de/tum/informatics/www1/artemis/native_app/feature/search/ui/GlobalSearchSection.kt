@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.search.ui
 
+import androidx.compose.ui.text.style.TextAlign
 import android.icu.text.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -78,6 +79,7 @@ fun GlobalSearchSection(
     val selectedFilter by viewModel.selectedFilter.collectAsState()
     val results by viewModel.results.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val isSearchTermTooShort by viewModel.isSearchTermTooShort.collectAsState()
 
     GlobalSearchSection(
         modifier = modifier,
@@ -85,6 +87,7 @@ fun GlobalSearchSection(
         selectedFilter = selectedFilter,
         results = results,
         isLoading = isLoading,
+        isSearchTermTooShort = isSearchTermTooShort,
         onSelectFilter = viewModel::onSelectFilter,
         onRequestReload = viewModel::onRequestReload,
         onClickResult = onClickResult
@@ -98,6 +101,7 @@ fun GlobalSearchSection(
     selectedFilter: SearchFilter?,
     results: DataState<List<SearchResultDto>>,
     isLoading: Boolean,
+    isSearchTermTooShort: Boolean = false,
     onSelectFilter: (SearchFilter?) -> Unit,
     onRequestReload: () -> Unit,
     onClickResult: (SearchResultTarget) -> Unit
@@ -113,6 +117,18 @@ fun GlobalSearchSection(
             )
         } else if (query.isEmpty()) {
             FilterTiles(onSelectFilter = onSelectFilter)
+        }
+
+        if (isSearchTermTooShort) {
+            Text(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                text = stringResource(id = R.string.search_term_too_short, SearchViewModel.MIN_SEARCH_TERM_LENGTH),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center
+            )
+            return@Column
         }
 
         if (isLoading && results !is DataState.Loading) {

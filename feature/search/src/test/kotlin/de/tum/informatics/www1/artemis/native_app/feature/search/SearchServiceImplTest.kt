@@ -65,13 +65,14 @@ class SearchServiceImplTest {
         val response = service.search(
             types = listOf(SearchResultType.Lecture, SearchResultType.LectureUnit),
             courseId = 3,
-            searchTerm = "sorting"
+            searchTerm = "sorting", limit = 25
         )
 
         val request = requests.single()
         assertEquals(HttpMethod.Get, request.method)
         assertTrue(request.url.encodedPath.endsWith("/api/search"))
         assertEquals("sorting", request.url.parameters["q"])
+        assertEquals("25", request.url.parameters["limit"])
         assertEquals("3", request.url.parameters["courseId"])
         assertFalse(request.url.parameters.contains("courseIds"))
         assertEquals("lecture,lecture_unit", request.url.parameters["types"])
@@ -82,7 +83,7 @@ class SearchServiceImplTest {
 
     @Test
     fun `a global search without filter sends neither courseId nor types, and an empty term is still sent`() = runBlocking {
-        service.search(types = null, courseId = null, searchTerm = "")
+        service.search(types = null, courseId = null, searchTerm = "", limit = 25)
 
         val parameters = requests.single().url.parameters
         assertEquals("", parameters["q"])

@@ -11,6 +11,7 @@
     <string name="search_remove_filter">Remove filter</string>
     <string name="search_no_results_title">No Results</string>
     <string name="search_no_results_details">Check the spelling or try a new search.</string>
+    <string name="search_term_too_short">Enter at least %1$d characters.</string>
     <string name="search_failed">The search failed.</string>
     <string name="search_try_again">Try again</string>
     <string name="search_result_due_date">Due: %1$s</string>

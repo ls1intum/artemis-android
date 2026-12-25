@@ -61,6 +61,7 @@ class GlobalSearchSectionUiTest {
     private fun setSection(
         query: String,
         results: List<SearchResultDto>,
+        isSearchTermTooShort: Boolean = false,
         onClickResult: (SearchResultTarget) -> Unit = {}
     ) {
         composeTestRule.setContent {
@@ -70,11 +71,20 @@ class GlobalSearchSectionUiTest {
                 selectedFilter = selectedFilter,
                 results = DataState.Success(results),
                 isLoading = false,
+                isSearchTermTooShort = isSearchTermTooShort,
                 onSelectFilter = { selectedFilter = it },
                 onRequestReload = {},
                 onClickResult = onClickResult
             )
         }
+    }
+
+    @Test
+    fun `a too short term shows a hint instead of the previous results`() {
+        setSection(query = "so", results = listOf(exercise), isSearchTermTooShort = true)
+
+        composeTestRule.onNodeWithText("Enter at least 3 characters.").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Sorting").assertDoesNotExist()
     }
 
     @Test

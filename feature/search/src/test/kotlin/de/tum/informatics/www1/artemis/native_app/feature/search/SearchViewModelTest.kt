@@ -23,6 +23,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -42,14 +43,17 @@ class SearchViewModelTest {
 
     private class FakeSearchService : SearchService {
         val calls = mutableListOf<Call>()
+        var requestedLimit: Int? = null
         var response: NetworkResponse<List<SearchResultDto>> = NetworkResponse.Response(emptyList())
 
         override suspend fun search(
             types: List<SearchResultType>?,
             courseId: Long?,
-            searchTerm: String
+            searchTerm: String,
+            limit: Int
         ): NetworkResponse<List<SearchResultDto>> {
             calls += Call(types, courseId, searchTerm)
+            requestedLimit = limit
             return response
         }
     }
@@ -116,6 +120,37 @@ class SearchViewModelTest {
         runCurrent()
 
         assertEquals(1, service.calls.size)
+    }
+
+    @Test
+    fun `as many results as possible are requested`() = runTest(dispatcher) {
+        startedViewModel()
+
+        assertEquals(25, service.requestedLimit)
+    }
+
+    @Test
+    fun `one or two characters are reported as too short`() = runTest(dispatcher) {
+        val viewModel = startedViewModel()
+        assertFalse(viewModel.isSearchTermTooShort.value)
+
+        viewModel.onUpdateQuery("ab ")
+        runCurrent()
+        assertTrue(viewModel.isSearchTermTooShort.value)
+
+        viewModel.onUpdateQuery("abc")
+        runCurrent()
+        assertFalse(viewModel.isSearchTermTooShort.value)
+    }
+
+    @Test
+    fun `spaces around the term are not searched for`() = runTest(dispatcher) {
+        val viewModel = startedViewModel()
+        viewModel.onUpdateQuery(" sorting ")
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertEquals("sorting", service.calls.last().searchTerm)
     }
 
     @Test
