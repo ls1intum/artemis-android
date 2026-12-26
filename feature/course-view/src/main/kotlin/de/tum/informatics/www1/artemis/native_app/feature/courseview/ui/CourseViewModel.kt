@@ -111,6 +111,8 @@ class CourseViewModel(
                     .groupByTimeFrame(
                         getStartDate = { it.releaseDate },
                         getEndDate = { it.studentDueDate },
+                        getSortDate = { it.studentDueDate },
+                        getTitle = { it.title },
                         isDueSoon = { ex ->
                             // Example: "due soon" if due - now < 3 days
                             val now = kotlin.time.Clock.System.now()
@@ -132,6 +134,8 @@ class CourseViewModel(
                     .groupByTimeFrame(
                         getStartDate = { it.startDate },
                         getEndDate = { it.endDateOrOneWeekAfterStart(TimeZone.currentSystemDefault()) },
+                        getSortDate = { it.endDate ?: it.startDate },
+                        getTitle = { it.title },
                         isDueSoon = { false }
                     )
             }

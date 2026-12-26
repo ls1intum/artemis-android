@@ -21,6 +21,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.ArtemisAppLayout
 import de.tum.informatics.www1.artemis.native_app.core.ui.R.drawable.sidebar_icon
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.CourseSearchConfiguration
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.timeframe.TimeFrame
+import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.timeframe.TimeFrameSectionsState
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.tablet.LayoutAwareTwoColumnLayout
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.CollapsingContentState
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.BoundExerciseActions
@@ -32,6 +33,7 @@ fun SinglePageExerciseBody(
     modifier: Modifier,
     exercises: List<TimeFrame<Exercise>>,
     query: String,
+    sectionsState: TimeFrameSectionsState,
     collapsingContentState: CollapsingContentState,
     onClickExercise: (Long) -> Unit,
     actions: BoundExerciseActions,
@@ -103,6 +105,7 @@ fun SinglePageExerciseBody(
                 modifier = modifier,
                 exercises = exercises,
                 query = query,
+                sectionsState = sectionsState,
                 collapsingContentState = collapsingContentState,
                 onClickExercise = onClickExercise,
                 selectedExerciseId = null // No selection in phone mode
@@ -119,6 +122,7 @@ fun SinglePageExerciseBody(
                         modifier = sideMod,
                         exercises = exercises,
                         query = query,
+                        sectionsState = sectionsState,
                         collapsingContentState = collapsingContentState,
                         onClickExercise = openExercise,
                         selectedExerciseId = (config as? OpenedExercise)?.exerciseId
@@ -137,6 +141,7 @@ fun ExerciseOverviewBody(
     modifier: Modifier,
     exercises: List<TimeFrame<Exercise>>,
     query: String,
+    sectionsState: TimeFrameSectionsState,
     collapsingContentState: CollapsingContentState,
     onClickExercise: (Long) -> Unit,
     selectedExerciseId: Long?
@@ -145,6 +150,7 @@ fun ExerciseOverviewBody(
         modifier = modifier,
         exercises = exercises,
         query = query,
+        sectionsState = sectionsState,
         collapsingContentState = collapsingContentState,
         onClickExercise = onClickExercise,
         selectedExerciseId = selectedExerciseId

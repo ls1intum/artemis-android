@@ -40,6 +40,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextPro
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.EmptyDataStateUi
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.CourseSearchConfiguration
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.timeframe.TimeFrame
+import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.timeframe.rememberTimeFrameSectionsState
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.CollapsingContentState
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CourseDeeplinks
@@ -362,6 +363,7 @@ internal fun CourseUiScreen(
         startDestination = initialTab::class,
     ) {
         composable<CourseTab.Exercises> {
+            val sectionsState = rememberTimeFrameSectionsState()
             scaffold(exerciseSearchConfiguration) {
                 Column(Modifier.fillMaxSize()) {
                     OutlinedButton(
@@ -379,6 +381,7 @@ internal fun CourseUiScreen(
                             modifier = Modifier.weight(1f),
                             exercises = exercises,
                             query = if (exerciseSearchConfiguration is CourseSearchConfiguration.Search) exerciseSearchConfiguration.query else "",
+                            sectionsState = sectionsState,
                             collapsingContentState = collapsingContentState,
                             onClickExercise = onNavigateToExercise,
                             actions = BoundExerciseActions(
@@ -410,6 +413,7 @@ internal fun CourseUiScreen(
         }
 
         composable<CourseTab.Lectures> {
+            val sectionsState = rememberTimeFrameSectionsState()
             scaffold(lectureSearchConfiguration) {
                 EmptyDataStateUi(dataState = lecturesTimeFrameDataState) { lectures ->
                     SinglePageLectureBody(
@@ -417,6 +421,7 @@ internal fun CourseUiScreen(
                         lectures = lectures,
                         query = if (lectureSearchConfiguration is CourseSearchConfiguration.Search)
                             lectureSearchConfiguration.query else "",
+                        sectionsState = sectionsState,
                         collapsingContentState = collapsingContentState,
                         onViewExercise = onNavigateToExercise,
                         onNavigateToLectureScreen = { id -> onNavigateToLecture(id) },
