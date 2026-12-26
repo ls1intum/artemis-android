@@ -311,6 +311,17 @@ class IrisConversationTest {
     }
 
     @Test
+    fun `after a refused question the previous one can still be answered`() {
+        val unknown = asked().afterNoSignOfLife()
+        val refused = unknown.afterAsking().afterNotAsked(unknown)
+        val answered = IrisFrame(message = answer(2), runId = "run")
+
+        assertEquals(IrisRun.StatusUnknown, refused.run)
+        assertEquals(IrisRun.None, refused.afterFrame(answered).run)
+        assertEquals(IrisRun.None, unknown.afterAsking().afterFrame(answered).afterNotAsked(unknown).run)
+    }
+
+    @Test
     fun `a late status after the answer does not start waiting again`() {
         val answered = asked().afterFrame(IrisFrame(message = answer(2), runId = "run"))
 

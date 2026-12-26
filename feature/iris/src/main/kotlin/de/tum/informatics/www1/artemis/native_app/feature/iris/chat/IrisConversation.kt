@@ -130,9 +130,18 @@ data class IrisConversation(
         if (run is IrisRun.Waiting) copy(run = IrisRun.StatusUnknown) else this
 
     /**
-     * @param runBefore the state before asking, for example that the previous question can be asked again
+     * @param before the chat before asking, null if the server may have the question. What was open then still is, for
+     * example the previous question can be asked again.
      */
-    fun afterNotAsked(runBefore: IrisRun): IrisConversation = if (run is IrisRun.Waiting) copy(run = runBefore) else this
+    fun afterNotAsked(before: IrisConversation?): IrisConversation = when {
+        run !is IrisRun.Waiting -> this
+        before == null -> copy(run = IrisRun.None)
+        else -> copy(
+            // The previous question can have been answered in the meantime.
+            run = if (lastMessage?.isAnswer == true) IrisRun.None else before.run,
+            pastRunIds = before.pastRunIds
+        )
+    }
 
     fun afterFrame(frame: IrisFrame): IrisConversation {
         val message = frame.message

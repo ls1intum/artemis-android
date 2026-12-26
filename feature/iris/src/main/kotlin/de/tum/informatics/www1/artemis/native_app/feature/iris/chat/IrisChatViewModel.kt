@@ -207,7 +207,7 @@ internal class IrisChatViewModel(
         if (text.isEmpty() || !_state.value.canSend) return
 
         val question = IrisMessageRequest(text, messageDifferentiator = Random.nextInt(1, Int.MAX_VALUE), context = null)
-        val runBefore = _state.value.conversation.run
+        val before = _state.value.conversation
         undeliveredQuestion = question
         // Remembered, because the app can be closed before an answer arrives.
         savedStateHandle[KEY_IS_DRAFT_SENT] = true
@@ -234,7 +234,7 @@ internal class IrisChatViewModel(
 
                     // The question may have come back over the websocket although its answer got lost.
                     is NetworkResponse.Failure ->
-                        if (undeliveredQuestion === question) onNotDelivered(response.irisFailure, runBefore)
+                        if (undeliveredQuestion === question) onNotDelivered(response.irisFailure, before)
                 }
             }
         }
@@ -256,14 +256,14 @@ internal class IrisChatViewModel(
         }
     }
 
-    private suspend fun onNotDelivered(failure: IrisFailure, runBefore: IrisRun) {
+    private suspend fun onNotDelivered(failure: IrisFailure, before: IrisConversation) {
         if (failure == IrisFailure.Unconfirmed) {
-            updateConversation { it.afterNotAsked(IrisRun.None) }
+            updateConversation { it.afterNotAsked(null) }
             // The question keeps its number: it still counts as delivered if it comes back later.
             _state.update { it.copy(delivery = IrisChatState.Delivery.Unconfirmed) }
             loadHistory()
         } else {
-            updateConversation { it.afterNotAsked(runBefore) }
+            updateConversation { it.afterNotAsked(before) }
             undeliveredQuestion = null
             savedStateHandle[KEY_IS_DRAFT_SENT] = false
             _state.update {
