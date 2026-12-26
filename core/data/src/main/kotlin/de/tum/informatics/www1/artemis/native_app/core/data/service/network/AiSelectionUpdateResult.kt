@@ -6,10 +6,11 @@ import kotlin.time.Instant
 sealed interface AiSelectionUpdateResult {
 
     /**
+     * @property selection what the server reports after the change, null if this version of the app does not know it.
      * @property timestamp null if the server confirmed the decision but the account could not be loaded afterwards.
      */
     data class Saved(
-        val selection: AiSelectionDecision,
+        val selection: AiSelectionDecision?,
         val timestamp: Instant?
     ) : AiSelectionUpdateResult
 

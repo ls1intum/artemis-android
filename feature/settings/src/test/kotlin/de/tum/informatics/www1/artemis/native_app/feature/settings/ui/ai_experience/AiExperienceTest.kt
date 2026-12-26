@@ -84,6 +84,19 @@ class AiExperienceTest {
     }
 
     @Test
+    fun `a tap on the cached decision while loading is sent, because the server may have another one`() {
+        service.cached = Account(selectedLLMUsage = AiSelectionDecision.NoAi)
+        val viewModel = viewModel()
+
+        viewModel.select(AiSelectionDecision.NoAi)
+        service.answerLoad(AiSelectionDecision.CloudAi)
+        service.update.complete(AiSelectionUpdateResult.Saved(AiSelectionDecision.NoAi, null))
+
+        assertEquals(listOf(AiSelectionDecision.NoAi), service.updates)
+        assertEquals(AiSelectionDecision.NoAi, viewModel.state.value.selection)
+    }
+
+    @Test
     fun `a refused change keeps the previous decision and says so`() {
         val viewModel = viewModel()
         service.answerLoad(AiSelectionDecision.LocalAi)

@@ -73,7 +73,9 @@ internal class AiExperienceViewModel(
     fun select(selection: AiSelectionDecision) {
         val current = _state.value
         if (current.activity == AiExperienceState.Activity.Saving) return
-        if (current.selection == selection && current.problem == null) return
+        // While loading, the shown decision comes from the cache and may be outdated.
+        val isConfirmed = current.activity == AiExperienceState.Activity.Idle && current.problem == null
+        if (current.selection == selection && isConfirmed) return
 
         // A response that was requested before this decision must not replace it.
         loadJob?.cancel()

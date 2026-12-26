@@ -29,6 +29,8 @@ import io.ktor.http.appendPathSegments
 import io.ktor.http.contentType
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -56,15 +58,22 @@ internal class AccountDataServiceImpl(
 ) : AccountDataService, LoggedInBasedServiceImpl(ktorProvider, artemisContextProvider) {
 
     /**
-     * The last decision on the use of AI that the server confirmed to this app. Only written in commits of the gate.
+     * The outcome of the last change of the decision on the use of AI. Only written in commits of the gate.
      */
     @Volatile
     private var savedAiSelection: SavedAiSelection? = null
+
+    /**
+     * Held while a decision is saved, so that decisions reach the server in the order they were made.
+     */
+    private val aiSelectionMutex = Mutex()
 
     override suspend fun getAccountData(): NetworkResponse<Account> {
         val session = sessionGate.awaitSnapshot()
             ?: return NetworkResponse.Failure(IllegalStateException("Not logged in"))
 
+        // Before a running change is over, the server would report a decision that is about to be replaced.
+        aiSelectionMutex.withLock { }
         return loadAccount(session)
     }
 
@@ -102,31 +111,41 @@ internal class AccountDataServiceImpl(
         // Closing the screen must not leave a decision that the server has saved unknown to the app. The client's
         // timeouts limit how long this takes.
         val result = withContext(NonCancellable) {
-            val response = performNetworkCall {
-                ktorProvider.ktorClient.put(session.token.serverUrl) {
-                    url {
-                        appendPathSegments(*Api.Account.path, "users", "select-llm-usage")
-                    }
-                    contentType(ContentType.Application.Json)
-                    cookieAuth(session.authToken)
-                    setBody(SelectLlmUsageRequest(selection))
-                }
-            }
-
-            when {
-                response is NetworkResponse.Response -> {
-                    commitAiSelection(session.token, selection, timestamp = null)
-                    reloadSavedSelection(session, selection)
-                }
-
-                (response as NetworkResponse.Failure).exception is ClientRequestException ->
-                    AiSelectionUpdateResult.Rejected
-
-                else -> reconcileUnansweredUpdate(session, selection)
+            aiSelectionMutex.withLock {
+                // The session may have ended while an earlier change was saved.
+                if (sessionGate.isCurrent(session.token)) saveAiSelection(session, selection) else null
             }
         }
 
-        return if (sessionGate.isCurrent(session.token)) result else AiSelectionUpdateResult.SessionEnded
+        return result?.takeIf { sessionGate.isCurrent(session.token) } ?: AiSelectionUpdateResult.SessionEnded
+    }
+
+    private suspend fun saveAiSelection(
+        session: SessionSnapshot,
+        selection: AiSelectionDecision
+    ): AiSelectionUpdateResult {
+        val response = performNetworkCall {
+            ktorProvider.ktorClient.put(session.token.serverUrl) {
+                url {
+                    appendPathSegments(*Api.Account.path, "users", "select-llm-usage")
+                }
+                contentType(ContentType.Application.Json)
+                cookieAuth(session.authToken)
+                setBody(SelectLlmUsageRequest(selection))
+            }
+        }
+
+        return when {
+            response is NetworkResponse.Response -> {
+                commitAiSelection(session.token, selection, timestamp = null)
+                reloadSavedSelection(session, selection)
+            }
+
+            (response as NetworkResponse.Failure).exception is ClientRequestException ->
+                AiSelectionUpdateResult.Rejected
+
+            else -> reconcileUnansweredUpdate(session, selection)
+        }
     }
 
     private suspend fun reloadSavedSelection(
@@ -136,9 +155,8 @@ internal class AccountDataServiceImpl(
         val account = loadAccount(session).orNull()
             ?: return AiSelectionUpdateResult.Saved(selection, timestamp = null)
         // Another device may have changed the decision again.
-        val current = account.selectedLLMUsage ?: selection
-        commitAiSelection(session.token, current, account.selectedLLMUsageTimestamp)
-        return AiSelectionUpdateResult.Saved(current, account.selectedLLMUsageTimestamp)
+        commitAiSelection(session.token, account.selectedLLMUsage, account.selectedLLMUsageTimestamp)
+        return AiSelectionUpdateResult.Saved(account.selectedLLMUsage, account.selectedLLMUsageTimestamp)
     }
 
     /**
@@ -148,7 +166,12 @@ internal class AccountDataServiceImpl(
         session: SessionSnapshot,
         selection: AiSelectionDecision
     ): AiSelectionUpdateResult {
-        val account = loadAccount(session).orNull() ?: return AiSelectionUpdateResult.Unconfirmed(serverState = null)
+        val account = loadAccount(session).orNull()
+        if (account == null) {
+            // The cached decision may be outdated now, so it must not be shown as the current one.
+            commitAiSelection(session.token, selection = null, timestamp = null)
+            return AiSelectionUpdateResult.Unconfirmed(serverState = null)
+        }
         val timestamp = account.selectedLLMUsageTimestamp
         if (account.selectedLLMUsage != selection) {
             return AiSelectionUpdateResult.Unconfirmed(
@@ -161,7 +184,7 @@ internal class AccountDataServiceImpl(
 
     private suspend fun commitAiSelection(
         session: SessionToken,
-        selection: AiSelectionDecision,
+        selection: AiSelectionDecision?,
         timestamp: Instant?
     ) {
         sessionGate.commitIfCurrent(session) {
@@ -214,7 +237,8 @@ internal class AccountDataServiceImpl(
 
     private class SavedAiSelection(
         val session: SessionToken,
-        val selection: AiSelectionDecision,
+        /** Null if the decision is unknown. */
+        val selection: AiSelectionDecision?,
         val timestamp: Instant?
     )
 

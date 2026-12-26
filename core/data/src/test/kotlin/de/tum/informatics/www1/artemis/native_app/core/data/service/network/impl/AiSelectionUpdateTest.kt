@@ -47,6 +47,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.io.IOException
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.time.Instant
 
 /**
@@ -206,6 +207,8 @@ class AiSelectionUpdateTest {
     @Test
     fun `an unanswered decision stays unconfirmed if the server cannot be reached`() = runBlocking {
         signIn()
+        server.selection = "NO_AI"
+        service.getAccountData()
         server.onUpdate = { throw IOException("offline") }
         server.onLoad = { throw IOException("offline") }
 
@@ -213,6 +216,55 @@ class AiSelectionUpdateTest {
             AiSelectionUpdateResult.Unconfirmed(serverState = null),
             service.updateAiSelection(AiSelectionDecision.CloudAi)
         )
+        // Opening the screen again must not show the decision from before as the current one.
+        assertEquals(null, cachedSelection())
+        assertEquals("alice", service.getCachedAccountData()?.username)
+    }
+
+    @Test
+    fun `a decision this version does not know is not replaced by the requested one`() = runBlocking {
+        signIn()
+        server.onUpdate = {
+            server.selection = "SOMETHING_NEW"
+            HttpStatusCode.OK
+        }
+
+        val result = service.updateAiSelection(AiSelectionDecision.CloudAi)
+
+        assertEquals(AiSelectionUpdateResult.Saved(null, Instant.parse(TIMESTAMP)), result)
+        assertEquals(null, cachedSelection())
+    }
+
+    @Test
+    fun `decisions of two screens reach the server in the order they were made`() = runBlocking {
+        signIn()
+        val firstStarted = CompletableDeferred<Unit>()
+        val answerFirst = CompletableDeferred<Unit>()
+        server.onUpdate = { body ->
+            if (server.updates.size == 1) {
+                firstStarted.complete(Unit)
+                answerFirst.await()
+            }
+            server.save(body)
+            HttpStatusCode.OK
+        }
+
+        val closedScreen = launch(Dispatchers.Default) { service.updateAiSelection(AiSelectionDecision.CloudAi) }
+        withTimeout(5_000) { firstStarted.await() }
+        closedScreen.cancel()
+        // Unconfined, so both wait for the first decision before it is answered.
+        val account = async(Dispatchers.Unconfined) { service.getAccountData() }
+        val second = async(Dispatchers.Unconfined) { service.updateAiSelection(AiSelectionDecision.NoAi) }
+        assertEquals(1, server.updates.size)
+        answerFirst.complete(Unit)
+
+        assertEquals(
+            AiSelectionUpdateResult.Saved(AiSelectionDecision.NoAi, Instant.parse(TIMESTAMP)),
+            withTimeout(5_000) { second.await() }
+        )
+        assertEquals("NO_AI", server.selection)
+        assertNotEquals(null, withTimeout(5_000) { account.await() }.orThrow().selectedLLMUsage)
+        assertEquals(AiSelectionDecision.NoAi, cachedSelection())
     }
 
     @Test
