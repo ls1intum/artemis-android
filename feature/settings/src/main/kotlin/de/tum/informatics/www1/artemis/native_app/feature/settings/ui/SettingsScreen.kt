@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +28,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -62,13 +64,15 @@ internal fun SettingsScreen(
     viewModel: SettingsViewModel = koinInject(),
     onDisplayThirdPartyLicenses: () -> Unit,
     onRequestOpenAccountSettings: () -> Unit,
-    onRequestOpenNotificationSettings: () -> Unit
+    onRequestOpenNotificationSettings: () -> Unit,
+    onRequestOpenAiExperience: () -> Unit
 ) {
     val linkOpener = LocalLinkOpener.current
     val artemisContext by LocalArtemisContextProvider.current.collectArtemisContextAsState()
 
     val isLoggedIn by viewModel.isLoggedIn.collectAsState()
     val accountData: DataState<Account> by viewModel.account.collectAsState()
+    val isAiExperienceAvailable by viewModel.isAiExperienceAvailable.collectAsState()
 
     SettingsScreen(
         modifier = modifier,
@@ -80,6 +84,8 @@ internal fun SettingsScreen(
         onRequestLogout = viewModel::onRequestLogout,
         onRequestOpenAccountSettings = onRequestOpenAccountSettings,
         onRequestOpenNotificationSettings = onRequestOpenNotificationSettings,
+        isAiExperienceAvailable = isAiExperienceAvailable,
+        onRequestOpenAiExperience = onRequestOpenAiExperience,
         onDisplayThirdPartyLicenses = onDisplayThirdPartyLicenses
     )
 }
@@ -95,6 +101,8 @@ fun SettingsScreen(
     onRequestLogout: () -> Unit,
     onRequestOpenAccountSettings: () -> Unit,
     onRequestOpenNotificationSettings: () -> Unit,
+    isAiExperienceAvailable: Boolean,
+    onRequestOpenAiExperience: () -> Unit,
     onDisplayThirdPartyLicenses: () -> Unit
 ) {
     Scaffold(
@@ -129,6 +137,13 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     onOpenNotificationSettings = onRequestOpenNotificationSettings
                 )
+
+                if (isAiExperienceAvailable) {
+                    AiExperienceSection(
+                        modifier = Modifier.fillMaxWidth(),
+                        onOpenAiExperience = onRequestOpenAiExperience
+                    )
+                }
             }
 
             AboutSection(
@@ -212,19 +227,50 @@ private fun UserInformationSection(
 
 @Composable
 private fun NotificationSection(modifier: Modifier, onOpenNotificationSettings: () -> Unit) {
-    ArtemisSection (
+    IconEntrySection(
         modifier = modifier,
-        title = stringResource(id = R.string.settings_notification_header),
+        header = stringResource(id = R.string.settings_notification_header),
+        icon = Icons.Default.Notifications,
+        title = stringResource(id = R.string.settings_notification_section),
+        subtitle = stringResource(id = R.string.settings_notification_settings),
+        onClick = onOpenNotificationSettings
+    )
+}
+
+@Composable
+private fun AiExperienceSection(modifier: Modifier, onOpenAiExperience: () -> Unit) {
+    IconEntrySection(
+        modifier = modifier,
+        header = stringResource(id = R.string.settings_ai_experience_header),
+        icon = Icons.Default.AutoAwesome,
+        title = stringResource(id = R.string.ai_experience_title),
+        subtitle = stringResource(id = R.string.settings_ai_experience_subtext),
+        onClick = onOpenAiExperience
+    )
+}
+
+@Composable
+private fun IconEntrySection(
+    modifier: Modifier,
+    header: String,
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    ArtemisSection(
+        modifier = modifier,
+        title = header,
     ) {
         ButtonEntry(
             modifier = Modifier.fillMaxWidth(),
-            onClick = onOpenNotificationSettings
+            onClick = onClick
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = Icons.Default.Notifications,
+                    imageVector = icon,
                     contentDescription = null,
                     modifier = Modifier.size(48.dp).padding(8.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -236,11 +282,11 @@ private fun NotificationSection(modifier: Modifier, onOpenNotificationSettings: 
                     verticalArrangement = Arrangement.Center
                 ) {
                     Text(
-                        text = stringResource(id = R.string.settings_notification_section),
+                        text = title,
                         style = MaterialTheme.typography.bodyLarge
                     )
                     Text(
-                        text = stringResource(id = R.string.settings_notification_settings),
+                        text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
