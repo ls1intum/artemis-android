@@ -27,6 +27,7 @@ import de.tum.informatics.www1.artemis.native_app.core.model.exercise.participat
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission.Result
 import de.tum.informatics.www1.artemis.native_app.core.model.lecture.Lecture
 import de.tum.informatics.www1.artemis.native_app.core.test.BaseComposeTest
+import de.tum.informatics.www1.artemis.native_app.core.ui.Spacings
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.CourseSearchConfiguration
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.timeframe.TimeFrame
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.CollapsingContentState
@@ -43,7 +44,7 @@ import org.koin.dsl.module
 import org.koin.test.KoinTestRule
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import kotlin.test.assertTrue
+import kotlin.test.assertEquals
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 
@@ -63,6 +64,9 @@ class CourseListScrollPositionTest : BaseComposeTest() {
     private val futureLectures = TimeFrame.Future(lectures("Future", 1L..1L, 60))
     private val currentLectures = TimeFrame.Current(lectures("Current", 11L..13L, 0))
     private val pastLectures = TimeFrame.Past(lectures("Past", 101L..120L, -20))
+
+    private val dueSoonExercises = TimeFrame.DueSoon<Exercise>(exercises("Due soon", 21L..21L, 1))
+    private val sixExercises = exercises("Running", 31L..36L, 5)
 
     private lateinit var navController: NavHostController
     private var exercises: DataState<List<TimeFrame<Exercise>>> by mutableStateOf(DataState.Loading())
@@ -103,13 +107,58 @@ class CourseListScrollPositionTest : BaseComposeTest() {
     }
 
     @Test
-    fun `the exercise list scrolls past the start of the future section when it is opened`() {
+    fun `the list opens at the current section below one future item`() {
         exercises = DataState.Success(listOf(futureExercises, currentExercises, pastExercises))
         show()
 
+        assertAtTop("Current (3 Exercises)")
+    }
+
+    @Test
+    fun `the list opens at the current section below several future items`() {
+        exercises = DataState.Success(listOf(futureWeeks(4), dueSoonExercises, TimeFrame.Current(sixExercises.take(5))))
+        show()
+
+        assertAtTop("Current (5 Exercises)")
+    }
+
+    @Test
+    fun `the list opens at the current section below a future section with week headers`() {
+        exercises = DataState.Success(listOf(futureWeeks(8), TimeFrame.Current(sixExercises)))
+        show()
+
+        assertAtTop("Current (6 Exercises)")
+    }
+
+    @Test
+    fun `the list opens at the due soon section when there is no current section`() {
+        exercises = DataState.Success(listOf(futureWeeks(8), TimeFrame.DueSoon(sixExercises)))
+        show()
+
+        assertAtTop("Due soon (6 Exercises)")
+    }
+
+    @Test
+    fun `the list opens at the current section below a collapsed future section`() {
+        val loaded = DataState.Success(listOf(futureWeeks(8), TimeFrame.Current(sixExercises)))
+        exercises = loaded
+        show()
+        composeTestRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Future (8 Exercises)"))
+        composeTestRule.onNodeWithText("Future (8 Exercises)").performClick()
+        composeTestRule.onNodeWithText("Future exercise 1").assertDoesNotExist()
+
+        exercises = DataState.Loading()
+        composeTestRule.onNodeWithText("Future (8 Exercises)").assertDoesNotExist()
+        exercises = loaded
+
+        composeTestRule.onNodeWithText("Future exercise 1").assertDoesNotExist()
+        assertAtTop("Current (6 Exercises)")
+    }
+
+    private fun assertAtTop(section: String) {
         val listTop = composeTestRule.onNode(hasScrollToNodeAction()).getUnclippedBoundsInRoot().top
-        val futureTop = composeTestRule.onNodeWithText("Future (1 Exercise)").getUnclippedBoundsInRoot().top
-        assertTrue(futureTop < listTop)
+        val sectionTop = composeTestRule.onNodeWithText(section).assertIsDisplayed().getUnclippedBoundsInRoot().top
+        assertEquals(Spacings.ScreenTopBarSpacing.value, (sectionTop - listTop).value, 1f)
     }
 
     private fun assertPositionIsKept(item: String) {
@@ -132,6 +181,13 @@ class CourseListScrollPositionTest : BaseComposeTest() {
         ids.mapIndexed { index, id ->
             TextExercise(id = id, title = "$name exercise ${index + 1}", dueDate = now + inDays.days)
         }
+
+    private fun futureWeeks(count: Int): TimeFrame<Exercise> =
+        TimeFrame.Future(
+            (1..count).map {
+                TextExercise(id = 200L + it, title = "Future exercise $it", dueDate = now + (60 + 7 * it).days)
+            }
+        )
 
     private fun lectures(name: String, ids: LongRange, inDays: Int): List<Lecture> =
         ids.mapIndexed { index, id ->

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowRight
@@ -87,17 +86,28 @@ fun <T> TimeFrameItemsLazyColumn(
     val isSearching = query.isNotBlank()
     val expandedInSearch = remember(query) { mutableStateMapOf<String, Boolean>() }
 
+    // The effect below and the list both use these rows, so that the index of a section matches its position in the list.
+    fun listRows(): List<ListRow<T>> = timeFrameGroup.flatMap { group ->
+        val isExpanded = if (isSearching) {
+            expandedInSearch[group.key] ?: true
+        } else {
+            sectionsState.expandedByUser[group.key] ?: defaultExpandedTimeFrames.contains(group.javaClass)
+        }
+        sectionRows(group, isExpanded)
+    }
+
     LaunchedEffect(defaultExpandedTimeFrames) {
         if (hasScrolledToCurrentSection) return@LaunchedEffect
         hasScrolledToCurrentSection = true
 
         // Scroll to current / dueSoon section if future is expanded (because future is on the top of the list, but focus should be on current/dueSoon
         if (defaultExpandedTimeFrames.contains(TimeFrame.Future::class.java)) {
-            val currentSection = timeFrameGroup.indexOfFirst { it is TimeFrame.Current }
+            val rows = listRows()
+            val currentSection = rows.indexOfFirst { it is ListRow.SectionHeader && it.group is TimeFrame.Current }
             if (currentSection != -1) {
                 listState.animateScrollToItem(currentSection)
             } else {
-                val dueSoonSection = timeFrameGroup.indexOfFirst { it is TimeFrame.DueSoon }
+                val dueSoonSection = rows.indexOfFirst { it is ListRow.SectionHeader && it.group is TimeFrame.DueSoon }
                 if (dueSoonSection != -1) {
                     listState.animateScrollToItem(dueSoonSection)
                 }
@@ -112,64 +122,73 @@ fun <T> TimeFrameItemsLazyColumn(
         contentPadding = Spacings.calculateContentPaddingValues(),
         state = listState,
     ) {
-        timeFrameGroup.forEach { group ->
-            val isExpanded = if (isSearching) {
-                expandedInSearch[group.key] ?: true
-            } else {
-                sectionsState.expandedByUser[group.key] ?: defaultExpandedTimeFrames.contains(group.javaClass)
-            }
-            item {
-                TimeFrameItemsSectionHeader(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .animateItem()
-                        .clickable {
-                            val expandedState = if (isSearching) expandedInSearch else sectionsState.expandedByUser
-                            expandedState[group.key] = !isExpanded
-                        }
-                        .padding(horizontal = Spacings.ScreenHorizontalSpacing),
-                    group = group,
-                    itemCountRes = itemCountRes,
-                    expanded = isExpanded,
-                )
-            }
-
-            if (!isExpanded) {
-                return@forEach
-            }
-
-            if (group !is TimeFrame.NoDate && group.items.size > MAX_NUMBER_OF_ITEMS_WITHOUT_SUB_LABEL) {
-                val weeklyGroups = TimeFrameUtils.groupByWeek(
-                    items = group.items
-                )
-
-                weeklyGroups.forEach { weeklyGroup ->
-                    item {
-                        // Sub-header: e.g. "21 Oct 2024 - 27 Oct 2024"
-                        Text(
-                            modifier = Modifier
-                                .animateItem()
-                                .padding(horizontal = Spacings.ScreenHorizontalSpacing)
-                                .padding(Spacings.TimeFrameItems.small),
-                            text = weeklyGroup.indicator.toRangeString(),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = Color.Gray
-                        )
-                    }
-
-                    items(
-                        items = weeklyGroup.items,
-                        key = getItemId
-                    ) { subItem ->
-                        itemContent(Modifier.animateItem(), subItem)
-                    }
+        listRows().forEach { row ->
+            when (row) {
+                is ListRow.SectionHeader -> item {
+                    TimeFrameItemsSectionHeader(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateItem()
+                            .clickable {
+                                val expandedState = if (isSearching) expandedInSearch else sectionsState.expandedByUser
+                                expandedState[row.group.key] = !row.isExpanded
+                            }
+                            .padding(horizontal = Spacings.ScreenHorizontalSpacing),
+                        group = row.group,
+                        itemCountRes = itemCountRes,
+                        expanded = row.isExpanded,
+                    )
                 }
-            } else {
-                items(group.items, key = getItemId) { item ->
-                    itemContent(Modifier.animateItem(), item)
+
+                is ListRow.WeekHeader -> item {
+                    // Sub-header: e.g. "21 Oct 2024 - 27 Oct 2024"
+                    Text(
+                        modifier = Modifier
+                            .animateItem()
+                            .padding(horizontal = Spacings.ScreenHorizontalSpacing)
+                            .padding(Spacings.TimeFrameItems.small),
+                        text = row.week.toRangeString(),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Color.Gray
+                    )
+                }
+
+                is ListRow.Item -> item(key = row.item.getItemId()) {
+                    itemContent(Modifier.animateItem(), row.item)
                 }
             }
         }
+    }
+}
+
+/**
+ * One item of the lazy list.
+ */
+private sealed interface ListRow<out T> {
+    data class SectionHeader<T>(
+        val group: TimeFrame<T>,
+        val isExpanded: Boolean
+    ) : ListRow<T>
+
+    data class WeekHeader(val week: WeekIndicator) : ListRow<Nothing>
+
+    data class Item<T>(val item: T) : ListRow<T>
+}
+
+private fun <T> sectionRows(group: TimeFrame<T>, isExpanded: Boolean): List<ListRow<T>> = buildList {
+    add(ListRow.SectionHeader(group, isExpanded))
+
+    if (!isExpanded) {
+        return@buildList
+    }
+
+    if (group !is TimeFrame.NoDate && group.items.size > MAX_NUMBER_OF_ITEMS_WITHOUT_SUB_LABEL) {
+        TimeFrameUtils.groupByWeek(items = group.items).forEach { weeklyGroup ->
+            add(ListRow.WeekHeader(weeklyGroup.indicator))
+            weeklyGroup.items.forEach { add(ListRow.Item(it)) }
+        }
+    } else {
+        group.items.forEach { add(ListRow.Item(it)) }
     }
 }
 
