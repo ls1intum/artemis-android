@@ -18,6 +18,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.login.service.oidc.Oid
 import de.tum.informatics.www1.artemis.native_app.feature.login.test.DefaultLoginService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationJobService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationUpdateResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -225,9 +226,13 @@ class LoginViewModelTest {
             newIsEnabled: Boolean,
             serverUrl: String,
             authToken: String
-        ): Boolean {
+        ): PushNotificationUpdateResult {
             registeredTokens += authToken
-            return isPushRegistrationSuccessful
+            return if (isPushRegistrationSuccessful) {
+                PushNotificationUpdateResult.Successful
+            } else {
+                PushNotificationUpdateResult.Failed
+            }
         }
 
         override suspend fun getCurrentAESKey(): SecretKey? = null

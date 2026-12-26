@@ -34,13 +34,12 @@ interface PushNotificationConfigurationService {
      * Updates if push notifications have been enabled successfully.
      * If they are enabled, generated the necessary firebase token and uploads the configuration to the server.
      * If disabled, deletes the firebase token and the firebase installation and uploads these changes to the server.
-     * @return if the synchronization was successful.
      */
     suspend fun updateArePushNotificationEnabled(
         newIsEnabled: Boolean,
         serverUrl: String,
         authToken: String
-    ): Boolean
+    ): PushNotificationUpdateResult
 
     /**
      * @return the current aes key or null if no key has been set yet.
@@ -55,6 +54,20 @@ interface PushNotificationConfigurationService {
     suspend fun deleteAESKey()
 
     suspend fun storeFirebaseToken(token: String?)
+}
+
+enum class PushNotificationUpdateResult {
+    Successful,
+
+    /**
+     * Google did not provide a token for this device, e.g. without a connection or without Google Play services.
+     */
+    DeviceNotRegistered,
+
+    /**
+     * The settings could not be synchronized.
+     */
+    Failed
 }
 
 /**

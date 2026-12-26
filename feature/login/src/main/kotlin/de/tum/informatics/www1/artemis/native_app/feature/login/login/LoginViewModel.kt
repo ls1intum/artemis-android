@@ -19,6 +19,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.login.service.network.
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.network.PasskeyLoginService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationJobService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationUpdateResult
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -276,11 +277,11 @@ class LoginViewModel(
                 .first()
 
         val isRegistrationMissing = hasToRegisterForPushNotifications &&
-                !pushNotificationConfigurationService.updateArePushNotificationEnabled(
+                pushNotificationConfigurationService.updateArePushNotificationEnabled(
                     true,
                     serverUrl,
                     idToken
-                )
+                ) != PushNotificationUpdateResult.Successful
 
         val isSessionStarted = accountService.storeAccessToken(idToken, rememberMe)
 
