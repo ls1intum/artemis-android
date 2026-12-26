@@ -298,7 +298,11 @@ internal class QuizParticipationUiE2eTest : QuizBaseE2eTest(QuizType.Live, useRe
         composeTestRule
             .onNode(hasAnyAncestor(isDialog()) and hasText(context.getString(R.string.quiz_participation_leave_without_submit_dialog_positive)))
             .performClick()
-        assertTrue(navigatedUp, "Left the quiz, but the screen was not left")
+        // The app makes sure that all answers are saved before it leaves
+        composeTestRule.waitUntil(DefaultTimeoutMillis) {
+            composeTestRule.waitForIdle()
+            navigatedUp
+        }
     }
 
     @Test(timeout = DefaultTestTimeoutMillis)

@@ -76,6 +76,7 @@
     <string name="quiz_participation_submit_dialog_negative">@android:string/cancel</string>
 
     <string name="quiz_participation_submitting_dialog_message">Uploading submission…</string>
+    <string name="quiz_participation_saving_dialog_message">Saving your answers…</string>
 
     <string name="quiz_participation_submit_failed_dialog_title">Submit failed</string>
     <string name="quiz_participation_submit_failed_dialog_message">Something went wrong while uploading your submission.</string>

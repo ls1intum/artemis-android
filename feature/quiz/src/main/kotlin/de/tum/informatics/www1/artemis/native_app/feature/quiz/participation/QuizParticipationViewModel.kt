@@ -321,6 +321,11 @@ internal class QuizParticipationViewModel(
 
     private var restoredAnswers: Answers? = null
 
+    /**
+     * The answers as the server has them, null if unknown, e.g. while they are saved or after saving them failed
+     */
+    private var savedAnswers: Answers? = null
+
     override val questionDataReady: Flow<Boolean>
         get() = if (quizType is QuizType.Live) hasStoredInitialSubmission else flowOf(true)
 
@@ -379,9 +384,7 @@ internal class QuizParticipationViewModel(
             merge(changedAnswers, requestedAnswers)
                 // Submitted answers cannot be changed anymore
                 .filter { uploadedSubmission.value == null }
-                .mapNotNull { (dragAndDropData, multipleChoiceData, shortAnswerData) ->
-                    saveSubmission(dragAndDropData, multipleChoiceData, shortAnswerData)
-                }
+                .mapNotNull { saveSubmission() }
         )
     }
         .shareIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, replay = 1)
@@ -484,6 +487,7 @@ internal class QuizParticipationViewModel(
             val initialSubmission = initialSubmission.first()
             fillSavedStateHandleFromSubmission(initialSubmission)
             restoredAnswers = Answers(dragAndDropData.first(), multipleChoiceData.first(), shortAnswerData.first())
+            savedAnswers = restoredAnswers
 
             hasStoredInitialSubmission.value = true
         }
@@ -565,24 +569,42 @@ internal class QuizParticipationViewModel(
     }
 
     /**
+     * Saves the answers of a live quiz that the autosave has not saved yet, to be called before the quiz is left.
+     *
+     * @return whether the server has all answers now
+     */
+    fun saveUnsavedAnswers(): Deferred<Boolean> {
+        return viewModelScope.async(coroutineContext) {
+            // Before the answers are restored, the student cannot have changed anything
+            if (quizType !is QuizType.Live || !hasStoredInitialSubmission.value) return@async true
+
+            saveSubmission(onlyIfUnsaved = true)?.isSuccess ?: true
+        }
+    }
+
+    /**
+     * Always saves the latest answers, so that a save which had to wait for another one does not restore older answers.
+     *
      * @return the outcome of the save, or null if there was nothing left to save: the quiz was submitted while
      * this save was waiting for the upload of the submit to be done
      */
-    private suspend fun saveSubmission(
-        dragAndDropData: Map<Long, DragAndDropStorageData>,
-        multipleChoiceData: Map<Long, MultipleChoiceStorageData>,
-        shortAnswerData: Map<Long, ShortAnswerStorageData>
-    ): Result<QuizSubmission>? = uploadMutex.withLock {
+    private suspend fun saveSubmission(onlyIfUnsaved: Boolean = false): Result<QuizSubmission>? = uploadMutex.withLock {
         if (uploadedSubmission.value != null) return@withLock null
+
+        val answers = Answers(dragAndDropData.first(), multipleChoiceData.first(), shortAnswerData.first())
+        if (onlyIfUnsaved && answers == savedAnswers) return@withLock null
 
         val submission = buildSubmission(
             questions = quizQuestionsRandomOrder.first(),
             isFinalSubmission = false,
-            dragAndDropData = dragAndDropData,
-            multipleChoiceData = multipleChoiceData,
-            shortAnswerData = shortAnswerData,
+            dragAndDropData = answers.dragAndDrop,
+            multipleChoiceData = answers.multipleChoice,
+            shortAnswerData = answers.shortAnswer,
             serverClock = serverClock.first()
         )
+
+        // If the request fails, the server may still have received the answers
+        savedAnswers = null
 
         quizParticipationService.saveForLiveMode(
             submission,
@@ -590,6 +612,7 @@ internal class QuizParticipationViewModel(
             serverConfigurationService.serverUrl.first(),
             accountService.authToken.first()
         )
+            .onSuccess { savedAnswers = answers }
             .bind { Result.success(submission) }
             .or(Result.failure(RuntimeException("Could not save the answers")))
     }
