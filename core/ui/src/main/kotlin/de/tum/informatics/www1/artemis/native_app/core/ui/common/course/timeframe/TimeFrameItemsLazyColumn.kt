@@ -20,11 +20,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +76,8 @@ fun <T> TimeFrameItemsLazyColumn(
     itemContent: @Composable (Modifier, T) -> Unit
 ) {
     val listState = rememberLazyListState()
+    // Saved like the list state, because the effect below runs again whenever the user returns to the list.
+    var hasScrolledToCurrentSection by rememberSaveable { mutableStateOf(false) }
 
     val defaultExpandedTimeFrames = remember(timeFrameGroup) {
         TimeFrameUtils.defaultExpandedTimeFrames(timeFrameGroup)
@@ -83,6 +88,9 @@ fun <T> TimeFrameItemsLazyColumn(
     val expandedInSearch = remember(query) { mutableStateMapOf<String, Boolean>() }
 
     LaunchedEffect(defaultExpandedTimeFrames) {
+        if (hasScrolledToCurrentSection) return@LaunchedEffect
+        hasScrolledToCurrentSection = true
+
         // Scroll to current / dueSoon section if future is expanded (because future is on the top of the list, but focus should be on current/dueSoon
         if (defaultExpandedTimeFrames.contains(TimeFrame.Future::class.java)) {
             val currentSection = timeFrameGroup.indexOfFirst { it is TimeFrame.Current }
