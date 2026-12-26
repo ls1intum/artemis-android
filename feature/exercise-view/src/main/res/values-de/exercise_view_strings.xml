@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="exercise_view_overview_problem_statement_loading">Aufgabenstellung wird geladen…</string>
+    <string name="exercise_view_overview_problem_statement_failure">Die Aufgabenstellung konnte nicht geladen werden.</string>
+    <string name="exercise_view_overview_problem_statement_try_again">Erneut versuchen</string>
+</resources>
