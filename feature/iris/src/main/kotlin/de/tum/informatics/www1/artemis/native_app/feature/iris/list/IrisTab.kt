@@ -18,12 +18,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
@@ -44,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -69,10 +64,12 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.Col
 import de.tum.informatics.www1.artemis.native_app.core.ui.date.DateFormats
 import de.tum.informatics.www1.artemis.native_app.core.ui.getArtemisAppLayout
 import de.tum.informatics.www1.artemis.native_app.core.ui.isTabletPortrait
+import de.tum.informatics.www1.artemis.native_app.feature.iris.IrisDestination
 import de.tum.informatics.www1.artemis.native_app.feature.iris.R
 import de.tum.informatics.www1.artemis.native_app.feature.iris.chat.IrisChatScreen
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisChatMode
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisSessionSummary
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.icon
 import java.util.Date
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -87,6 +84,7 @@ fun IrisTab(
     courseId: Long,
     collapsingContentState: CollapsingContentState,
     onOpenChat: (sessionId: Long, draft: String?) -> Unit,
+    onOpenDestination: (IrisDestination) -> Unit,
     onOpenAiExperience: () -> Unit,
     scaffold: @Composable (searchConfiguration: CourseSearchConfiguration, content: @Composable () -> Unit) -> Unit,
     title: String
@@ -178,6 +176,7 @@ fun IrisTab(
                                 draft = openedChatDraft,
                                 navigationIcon = navigationIcon,
                                 onOpenChat = openChat,
+                                onOpenDestination = onOpenDestination,
                                 onDeleted = {
                                     openedChat = null
                                     viewModel.refresh()
@@ -437,13 +436,3 @@ internal fun DeleteChatDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss
     )
 }
-
-private val IrisChatMode.icon: ImageVector
-    get() = when (this) {
-        IrisChatMode.Course -> Icons.Default.School
-        IrisChatMode.Lecture -> Icons.AutoMirrored.Filled.MenuBook
-        IrisChatMode.TextExercise -> Icons.Default.TextFields
-        IrisChatMode.ProgrammingExercise -> Icons.Default.Code
-        IrisChatMode.TutorSuggestion,
-        IrisChatMode.Unknown -> Icons.AutoMirrored.Filled.Chat
-    }

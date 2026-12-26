@@ -19,14 +19,18 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -62,12 +66,19 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.Spacings
 import de.tum.informatics.www1.artemis.native_app.core.ui.alert.TextAlertDialog
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.BasicDataStateUi
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.ArtemisTopAppBar
-import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.ProvideMarkwon
+import de.tum.informatics.www1.artemis.native_app.feature.iris.IrisDestination
 import de.tum.informatics.www1.artemis.native_app.feature.iris.R
 import de.tum.informatics.www1.artemis.native_app.feature.iris.about.AboutIrisSheet
+import de.tum.informatics.www1.artemis.native_app.feature.iris.citation.IrisCitation
+import de.tum.informatics.www1.artemis.native_app.feature.iris.citation.IrisCitationSheet
+import de.tum.informatics.www1.artemis.native_app.feature.iris.context.IrisContextSheet
+import de.tum.informatics.www1.artemis.native_app.feature.iris.context.displayName
 import de.tum.informatics.www1.artemis.native_app.feature.iris.list.DeleteChatDialog
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisCitationSource
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisContext
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisMessage
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisSender
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.icon
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -80,6 +91,7 @@ internal fun IrisChatScreen(
     draft: String?,
     navigationIcon: @Composable () -> Unit,
     onOpenChat: (sessionId: Long, draft: String?) -> Unit,
+    onOpenDestination: (IrisDestination) -> Unit,
     onDeleted: () -> Unit,
     onTitleChange: () -> Unit
 ) {
@@ -134,7 +146,10 @@ internal fun IrisChatScreen(
             onRate = viewModel::rate,
             onNewChat = viewModel::openNewChat,
             onDelete = viewModel::delete,
-            onDismissNotice = viewModel::dismissNotice
+            onDismissNotice = viewModel::dismissNotice,
+            onSelectContext = viewModel::selectContext,
+            findDestination = viewModel::destination,
+            onOpenDestination = onOpenDestination
         )
     )
 }
@@ -148,7 +163,12 @@ internal data class IrisChatActions(
     val onRate: (messageId: Long, isHelpful: Boolean) -> Unit = { _, _ -> },
     val onNewChat: () -> Unit = {},
     val onDelete: () -> Unit = {},
-    val onDismissNotice: () -> Unit = {}
+    val onDismissNotice: () -> Unit = {},
+    val onSelectContext: (IrisContext?) -> Unit = {},
+    val findDestination: suspend (IrisCitation, IrisCitationSource) -> IrisDestination = { citation, source ->
+        citation.destination(source, currentVersion = null)
+    },
+    val onOpenDestination: (IrisDestination) -> Unit = {}
 )
 
 @Composable
@@ -199,7 +219,7 @@ internal fun IrisChatScreen(
                     .imePadding()
             ) {
                 Messages(modifier = Modifier.weight(1f), state = state, actions = actions)
-                ChatInput(state = state, draft = draft, onDraftChange = actions.onDraftChange, onSend = actions.onSend)
+                ChatInput(state = state, draft = draft, actions = actions)
             }
         }
     }
@@ -278,7 +298,7 @@ private fun ChatMenu(isEnabled: Boolean, onNewChat: () -> Unit, onDelete: () -> 
 
 @Composable
 private fun Messages(modifier: Modifier, state: IrisChatState, actions: IrisChatActions) {
-    val messages = remember(state.conversation.messages) { state.conversation.messages.filter { it.text.isNotEmpty() } }
+    val messages = remember(state.conversation.messages) { state.conversation.messages.filter { it.content.isNotEmpty() } }
     if (messages.isEmpty()) {
         EmptyChat(modifier)
         return
@@ -298,7 +318,18 @@ private fun Messages(modifier: Modifier, state: IrisChatState, actions: IrisChat
         shownAnchorId = anchorId
     }
 
-    ProvideMarkwon {
+    var openedCitations by remember { mutableStateOf<List<IrisCitation>?>(null) }
+    openedCitations?.let { citations ->
+        IrisCitationSheet(
+            citations = citations,
+            sources = state.conversation.citationSources,
+            findDestination = actions.findDestination,
+            onOpen = actions.onOpenDestination,
+            onDismiss = { openedCitations = null }
+        )
+    }
+
+    ProvideIrisMarkwon(messages = messages, onOpenCitations = { openedCitations = it }) {
         Box(modifier = modifier) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -307,7 +338,12 @@ private fun Messages(modifier: Modifier, state: IrisChatState, actions: IrisChat
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 itemsIndexed(items = messages, key = { index, message -> message.id ?: -index.toLong() - 1 }) { _, message ->
-                    IrisMessageRow(message = message, onRate = actions.onRate)
+                    IrisMessageRow(
+                        message = message,
+                        courseId = state.conversation.courseId,
+                        onRate = actions.onRate,
+                        onOpenDestination = actions.onOpenDestination
+                    )
                 }
                 item(key = "status") { RunStatus(state = state, actions = actions) }
             }
@@ -413,15 +449,23 @@ private fun RunStatus(state: IrisChatState, actions: IrisChatActions) {
 private fun ChatInput(
     state: IrisChatState,
     draft: String,
-    onDraftChange: (String) -> Unit,
-    onSend: () -> Unit
+    actions: IrisChatActions
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val isSending = state.delivery == IrisChatState.Delivery.Sending
     val canSend = state.canSend && draft.isNotBlank()
     val send = {
         keyboard?.hide()
-        onSend()
+        actions.onSend()
+    }
+    var isContextSheetOpen by rememberSaveable { mutableStateOf(false) }
+    if (isContextSheetOpen) {
+        IrisContextSheet(
+            courseId = state.conversation.courseId,
+            selected = state.displayedContext,
+            onSelect = actions.onSelectContext,
+            onDismiss = { isContextSheetOpen = false }
+        )
     }
 
     Column(modifier = Modifier.padding(horizontal = Spacings.ScreenHorizontalSpacing, vertical = 8.dp)) {
@@ -437,10 +481,16 @@ private fun ChatInput(
                 }
             }
         }
+        ContextChip(
+            context = state.displayedContext,
+            isEnabled = !isSending,
+            onChange = { isContextSheetOpen = true },
+            onRemove = { actions.onSelectContext(null) }
+        )
         OutlinedTextField(
             modifier = Modifier.fillMaxWidth(),
             value = draft,
-            onValueChange = onDraftChange,
+            onValueChange = actions.onDraftChange,
             readOnly = isSending,
             placeholder = { Text(stringResource(R.string.iris_ask_placeholder)) },
             maxLines = 5,
@@ -457,5 +507,36 @@ private fun ChatInput(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun ContextChip(
+    context: IrisContext?,
+    isEnabled: Boolean,
+    onChange: () -> Unit,
+    onRemove: () -> Unit
+) {
+    if (context == null) {
+        AssistChip(
+            onClick = onChange,
+            enabled = isEnabled,
+            label = { Text(stringResource(R.string.iris_context_add)) },
+            leadingIcon = { Icon(imageVector = Icons.Default.Add, contentDescription = null) }
+        )
+        return
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        InputChip(
+            modifier = Modifier.weight(1f, fill = false),
+            selected = true,
+            onClick = onChange,
+            enabled = isEnabled,
+            label = { Text(text = context.displayName(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = { Icon(imageVector = context.mode.icon, contentDescription = null) }
+        )
+        IconButton(onClick = onRemove, enabled = isEnabled) {
+            Icon(imageVector = Icons.Default.Close, contentDescription = stringResource(R.string.iris_context_remove))
+        }
     }
 }

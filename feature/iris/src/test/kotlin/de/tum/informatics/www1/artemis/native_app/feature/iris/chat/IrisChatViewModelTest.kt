@@ -6,9 +6,14 @@ import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider.WebsocketData
 import de.tum.informatics.www1.artemis.native_app.feature.iris.FakeIrisService
+import de.tum.informatics.www1.artemis.native_app.feature.iris.IrisDestination
 import de.tum.informatics.www1.artemis.native_app.feature.iris.IrisUserSession
 import de.tum.informatics.www1.artemis.native_app.feature.iris.chat.IrisChatState.Delivery
+import de.tum.informatics.www1.artemis.native_app.feature.iris.citation.IrisCitedText
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisChatMode
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisCitationSource
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisContent
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisContext
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisFrame
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisMessage
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisMessageRequest
@@ -46,6 +51,7 @@ class IrisChatViewModelTest {
 
     private val service = FakeIrisService()
     private val savedState = SavedStateHandle()
+    private val lecture = IrisContext(IrisChatMode.Lecture, 11, "Lorem")
     private var isSignedIn = true
 
     @Test
@@ -294,6 +300,67 @@ class IrisChatViewModelTest {
         service.onDelete = { NetworkResponse.Response(Unit) }
         viewModel.delete()
         assertEquals(IrisChatEvent.Deleted, viewModel.events.first())
+    }
+
+    @Test
+    fun `the selected context goes with the next question and then belongs to the chat`() = runTest {
+        service.onSend = { request -> NetworkResponse.Response(request.asMessage(1)) }
+        val viewModel = openChat()
+
+        viewModel.selectContext(lecture)
+        assertEquals(lecture, viewModel.state.value.displayedContext)
+        viewModel.ask("Lorem")
+
+        assertEquals(IrisMessageRequest.PendingContext(IrisChatMode.Lecture, 11), service.sent.single().pendingContext)
+        assertNull(viewModel.state.value.nextContext)
+        assertEquals(lecture, viewModel.state.value.displayedContext)
+
+        receive(IrisFrame(message = answer(2)))
+        viewModel.ask("Ipsum")
+        assertNull(service.sent.last().pendingContext)
+    }
+
+    @Test
+    fun `removing the context asks about the whole course`() = runTest {
+        service.onGetSession = {
+            NetworkResponse.Response(IrisSession(id = 1, mode = IrisChatMode.Lecture, entityId = 11))
+        }
+        val viewModel = openChat()
+
+        viewModel.selectContext(null)
+
+        assertNull(viewModel.state.value.displayedContext)
+        assertEquals(IrisChatMode.Course, viewModel.state.value.nextContext?.mode)
+        viewModel.selectContext(lecture)
+        assertNull(viewModel.state.value.nextContext)
+    }
+
+    @Test
+    fun `the context stays selected after a lost answer and after the app was closed`() = runTest {
+        val viewModel = openChat()
+        viewModel.selectContext(lecture)
+        viewModel.ask("Lorem")
+        assertEquals(lecture, viewModel.state.value.nextContext)
+
+        val restored = openChat()
+        assertEquals(lecture, restored.state.value.displayedContext)
+
+        receive(IrisFrame(message = service.sent.single().asMessage(1)))
+        assertEquals(lecture, viewModel.state.value.displayedContext)
+    }
+
+    @Test
+    fun `the version of the slides is only requested for a page that depends on it`() = runTest {
+        service.onGetVersion = { NetworkResponse.Response(5) }
+        val viewModel = openChat()
+        val source = IrisCitationSource(entityId = 42, lectureId = 7, courseId = 3)
+        suspend fun open(marker: String) =
+            viewModel.destination(IrisCitedText.parse(marker).groups.single().single(), source) as IrisDestination.LectureUnit
+
+        assertEquals(2, open("[cite:L:42:2:::A:S:va5]").page)
+        assertNull(open("[cite:L:42:2:::A:S:va4]").page)
+        assertEquals(2, open("[cite:L:42:2:::A:S]").page)
+        assertEquals(2, service.calls.count { it == "version 42" })
     }
 
     @Test

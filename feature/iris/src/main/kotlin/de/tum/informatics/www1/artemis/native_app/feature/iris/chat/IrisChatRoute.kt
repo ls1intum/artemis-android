@@ -9,6 +9,7 @@ import androidx.navigation.toRoute
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.compose.NavigationBackButton
 import de.tum.informatics.www1.artemis.native_app.core.ui.navigation.animatedComposable
+import de.tum.informatics.www1.artemis.native_app.feature.iris.IrisDestination
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -26,7 +27,7 @@ fun NavController.navigateToIrisChat(courseId: Long, sessionId: Long, draft: Str
     }
 }
 
-fun NavGraphBuilder.irisChat(navController: NavController) {
+fun NavGraphBuilder.irisChat(navController: NavController, onOpenDestination: (IrisDestination) -> Unit) {
     animatedComposable<IrisChatRoute> { backStackEntry ->
         val route: IrisChatRoute = backStackEntry.toRoute()
 
@@ -42,6 +43,7 @@ fun NavGraphBuilder.irisChat(navController: NavController) {
             draft = route.draft,
             navigationIcon = { NavigationBackButton() },
             onOpenChat = { sessionId, draft -> navController.navigateToIrisChat(route.courseId, sessionId, draft) },
+            onOpenDestination = onOpenDestination,
             onDeleted = navController::navigateUp,
             onTitleChange = {}
         )

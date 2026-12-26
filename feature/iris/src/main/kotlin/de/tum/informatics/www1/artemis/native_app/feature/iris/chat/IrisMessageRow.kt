@@ -23,6 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,7 +34,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.MarkdownText
+import de.tum.informatics.www1.artemis.native_app.feature.iris.IrisDestination
 import de.tum.informatics.www1.artemis.native_app.feature.iris.R
+import de.tum.informatics.www1.artemis.native_app.feature.iris.citation.IrisCitedText
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisContent
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisMessage
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisSender
@@ -42,7 +45,9 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun IrisMessageRow(
     message: IrisMessage,
-    onRate: (messageId: Long, isHelpful: Boolean) -> Unit
+    courseId: Long,
+    onRate: (messageId: Long, isHelpful: Boolean) -> Unit,
+    onOpenDestination: (IrisDestination) -> Unit
 ) {
     if (message.sender == IrisSender.User) {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
@@ -57,19 +62,17 @@ internal fun IrisMessageRow(
         }
     } else {
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            message.content.forEach { content ->
+            message.content.forEachIndexed { index, content ->
                 when (content) {
-                    is IrisContent.Text ->
-                        MarkdownText(markdown = content.markdown, style = MaterialTheme.typography.bodyLarge)
-
-                    is IrisContent.ContextSwitch,
-                    is IrisContent.PointOut,
-                    is IrisContent.Quiz -> Unit
+                    is IrisContent.Text -> IrisAnswerText(message, index, content)
+                    is IrisContent.ContextSwitch -> ContextSwitchDivider(content, courseId, onOpenDestination)
+                    is IrisContent.PointOut -> PointOutChip(content, courseId, onOpenDestination)
+                    is IrisContent.Quiz -> QuizCard(content)
                 }
             }
             if (message.isAnswer && message.id != null) {
                 AnswerActions(
-                    text = message.text,
+                    text = remember(message.text) { IrisCitedText.parse(message.text).withoutSources() },
                     helpful = message.helpful,
                     onRate = { isHelpful -> onRate(message.id, isHelpful) }
                 )
