@@ -3,6 +3,8 @@ package de.tum.informatics.www1.artemis.native_app.android
 import android.app.Activity
 import android.app.Application
 import android.app.NotificationChannel
+import android.content.Context
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.core.app.NotificationManagerCompat
 import coil3.ImageLoader
@@ -25,6 +27,11 @@ import org.koin.core.context.startKoin
 class ArtemisApplication : Application(), SingletonImageLoader.Factory, CurrentActivityListener {
 
     override val currentActivity = MutableStateFlow<Activity?>(null)
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        useEnglishWithRegionOfDevice()
+    }
 
     override fun onCreate() {
         if (getProcessName().endsWith(":lecture_media")) {
@@ -64,6 +71,12 @@ class ArtemisApplication : Application(), SingletonImageLoader.Factory, CurrentA
         }
 
         registerActivityLifecycleCallbacks(this)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // The system sets the default locale to the language of the device again.
+        useEnglishWithRegionOfDevice()
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
