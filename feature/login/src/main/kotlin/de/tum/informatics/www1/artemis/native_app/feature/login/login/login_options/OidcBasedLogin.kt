@@ -26,16 +26,13 @@ internal fun OidcBasedLogin(
             rememberMe = rememberMe,
             updateRememberMe = updateRememberMe
         )
-        val buttonText = if (!idpName.isNullOrBlank()) {
-            "Sign in with $idpName"
-        } else {
-            stringResource(id = R.string.login_saml_button_label)
-        }
+        val providerName = idpName?.takeIf { it.isNotBlank() }
+            ?: stringResource(id = R.string.login_oidc_default_provider)
         Button(
             modifier = elementModifier,
             onClick = onLoginButtonClicked
         ) {
-            Text(text = buttonText)
+            Text(text = stringResource(id = R.string.login_oidc_button_label, providerName))
         }
     }
 }
