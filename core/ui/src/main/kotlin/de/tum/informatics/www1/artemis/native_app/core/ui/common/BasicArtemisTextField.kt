@@ -36,11 +36,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import de.tum.informatics.www1.artemis.native_app.core.ui.R
 
 @Composable
 fun BasicArtemisTextField(
@@ -108,10 +110,29 @@ fun BasicSearchTextField(
 
     var textFieldValue by remember { mutableStateOf(TextFieldValue(query)) }
 
+    // The texts this field has reported, but not received back as [query] yet. While the user types, [query] lags behind
+    // the field, so such a value must not be mistaken for a change from outside and overwrite the newer text.
+    val reportedTexts = remember { mutableListOf<String>() }
+
     LaunchedEffect(query) {
-        if (query != textFieldValue.text) {
-            textFieldValue = TextFieldValue(query, textFieldValue.selection)
+        val reportedIndex = reportedTexts.lastIndexOf(query)
+        if (reportedIndex != -1) {
+            // Older texts are skipped if the query changes several times before it is shown.
+            reportedTexts.subList(0, reportedIndex + 1).clear()
+        } else {
+            reportedTexts.clear()
+            if (query != textFieldValue.text) {
+                textFieldValue = TextFieldValue(query, textFieldValue.selection)
+            }
         }
+    }
+
+    val updateText = { newValue: TextFieldValue ->
+        if (newValue.text != textFieldValue.text) {
+            reportedTexts += newValue.text
+        }
+        textFieldValue = newValue
+        updateQuery(newValue.text)
     }
 
     Box(
@@ -140,10 +161,7 @@ fun BasicSearchTextField(
                 hint = hint,
                 value = textFieldValue,
                 focusRequester = focusRequester,
-                onValueChange = { newValue ->
-                    textFieldValue = newValue
-                    updateQuery(newValue.text)
-                },
+                onValueChange = updateText,
                 maxLines = 1,
                 textStyle = textStyle,
                 enabled = isSearchEnabled,
@@ -160,7 +178,7 @@ fun BasicSearchTextField(
 
             if (query.isNotEmpty()) {
                 IconButton(
-                    onClick = { updateQuery("") },
+                    onClick = { updateText(TextFieldValue("")) },
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary)
@@ -169,7 +187,7 @@ fun BasicSearchTextField(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.search_field_clear_button_description),
                         tint = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier.size(18.dp)
                     )
