@@ -74,6 +74,8 @@ abstract class BaseCourseTest : BaseComposeTest() {
                     onClickViewQuizResults = { _: Long, _: Long -> },
                     onNavigateToLecture = {},
                     onNavigateToFaq = {},
+                    onNavigateToIrisChat = { _, _ -> },
+                    onOpenAiExperience = {},
                     onNavigateBack = {},
                     onNavigateNotificationSection = { _: Long -> }
                 )

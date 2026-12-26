@@ -15,7 +15,7 @@ interface CourseService : LoggedInBasedService {
     suspend fun getCourse(courseId: Long): NetworkResponse<Course>
 
     /**
-     * The course together with its exercises and lectures, and with [Course.faqEnabled] filled in
+     * The course together with its exercises and lectures, and with [Course.faqEnabled] and [Course.irisEnabled] filled in
      * from the course's available tabs.
      *
      * Artemis 10 split the former single-course dashboard endpoint into one endpoint per kind of

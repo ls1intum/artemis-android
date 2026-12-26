@@ -35,6 +35,7 @@ data class Course(
      * accepted FAQs, so the two agree on what is worth showing.
      */
     val faqEnabled: Boolean = false,
+    val irisEnabled: Boolean = false,
 ) {
     enum class CourseInformationSharingConfiguration(val supportsMessaging: Boolean) {
         COMMUNICATION_AND_MESSAGING(true),
