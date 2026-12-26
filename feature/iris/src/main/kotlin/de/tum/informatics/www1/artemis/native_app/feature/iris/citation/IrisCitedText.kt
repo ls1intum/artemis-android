@@ -66,17 +66,22 @@ class IrisCitedText private constructor(private val parts: List<Part>) {
      */
     fun toMarkdown(link: (index: Int, group: List<IrisCitation>) -> Pair<String, String>): String {
         var index = 0
-        return partsWithGroups.joinToString("") { part ->
+        val markdown = StringBuilder()
+        partsWithGroups.forEach { part ->
             when (part) {
                 is Group -> {
                     val (title, url) = link(index++, part.citations)
-                    "[${title.replace(PUNCTUATION) { "\\${it.value}" }}]($url)"
+                    // An exclamation mark right before a link makes it an image.
+                    if (markdown.endsWith('!') && !markdown.isEscaped(markdown.lastIndex)) {
+                        markdown.insert(markdown.lastIndex, '\\')
+                    }
+                    markdown.append("[${title.replace(PUNCTUATION) { "\\${it.value}" }}]($url)")
                 }
 
-                is Part.Text -> part.markdown
-                else -> ""
+                is Part.Text -> markdown.append(part.markdown)
             }
         }
+        return markdown.toString()
     }
 
     /** For copying and sharing. */
@@ -104,7 +109,7 @@ class IrisCitedText private constructor(private val parts: List<Part>) {
             return IrisCitedText(parts)
         }
 
-        private fun String.isEscaped(index: Int): Boolean =
+        private fun CharSequence.isEscaped(index: Int): Boolean =
             substring(0, index).takeLastWhile { it == '\\' }.length % 2 == 1
 
         /**
@@ -116,7 +121,7 @@ class IrisCitedText private constructor(private val parts: List<Part>) {
                 text.replace(marker.range.first, marker.range.last + 1, "\uE000$index\uE001")
             }
             val literal = mutableSetOf<Int>()
-            fun find(content: String?) = PLACEHOLDER.findAll(content.orEmpty()).mapTo(literal) { it.groupValues[1].toInt() }
+            fun find(content: String?) = PLACEHOLDER.findAll(content.orEmpty()).mapNotNullTo(literal) { it.groupValues[1].toIntOrNull() }
 
             parser.parse(text.toString()).accept(object : AbstractVisitor() {
                 private var linkDepth = 0

@@ -29,6 +29,19 @@ class IrisCitedTextTest {
     }
 
     @Test
+    fun `a source after an exclamation mark is a link and not an image`() {
+        assertEquals("Remember this\\![Project](0)", IrisCitedText.parse("Remember this![cite:L:42:3:::Project:Intro]").markdown())
+        assertEquals("Remember this\\![Project](0)", IrisCitedText.parse("Remember this\\![cite:L:42:3:::Project:Intro]").markdown())
+    }
+
+    @Test
+    fun `characters that look like the internal placeholder are harmless`() {
+        val text = "`\uE00099999999999\uE001` [cite:L:42:3:::Project:Intro]"
+
+        assertEquals("`\uE00099999999999\uE001` [Project](0)", IrisCitedText.parse(text).markdown())
+    }
+
+    @Test
     fun `a marker without a version keeps its page`() {
         assertEquals(3, IrisCitedText.parse(marker).groups.single().single().destination(source, null).page)
     }

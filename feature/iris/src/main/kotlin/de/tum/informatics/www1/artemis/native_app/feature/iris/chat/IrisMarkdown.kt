@@ -23,14 +23,14 @@ private const val CITATION_LINK = "iris-source://"
 
 /**
  * Shows links to the sources of an answer in the app. Every other link opens as everywhere else.
+ *
+ * @param onOpenCitations gets a link for [findCitations]
  */
 @Composable
 internal fun ProvideIrisMarkwon(
-    messages: List<IrisMessage>,
-    onOpenCitations: (List<IrisCitation>) -> Unit,
+    onOpenCitations: (link: String) -> Unit,
     content: @Composable () -> Unit
 ) {
-    val currentMessages by rememberUpdatedState(messages)
     val currentOnOpenCitations by rememberUpdatedState(onOpenCitations)
     val defaultResolver = LocalMarkdownLinkResolver.current
     val resolver = remember(defaultResolver) {
@@ -41,7 +41,7 @@ internal fun ProvideIrisMarkwon(
                 return remember(default) {
                     LinkResolver { view, link ->
                         if (link.startsWith(CITATION_LINK)) {
-                            currentMessages.findCitations(link)?.let { currentOnOpenCitations(it) }
+                            currentOnOpenCitations(link)
                         } else {
                             default.resolve(view, link)
                         }

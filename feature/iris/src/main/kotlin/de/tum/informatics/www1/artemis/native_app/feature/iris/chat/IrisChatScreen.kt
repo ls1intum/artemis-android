@@ -318,18 +318,18 @@ private fun Messages(modifier: Modifier, state: IrisChatState, actions: IrisChat
         shownAnchorId = anchorId
     }
 
-    var openedCitations by remember { mutableStateOf<List<IrisCitation>?>(null) }
-    openedCitations?.let { citations ->
-        IrisCitationSheet(
-            citations = citations,
-            sources = state.conversation.citationSources,
-            findDestination = actions.findDestination,
-            onOpen = actions.onOpenDestination,
-            onDismiss = { openedCitations = null }
-        )
-    }
-
-    ProvideIrisMarkwon(messages = messages, onOpenCitations = { openedCitations = it }) {
+    var openedCitations: String? by rememberSaveable { mutableStateOf(null) }
+    ProvideIrisMarkwon(onOpenCitations = { openedCitations = it }) {
+        // Inside, because the text of a source can contain links as well.
+        openedCitations?.let(messages::findCitations)?.let { citations ->
+            IrisCitationSheet(
+                citations = citations,
+                sources = state.conversation.citationSources,
+                findDestination = actions.findDestination,
+                onOpen = actions.onOpenDestination,
+                onDismiss = { openedCitations = null }
+            )
+        }
         Box(modifier = modifier) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
