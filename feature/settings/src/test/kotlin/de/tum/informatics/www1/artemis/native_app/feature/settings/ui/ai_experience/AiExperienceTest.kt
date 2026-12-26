@@ -121,6 +121,20 @@ class AiExperienceTest {
     }
 
     @Test
+    fun `a decision that became uncertain while the screen was opened is not claimed`() {
+        service.cached = Account(selectedLLMUsage = AiSelectionDecision.NoAi)
+        val viewModel = viewModel()
+        assertEquals(AiSelectionDecision.NoAi, viewModel.state.value.selection)
+
+        // The change of the screen closed before ends without an answer, and the server stays unreachable.
+        service.cached = Account()
+        service.load.complete(NetworkResponse.Failure(IOException("offline")))
+
+        assertNull(viewModel.state.value.selection)
+        assertEquals(AiExperienceState.Problem.LoadFailed, viewModel.state.value.problem)
+    }
+
+    @Test
     fun `a failed load can be repeated`() {
         val viewModel = viewModel()
         service.load.complete(NetworkResponse.Failure(IOException("offline")))

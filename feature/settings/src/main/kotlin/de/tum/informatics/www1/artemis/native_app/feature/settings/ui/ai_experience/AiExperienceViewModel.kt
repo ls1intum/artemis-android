@@ -88,17 +88,20 @@ internal class AiExperienceViewModel(
 
     private suspend fun loadFromServer() {
         val response = accountDataService.getAccountData()
+        // A change that was still running when the cache was read may have changed it.
+        val account = response.orNull() ?: accountDataService.getCachedAccountData()
         _state.update {
+            val current = it.showing(account)
             when (response) {
-                is NetworkResponse.Response -> it.showing(response.data)
-                is NetworkResponse.Failure -> it.copy(problem = AiExperienceState.Problem.LoadFailed)
+                is NetworkResponse.Response -> current
+                is NetworkResponse.Failure -> current.copy(problem = AiExperienceState.Problem.LoadFailed)
             }.copy(activity = AiExperienceState.Activity.Idle)
         }
     }
 
-    private fun AiExperienceState.showing(account: Account) = copy(
-        selection = account.selectedLLMUsage,
-        lastChanged = account.selectedLLMUsageTimestamp
+    private fun AiExperienceState.showing(account: Account?) = copy(
+        selection = account?.selectedLLMUsage,
+        lastChanged = account?.selectedLLMUsageTimestamp
     )
 
     private fun AiExperienceState.after(result: AiSelectionUpdateResult) = when (result) {
