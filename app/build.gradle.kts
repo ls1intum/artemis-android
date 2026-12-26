@@ -51,6 +51,11 @@ android {
         }
     }
 
+    androidResources {
+        // The app is English only, as on iOS. The German strings of the modules are not packaged.
+        localeFilters += "en"
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
