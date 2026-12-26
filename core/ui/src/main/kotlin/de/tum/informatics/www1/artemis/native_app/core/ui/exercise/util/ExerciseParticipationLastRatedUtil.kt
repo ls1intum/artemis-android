@@ -20,17 +20,13 @@ object ExerciseParticipationLastRatedUtil {
 
     /**
      * The result whose state the student sees. AI feedback of text and modeling exercises is not rated and has no score
-     * until it exists. Its state is shown as long as no assessment or test run is rated.
+     * until it exists. Its state is shown as long as there is no rated result.
      */
-    fun findLatestResultToShow(participation: Participation?): Result? {
-        val latestRatedResult = findLatestRatedResult(participation)
-        if (latestRatedResult != null && !latestRatedResult.isAiFeedback) return latestRatedResult
-
+    fun findLatestResultToShow(participation: Participation?): Result? = findLatestRatedResult(participation)
         // By id as in the web client, because the completion date of requested feedback lies in the future.
-        return participation.allResults()
+        ?: participation.allResults()
             .filter { it.isAiFeedback }
             .maxWithOrNull(compareBy(nullsLast()) { it.id })
-    }
 
     private fun Participation?.allResults(): List<Result> {
         // The server sends the result inside its submission, which knows whether the build failed.

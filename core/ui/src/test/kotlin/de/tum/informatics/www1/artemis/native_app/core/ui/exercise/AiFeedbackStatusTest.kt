@@ -100,8 +100,22 @@ class AiFeedbackStatusTest {
     }
 
     @Test
-    fun `newly requested feedback replaces older feedback`() {
+    fun `newly requested feedback does not replace the score of older feedback`() {
         showText(successful, requested.copy(id = 3))
+
+        assertScoreOfFeedbackShown()
+    }
+
+    @Test
+    fun `newly failed feedback does not replace the score of older feedback`() {
+        showText(successful, failed.copy(id = 3))
+
+        assertScoreOfFeedbackShown()
+    }
+
+    @Test
+    fun `the newest unrated feedback is shown without a rated result`() {
+        showText(failed, requested.copy(id = 3))
 
         assertShown(R.string.exercise_result_ai_feedback_in_progress)
     }
@@ -124,8 +138,7 @@ class AiFeedbackStatusTest {
     fun `existing feedback shows its score and can be viewed`() {
         showText(successful)
 
-        compose.onNodeWithText("30% preliminary", substring = true).assertExists()
-        compose.onNodeWithText(context.getString(R.string.exercise_actions_view_result_button)).assertExists()
+        assertScoreOfFeedbackShown()
     }
 
     @Test
@@ -185,6 +198,11 @@ class AiFeedbackStatusTest {
                 }
             }
         }
+    }
+
+    private fun assertScoreOfFeedbackShown() {
+        compose.onNodeWithText("30% preliminary", substring = true).assertExists()
+        compose.onNodeWithText(context.getString(R.string.exercise_actions_view_result_button)).assertExists()
     }
 
     private fun assertShown(@StringRes text: Int) {
