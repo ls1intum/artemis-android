@@ -122,7 +122,7 @@ internal fun WorkOnQuizQuestionFooter(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (endDate != null) {
-                    val isQuizDone = endDate.hasPassed()
+                    val isQuizDone = endDate.hasPassed(clock)
                     val relativeTime = getFormattedRelativeToFutureTimeQuizStyle(endDate, clock)
 
                     val text = if (isQuizDone) {

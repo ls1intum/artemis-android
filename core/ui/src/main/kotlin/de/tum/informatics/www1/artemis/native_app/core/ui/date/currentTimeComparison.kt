@@ -8,9 +8,9 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 @Composable
-fun Instant.hasPassed(): Boolean {
-    return remember(this) { this.hasPassedFlow() }
-        .collectAsState(initial = this < Clock.System.now())
+fun Instant.hasPassed(clock: Clock = Clock.System): Boolean {
+    return remember(this, clock) { this.hasPassedFlow(clock) }
+        .collectAsState(initial = this < clock.now())
         .value
 }
 
