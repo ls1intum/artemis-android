@@ -93,10 +93,13 @@
     <string name="login_passkey_button_label">Mit Passkey anmelden</string>
     <string name="login_perform_login_button_text">Anmelden</string>
     <string name="login_password_forgot">Hast du dein Passwort vergessen?</string>
+    <string name="login_continue_button_text">Weiter</string>
+    <string name="login_back_button_text">← Zurück</string>
 
     <string name="login_saml_please_sign_in_provider">Bitte melde dich mit %1$s an</string>
     <string name="login_saml_please_sign_in">Bitte melde dich via Single Sign-on an.</string>
     <string name="login_saml_button_label">SAML2-Anmeldung</string>
+    <string name="login_oidc_sign_in_provider">Mit %1$s anmelden</string>
 
     <string name="login_error_accept_terms">Bitte akzeptiere die Nutzungsbedingungen.</string>
 

@@ -93,10 +93,13 @@
     <string name="login_passkey_button_label">Sign in with Passkey</string>
     <string name="login_perform_login_button_text">Sign in</string>
     <string name="login_password_forgot">Did you forget your password?</string>
+    <string name="login_continue_button_text">Continue</string>
+    <string name="login_back_button_text">← Back</string>
 
     <string name="login_saml_please_sign_in_provider">Please sign in with %1$s</string>
     <string name="login_saml_please_sign_in">Please sign in using Single Sign-on.</string>
     <string name="login_saml_button_label">SAML2 Login</string>
+    <string name="login_oidc_sign_in_provider">Sign in with %1$s</string>
 
     <string name="login_error_accept_terms">Please accept terms.</string>
 
