@@ -4,7 +4,7 @@
     <string name="review_no_result">Für diese Abgabe ist noch kein veröffentlichtes Ergebnis verfügbar.</string>
     <string name="review_load_error">Die Ergebnisse konnten nicht geladen werden. Versuche es erneut.</string>
     <string name="review_retry">Erneut versuchen</string>
-    <string name="review_score_unavailable">Punktzahl nicht verfügbar</string>
+    <string name="review_score_unavailable">Ergebnis nicht verfügbar</string>
     <string name="review_practice">Übung</string>
     <string name="review_rated">Gewertet</string>
     <string name="review_preliminary">Vorläufiges Ergebnis</string>
@@ -14,7 +14,7 @@
     <string name="review_no_feedback">Für dieses Ergebnis ist kein veröffentlichtes Feedback vorhanden.</string>
     <string name="review_tests">Tests</string>
     <string name="review_static_analysis">Codeprobleme</string>
-    <string name="review_policy">Abgaberichtlinien</string>
+    <string name="review_policy">Abgaberichtlinie</string>
     <string name="review_manual">Bewertungskommentare</string>
     <string name="review_located_feedback">Mit der bewerteten Abgabe verknüpft</string>
     <string name="review_unlocated_feedback">Position in der bewerteten Abgabe nicht verfügbar</string>

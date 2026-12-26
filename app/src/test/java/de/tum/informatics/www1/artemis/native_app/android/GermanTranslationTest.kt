@@ -10,8 +10,9 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * Compares the English resources of all modules with their German counterparts. The test lives in the
- * app module, as its test inputs contain the merged resources of every module.
+ * Compares the English resource files of all modules with their German counterparts. It reads the files in the
+ * source directories, not the merged resources of the app. The test lives in the app module, as the app depends
+ * on every module and Gradle therefore reruns its tests when a resource changes.
  */
 @Category(UnitTest::class)
 class GermanTranslationTest {
@@ -56,7 +57,8 @@ class GermanTranslationTest {
     }
 
     /**
-     * Maps each translatable resource, for example "string/app_name", to the placeholders of its texts.
+     * Maps each translatable text to its placeholders. Every plural quantity and every array index is a text
+     * of its own, for example "string/app_name", "plurals/post_replies_count[one]" or "string-array/names[0]".
      */
     private fun placeholdersByResource(directory: File): Map<String, Set<String>> =
         directory.listFiles { file -> file.extension == "xml" }.orEmpty()
@@ -65,13 +67,19 @@ class GermanTranslationTest {
                 root.childElements()
             }
             .filter { it.tagName in TRANSLATABLE_TAGS && it.getAttribute("translatable") != "false" }
-            .associate { resource ->
-                val texts = resource.childElements()
-                    .filter { it.tagName == "item" }
-                    .ifEmpty { listOf(resource) }
-                    .map { it.textContent }
-                "${resource.tagName}/${resource.getAttribute("name")}" to texts.flatMap(::placeholders).toSet()
+            .flatMap(::texts)
+            .associate { (key, text) -> key to placeholders(text).toSet() }
+
+    private fun texts(resource: Element): List<Pair<String, String>> {
+        val key = "${resource.tagName}/${resource.getAttribute("name")}"
+        if (resource.tagName == "string") return listOf(key to resource.textContent)
+        return resource.childElements()
+            .filter { it.tagName == "item" && it.getAttribute("quantity") !in UNUSED_QUANTITIES }
+            .mapIndexed { index, item ->
+                val position = item.getAttribute("quantity").ifEmpty { index.toString() }
+                "$key[$position]" to item.textContent
             }
+    }
 
     /**
      * Placeholders without a position get the position they are filled from, so "%s" equals "%1$s".
@@ -92,6 +100,9 @@ class GermanTranslationTest {
 
     private companion object {
         val TRANSLATABLE_TAGS = setOf("string", "plurals", "string-array")
+
+        /** Android never selects these plural quantities in German, a text for them would never be shown. */
+        val UNUSED_QUANTITIES = setOf("zero", "two", "few", "many")
         val PLACEHOLDER = Regex("""%%|%(?:(\d+)\$)?([-#+0,(]*\d*(?:\.\d+)?[a-zA-Z])""")
     }
 }

@@ -27,8 +27,8 @@
     <string name="exercise_view_overview_hint_difficulty_medium">Mittel</string>
     <string name="exercise_view_overview_hint_difficulty_hard">Schwer</string>
 
-    <string name="exercise_view_overview_hint_exercise_type_optional">Optional</string>">
-    <string name="exercise_view_overview_hint_exercise_type_bonus">Bonus</string>">
+    <string name="exercise_view_overview_hint_exercise_type_optional">Optional</string>
+    <string name="exercise_view_overview_hint_exercise_type_bonus">Bonus</string>
 
     <string name="exercise_participation_status_title">Dein Aufgabenstatus:</string>
 

@@ -10,7 +10,6 @@
     <string name="lecture_view_tab_attachments">Anhänge</string>
 
     <!--  Overview tab   -->
-    lecture_view_overview_section_title
     <string name="lecture_view_overview_section_title">Übersicht</string>
     <string name="lecture_view_overview_section_date">Datum</string>
     <string name="lecture_view_overview_section_description">Beschreibung</string>
