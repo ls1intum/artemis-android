@@ -43,6 +43,10 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
+
+private val QUERY_SETTLE_TIME = 2.seconds
 
 @Composable
 fun BasicArtemisTextField(
@@ -115,7 +119,8 @@ fun BasicSearchTextField(
     val reportedTexts = remember { mutableListOf<String>() }
 
     LaunchedEffect(query) {
-        val reportedIndex = reportedTexts.lastIndexOf(query)
+        // The same text can be reported more than once. Only the earliest one is received for sure.
+        val reportedIndex = reportedTexts.indexOf(query)
         if (reportedIndex != -1) {
             // Older texts are skipped if the query changes several times before it is shown.
             reportedTexts.subList(0, reportedIndex + 1).clear()
@@ -124,6 +129,16 @@ fun BasicSearchTextField(
             if (query != textFieldValue.text) {
                 textFieldValue = TextFieldValue(query, textFieldValue.selection)
             }
+        }
+    }
+
+    // Skipped texts stay behind and look like a change from outside to one of them. If neither the text nor the query has
+    // changed for a while, nothing is on its way any more and the query is right.
+    LaunchedEffect(query, textFieldValue.text) {
+        delay(QUERY_SETTLE_TIME)
+        reportedTexts.clear()
+        if (query != textFieldValue.text) {
+            textFieldValue = TextFieldValue(query, textFieldValue.selection)
         }
     }
 
