@@ -66,7 +66,9 @@ enum class IrisFailure {
 
 val NetworkResponse.Failure<*>.irisFailure: IrisFailure
     get() = when ((exception as? ClientRequestException)?.response?.status) {
-        null -> IrisFailure.Unconfirmed
+        null,
+        HttpStatusCode.RequestTimeout -> IrisFailure.Unconfirmed
+
         HttpStatusCode.Forbidden -> IrisFailure.Forbidden
         HttpStatusCode.TooManyRequests -> IrisFailure.RateLimited
         else -> IrisFailure.Rejected

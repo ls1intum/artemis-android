@@ -23,6 +23,10 @@ enum class IrisSender {
     @SerialName("COMMAND")
     Command,
 
+    /** What Iris remembers of a long chat. */
+    @SerialName("SUMMARY")
+    Summary,
+
     @SerialName("UNKNOWN")
     Unknown
 }

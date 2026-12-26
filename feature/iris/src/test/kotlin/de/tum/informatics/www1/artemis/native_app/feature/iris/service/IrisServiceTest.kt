@@ -144,12 +144,13 @@ class IrisServiceTest {
     @Test
     fun `every other request uses the path of the server`() = runBlocking {
         response = """{"id": 5}"""
-        service.getSession(3, 5)
-        service.createSession(3)
-        service.getCurrentSession(IrisChatMode.TextExercise, 7)
-        service.deleteSession(5)
-        service.resendMessage(5, 1)
-        service.rateMessage(5, 2, helpful = true)
+        service.getSession(3, 5).orThrow()
+        service.createSession(3).orThrow()
+        service.getCurrentSession(IrisChatMode.TextExercise, 7).orThrow()
+        service.resendMessage(5, 1).orThrow()
+        service.rateMessage(5, 2, helpful = true).orThrow()
+        response = ""
+        service.deleteSession(5).orThrow()
         response = """{"attachmentVersion": 4}"""
         assertEquals(4, service.getAttachmentVersion(9).orThrow())
 
@@ -158,9 +159,9 @@ class IrisServiceTest {
                 "GET /api/iris/chat/courses/3/sessions/5",
                 "POST /api/iris/chat/sessions?courseId=3",
                 "POST /api/iris/chat/sessions/current?mode=TEXT_EXERCISE_CHAT&entityId=7",
-                "DELETE /api/iris/chat/sessions/5",
                 "POST /api/iris/sessions/5/messages/1/resend",
                 "PUT /api/iris/sessions/5/messages/2/helpful true",
+                "DELETE /api/iris/chat/sessions/5",
                 "GET /api/lecture/lecture-units/9/material-versions"
             ),
             requests
@@ -178,6 +179,7 @@ class IrisServiceTest {
         assertEquals(IrisFailure.RateLimited, failure(HttpStatusCode.TooManyRequests))
         assertEquals(IrisFailure.Rejected, failure(HttpStatusCode.BadRequest))
         assertEquals(IrisFailure.Unconfirmed, failure(HttpStatusCode.InternalServerError))
+        assertEquals(IrisFailure.Unconfirmed, failure(HttpStatusCode.RequestTimeout))
         isOffline = true
         assertEquals(IrisFailure.Unconfirmed, failure(HttpStatusCode.OK))
     }

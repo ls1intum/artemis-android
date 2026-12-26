@@ -32,7 +32,8 @@ data class IrisConversation(
     private val pastRunIds: Set<String> = emptySet(),
     /** Increases with every live change of a message, so a history requested earlier does not overwrite it. */
     val revision: Long = 0,
-    private val messageRevisions: Map<Long, Long> = emptyMap()
+    private val messageRevisions: Map<Long, Long> = emptyMap(),
+    private val contextRevision: Long = 0
 ) {
     /** The last message that takes part in the conversation. A mark that Iris pointed at a slide does not. */
     val lastMessage: IrisMessage?
@@ -58,8 +59,8 @@ data class IrisConversation(
         return updated
             .copy(
                 context = when {
-                    // A newer context switch arrived while the history was loading.
-                    live.any { it.contextSwitch != null } -> context
+                    // The context changed while the history was loading.
+                    contextRevision > requestedAtRevision -> context
                     session.entityId == null || session.mode == IrisChatMode.Unknown -> updated.switchedContext() ?: context
                     else -> IrisContext(session.mode, session.entityId).withKnownName(updated)
                 },
@@ -112,6 +113,7 @@ data class IrisConversation(
         val waiting = updated.run as? IrisRun.Waiting
         return updated.copy(
             context = context ?: updated.context,
+            contextRevision = if (context == null) updated.contextRevision else updated.revision,
             run = when {
                 waiting == null || message.id == null -> updated.run
                 // The answer was faster than the response to the question.
@@ -129,7 +131,11 @@ data class IrisConversation(
     fun afterNotAsked(): IrisConversation = if (run is IrisRun.Waiting) copy(run = IrisRun.None) else this
 
     fun afterFrame(frame: IrisFrame): IrisConversation {
-        val message = frame.message?.let { if (frame.isFinal == false) it.copy(isFinal = false) else it }
+        val message = frame.message
+            // A note of the server for later questions, not part of what is shown. The history leaves it out.
+            ?.takeIf { it.sender != IrisSender.Summary }
+            ?.let { if (frame.isFinal == false) it.copy(isFinal = false) else it }
+        val isNewQuestion = message?.sender == IrisSender.User && messages.none { it.id == message.id }
         val withContent = (if (message == null) this else withMessage(message)).copy(
             title = frame.sessionTitle ?: title,
             citationSources = citationSources + frame.citationInfo.associateBy { it.entityId }
@@ -137,7 +143,14 @@ data class IrisConversation(
         val updated = if (message?.contextSwitch == null) {
             withContent
         } else {
-            withContent.copy(context = withContent.switchedContext() ?: context)
+            withContent.copy(
+                context = withContent.switchedContext() ?: context,
+                contextRevision = withContent.revision
+            )
+        }
+        // Asked on another device. Its run replaces all others.
+        if (isNewQuestion && run !is IrisRun.Waiting) {
+            return updated.copy(run = IrisRun.Waiting(message.id), pastRunIds = knownRunIds)
         }
         return when (frame.runId) {
             null -> updated.afterRunSignal(frame, message)
@@ -148,30 +161,45 @@ data class IrisConversation(
 
     private fun afterRunSignal(frame: IrisFrame, message: IrisMessage?): IrisConversation {
         val waiting = run as? IrisRun.Waiting
-        val isOver = message?.isAnswer == true || frame.runState == IrisRunState.Finished
         return when {
-            frame.runState == IrisRunState.Failed ->
-                if (run == IrisRun.None && frame.runId == null) this else afterRunFailed()
-
-            isOver -> copy(run = IrisRun.None, pastRunIds = knownRunIds)
-
             // The own question comes back over the websocket.
             message?.sender == IrisSender.User ->
                 if (waiting == null) this else copy(run = waiting.copy(questionId = message.id ?: waiting.questionId))
 
-            frame.runState == IrisRunState.Running || message?.sender == IrisSender.Iris -> {
-                val isExpected = waiting != null || frame.runId != null || lastMessage?.sender == IrisSender.User
-                if (isExpected) copy(run = waiting ?: IrisRun.Waiting(lastQuestionId)) else this
-            }
+            message?.isAnswer == true || frame.runState == IrisRunState.Finished ->
+                if (isAboutLastQuestion(frame)) copy(run = IrisRun.None, pastRunIds = knownRunIds) else this
+
+            !isAboutLastQuestion(frame) || isEverythingAnswered -> this
+            frame.runState == IrisRunState.Failed -> afterRunFailed()
+
+            frame.runState == IrisRunState.Running || message?.sender == IrisSender.Iris ->
+                copy(run = waiting ?: IrisRun.Waiting(lastQuestionId))
 
             else -> this
         }
     }
 
     /**
+     * Without the id of its run, a frame cannot be about a question the server has not confirmed yet, and does not show
+     * that a failed run goes on.
+     */
+    private fun isAboutLastQuestion(frame: IrisFrame): Boolean = frame.runId != null || when (run) {
+        is IrisRun.Waiting -> run.questionId != null
+        IrisRun.Failed -> frame.message?.isAnswer == true
+        IrisRun.None,
+        IrisRun.StatusUnknown -> true
+    }
+
+    /** What a run still reports after its answer is of no interest, also if the run was never seen before. */
+    private val isEverythingAnswered: Boolean
+        get() = run == IrisRun.None && lastMessage?.isAnswer != false
+
+    /**
      * Replaces the message with the same id or adds a new one.
      */
     fun withMessage(message: IrisMessage): IrisConversation {
+        // A late frame of an answer that is complete already.
+        if (message.isFinal == false && messages.any { it.id == message.id && it.isAnswer }) return this
         val nextRevision = revision + 1
         val others = if (message.id == null) messages else messages.filter { it.id != message.id }
         return copy(

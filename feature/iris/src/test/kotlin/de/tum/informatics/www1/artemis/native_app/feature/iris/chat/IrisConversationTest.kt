@@ -199,6 +199,75 @@ class IrisConversationTest {
     }
 
     @Test
+    fun `a run never seen before does not reopen an answered chat`() {
+        val answered = empty.afterHistory(history(question(1), answer(2)), 0, now)
+
+        IrisRunState.entries.forEach { state ->
+            assertEquals(IrisRun.None, answered.afterFrame(IrisFrame(runId = "run", runState = state)).run)
+        }
+    }
+
+    @Test
+    fun `a failed run without id does not go on`() {
+        val failed = asked().afterFrame(IrisFrame(runId = "run", runState = IrisRunState.Failed))
+
+        assertEquals(IrisRun.Failed, failed.afterFrame(IrisFrame(runState = IrisRunState.Running)).run)
+        assertEquals(IrisRun.Waiting(1), failed.afterFrame(IrisFrame(runId = "other", runState = IrisRunState.Running)).run)
+        assertEquals(IrisRun.None, failed.afterFrame(IrisFrame(message = answer(2))).run)
+    }
+
+    @Test
+    fun `a late intermediate frame does not take back a complete answer`() {
+        val answered = asked().afterFrame(IrisFrame(message = answer(2), runId = "run"))
+
+        val late = answered.afterFrame(IrisFrame(message = answer(2, isFinal = false), runId = "run"))
+        val reloaded = late.afterHistory(history(question(1), answer(2)), answered.revision, now)
+
+        assertEquals(true, late.messages.last().isAnswer)
+        assertEquals(IrisRun.None, reloaded.run)
+    }
+
+    @Test
+    fun `a question asked on another device is waited for`() {
+        val answered = empty.afterHistory(history(question(1), answer(2)), 0, now)
+
+        val early = answered.afterFrame(IrisFrame(runId = "other", runState = IrisRunState.Running))
+        val waiting = early.afterFrame(IrisFrame(message = question(3)))
+
+        assertEquals(IrisRun.Waiting(3), waiting.run)
+        assertEquals(IrisRun.Waiting(3), waiting.afterHistory(history(question(1), answer(2), question(3)), 0, now).run)
+        assertEquals(IrisRun.None, waiting.afterFrame(IrisFrame(message = answer(4), runId = "next")).run)
+    }
+
+    @Test
+    fun `an unnamed run does not end the wait for a question the server has not confirmed`() {
+        val asking = asked().afterFrame(IrisFrame(message = answer(2), runId = "run")).afterAsking()
+
+        assertEquals(IrisRun.Waiting(), asking.afterFrame(IrisFrame(runState = IrisRunState.Finished)).run)
+        assertEquals(IrisRun.Waiting(), asking.afterFrame(IrisFrame(runState = IrisRunState.Failed)).run)
+    }
+
+    @Test
+    fun `a history requested before the context was sent does not bring the old one back`() {
+        val loaded = empty.afterHistory(history(), 0, now)
+
+        val sent = loaded.afterAsking().afterSent(question(1), lecture)
+        val reloaded = sent.afterHistory(history(), loaded.revision, now)
+
+        assertEquals(lecture, reloaded.context)
+    }
+
+    @Test
+    fun `a summary is not part of the chat`() {
+        val failed = asked().afterFrame(IrisFrame(runId = "run", runState = IrisRunState.Failed))
+
+        val summarised = failed.afterFrame(IrisFrame(message = IrisMessage(id = 2, sender = IrisSender.Summary)))
+
+        assertEquals(listOf<Long?>(1), summarised.ids)
+        assertEquals(1, summarised.resendableMessageId)
+    }
+
+    @Test
     fun `a run without a sign of life has an unknown state until it reports again`() {
         val unknown = asked().afterNoSignOfLife()
 
