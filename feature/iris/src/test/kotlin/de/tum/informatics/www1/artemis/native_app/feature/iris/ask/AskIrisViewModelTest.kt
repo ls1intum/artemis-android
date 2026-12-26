@@ -2,23 +2,30 @@ package de.tum.informatics.www1.artemis.native_app.feature.iris.ask
 
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContext
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
-import de.tum.informatics.www1.artemis.native_app.core.data.CourseServiceFake
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AiSelectionUpdateResult
+import de.tum.informatics.www1.artemis.native_app.core.data.service.network.CourseService
 import de.tum.informatics.www1.artemis.native_app.core.model.Course
+import de.tum.informatics.www1.artemis.native_app.core.model.CourseAvailableTabs
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.model.account.AiSelectionDecision
 import de.tum.informatics.www1.artemis.native_app.feature.iris.FakeIrisService
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisChatMode
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisContext
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisSession
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -45,39 +52,34 @@ class AskIrisViewModelTest {
 
     @Test
     fun `the chat about the lecture is opened once`() = runTest {
+        val session = CompletableDeferred<IrisSession>()
+        service.onCreate = { NetworkResponse.Response(session.await()) }
         val viewModel = openButton()
 
-        viewModel.ask()
-        viewModel.ask()
-        assertTrue(viewModel.state.value.isOpening)
+        val first = async { viewModel.ask() }
+        val second = async { viewModel.ask() }
         runCurrent()
+        session.complete(IrisSession(id = 9))
 
+        assertEquals(AskIrisTarget.Chat(9), first.await())
+        assertNull(second.await())
         assertEquals(listOf("current Lecture 7"), service.calls)
-        assertEquals(AskIrisEvent.OpenChat(9), viewModel.events.first())
         assertFalse(viewModel.state.value.isOpening)
     }
 
     @Test
     fun `without consent the tab is opened and no chat is created`() = runTest {
         onServer = AiSelectionDecision.NoAi
-        val viewModel = openButton()
 
-        viewModel.ask()
-        runCurrent()
-
-        assertEquals(AskIrisEvent.OpenIrisTab, viewModel.events.first())
+        assertEquals(AskIrisTarget.IrisTab, openButton().ask())
         assertTrue(service.calls.isEmpty())
     }
 
     @Test
     fun `consent given on another device counts`() = runTest {
         cached = AiSelectionDecision.NoAi
-        val viewModel = openButton()
 
-        viewModel.ask()
-        runCurrent()
-
-        assertEquals(AskIrisEvent.OpenChat(9), viewModel.events.first())
+        assertEquals(AskIrisTarget.Chat(9), openButton().ask())
     }
 
     @Test
@@ -85,27 +87,49 @@ class AskIrisViewModelTest {
         service.onCreate = { FakeIrisService.offline() }
         val viewModel = openButton()
 
-        viewModel.ask()
-        runCurrent()
+        assertNull(viewModel.ask())
         assertEquals(AskIrisState(isAvailable = true, isOpening = false, hasFailed = true), viewModel.state.value)
 
         viewModel.dismissFailure()
-        viewModel.ask()
+        service.onCreate = { NetworkResponse.Response(IrisSession(id = 9)) }
+        assertEquals(AskIrisTarget.Chat(9), viewModel.ask())
+    }
+
+    @Test
+    fun `the button can be used again after it was left while opening`() = runTest {
+        service.onCreate = { awaitCancellation() }
+        val viewModel = openButton()
+        val asking = launch { viewModel.ask() }
         runCurrent()
-        assertEquals(2, service.calls.size)
+        assertTrue(viewModel.state.value.isOpening)
+
+        asking.cancelAndJoin()
+
+        assertEquals(AskIrisState(isAvailable = true), viewModel.state.value)
     }
 
     private fun TestScope.openButton(hasIris: Boolean = true): AskIrisViewModel {
         val viewModel = AskIrisViewModel(
             courseId = 3,
             context = IrisContext(IrisChatMode.Lecture, 7, "Lorem"),
-            courseService = CourseServiceFake(Course(id = 3, irisEnabled = hasIris)),
+            courseService = courseService(hasIris),
             accountDataService = accountDataService,
             irisService = service,
             coroutineContext = StandardTestDispatcher(testScheduler)
         )
         runCurrent()
         return viewModel
+    }
+
+    private fun courseService(hasIris: Boolean) = object : CourseService {
+        override val onArtemisContextChanged: Flow<ArtemisContext.LoggedIn> = emptyFlow()
+
+        override suspend fun getCourse(courseId: Long): NetworkResponse<Course> = error("Not used")
+
+        override suspend fun getCourseWithContent(courseId: Long): NetworkResponse<Course> = error("Not used")
+
+        override suspend fun getAvailableTabs(courseId: Long): NetworkResponse<CourseAvailableTabs> =
+            NetworkResponse.Response(CourseAvailableTabs(iris = hasIris))
     }
 
     private val accountDataService = object : AccountDataService {

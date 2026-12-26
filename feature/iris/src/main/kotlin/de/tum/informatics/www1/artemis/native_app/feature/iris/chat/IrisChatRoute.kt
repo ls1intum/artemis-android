@@ -16,7 +16,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 @Serializable
-private data class IrisChatRoute(
+internal data class IrisChatRoute(
     val courseId: Long,
     val sessionId: Long,
     /** A question to start with. It is not sent automatically. */

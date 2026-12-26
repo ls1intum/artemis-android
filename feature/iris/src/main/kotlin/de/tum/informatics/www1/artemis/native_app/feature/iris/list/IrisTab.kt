@@ -112,14 +112,6 @@ fun IrisTab(
         }
     }
 
-    var isInitialChatPending by rememberSaveable { mutableStateOf(initialSessionId != null) }
-    LaunchedEffect(isInitialChatPending) {
-        if (isInitialChatPending && initialSessionId != null) {
-            isInitialChatPending = false
-            openChat(initialSessionId, null)
-        }
-    }
-
     LifecycleResumeEffect(viewModel) {
         viewModel.refresh()
         onPauseOrDispose { }
@@ -135,6 +127,15 @@ fun IrisTab(
     }
 
     val isAiEnabled = state.aiSelection.orElse(null)?.isAiEnabled == true
+    var isInitialChatPending by rememberSaveable { mutableStateOf(initialSessionId != null) }
+    LaunchedEffect(isInitialChatPending, isAiEnabled) {
+        // The list says why there are no chats without consent.
+        if (isAiEnabled && isInitialChatPending && initialSessionId != null) {
+            isInitialChatPending = false
+            openChat(initialSessionId, null)
+        }
+    }
+
     val searchConfiguration = if (isAiEnabled) {
         CourseSearchConfiguration.Search(
             query = state.query,

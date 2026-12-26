@@ -11,10 +11,9 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -25,6 +24,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.iris.R
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisChatMode
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisContext
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.irisContext
+import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -54,21 +54,20 @@ private fun AskIrisButton(modifier: Modifier, courseId: Long?, context: IrisCont
         parametersOf(courseId, context)
     }
     val state by viewModel.state.collectAsState()
-    val currentContext by rememberUpdatedState(context)
-
-    LaunchedEffect(viewModel, navigation) {
-        viewModel.events.collect { event ->
-            when (event) {
-                AskIrisEvent.OpenIrisTab -> navigation.openIrisTab(courseId)
-                is AskIrisEvent.OpenChat -> navigation.openChat(courseId, event.sessionId, currentContext)
-            }
-        }
-    }
+    val coroutineScope = rememberCoroutineScope()
 
     if (!state.isAvailable) return
     FilledTonalButton(
         modifier = modifier.fillMaxWidth(),
-        onClick = viewModel::ask,
+        onClick = {
+            coroutineScope.launch {
+                when (val target = viewModel.ask()) {
+                    AskIrisTarget.IrisTab -> navigation.openIrisTab(courseId)
+                    is AskIrisTarget.Chat -> navigation.openChat(courseId, target.sessionId, context)
+                    null -> Unit
+                }
+            }
+        },
         enabled = !state.isOpening
     ) {
         if (state.isOpening) {

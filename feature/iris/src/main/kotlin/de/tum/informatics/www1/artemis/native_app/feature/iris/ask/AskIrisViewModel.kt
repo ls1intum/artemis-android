@@ -10,12 +10,9 @@ import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisContext
 import de.tum.informatics.www1.artemis.native_app.feature.iris.service.IrisService
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
@@ -27,10 +24,10 @@ internal data class AskIrisState(
     val hasFailed: Boolean = false
 )
 
-internal sealed interface AskIrisEvent {
-    data object OpenIrisTab : AskIrisEvent
+internal sealed interface AskIrisTarget {
+    data object IrisTab : AskIrisTarget
 
-    data class OpenChat(val sessionId: Long) : AskIrisEvent
+    data class Chat(val sessionId: Long) : AskIrisTarget
 }
 
 /**
@@ -50,9 +47,6 @@ internal class AskIrisViewModel(
     private val _state = MutableStateFlow(AskIrisState())
     val state: StateFlow<AskIrisState> = _state.asStateFlow()
 
-    private val _events = Channel<AskIrisEvent>(Channel.UNLIMITED)
-    val events: Flow<AskIrisEvent> = _events.receiveAsFlow()
-
     init {
         scope.launch {
             val isAvailable = courseService.getAvailableTabs(courseId).orNull()?.iris == true
@@ -60,18 +54,24 @@ internal class AskIrisViewModel(
         }
     }
 
-    fun ask() {
-        if (_state.value.isOpening) return
+    /**
+     * Belongs to the button that was tapped: without it, nobody waits for the chat any more.
+     *
+     * @return where to go, null if the chat could not be opened
+     */
+    suspend fun ask(): AskIrisTarget? {
+        if (_state.value.isOpening) return null
         _state.update { it.copy(isOpening = true) }
-        scope.launch {
-            if (!isAiEnabled()) {
-                _events.send(AskIrisEvent.OpenIrisTab)
-            } else {
-                when (val session = irisService.getCurrentSession(context.mode, context.entityId)) {
-                    is NetworkResponse.Response -> _events.send(AskIrisEvent.OpenChat(session.data.id))
-                    is NetworkResponse.Failure -> _state.update { it.copy(hasFailed = true) }
+        try {
+            if (!isAiEnabled()) return AskIrisTarget.IrisTab
+            return when (val session = irisService.getCurrentSession(context.mode, context.entityId)) {
+                is NetworkResponse.Response -> AskIrisTarget.Chat(session.data.id)
+                is NetworkResponse.Failure -> {
+                    _state.update { it.copy(hasFailed = true) }
+                    null
                 }
             }
+        } finally {
             _state.update { it.copy(isOpening = false) }
         }
     }
