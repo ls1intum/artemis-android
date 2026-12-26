@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_screen_new_update_available">Neues Update verfügbar</string>
+    <string name="update_screen_download_message">Bitte aktualisiere Artemis auf die neueste Version, damit alles reibungslos funktioniert. Du kannst sie im Play Store herunterladen.</string>
+    <string name="update_screen_recommended_download_message">Eine neue Version von Artemis mit Verbesserungen und neuen Funktionen ist verfügbar. Wir empfehlen dir, auf die neueste Version zu aktualisieren.</string>
+    <string name="update_screen_downlaod_button">Herunterladen</string>
+    <string name="update_screen_version_info">
+    Du verwendest Version %1$s. Die älteste derzeit unterstützte Version ist %2$s.
+    </string>
+    <string name="update_screen_recommended_version_info">
+    Du verwendest Version %1$s. Empfohlen wird Version %2$s.
+    </string>
+
+</resources>

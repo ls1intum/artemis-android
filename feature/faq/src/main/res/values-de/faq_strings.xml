@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="faq_loading_faqs_loading">FAQs werden vom Server geladen…</string>
+    <string name="faq_loading_faqs_failed">Die FAQs konnten nicht geladen werden.</string>
+    <string name="faq_loading_faqs_try_again">Erneut versuchen</string>
+
+    <string name="faq_loading_faq_loading">FAQ wird vom Server geladen…</string>
+    <string name="faq_loading_faq_failed">Die FAQ konnte nicht geladen werden.</string>
+    <string name="faq_loading_faq_try_again">Erneut versuchen</string>
+
+    <string name="faq_overview_read_more">Mehr lesen</string>
+
+    <string name="faq_overview_no_faqs">Keine FAQs gefunden</string>
+    <string name="faq_overview_no_faqs_selected">Bitte wähle eine FAQ aus der Seitenleiste aus</string>
+    <string name="faq_overview_no_faqs_search">Keine FAQ passt zu \"%s\".</string>
+    <string name="faq_search_hint">Nach einer FAQ suchen</string>
+    <string name="faq_details_title">FAQ-Details</string>
+
+    <string name="faq_open_link_dialog_title">Link öffnen?</string>
+    <string name="faq_open_link_dialog_message">%1$s</string>
+    <string name="faq_link_dialog_positive">Öffnen</string>
+    <string name="faq_link_dialog_negative">@android:string/cancel</string>
+
+    <string name="faq_failed_dialog_title">Fehler!</string>
+    <string name="faq_failed_dialog_message">Die Vorlesungseinheit konnte nicht als abgeschlossen markiert werden.</string>
+    <string name="faq_failed_dialog_positive">@android:string/ok</string>
+
+
+</resources>

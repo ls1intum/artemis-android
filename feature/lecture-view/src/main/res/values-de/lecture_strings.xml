@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lecture_view_lecture_loading">Vorlesung wird geladen…</string>
+    <string name="lecture_view_lecture_loading_suspended">Deine Internetverbindung ist möglicherweise instabil.</string>
+    <string name="lecture_view_lecture_loading_failure">Die Vorlesung konnte nicht geladen werden.</string>
+    <string name="lecture_view_lecture_loading_try_again">Erneut versuchen</string>
+
+    <string name="lecture_view_tab_overview">Übersicht</string>
+    <string name="lecture_view_tab_communication">Kommunikation</string>
+    <string name="lecture_view_tab_attachments">Anhänge</string>
+
+    <!--  Overview tab   -->
+    lecture_view_overview_section_title
+    <string name="lecture_view_overview_section_title">Übersicht</string>
+    <string name="lecture_view_overview_section_date">Datum</string>
+    <string name="lecture_view_overview_section_description">Beschreibung</string>
+    <string name="lecture_view_overview_section_communication">Kommunikation</string>
+    <string name="lecture_view_overview_section_lecture_units">Vorlesungseinheiten</string>
+    <string name="lecture_view_lecture_unit_type_attachment">Anhang</string>
+    <string name="lecture_view_lecture_unit_type_exercise">Aufgabe</string>
+    <string name="lecture_view_lecture_unit_type_online">Link</string>
+    <string name="lecture_view_lecture_unit_type_text">Text</string>
+    <string name="lecture_view_lecture_unit_type_video">Video</string>
+    <string name="lecture_view_lecture_unit_type_unknown">Unbekannt</string>
+
+    <string name="lecture_view_open_link_button">Link öffnen</string>
+    <string name="lecture_view_open_video_link_button">Videolink öffnen</string>
+    <string name="lecture_view_open_attachment_button">Anhang öffnen</string>
+
+    <!--  Attachments Tab  -->
+    <string name="lecture_view_attachments_empty">Diese Vorlesung hat keine Anhänge.</string>
+    <string name="lecture_view_attachments_pdf">PDF</string>
+    <string name="lecture_view_attachments_link">Link</string>
+
+    <string name="lecture_view_attachments_file_info_version">(Version: %1$d)</string>
+    <string name="lecture_view_attachments_file_info_date">(Datum: %1$s)</string>
+    <string name="lecture_view_attachments_file_info_version_date">(Version: %1$d - Datum: %2$s)</string>
+
+    <string name="lecture_view_open_link_dialog_title">Link öffnen?</string>
+    <string name="lecture_view_open_link_dialog_message">%1$s</string>
+    <string name="lecture_view_open_link_dialog_positive">Öffnen</string>
+    <string name="lecture_view_open_link_dialog_negative">@android:string/cancel</string>
+
+    <string name="lecture_view_lecture_unit_set_completed_failed_dialog_title">Fehler!</string>
+    <string name="lecture_view_lecture_unit_set_completed_failed_dialog_message">Die Vorlesungseinheit konnte nicht als abgeschlossen markiert werden.</string>
+    <string name="lecture_view_lecture_unit_set_completed_failed_dialog_positive">@android:string/ok</string>
+
+    <!--  Lecture list  -->
+    <string name="lecture_list_lectures_no_search_results_title">Keine Vorlesungen gefunden</string>
+    <string name="lecture_list_lectures_no_search_results_body">Keine Vorlesung passt zu \"%s\".</string>
+    <string name="lecture_list_lecture_item_start_date_set">Startdatum: %1$s</string>
+    <string name="lecture_list_lecture_item_start_date_not_set">Kein Startdatum</string>
+    <string name="lecture_list_lecture_item_not_selected">Bitte wähle eine Vorlesung aus der Liste aus.</string>
+
+</resources>

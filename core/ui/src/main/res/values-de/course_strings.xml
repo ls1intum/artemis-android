@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--  The placeholders are digits, but are supplied as strings, as the number formatting is handled in code.  -->
+    <string name="course_overview_course_progress">%1$sP/%2$sP (%3$s)</string>
+    <string name="course_overview_course_progress_pts">%1$s / %2$s Punkte</string>
+    <string name="course_overview_course_progress_percentage">%1$s</string>
+    <string name="course_overview_course_no_score_available">Keine Statistik verfügbar</string>
+    <string name="course_overview_course_score">Ergebnis</string>
+    <string name="course_overview_course_next_exercise">Nächste Aufgabe</string>
+    <string name="course_overview_course_no_exercise_planned">Keine Aufgabe geplant</string>
+
+    <string name="course_header_exercise_count">Aufgaben: %1$d</string>
+    <string name="course_header_lecture_count">Vorlesungen: %1$d</string>
+
+    <string name="course_registration_sign_up">Einschreiben</string>
+
+    <!--  Supplied with the from date and to date.   -->
+    <string name="course_weekly_list_week_header">%1$s - %2$s</string>
+    <string name="course_weekly_list_unbound_week_header">Kein Datum zugeordnet</string>
+    <!--  Screen reader information about the expand button to show weekly exercises  -->
+    <string name="course_list_expand_button_more_content_info">Liste ausklappen</string>
+    <string name="course_list_expand_button_less_content_info">Liste einklappen</string>
+    <string name="course_list_time_frame_past">Vergangen</string>
+    <string name="course_list_time_frame_current">Aktuell</string>
+    <string name="course_list_time_frame_future">Zukünftig</string>
+    <string name="course_list_time_frame_no_date">Ohne Datum</string>
+    <string name="course_list_time_frame_due_soon">Bald fällig</string>
+    <string name="course_sub_title_no_date">Kein Datum zugeordnet</string>
+    <string name="course_without_title">Kurs ohne Titel</string>
+    <string name="course_prerequisites_title">Voraussetzungen</string>
+    <string name="course_prerequisites_expanded">Ausgeklappt</string>
+    <string name="course_prerequisites_collapsed">Eingeklappt</string>
+</resources>

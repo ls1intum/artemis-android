@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navigate_to_user_conversation_ui_loading">Wird geladen…</string>
+    <string name="navigate_to_user_conversation_ui_failed">Die Konversation mit dieser Person konnte nicht geladen werden.</string>
+    <string name="navigate_to_user_conversation_ui_try_again">Erneut versuchen</string>
+</resources>

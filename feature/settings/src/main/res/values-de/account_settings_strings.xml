@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_settings_title">Kontoeinstellungen</string>
+    <string name="account_settings_information_full_name">Vollständiger Name:</string>
+    <string name="account_settings_information_login">Login:</string>
+    <string name="account_settings_information_email">E-Mail:</string>
+    <string name="account_settings_section">Details</string>
+
+    <string name="account_settings_edit_profile_picture">Ändern</string>
+    <string name="account_settings_upload_profile_picture">Hochladen</string>
+
+    <string name="account_settings_change_profile_picture_from_library">Foto aus der Galerie hochladen</string>
+    <string name="account_settings_delete_profile_picture">Foto löschen</string>
+
+    <string name="profile_picture_crop_title">Bild zuschneiden</string>
+    <string name="profile_picture_crop_apply">Übernehmen</string>
+    <string name="profile_picture_upload_error_could_not_be_compressed">Das Profilbild konnte nicht komprimiert werden</string>
+    <string name="profile_picture_upload_error_failed">Hochladen fehlgeschlagen</string>
+
+    <string name="passkey_settings_section_title">Passkeys</string>
+    <string name="passkey_settings_section_desc">Passkeys sind eine sicherere und einfachere Alternative zu Passwörtern.</string>
+    <string name="passkey_settings_add_key">Neuen Passkey hinzufügen</string>
+    <string name="passkey_settings_created_at_label">Erstellt am %1$s</string>
+
+    <string name="passkey_settings_create_success">Neuer Passkey wurde erstellt</string>
+    <string name="passkey_settings_create_cancelled">Du hast das Erstellen des Passkeys abgebrochen</string>
+    <string name="passkey_settings_create_failure_dialog_title">Erstellen des Passkeys fehlgeschlagen!</string>
+    <string name="passkey_settings_create_failure_dialog_desc">Der Passkey konnte nicht erstellt werden. Bitte versuche es erneut.</string>
+    <string name="passkey_settings_create_failure_dialog_ok">@android:string/ok</string>
+
+    <string name="passkey_settings_delete_key">Passkey löschen</string>
+    <string name="passkey_settings_section_delete_passkey_title">Passkey löschen?</string>
+    <string name="passkey_settings_section_delete_passkey_message">**Möchtest du den Passkey %1$s wirklich löschen?** Diese Aktion ist endgültig und kann nicht rückgängig gemacht werden.</string>
+    <string name="passkey_settings_section_delete_passkey_negative">@android:string/cancel</string>
+    <string name="passkey_settings_delete_success">Der Passkey wurde gelöscht</string>
+    <string name="passkey_settings_delete_failed">Der Passkey konnte nicht gelöscht werden</string>
+
+</resources>

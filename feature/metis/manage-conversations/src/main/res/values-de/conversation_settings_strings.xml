@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conversation_settings_title">Konversationsdetails</string>
+    <string name="conversation_settings_loading">Konversation wird geladen…</string>
+    <string name="conversation_settings_failure">Deine Konversation konnte nicht geladen werden.</string>
+    <string name="conversation_settings_try_again">Erneut versuchen</string>
+
+    <string name="conversation_settings_basic_data_name">Name</string>
+    <string name="conversation_settings_basic_data_description">Beschreibung</string>
+    <string name="conversation_settings_basic_data_topic">Thema</string>
+
+    <string name="conversation_settings_basic_data_name_empty">Kein Name festgelegt</string>
+    <string name="conversation_settings_basic_data_description_empty">Keine Beschreibung festgelegt</string>
+    <string name="conversation_settings_basic_data_topic_empty">Kein Thema festgelegt</string>
+
+    <string name="conversation_settings_basic_data_save">Änderungen speichern</string>
+
+    <string name="conversation_settings_section_more_info">Weitere Informationen</string>
+    <string name="conversation_settings_section_more_info_created_by">Erstellt von:</string>
+    <string name="conversation_settings_section_more_info_created_on">Erstellt am:</string>
+
+    <string name="conversation_settings_section_other">Sonstiges</string>
+    <string name="conversation_settings_section_other_leave_conversation">Konversation verlassen</string>
+    <string name="conversation_settings_section_other_leave_channel">Kanal verlassen</string>
+    <string name="conversation_settings_section_other_archive_channel">Kanal archivieren</string>
+    <string name="conversation_settings_section_other_unarchive_channel">Archivierung des Kanals aufheben</string>
+
+    <string name="conversation_settings_section_members">Mitglieder (%d)</string>
+    <string name="conversation_settings_section_members_add_members">Mitglieder hinzufügen</string>
+    <string name="conversation_settings_section_members_view_all_members">Alle Mitglieder anzeigen</string>
+
+    <string name="conversation_settings_dialog_kick_member_from_channel_title">Nutzer:in aus öffentlichem Kanal entfernen?</string>
+    <string name="conversation_settings_dialog_kick_member_from_channel_message">**%1$s (%2$s) aus dem öffentlichen Kanal %3$s entfernen?** Dieses Mitglied hat dann keinen Zugriff mehr auf den Kanal, bis es ihm erneut beitritt.</string>
+
+    <string name="conversation_settings_dialog_kick_member_from_group_title">Nutzer:in aus Gruppenchat entfernen?</string>
+    <string name="conversation_settings_dialog_kick_member_from_group_message">**%1$s (%2$s) aus dem Gruppenchat entfernen?** Dieses Mitglied hat dann keinen Zugriff mehr auf den Gruppenchat, bis es erneut eingeladen wird.</string>
+
+    <string name="conversation_settings_dialog_kick_member_positive">Nutzer:in entfernen</string>
+    <string name="conversation_settings_dialog_kick_member_negative">@android:string/cancel</string>
+
+    <string name="conversation_settings_dialog_revoke_moderation_rights_title">Moderationsrolle entziehen?</string>
+    <string name="conversation_settings_dialog_revoke_moderation_rights_message">**Möchtest du %1$s (%2$s) wirklich als Moderator:in von %3$s entfernen?** Du kannst die Moderationsrolle jederzeit wieder vergeben.</string>
+    <string name="conversation_settings_dialog_revoke_moderation_rights_positive">Als Moderator:in entfernen</string>
+    <string name="conversation_settings_dialog_revoke_moderation_rights_negative">@android:string/cancel</string>
+
+    <string name="conversation_settings_dialog_grant_moderation_rights_title">Moderationsrolle vergeben?</string>
+    <string name="conversation_settings_dialog_grant_moderation_rights_message">**Möchtest du %1$s (%2$s) wirklich zum/zur Moderator:in von %3$s machen?** %1$s (%2$s) kann dann den Kanal und seine Mitglieder verwalten sowie Nachrichten im Kanal bearbeiten und löschen.</string>
+    <string name="conversation_settings_dialog_grant_moderation_rights_positive">Zum/Zur Moderator:in machen</string>
+    <string name="conversation_settings_dialog_grant_moderation_rights_negative">@android:string/cancel</string>
+
+    <string name="conversation_settings_basic_data_save_failed_dialog_title">Speichern fehlgeschlagen</string>
+    <string name="conversation_settings_basic_data_save_failed_dialog_message">Beim Speichern deiner Änderungen ist etwas schiefgelaufen. Bitte versuche es später erneut.</string>
+    <string name="conversation_settings_basic_data_save_failed_dialog_positive">@android:string/ok</string>
+
+    <string name="conversation_settings_perform_action_on_user_failed_dialog_title">Aktion fehlgeschlagen</string>
+    <string name="conversation_settings_perform_action_on_user_failed_dialog_message">Beim Speichern deiner Änderungen ist etwas schiefgelaufen. Bitte versuche es später erneut.</string>
+    <string name="conversation_settings_perform_action_on_user_failed_dialog_positive">@android:string/ok</string>
+
+    <string name="conversation_settings_dialog_leave_conversation_title">Konversation verlassen?</string>
+    <string name="conversation_settings_dialog_leave_conversation_message">**Möchtest du diese Konversation wirklich verlassen?** Du siehst ihre Nachrichten dann nicht mehr. Nur ein Mitglied der Konversation kann dich wieder hinzufügen.</string>
+    <string name="conversation_settings_dialog_leave_conversation_positive">Konversation verlassen</string>
+    <string name="conversation_settings_dialog_leave_conversation_negative">@android:string/cancel</string>
+
+    <string name="conversation_settings_dialog_leave_channel_title">Kanal verlassen?</string>
+    <string name="conversation_settings_dialog_leave_channel_message_public">**Möchtest du den Kanal %1$s wirklich verlassen?** Du erhältst dann keine Nachrichten mehr aus diesem Kanal. Du kannst ihm jederzeit wieder beitreten, indem du die Kanäle durchsuchst.</string>
+    <string name="conversation_settings_dialog_leave_channel_message_private">**Möchtest du den Kanal %1$s wirklich verlassen?** Du erhältst dann keine Nachrichten mehr aus diesem Kanal. Da der Kanal privat ist, können dich nur Kanalmoderator:innen oder Lehrende des Kurses wieder hinzufügen.</string>
+    <string name="conversation_settings_dialog_leave_channel_positive">Kanal verlassen</string>
+
+    <string name="conversation_settings_dialog_archive_channel_title">Kanal archivieren?</string>
+    <string name="conversation_settings_dialog_archive_channel_message">**Möchtest du den Kanal %1$s wirklich archivieren?** Niemand kann dann mehr Nachrichten in den Kanal senden. Du kannst die Archivierung jederzeit aufheben.</string>
+    <string name="conversation_settings_dialog_archive_channel_positive">Kanal archivieren</string>
+    <string name="conversation_settings_dialog_archive_channel_negative">@android:string/cancel</string>
+
+    <string name="conversation_settings_dialog_unarchive_channel_title">Archivierung des Kanals aufheben?</string>
+    <string name="conversation_settings_dialog_unarchive_channel_message">**Möchtest du die Archivierung des Kanals %1$s wirklich aufheben?** Mitglieder können dann wieder Beiträge schreiben. Du kannst den Kanal jederzeit erneut archivieren.</string>
+    <string name="conversation_settings_dialog_unarchive_channel_positive">Archivierung aufheben</string>
+    <string name="conversation_settings_dialog_unarchive_channel_negative">@android:string/cancel</string>
+
+    <string name="conversation_settings_section_delete_channel">Kanal löschen</string>
+    <string name="conversation_settings_section_delete_channel_title">Kanal löschen?</string>
+    <string name="conversation_settings_section_delete_channel_message">**Möchtest du den Kanal %1$s wirklich löschen?** Diese Aktion ist endgültig und kann nicht rückgängig gemacht werden.</string>
+    <string name="conversation_settings_section_delete_channel_negative">@android:string/cancel</string>
+
+    <string name="conversation_settings_section_channel_toggle_privacy_title_public">Zu einem öffentlichen Kanal wechseln?</string>
+    <string name="conversation_settings_section_channel_toggle_privacy_title_private">Zu einem privaten Kanal wechseln?</string>
+    <string name="conversation_settings_section_channel_toggle_privacy_message_public">**Möchtest du diesen Kanal wirklich öffentlich machen?**\n\nBeachte, dass einem öffentlichen Kanal alle im Kurs beitreten können und neue Mitglieder auch frühere Nachrichten sehen.</string>
+    <string name="conversation_settings_section_channel_toggle_privacy_message_private">**Möchtest du diesen Kanal wirklich privat machen?**\n\nNur Personen mit Moderationsrechten können dann neue Mitglieder hinzufügen.</string>
+    <string name="conversation_settings_section_channel_toggle_privacy_public">Zu öffentlichem Kanal wechseln</string>
+    <string name="conversation_settings_section_channel_toggle_privacy_private">Zu privatem Kanal wechseln</string>
+    <string name="conversation_settings_section_channel_toggle_privacy_public_button">Öffentlich machen</string>
+    <string name="conversation_settings_section_channel_toggle_privacy_private_button">Privat machen</string>
+    <string name="conversation_settings_section_channel_toggle_privacy_negative">@android:string/cancel</string>
+
+</resources>

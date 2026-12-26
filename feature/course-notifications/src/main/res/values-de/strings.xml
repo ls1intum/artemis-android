@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notifications_title">Benachrichtigungen</string>
+    <string name="settings">Einstellungen</string>
+    <string name="no_notifications">Keine Benachrichtigungen</string>
+    <string name="communication">Kommunikation</string>
+    <string name="general">Allgemein</string>
+    <string name="notification_presets">Voreinstellungen für Benachrichtigungen</string>
+    <string name="notification_settings">Benachrichtigungseinstellungen</string>
+    <string name="error">Fehler</string>
+    <string name="ok">OK</string>
+
+    <!-- Notification Preset Titles -->
+    <string name="settings_preset_custom">Benutzerdefiniert</string>
+    <string name="settings_preset_default">Standard</string>
+    <string name="settings_preset_all_activity">Alle Aktivitäten</string>
+    <string name="settings_preset_ignore_all">Alle ignorieren</string>
+
+    <!-- Notification Preset Descriptions -->
+    <string name="settings_preset_description_custom">Passe die Einstellungen an deine Bedürfnisse an.</string>
+    <string name="settings_preset_description_default">Erhalte nur wichtige Benachrichtigungen zum Kurs.</string>
+    <string name="settings_preset_description_all_activity">Erhalte alle Benachrichtigungen, um immer auf dem Laufenden zu bleiben.</string>
+    <string name="settings_preset_description_ignore_all">Erhalte keine Benachrichtigungen zum Kurs.</string>
+
+    <string name="setting_disclaimer">Diese Einstellungen gelten für Push-Benachrichtigungen. E-Mail-Benachrichtigungen kannst du im Browser verwalten.
+
+</string>
+    <!-- Notification Type Titles -->
+    <string name="add_channel_settings_name">Zu Kanal hinzugefügt</string>
+    <string name="delete_channel_settings_name">Kanal gelöscht</string>
+    <string name="new_announcement_settings_name">Neue Ankündigung</string>
+    <string name="new_reply_settings_name">Neue Antwort</string>
+    <string name="new_mention_settings_name">Neue Erwähnung</string>
+    <string name="new_message_settings_name">Neue Nachricht</string>
+    <string name="remove_channel_settings_name">Aus Kanal entfernt</string>
+    <string name="attachment_changed_settings_name">Anhang geändert</string>
+    <string name="tutorial_deregistered_settings_name">Von Übungsgruppe abgemeldet</string>
+    <string name="duplicate_test_settings_name">Doppelter Testfall</string>
+    <string name="exercise_assessed_settings_name">Aufgabe bewertet</string>
+    <string name="exercise_open_for_practice_settings_name">Aufgabe zum Üben freigegeben</string>
+    <string name="exercise_updated_settings_name">Aufgabe aktualisiert</string>
+    <string name="new_similarity_settings_name">Neue Übereinstimmung</string>
+    <string name="exercise_released_settings_name">Aufgabe veröffentlicht</string>
+    <string name="feedback_request_settings_name">Neue Feedbackanfrage</string>
+    <string name="new_plagiarism_settings_name">Neuer Plagiatsfall</string>
+    <string name="plagiarism_verdict_settings_name">Urteil zu Plagiatsfall</string>
+    <string name="build_update_settings_name">Build-Update</string>
+    <string name="test_case_changed_settings_name">Testfälle geändert</string>
+    <string name="quiz_started_settings_name">Quiz gestartet</string>
+    <string name="iris_response_needs_review_settings_name">Iris-Antwort muss geprüft werden</string>
+    <string name="tutorial_registered_settings_name">Für Übungsgruppe registriert</string>
+    <string name="tutorial_assigned_settings_name">Leitung einer Übungsgruppe zugeteilt</string>
+    <string name="tutorial_deleted_settings_name">Übungsgruppe gelöscht</string>
+    <string name="tutorial_unassigned_settings_name">Leitung einer Übungsgruppe entzogen</string>
+
+    <string name="loading_notification_settings">Benachrichtigungseinstellungen werden geladen…</string>
+    <string name="failed_to_load_notification_settings">Die Benachrichtigungseinstellungen konnten nicht geladen werden</string>
+    <string name="try_again">Erneut versuchen</string>
+</resources> 

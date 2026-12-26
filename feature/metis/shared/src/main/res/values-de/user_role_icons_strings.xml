@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="user_role_instructor">Lehrperson</string>
+    <string name="user_role_student">Studierende:r</string>
+    <string name="user_role_tutor">Tutor:in</string>
+    <string name="user_role_moderator">Moderator:in</string>
+</resources>
