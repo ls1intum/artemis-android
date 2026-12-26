@@ -44,6 +44,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.Col
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CourseDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.ExerciseDeeplinks
+import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.IrisDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.BoundExerciseActions
 import de.tum.informatics.www1.artemis.native_app.core.ui.navigation.animatedComposable
 import de.tum.informatics.www1.artemis.native_app.feature.courseview.R
@@ -91,6 +92,15 @@ private data class CourseCommunicationRoute(
     val conversationId: Long? = null
 )
 
+/**
+ * The course screen with its Iris tab opened.
+ */
+@Serializable
+private data class CourseIrisRoute(
+    val courseId: Long,
+    val sessionId: Long? = null
+)
+
 @Serializable
 sealed class CourseTab {
     @Serializable
@@ -111,6 +121,10 @@ sealed class CourseTab {
 
 fun NavController.navigateToCourse(courseId: Long, builder: NavOptionsBuilder.() -> Unit) {
     navigate(CourseScreenRoute(courseId), builder)
+}
+
+fun NavController.navigateToCourseIris(courseId: Long) {
+    navigate(CourseIrisRoute(courseId))
 }
 
 fun NavGraphBuilder.course(
@@ -134,7 +148,7 @@ fun NavGraphBuilder.course(
             CommunicationDeeplinks.ToOneToOneChatByUsername.generateLinks() +
             CommunicationDeeplinks.ToOneToOneChatByUserId.generateLinks() +
             CommunicationDeeplinks.ToPostById.generateLinks()
-    val courseScreen: @Composable (CourseScreenRoute) -> Unit = { route ->
+    val courseScreen: @Composable (CourseScreenRoute, CourseIrisRoute?) -> Unit = { route, irisRoute ->
         val courseId = route.courseId
 
         val artemisContextProvider = LocalArtemisContextProvider.current
@@ -159,6 +173,8 @@ fun NavGraphBuilder.course(
             username = username,
             userId = userId,
             openCommunication = route.openCommunication,
+            openIris = irisRoute != null,
+            irisSessionId = irisRoute?.sessionId,
             onNavigateToExercise = onNavigateToExercise,
             onNavigateToTextExerciseParticipation = onNavigateToTextExerciseParticipation,
             onNavigateToExerciseResultView = onNavigateToExerciseResultView,
@@ -188,7 +204,7 @@ fun NavGraphBuilder.course(
     animatedComposable<CourseScreenRoute>(
         deepLinks = deepLinks
     ) { backStackEntry ->
-        courseScreen(backStackEntry.toRoute())
+        courseScreen(backStackEntry.toRoute(), null)
     }
 
     animatedComposable<CourseCommunicationRoute>(
@@ -200,8 +216,16 @@ fun NavGraphBuilder.course(
                 courseId = route.courseId,
                 conversationId = route.conversationId,
                 openCommunication = true
-            )
+            ),
+            null
         )
+    }
+
+    animatedComposable<CourseIrisRoute>(
+        deepLinks = IrisDeeplinks.ToIris.generateLinks()
+    ) { backStackEntry ->
+        val route: CourseIrisRoute = backStackEntry.toRoute()
+        courseScreen(CourseScreenRoute(courseId = route.courseId), route)
     }
 }
 
@@ -215,6 +239,8 @@ fun CourseUiScreen(
     username: String? = null,
     userId: Long? = null,
     openCommunication: Boolean = false,
+    openIris: Boolean = false,
+    irisSessionId: Long? = null,
     onNavigateToExercise: (exerciseId: Long) -> Unit,
     onNavigateToTextExerciseParticipation: (exerciseId: Long, participationId: Long) -> Unit,
     onNavigateToExerciseResultView: (exerciseId: Long) -> Unit,
@@ -261,6 +287,8 @@ fun CourseUiScreen(
         username = username,
         userId = userId,
         openCommunication = openCommunication,
+        openIris = openIris,
+        irisSessionId = irisSessionId,
         lectureSearchConfiguration = lectureSearchConfiguration,
         exerciseSearchConfiguration = exerciseSearchConfiguration,
         collapsingContentState = collapsingContentState,
@@ -302,6 +330,8 @@ internal fun CourseUiScreen(
     username: String? = null,
     userId: Long? = null,
     openCommunication: Boolean = false,
+    openIris: Boolean = false,
+    irisSessionId: Long? = null,
     lectureSearchConfiguration: CourseSearchConfiguration,
     collapsingContentState: CollapsingContentState,
     exerciseSearchConfiguration: CourseSearchConfiguration,
@@ -374,6 +404,7 @@ internal fun CourseUiScreen(
         conversationId != null || postId != null -> CourseTab.Communication
         username != null || userId != null -> CourseTab.Communication
         openCommunication -> CourseTab.Communication
+        openIris -> CourseTab.Iris
         else -> CourseTab.Exercises
     }
 
@@ -501,6 +532,7 @@ internal fun CourseUiScreen(
                 courseId = courseId,
                 scaffold = scaffold,
                 collapsingContentState = collapsingContentState,
+                initialSessionId = irisSessionId,
                 onOpenChat = onNavigateToIrisChat,
                 onOpenDestination = onOpenIrisDestination,
                 onOpenAiExperience = onOpenAiExperience,

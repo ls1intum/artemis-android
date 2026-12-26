@@ -6,6 +6,7 @@ import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CourseDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.ExerciseDeeplinks
+import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.IrisDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.LectureDeeplinks
 import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.ui.list.CourseNotificationContent
 import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.ui.list.toListContent
@@ -60,6 +61,20 @@ class CourseNotificationContentTest {
         assertEquals("New announcement", content?.title)
         assertEquals("Exam\nRoom A", content?.body)
         assertEquals(CommunicationDeeplinks.ToCourseCommunication.inAppLink(courseId, 3), content?.deeplink)
+    }
+
+    @Test
+    fun `an answer of Iris shows its chat and opens it`() {
+        val content = content(
+            "irisResponseNotification",
+            "GENERAL",
+            """{"sessionId":12,"messagePreview":"Lorem ipsum","chatTitle":"Dolor"}"""
+        )
+
+        assertEquals("Iris", content?.title)
+        assertEquals("Dolor", content?.subtitle)
+        assertEquals("Lorem ipsum", content?.body)
+        assertEquals(IrisDeeplinks.ToIris.inAppLink(courseId, 12), content?.deeplink)
     }
 
     @Test

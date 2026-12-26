@@ -6,10 +6,9 @@ import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.CourseService
 import de.tum.informatics.www1.artemis.native_app.core.model.Course
-import de.tum.informatics.www1.artemis.native_app.core.model.exercise.ProgrammingExercise
-import de.tum.informatics.www1.artemis.native_app.core.model.exercise.TextExercise
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisChatMode
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisContext
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.irisContext
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,12 +48,5 @@ internal class IrisContextViewModel(
     private val Course.irisContexts: List<IrisContext>
         get() = lectures.mapNotNull { lecture ->
             lecture.id?.let { IrisContext(IrisChatMode.Lecture, it, lecture.title) }
-        } + exercises.mapNotNull { exercise ->
-            val mode = when (exercise) {
-                is TextExercise -> IrisChatMode.TextExercise
-                is ProgrammingExercise -> IrisChatMode.ProgrammingExercise
-                else -> return@mapNotNull null
-            }
-            exercise.id?.let { IrisContext(mode, it, exercise.title) }
-        }
+        } + exercises.mapNotNull { it.irisContext }
 }

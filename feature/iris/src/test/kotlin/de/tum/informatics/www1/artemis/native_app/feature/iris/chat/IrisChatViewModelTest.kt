@@ -449,10 +449,39 @@ class IrisChatViewModelTest {
         assertTrue(isSent)
     }
 
-    private fun TestScope.openChat(draft: String? = null, owner: String = "alice"): IrisChatViewModel {
+    @Test
+    fun `a chat opened from a lecture asks about the lecture`() = runTest {
+        val lecture = IrisContext(IrisChatMode.Lecture, 7, "Lorem")
+        val viewModel = openChat(context = lecture)
+        assertEquals(lecture, viewModel.state.value.displayedContext)
+
+        viewModel.ask("Ipsum?")
+
+        assertEquals(IrisMessageRequest.PendingContext(IrisChatMode.Lecture, 7), service.sent.single().pendingContext)
+    }
+
+    @Test
+    fun `a chat that is already about the lecture does not switch to it again`() = runTest {
+        val lecture = IrisContext(IrisChatMode.Lecture, 7, "Lorem")
+        service.onGetSession = {
+            NetworkResponse.Response(IrisSession(id = 1, mode = lecture.mode, entityId = lecture.entityId))
+        }
+        val viewModel = openChat(context = lecture)
+
+        viewModel.ask("Ipsum?")
+
+        assertNull(service.sent.single().pendingContext)
+    }
+
+    private fun TestScope.openChat(
+        draft: String? = null,
+        owner: String = "alice",
+        context: IrisContext? = null
+    ): IrisChatViewModel {
         val viewModel = IrisChatViewModel(
             courseId = 3,
             sessionId = 1,
+            initialContext = context,
             irisService = service,
             savedStateHandle = savedState,
             awaitUserSession = { IrisUserSession(owner) { isSignedIn } },

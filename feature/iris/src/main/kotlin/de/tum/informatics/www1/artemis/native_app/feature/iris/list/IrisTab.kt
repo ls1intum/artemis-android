@@ -77,11 +77,14 @@ import org.koin.core.parameter.parametersOf
 /**
  * The chats of the user with Iris in a course. Large screens show the opened chat next to the list, phones open it
  * through [onOpenChat].
+ *
+ * @param initialSessionId a chat to open at once
  */
 @Composable
 fun IrisTab(
     modifier: Modifier = Modifier,
     courseId: Long,
+    initialSessionId: Long? = null,
     collapsingContentState: CollapsingContentState,
     onOpenChat: (sessionId: Long, draft: String?) -> Unit,
     onOpenDestination: (IrisDestination) -> Unit,
@@ -106,6 +109,14 @@ fun IrisTab(
             openedChatDraft = draft
         } else {
             onOpenChat(sessionId, draft)
+        }
+    }
+
+    var isInitialChatPending by rememberSaveable { mutableStateOf(initialSessionId != null) }
+    LaunchedEffect(isInitialChatPending) {
+        if (isInitialChatPending && initialSessionId != null) {
+            isInitialChatPending = false
+            openChat(initialSessionId, null)
         }
     }
 

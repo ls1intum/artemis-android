@@ -25,6 +25,12 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
+import kotlin.test.assertEquals
+import kotlin.time.Clock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -35,12 +41,6 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import kotlin.test.assertEquals
-import kotlin.time.Clock
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.runBlocking
 
 /**
  * Every general notification type the server can push must lead to a visible notification: Hermes sends Android
@@ -55,6 +55,7 @@ class GeneralNotificationDisplayTest {
         const val EXERCISE_TITLE = "Sorting Algorithms"
         const val LECTURE_TITLE = "Lecture 3"
         const val GROUP_TITLE = "Group 7"
+        const val IRIS_ANSWER = "Lorem ipsum 100 % %1\$s"
     }
 
     private val context: Context = ApplicationProvider.getApplicationContext()
@@ -76,7 +77,9 @@ class GeneralNotificationDisplayTest {
         attachmentName = "slides.pdf",
         exerciseOrLectureName = LECTURE_TITLE,
         groupTitle = GROUP_TITLE,
-        moderatorName = "Jane Tutor"
+        moderatorName = "Jane Tutor",
+        messagePreview = IRIS_ANSWER,
+        chatTitle = "Lorem"
     )
 
     @Before
@@ -103,6 +106,25 @@ class GeneralNotificationDisplayTest {
             val text = shown.single().notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
             assert(text.contains(expectedContent(type))) { "Text of $type does not contain ${expectedContent(type)}: $text" }
         }
+    }
+
+    @Test
+    fun `an answer of Iris is titled with its chat`() {
+        val parameters = CourseNotificationParameters(messagePreview = IRIS_ANSWER)
+
+        assertEquals("Iris - Lorem", shownTitle(parameters.copy(chatTitle = "Lorem")))
+        assertEquals("Iris", shownTitle(parameters))
+    }
+
+    private fun shownTitle(parameters: CourseNotificationParameters): String {
+        notificationManager().cancelAll()
+        val notification = GeneralArtemisNotification(
+            courseNotificationDTO = dto(GeneralNotificationType.IRIS_RESPONSE_NOTIFICATION).copy(parameters = parameters),
+            version = SUPPORTED_VERSION
+        )
+        runBlocking { generalNotificationManager.popGeneralNotification(token, notification) }
+        return notificationManager().activeNotifications.single()
+            .notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString()
     }
 
     @Test
@@ -153,6 +175,7 @@ class GeneralNotificationDisplayTest {
         GeneralNotificationType.REGISTERED_TO_TUTORIAL_GROUP_NOTIFICATION,
         GeneralNotificationType.DEREGISTERED_FROM_TUTORIAL_GROUP_NOTIFICATION,
         GeneralNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION -> GROUP_TITLE
+        GeneralNotificationType.IRIS_RESPONSE_NOTIFICATION -> IRIS_ANSWER
         else -> EXERCISE_TITLE
     }
 

@@ -10,15 +10,16 @@ import androidx.test.core.app.ApplicationProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.IncomingLinkNormalizer
+import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.IrisDeeplinks
 import de.tum.informatics.www1.artemis.native_app.feature.courseview.ui.course_overview.course
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /**
  * Checks which course destination and arguments a deep link resolves to.
@@ -127,6 +128,24 @@ class CourseCommunicationDeeplinkTest {
         open("artemis://courses/3/exercises")
         assertDestination("CourseScreenRoute")
         assertEquals(false, openCommunication())
+    }
+
+    @Test
+    fun `an Iris link opens the Iris tab of the course`() {
+        open("artemis://courses/3/iris")
+
+        assertDestination("CourseIrisRoute")
+        assertEquals(3L, argument("courseId"))
+        assertNull(argument("sessionId"))
+    }
+
+    @Test
+    fun `the link of an Iris notification opens the chat`() {
+        open(IrisDeeplinks.ToIris.inAppLink(courseId = 3, sessionId = 12))
+
+        assertDestination("CourseIrisRoute")
+        assertEquals(3L, argument("courseId"))
+        assertEquals(12L, argument("sessionId"))
     }
 
     private fun open(link: String) {

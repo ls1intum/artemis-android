@@ -1,6 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.feature.iris
 
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.feature.iris.ask.AskIrisViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.iris.chat.IrisChatViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.iris.context.IrisContextViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.iris.list.IrisSessionListViewModel
@@ -20,6 +21,16 @@ val irisModule = module {
         )
     }
 
+    viewModel { params ->
+        AskIrisViewModel(
+            courseId = params[0],
+            context = params[1],
+            courseService = get(),
+            accountDataService = get(),
+            irisService = get()
+        )
+    }
+
     viewModel { params -> IrisContextViewModel(courseId = params[0], courseService = get()) }
 
     viewModel { params ->
@@ -27,6 +38,7 @@ val irisModule = module {
         IrisChatViewModel(
             courseId = params[0],
             sessionId = params[1],
+            initialContext = params[2],
             irisService = get(),
             savedStateHandle = get(),
             awaitUserSession = {
