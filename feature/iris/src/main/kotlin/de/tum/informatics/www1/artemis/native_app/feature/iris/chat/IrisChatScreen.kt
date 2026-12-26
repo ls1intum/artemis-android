@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
@@ -468,25 +470,37 @@ private fun ChatInput(
         )
     }
 
-    Column(modifier = Modifier.padding(horizontal = Spacings.ScreenHorizontalSpacing, vertical = 8.dp)) {
-        if (state.delivery == IrisChatState.Delivery.Unconfirmed) {
-            Column(modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-                Text(
-                    text = stringResource(R.string.iris_delivery_unconfirmed),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-                TextButton(onClick = send, enabled = canSend) {
-                    Text(stringResource(R.string.iris_send_again))
+    Column(
+        modifier = Modifier
+            .padding(horizontal = Spacings.ScreenHorizontalSpacing)
+            .padding(bottom = 8.dp)
+    ) {
+        // Whatever is left: next to a keyboard in landscape, the text field needs the height.
+        Column(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+                .padding(top = 8.dp)
+        ) {
+            if (state.delivery == IrisChatState.Delivery.Unconfirmed) {
+                Column(modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                    Text(
+                        text = stringResource(R.string.iris_delivery_unconfirmed),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    TextButton(onClick = send, enabled = canSend) {
+                        Text(stringResource(R.string.iris_send_again))
+                    }
                 }
             }
+            ContextChip(
+                context = state.displayedContext,
+                isEnabled = !isSending,
+                onChange = { isContextSheetOpen = true },
+                onRemove = { actions.onSelectContext(null) }
+            )
         }
-        ContextChip(
-            context = state.displayedContext,
-            isEnabled = !isSending,
-            onChange = { isContextSheetOpen = true },
-            onRemove = { actions.onSelectContext(null) }
-        )
         OutlinedTextField(
             modifier = Modifier.fillMaxWidth(),
             value = draft,
