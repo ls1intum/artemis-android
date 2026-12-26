@@ -1,0 +1,248 @@
+package de.tum.informatics.www1.artemis.native_app.feature.iris.chat
+
+import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisChatMode
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisContent
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisContext
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisFrame
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisMessage
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisRunState
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisSender
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisSession
+import org.junit.Test
+import org.junit.experimental.categories.Category
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+@Category(UnitTest::class)
+class IrisConversationTest {
+
+    private val now = Instant.parse("2026-12-01T10:00:00Z")
+    private val course = IrisContext(IrisChatMode.Course, 3)
+    private val lecture = IrisContext(IrisChatMode.Lecture, 11, "Lorem")
+    private val empty = IrisConversation(courseId = 3)
+
+    private fun question(id: Long, sentAt: Instant = now) =
+        IrisMessage(id = id, sentAt = sentAt, sender = IrisSender.User, content = listOf(IrisContent.Text("Q$id")))
+
+    private fun answer(id: Long, isFinal: Boolean? = null) =
+        IrisMessage(id = id, sentAt = now, sender = IrisSender.Iris, content = listOf(IrisContent.Text("A$id")), isFinal = isFinal)
+
+    private fun switchTo(id: Long, context: IrisContext) = IrisMessage(
+        id = id,
+        sender = IrisSender.ContextSwitch,
+        content = listOf(
+            IrisContent.ContextSwitch(
+                IrisContent.ContextSwitch.Transition.Changed,
+                context.mode,
+                context.entityId,
+                context.name
+            )
+        )
+    )
+
+    private fun history(vararg messages: IrisMessage) =
+        IrisSession(id = 1, mode = IrisChatMode.Course, entityId = 3, messages = messages.toList())
+
+    private fun asked(id: Long = 1, runId: String? = "run") = empty
+        .afterAsking()
+        .afterSent(question(id), null)
+        .let { if (runId == null) it else it.afterFrame(IrisFrame(runId = runId, runState = IrisRunState.Running)) }
+
+    private val IrisConversation.ids get() = messages.map { it.id }
+
+    @Test
+    fun `an answer ends the wait and is shown once although it arrives twice`() {
+        val answered = asked()
+            .afterFrame(IrisFrame(message = answer(2), runId = "run"))
+            .afterHistory(history(question(1), answer(2)), requestedAtRevision = 0, now = now)
+
+        assertEquals(IrisRun.None, answered.run)
+        assertEquals(listOf<Long?>(1, 2), answered.ids)
+    }
+
+    @Test
+    fun `an intermediate message keeps waiting`() {
+        val byFrame = asked().afterFrame(IrisFrame(message = answer(2), runId = "run", isFinal = false))
+        val byMessage = asked().afterFrame(IrisFrame(message = answer(2, isFinal = false), runId = "run"))
+
+        assertEquals(IrisRun.Waiting(1), byFrame.run)
+        assertEquals(IrisRun.Waiting(1), byMessage.run)
+        assertEquals(false, byFrame.messages.last().isAnswer)
+    }
+
+    @Test
+    fun `an intermediate message in the history keeps waiting`() {
+        val loaded = asked().let {
+            it.afterHistory(history(question(1), answer(2, isFinal = false)), it.revision, now)
+        }
+
+        assertEquals(IrisRun.Waiting(1), loaded.run)
+    }
+
+    @Test
+    fun `a failed run ends the wait and allows to ask again`() {
+        val failed = asked().afterFrame(IrisFrame(runId = "run", runState = IrisRunState.Failed))
+
+        assertEquals(IrisRun.Failed, failed.run)
+        assertEquals(1L, failed.resendableMessageId)
+        assertEquals(IrisRun.Waiting(1), failed.afterAskingAgain(1).run)
+    }
+
+    @Test
+    fun `a run that fails after an intermediate message cannot be repeated`() {
+        val failed = asked()
+            .afterFrame(IrisFrame(message = answer(2, isFinal = false), runId = "run"))
+            .afterFrame(IrisFrame(runId = "run", runState = IrisRunState.Failed))
+
+        assertEquals(IrisRun.Failed, failed.run)
+        assertNull(failed.resendableMessageId)
+    }
+
+    @Test
+    fun `a finished run without a message ends the wait`() {
+        val finished = asked().afterFrame(IrisFrame(runId = "run", runState = IrisRunState.Finished))
+
+        assertEquals(IrisRun.None, finished.run)
+        // Its answer may still follow.
+        assertEquals(listOf<Long?>(1, 2), finished.afterFrame(IrisFrame(message = answer(2), runId = "run")).ids)
+    }
+
+    @Test
+    fun `an answer that is faster than the response to the question ends the wait`() {
+        val answered = empty
+            .afterAsking()
+            .afterFrame(IrisFrame(message = answer(2), runId = "run"))
+            .afterSent(question(1), null)
+
+        assertEquals(IrisRun.None, answered.run)
+        assertEquals(listOf<Long?>(1, 2), answered.ids)
+    }
+
+    @Test
+    fun `an old run does not change the state of the next question`() {
+        val askedAgain = asked()
+            .afterAsking()
+            .afterSent(question(3), null)
+
+        assertEquals(
+            IrisRun.Waiting(3),
+            askedAgain.afterFrame(IrisFrame(runId = "run", runState = IrisRunState.Failed)).run
+        )
+        val lateAnswer = askedAgain.afterFrame(IrisFrame(message = answer(2), runId = "run"))
+        assertEquals(IrisRun.Waiting(3), lateAnswer.run)
+        assertEquals(listOf<Long?>(1, 2, 3), lateAnswer.ids)
+    }
+
+    @Test
+    fun `a history loaded while the question is sent does not end the wait`() {
+        val waiting = empty.afterAsking()
+            .afterHistory(history(question(1), answer(2)), requestedAtRevision = 0, now = now)
+
+        assertEquals(IrisRun.Waiting(), waiting.run)
+    }
+
+    @Test
+    fun `an answer missed while disconnected is found in the history`() {
+        val waiting = asked()
+        val loaded = waiting.afterHistory(history(question(1), answer(2)), waiting.revision, now)
+
+        assertEquals(IrisRun.None, loaded.run)
+    }
+
+    @Test
+    fun `a history requested before a live message does not remove it`() {
+        val before = empty.afterHistory(history(question(1)), 0, now)
+        val live = before.afterFrame(IrisFrame(message = answer(2), runId = "run"))
+
+        assertEquals(listOf<Long?>(1, 2), live.afterHistory(history(question(1)), before.revision, now).ids)
+        // A later history knows better.
+        assertEquals(listOf<Long?>(1), live.afterHistory(history(question(1)), live.revision, now).ids)
+    }
+
+    @Test
+    fun `an unanswered question is waited for only if it is recent`() {
+        val recent = empty.afterHistory(history(question(1, now - 5.seconds)), 0, now)
+        val old = empty.afterHistory(history(question(1, now - 1.hours)), 0, now)
+
+        assertEquals(IrisRun.Waiting(1), recent.run)
+        assertEquals(IrisRun.StatusUnknown, old.run)
+        assertEquals(IrisRun.None, empty.afterHistory(history(question(1), answer(2)), 0, now).run)
+    }
+
+    @Test
+    fun `a chat reopened after an intermediate message is not answered yet`() {
+        val recent = empty.afterHistory(history(question(1), answer(2, isFinal = false)), 0, now)
+        val old = empty.afterHistory(history(question(1), answer(2, isFinal = false)), 0, now + 1.hours)
+
+        assertEquals(IrisRun.Waiting(1), recent.run)
+        assertEquals(IrisRun.StatusUnknown, old.run)
+    }
+
+    @Test
+    fun `a late status of a run whose answer came with the history changes nothing`() {
+        val waiting = asked()
+        val loaded = waiting.afterHistory(history(question(1), answer(2)), waiting.revision, now)
+
+        assertEquals(IrisRun.None, loaded.afterFrame(IrisFrame(runId = "run", runState = IrisRunState.Running)).run)
+        assertEquals(IrisRun.None, loaded.afterFrame(IrisFrame(runId = "run", runState = IrisRunState.Failed)).run)
+    }
+
+    @Test
+    fun `a run whose state became unknown does not end the wait for the next question`() {
+        val next = asked().afterNoSignOfLife().afterAsking().afterSent(question(3), null)
+
+        assertEquals(IrisRun.Waiting(3), next.afterFrame(IrisFrame(runId = "run", runState = IrisRunState.Failed)).run)
+    }
+
+    @Test
+    fun `a run without a sign of life has an unknown state until it reports again`() {
+        val unknown = asked().afterNoSignOfLife()
+
+        assertEquals(IrisRun.StatusUnknown, unknown.run)
+        assertNull(unknown.resendableMessageId)
+        assertEquals(
+            IrisRun.Waiting(1),
+            unknown.afterFrame(IrisFrame(runId = "run", runState = IrisRunState.Running)).run
+        )
+        assertEquals(IrisRun.None, unknown.afterFrame(IrisFrame(message = answer(2), runId = "run")).run)
+    }
+
+    @Test
+    fun `a late status after the answer does not start waiting again`() {
+        val answered = asked().afterFrame(IrisFrame(message = answer(2), runId = "run"))
+
+        assertEquals(
+            IrisRun.None,
+            answered.afterFrame(IrisFrame(runId = "run", runState = IrisRunState.Running)).run
+        )
+        assertEquals(IrisRun.None, answered.afterFrame(IrisFrame(runState = IrisRunState.Running)).run)
+    }
+
+    @Test
+    fun `the context follows the message that carried it and the switches of the server`() {
+        val loaded = empty.afterHistory(history(), 0, now)
+        assertEquals(course, loaded.context)
+
+        val sent = loaded.afterAsking().afterSent(question(2), lecture)
+        assertEquals(lecture, sent.context)
+
+        val exercise = IrisContext(IrisChatMode.TextExercise, 7, "Ipsum")
+        assertEquals(exercise, sent.afterFrame(IrisFrame(message = switchTo(3, exercise))).context)
+    }
+
+    @Test
+    fun `the name of the context comes from the last switch`() {
+        val session = IrisSession(
+            id = 1,
+            mode = IrisChatMode.Lecture,
+            entityId = 11,
+            messages = listOf(switchTo(1, lecture), question(2), answer(3))
+        )
+
+        assertEquals(lecture, empty.afterHistory(session, 0, now).context)
+    }
+}
