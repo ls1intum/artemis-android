@@ -9,13 +9,13 @@ import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisMessage
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisRunState
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisSender
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisSession
-import org.junit.Test
-import org.junit.experimental.categories.Category
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import org.junit.Test
+import org.junit.experimental.categories.Category
 
 @Category(UnitTest::class)
 class IrisConversationTest {
@@ -237,6 +237,36 @@ class IrisConversationTest {
         assertEquals(IrisRun.Waiting(3), waiting.run)
         assertEquals(IrisRun.Waiting(3), waiting.afterHistory(history(question(1), answer(2), question(3)), 0, now).run)
         assertEquals(IrisRun.None, waiting.afterFrame(IrisFrame(message = answer(4), runId = "next")).run)
+    }
+
+    @Test
+    fun `the status of a run can arrive before the question asked on another device`() {
+        listOf(empty.afterHistory(history(), 0, now), empty.afterHistory(history(question(1), answer(2)), 0, now)).forEach { chat ->
+            val early = chat.afterFrame(IrisFrame(runId = "other", runState = IrisRunState.Running))
+            val waiting = early.afterHistory(history(*chat.messages.toTypedArray()), early.revision, now)
+                .afterFrame(IrisFrame(message = question(3), runId = "other"))
+
+            assertEquals(IrisRun.Waiting(3), waiting.run)
+            assertEquals(IrisRun.Failed, waiting.afterFrame(IrisFrame(runId = "other", runState = IrisRunState.Failed)).run)
+            assertEquals(IrisRun.None, waiting.afterFrame(IrisFrame(message = answer(4), runId = "other")).run)
+        }
+    }
+
+    @Test
+    fun `a question asked on another device replaces the one that is waited for`() {
+        val waiting = asked()
+            .afterFrame(IrisFrame(runId = "run", runState = IrisRunState.Running))
+            .afterFrame(IrisFrame(message = question(3), runId = "other"))
+
+        assertEquals(IrisRun.Waiting(3), waiting.afterFrame(IrisFrame(runId = "run", runState = IrisRunState.Failed)).run)
+        assertEquals(IrisRun.Failed, waiting.afterFrame(IrisFrame(runId = "other", runState = IrisRunState.Failed)).run)
+    }
+
+    @Test
+    fun `an unfinished message without run does not reopen a failed run`() {
+        val failed = asked().afterFrame(IrisFrame(runId = "run", runState = IrisRunState.Failed))
+
+        assertEquals(IrisRun.Failed, failed.afterFrame(IrisFrame(message = answer(2), isFinal = false)).run)
     }
 
     @Test

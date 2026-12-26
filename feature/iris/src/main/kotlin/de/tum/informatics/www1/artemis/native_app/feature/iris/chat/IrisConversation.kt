@@ -65,7 +65,8 @@ data class IrisConversation(
                     else -> IrisContext(session.mode, session.entityId).withKnownName(updated)
                 },
                 run = nextRun,
-                pastRunIds = if (nextRun == IrisRun.None) knownRunIds else pastRunIds
+                // Runs seen while nothing was asked can belong to a question that is about to arrive.
+                pastRunIds = if (run != IrisRun.None && nextRun == IrisRun.None) knownRunIds else pastRunIds
             )
     }
 
@@ -148,9 +149,14 @@ data class IrisConversation(
                 contextRevision = withContent.revision
             )
         }
-        // Asked on another device. Its run replaces all others.
-        if (isNewQuestion && run !is IrisRun.Waiting) {
-            return updated.copy(run = IrisRun.Waiting(message.id), pastRunIds = knownRunIds)
+        // The own question comes back while its id is still unknown, all others were asked on another device.
+        if (isNewQuestion && run != IrisRun.Waiting(questionId = null)) {
+            return updated.copy(
+                run = IrisRun.Waiting(message.id),
+                knownRunIds = knownRunIds + setOfNotNull(frame.runId),
+                // Without an open question, the runs seen since the last answer can already belong to this one.
+                pastRunIds = if (run == IrisRun.None || run == IrisRun.Failed) pastRunIds else knownRunIds - setOfNotNull(frame.runId)
+            )
         }
         return when (frame.runId) {
             null -> updated.afterRunSignal(frame, message)
@@ -167,9 +173,9 @@ data class IrisConversation(
                 if (waiting == null) this else copy(run = waiting.copy(questionId = message.id ?: waiting.questionId))
 
             message?.isAnswer == true || frame.runState == IrisRunState.Finished ->
-                if (isAboutLastQuestion(frame)) copy(run = IrisRun.None, pastRunIds = knownRunIds) else this
+                if (isAboutLastQuestion(frame, message)) copy(run = IrisRun.None, pastRunIds = knownRunIds) else this
 
-            !isAboutLastQuestion(frame) || isEverythingAnswered -> this
+            !isAboutLastQuestion(frame, message) || isEverythingAnswered -> this
             frame.runState == IrisRunState.Failed -> afterRunFailed()
 
             frame.runState == IrisRunState.Running || message?.sender == IrisSender.Iris ->
@@ -183,9 +189,9 @@ data class IrisConversation(
      * Without the id of its run, a frame cannot be about a question the server has not confirmed yet, and does not show
      * that a failed run goes on.
      */
-    private fun isAboutLastQuestion(frame: IrisFrame): Boolean = frame.runId != null || when (run) {
+    private fun isAboutLastQuestion(frame: IrisFrame, message: IrisMessage?): Boolean = frame.runId != null || when (run) {
         is IrisRun.Waiting -> run.questionId != null
-        IrisRun.Failed -> frame.message?.isAnswer == true
+        IrisRun.Failed -> message?.isAnswer == true
         IrisRun.None,
         IrisRun.StatusUnknown -> true
     }
