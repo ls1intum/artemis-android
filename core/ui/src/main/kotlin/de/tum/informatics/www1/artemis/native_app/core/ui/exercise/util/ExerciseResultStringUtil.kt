@@ -20,7 +20,9 @@ object ExerciseResultUtil {
         context: Context,
         showPoints: Boolean
     ): String {
-        return if (exercise is ProgrammingExercise) {
+        val isAiFeedback = result.assessmentType == Exercise.AssessmentType.AUTOMATIC_ATHENA
+        // AI feedback does not come from a build, so the build information of a programming exercise does not apply.
+        val scoreString = if (exercise is ProgrammingExercise && !isAiFeedback) {
             ProgrammingExerciseResultUtil.resolveProgrammingExerciseMessage(
                 formattedPercentage,
                 result,
@@ -41,6 +43,12 @@ object ExerciseResultUtil {
                     formattedPercentage
                 )
             }
+        }
+
+        return if (isAiFeedback) {
+            "$scoreString ${context.getString(R.string.exercise_result_is_preliminary)}"
+        } else {
+            scoreString
         }
     }
 

@@ -1,14 +1,18 @@
 package de.tum.informatics.www1.artemis.native_app.core.ui.exercise
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +31,7 @@ import de.tum.informatics.www1.artemis.native_app.core.model.exercise.Exercise
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission.Result
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
 import de.tum.informatics.www1.artemis.native_app.core.ui.date.getRelativeTime
+import de.tum.informatics.www1.artemis.native_app.core.ui.date.hasPassed
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.util.ExerciseResultUtil
 import de.tum.informatics.www1.artemis.native_app.core.ui.material.colors.ExerciseColors
 
@@ -145,14 +150,18 @@ private fun StatusHasResult(
     val resultScore = result.score
     val formattedScore = formatExerciseResultScore(resultScore, maxPoints, exercise.course?.accuracyOfScores?.toInt() ?: 1)
     val points = formattedScore?.points.orEmpty()
+    val aiFeedbackState = result.aiFeedbackState()
 
-    val icon = if ((resultScore ?: 0f) < MIN_SCORE_GREEN) {
-        Icons.Default.Cancel
-    } else {
-        Icons.Default.CheckCircle
+    val icon = when {
+        aiFeedbackState != null -> aiFeedbackState.icon
+        (resultScore ?: 0f) < MIN_SCORE_GREEN -> Icons.Default.Cancel
+        else -> Icons.Default.CheckCircle
     }
 
     val textAndIconColor = when {
+        aiFeedbackState == AiFeedbackState.InProgress -> MaterialTheme.colorScheme.primary
+        aiFeedbackState == AiFeedbackState.Failed -> ExerciseColors.Result.bad
+        aiFeedbackState != null -> MaterialTheme.colorScheme.secondary
         (resultScore ?: 0f) >= MIN_SCORE_GREEN -> ExerciseColors.Result.success
         (resultScore ?: 0f) >= MIN_SCORE_ORANGE -> ExerciseColors.Result.medium
         else -> ExerciseColors.Result.bad
@@ -165,7 +174,10 @@ private fun StatusHasResult(
     //The relative time to this result being finished.
     val relativeTime = if (completionDate == null) null else getRelativeTime(to = completionDate)
 
-    val text = remember(formattedScore, relativeTime, showPoints, exercise, result, isLate) {
+    val text = remember(formattedScore, relativeTime, showPoints, exercise, result, isLate, aiFeedbackState) {
+        // The score of the result has no meaning until the feedback exists.
+        aiFeedbackState?.messageRes?.let { return@remember context.getString(it) }
+
         if (formattedScore == null)
             return@remember context.getString(R.string.exercise_result_has_result_score_unknown)
 
@@ -207,6 +219,30 @@ private fun StatusNoResult(modifier: Modifier, showUngradedResults: Boolean) {
 }
 
 /**
+ * The state of the feedback that Athena generates for a submission.
+ * See result.utils.ts of the web client.
+ *
+ * @property icon null while the feedback is generated, which is shown as progress.
+ * @property messageRes replaces the score of a result without feedback.
+ */
+internal enum class AiFeedbackState(val icon: ImageVector?, @StringRes val messageRes: Int?) {
+    InProgress(null, R.string.exercise_result_ai_feedback_in_progress),
+    Successful(Icons.Default.CheckCircle, null),
+    Failed(Icons.Default.Cancel, R.string.exercise_result_ai_feedback_failed),
+    TimedOut(Icons.AutoMirrored.Filled.Help, R.string.exercise_result_ai_feedback_timed_out)
+}
+
+@Composable
+internal fun Result.aiFeedbackState(): AiFeedbackState? = when {
+    assessmentType != Exercise.AssessmentType.AUTOMATIC_ATHENA -> null
+    successful == true -> AiFeedbackState.Successful
+    successful == false -> AiFeedbackState.Failed
+    // The server sets the end of the time limit as the completion date of a requested result.
+    completionDate?.hasPassed() == true -> AiFeedbackState.TimedOut
+    else -> AiFeedbackState.InProgress
+}
+
+/**
  * Template if the status only requires a text field
  */
 @Composable
@@ -225,12 +261,12 @@ private fun TextStatus(
 }
 
 /**
- * Template for a status that has an icon and a text in a row
+ * Template for a status that has an icon and a text in a row. Shows a progress indicator if there is no icon.
  */
 @Composable
 private fun IconTextStatus(
     modifier: Modifier,
-    icon: ImageVector,
+    icon: ImageVector?,
     text: String,
     iconColor: Color = Color.Unspecified,
     textColor: Color = Color.Unspecified,
@@ -242,17 +278,25 @@ private fun IconTextStatus(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            tint = iconColor,
-            modifier = Modifier.apply {
-                if (showLargeIcon)
-                    fillMaxHeight()
-                        .aspectRatio(1f, matchHeightConstraintsFirst = true)
-                else height(16.dp)
-            },
-            contentDescription = null
-        )
+        if (icon == null) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                color = iconColor,
+                strokeWidth = 2.dp
+            )
+        } else {
+            Icon(
+                imageVector = icon,
+                tint = iconColor,
+                modifier = Modifier.apply {
+                    if (showLargeIcon)
+                        fillMaxHeight()
+                            .aspectRatio(1f, matchHeightConstraintsFirst = true)
+                    else height(16.dp)
+                },
+                contentDescription = null
+            )
+        }
 
         Text(
             text = text,
