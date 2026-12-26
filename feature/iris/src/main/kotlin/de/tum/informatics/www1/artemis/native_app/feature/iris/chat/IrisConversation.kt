@@ -129,7 +129,10 @@ data class IrisConversation(
     fun afterNoSignOfLife(): IrisConversation =
         if (run is IrisRun.Waiting) copy(run = IrisRun.StatusUnknown) else this
 
-    fun afterNotAsked(): IrisConversation = if (run is IrisRun.Waiting) copy(run = IrisRun.None) else this
+    /**
+     * @param runBefore the state before asking, for example that the previous question can be asked again
+     */
+    fun afterNotAsked(runBefore: IrisRun): IrisConversation = if (run is IrisRun.Waiting) copy(run = runBefore) else this
 
     fun afterFrame(frame: IrisFrame): IrisConversation {
         val message = frame.message

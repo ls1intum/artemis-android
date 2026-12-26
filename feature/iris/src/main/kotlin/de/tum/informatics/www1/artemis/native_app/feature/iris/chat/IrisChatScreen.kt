@@ -84,7 +84,13 @@ internal fun IrisChatScreen(
     onTitleChange: () -> Unit
 ) {
     val viewModel = koinViewModel<IrisChatViewModel>(key = "iris|$sessionId") {
-        parametersOf(courseId, sessionId, draft)
+        parametersOf(courseId, sessionId)
+    }
+    // The chat can be known already, on a tablet it stays in memory.
+    var isDraftOffered by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(viewModel) {
+        if (draft != null && !isDraftOffered) viewModel.offerDraft(draft)
+        isDraftOffered = true
     }
     val state by viewModel.state.collectAsState()
 
@@ -283,8 +289,13 @@ private fun Messages(modifier: Modifier, state: IrisChatState, actions: IrisChat
     val lastQuestion = messages.indexOfLast { it.sender == IrisSender.User }
 
     // With the question at the top, a long answer can be read from its beginning.
-    LaunchedEffect(messages.getOrNull(lastQuestion)?.id) {
-        listState.scrollToItem(if (lastQuestion == -1) messages.lastIndex else lastQuestion)
+    // Whoever comes back to the chat continues to read where they were.
+    val anchor = if (lastQuestion == -1) messages.lastIndex else lastQuestion
+    var shownAnchorId: Long? by rememberSaveable { mutableStateOf(null) }
+    LaunchedEffect(messages[anchor].id) {
+        val anchorId = messages[anchor].id
+        if (anchorId == null || anchorId != shownAnchorId) listState.scrollToItem(anchor)
+        shownAnchorId = anchorId
     }
 
     ProvideMarkwon {

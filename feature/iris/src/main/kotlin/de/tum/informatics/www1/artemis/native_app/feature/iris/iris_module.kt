@@ -24,7 +24,6 @@ val irisModule = module {
         IrisChatViewModel(
             courseId = params[0],
             sessionId = params[1],
-            initialDraft = params[2],
             irisService = get(),
             savedStateHandle = get(),
             awaitUserSession = {

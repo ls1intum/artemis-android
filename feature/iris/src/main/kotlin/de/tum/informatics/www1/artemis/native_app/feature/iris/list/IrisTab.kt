@@ -68,6 +68,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.Ada
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.CollapsingContentState
 import de.tum.informatics.www1.artemis.native_app.core.ui.date.DateFormats
 import de.tum.informatics.www1.artemis.native_app.core.ui.getArtemisAppLayout
+import de.tum.informatics.www1.artemis.native_app.core.ui.isTabletPortrait
 import de.tum.informatics.www1.artemis.native_app.feature.iris.R
 import de.tum.informatics.www1.artemis.native_app.feature.iris.chat.IrisChatScreen
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisChatMode
@@ -92,7 +93,9 @@ fun IrisTab(
 ) {
     val viewModel = koinViewModel<IrisSessionListViewModel> { parametersOf(courseId) }
     val state by viewModel.state.collectAsState()
-    val isTablet = getArtemisAppLayout() == ArtemisAppLayout.Tablet
+    val layout = getArtemisAppLayout()
+    val isTablet = layout == ArtemisAppLayout.Tablet
+    val isTabletPortrait = layout.isTabletPortrait
 
     var openedChat: Long? by rememberSaveable { mutableStateOf(null) }
     var openedChatDraft: String? by rememberSaveable { mutableStateOf(null) }
@@ -100,6 +103,7 @@ fun IrisTab(
 
     val openChat = { sessionId: Long, draft: String? ->
         if (isTablet) {
+            if (isTabletPortrait && openedChat == null) isSidebarOpen = false
             openedChat = sessionId
             openedChatDraft = draft
         } else {

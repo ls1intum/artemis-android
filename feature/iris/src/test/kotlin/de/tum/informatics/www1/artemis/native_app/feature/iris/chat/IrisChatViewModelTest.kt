@@ -1,6 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.feature.iris.chat
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider.WebsocketData
@@ -24,6 +25,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -310,11 +312,80 @@ class IrisChatViewModelTest {
         assertEquals(true, viewModel.state.value.conversation.messages.last().helpful)
     }
 
+    @Test
+    fun `a question passed to a chat that is already in use is added to its draft`() = runTest {
+        val viewModel = openChat()
+
+        viewModel.offerDraft("Lorem")
+        runCurrent()
+        assertEquals("Lorem", viewModel.draft)
+
+        viewModel.offerDraft("Ipsum")
+        runCurrent()
+        assertEquals("Lorem\nIpsum", viewModel.draft)
+    }
+
+    @Test
+    fun `a question that arrives late does not delete what was written since`() = runTest {
+        val viewModel = openChat()
+        viewModel.ask("Lorem")
+        assertEquals(IrisChatState.Delivery.Unconfirmed, viewModel.state.value.delivery)
+        viewModel.updateDraft("Ipsum")
+
+        receive(IrisFrame(message = service.sent.single().asMessage(1)))
+
+        assertEquals("Ipsum", viewModel.draft)
+        assertEquals(IrisChatState.Delivery.Idle, viewModel.state.value.delivery)
+    }
+
+    @Test
+    fun `an emptied draft is no longer unconfirmed`() = runTest {
+        val viewModel = openChat()
+        viewModel.ask("Lorem")
+
+        viewModel.updateDraft("")
+
+        assertEquals(IrisChatState.Delivery.Idle, viewModel.state.value.delivery)
+        assertEquals(IrisChatState.Delivery.Idle, openChat().state.value.delivery)
+    }
+
+    @Test
+    fun `a refused question does not hide that the previous one failed`() = runTest {
+        service.onSend = { request -> NetworkResponse.Response(request.asMessage(1)) }
+        val viewModel = openChat()
+        viewModel.ask("Lorem")
+        receive(IrisFrame(runId = "run", runState = IrisRunState.Failed))
+        service.onSend = { FakeIrisService.refused(HttpStatusCode.TooManyRequests) }
+
+        viewModel.ask("Ipsum")
+
+        assertEquals(IrisRun.Failed, viewModel.run)
+        assertEquals("Ipsum", viewModel.draft)
+    }
+
+    @Test
+    fun `leaving the chat does not cancel a question on its way`() = runTest {
+        val response = CompletableDeferred<Unit>()
+        var isSent = false
+        service.onSend = { request ->
+            response.await()
+            isSent = true
+            NetworkResponse.Response(request.asMessage(1))
+        }
+        val viewModel = openChat()
+        viewModel.ask("Lorem")
+
+        viewModel.viewModelScope.cancel()
+        response.complete(Unit)
+        runCurrent()
+
+        assertTrue(isSent)
+    }
+
     private fun TestScope.openChat(draft: String? = null, owner: String = "alice"): IrisChatViewModel {
         val viewModel = IrisChatViewModel(
             courseId = 3,
             sessionId = 1,
-            initialDraft = draft,
             irisService = service,
             savedStateHandle = savedState,
             awaitUserSession = { IrisUserSession(owner) { isSignedIn } },
@@ -322,6 +393,7 @@ class IrisChatViewModelTest {
             coroutineContext = StandardTestDispatcher(testScheduler)
         )
         backgroundScope.launch { viewModel.observe() }
+        draft?.let(viewModel::offerDraft)
         runCurrent()
         return viewModel
     }

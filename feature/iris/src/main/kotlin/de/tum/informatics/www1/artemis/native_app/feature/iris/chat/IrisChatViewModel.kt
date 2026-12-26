@@ -22,6 +22,7 @@ import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -39,6 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 data class IrisChatState(
     val conversation: IrisConversation,
@@ -78,7 +80,6 @@ sealed interface IrisChatEvent {
 internal class IrisChatViewModel(
     courseId: Long,
     private val sessionId: Long,
-    initialDraft: String?,
     private val irisService: IrisService,
     private val savedStateHandle: SavedStateHandle,
     awaitUserSession: suspend () -> IrisUserSession?,
@@ -98,14 +99,14 @@ internal class IrisChatViewModel(
         private set
 
     private val userSession = scope.async {
-        awaitUserSession()?.also { restoreDraft(it, initialDraft) }
+        awaitUserSession()?.also { restoreDraft(it) }
     }
 
     /** Loads one after the other, so an older answer never replaces a newer one. */
     private val historyMutex = Mutex()
 
     /** The question whose arrival at the server is not confirmed yet. */
-    private var undeliveredQuestion: Int? = null
+    private var undeliveredQuestion: IrisMessageRequest? = null
 
     private var lastSignOfLife: Instant = Instant.DISTANT_PAST
 
@@ -172,14 +173,31 @@ internal class IrisChatViewModel(
         // The own question comes back over the websocket, sometimes earlier than the response to it.
         frame.message
             ?.takeIf { it.sender == IrisSender.User && it.messageDifferentiator != null }
-            ?.takeIf { it.messageDifferentiator == undeliveredQuestion }
+            ?.takeIf { it.messageDifferentiator == undeliveredQuestion?.messageDifferentiator }
             ?.let(::onDelivered)
     }
 
     fun updateDraft(text: String) {
         draft = text
         savedStateHandle[KEY_DRAFT] = text
+        if (text.isBlank() && _state.value.delivery == IrisChatState.Delivery.Unconfirmed) {
+            // There is nothing left that could be sent twice.
+            savedStateHandle[KEY_IS_DRAFT_SENT] = false
+            _state.update { it.copy(delivery = IrisChatState.Delivery.Idle) }
+        }
     }
+
+    /**
+     * Adds a question from another chat to what the user has already written here.
+     */
+    fun offerDraft(text: String) {
+        scope.launch {
+            if (userSession.await() != null) addToDraft(text)
+        }
+    }
+
+    private fun addToDraft(text: String) =
+        updateDraft(listOf(draft, text).filter { it.isNotBlank() }.joinToString("\n"))
 
     /**
      * Also sends a draft again whose arrival is unconfirmed, so the question can end up in the chat twice.
@@ -188,8 +206,9 @@ internal class IrisChatViewModel(
         val text = draft.trim()
         if (text.isEmpty() || !_state.value.canSend) return
 
-        val differentiator = Random.nextInt(1, Int.MAX_VALUE)
-        undeliveredQuestion = differentiator
+        val question = IrisMessageRequest(text, messageDifferentiator = Random.nextInt(1, Int.MAX_VALUE), context = null)
+        val runBefore = _state.value.conversation.run
+        undeliveredQuestion = question
         // Remembered, because the app can be closed before an answer arrives.
         savedStateHandle[KEY_IS_DRAFT_SENT] = true
         _state.update {
@@ -200,12 +219,13 @@ internal class IrisChatViewModel(
             )
         }
         scope.launch {
-            val response = irisService.sendMessage(sessionId, IrisMessageRequest(text, differentiator, context = null))
+            // Whoever leaves the chat now still wants an answer.
+            val response = withContext(NonCancellable) { irisService.sendMessage(sessionId, question) }
             ifCurrent {
                 when (response) {
                     is NetworkResponse.Response -> {
                         lastSignOfLife = now()
-                        if (undeliveredQuestion == differentiator) {
+                        if (undeliveredQuestion === question) {
                             onDelivered(response.data)
                         } else {
                             updateConversation { it.withMessage(response.data) }
@@ -214,16 +234,18 @@ internal class IrisChatViewModel(
 
                     // The question may have come back over the websocket although its answer got lost.
                     is NetworkResponse.Failure ->
-                        if (undeliveredQuestion == differentiator) onNotDelivered(response.irisFailure)
+                        if (undeliveredQuestion === question) onNotDelivered(response.irisFailure, runBefore)
                 }
             }
         }
     }
 
     private fun onDelivered(message: IrisMessage) {
+        val sentText = undeliveredQuestion?.content?.singleOrNull()?.textContent
         undeliveredQuestion = null
         savedStateHandle[KEY_IS_DRAFT_SENT] = false
-        updateDraft("")
+        // An unconfirmed question can arrive after the user has written something else.
+        if (draft.trim() == sentText) updateDraft("")
         _state.update {
             val conversation = it.conversation
             val asked = if (conversation.run is IrisRun.Waiting) conversation else conversation.afterAsking()
@@ -234,13 +256,14 @@ internal class IrisChatViewModel(
         }
     }
 
-    private suspend fun onNotDelivered(failure: IrisFailure) {
-        updateConversation { it.afterNotAsked() }
+    private suspend fun onNotDelivered(failure: IrisFailure, runBefore: IrisRun) {
         if (failure == IrisFailure.Unconfirmed) {
+            updateConversation { it.afterNotAsked(IrisRun.None) }
             // The question keeps its number: it still counts as delivered if it comes back later.
             _state.update { it.copy(delivery = IrisChatState.Delivery.Unconfirmed) }
             loadHistory()
         } else {
+            updateConversation { it.afterNotAsked(runBefore) }
             undeliveredQuestion = null
             savedStateHandle[KEY_IS_DRAFT_SENT] = false
             _state.update {
@@ -256,7 +279,7 @@ internal class IrisChatViewModel(
     fun retry() {
         val messageId = _state.value.conversation.resendableMessageId
         if (messageId == null) {
-            lastQuestion()?.let { question -> updateDraft(listOf(draft, question).filter { it.isNotBlank() }.joinToString("\n")) }
+            lastQuestion()?.let(::addToDraft)
             return
         }
         _state.update { it.copy(conversation = it.conversation.afterAskingAgain(messageId), notice = null) }
@@ -329,7 +352,7 @@ internal class IrisChatViewModel(
         if (userSession.await()?.isCurrent?.invoke() == true) action()
     }
 
-    private fun restoreDraft(session: IrisUserSession, initialDraft: String?) {
+    private fun restoreDraft(session: IrisUserSession) {
         val isOwn = savedStateHandle.get<String>(KEY_OWNER) == session.owner
         val saved = savedStateHandle.get<String>(KEY_DRAFT).takeIf { isOwn }
         if (isOwn && savedStateHandle.get<Boolean>(KEY_IS_DRAFT_SENT) == true) {
@@ -337,7 +360,7 @@ internal class IrisChatViewModel(
         }
         savedStateHandle[KEY_OWNER] = session.owner
         if (!isOwn) savedStateHandle[KEY_IS_DRAFT_SENT] = false
-        updateDraft(saved ?: initialDraft.orEmpty())
+        updateDraft(saved.orEmpty())
     }
 
     private fun IrisFailure.toNotice(other: IrisChatNotice): IrisChatNotice = when (this) {
