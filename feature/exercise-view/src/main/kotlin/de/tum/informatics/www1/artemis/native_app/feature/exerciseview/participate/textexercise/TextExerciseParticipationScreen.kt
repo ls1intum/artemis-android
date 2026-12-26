@@ -1,6 +1,5 @@
 package de.tum.informatics.www1.artemis.native_app.feature.exerciseview.participate.textexercise
 
-import android.webkit.WebView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -23,7 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -31,13 +29,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.Exercise
-import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider
-import de.tum.informatics.www1.artemis.native_app.core.ui.collectArtemisContextAsState
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.ArtemisTopAppBar
-import de.tum.informatics.www1.artemis.native_app.core.ui.compose.ArtemisWebView
 import de.tum.informatics.www1.artemis.native_app.core.ui.compose.NavigationBackButton
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.R
-import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.getProblemStatementWebViewState
+import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.problemstatement.ProblemStatementView
 
 @Composable
 internal fun TextExerciseParticipationScreen(
@@ -46,24 +41,15 @@ internal fun TextExerciseParticipationScreen(
     exercise: Exercise,
     onNavigateUp: () -> Unit
 ) {
-    val context by LocalArtemisContextProvider.current.collectArtemisContextAsState()
     val state by viewModel.state.collectAsState()
     val currentExercise = state.participation?.exercise ?: exercise
     var reviewConflict by rememberSaveable { mutableStateOf(false) }
     var assignmentSelected by rememberSaveable { mutableStateOf(false) }
-    var webView: WebView? by remember { mutableStateOf(null) }
-    val webViewState = getProblemStatementWebViewState(
-        serverUrl = context.serverUrl,
-        courseId = currentExercise.course?.id,
-        exerciseId = currentExercise.id ?: 0L,
-        participationId = null
-    )
     val assignment = @Composable { childModifier: Modifier ->
-        if (webViewState != null) ArtemisWebView(
-            modifier = childModifier, webViewState = webViewState, webView = webView, setWebView = { webView = it }
-        ) else Box(childModifier.padding(16.dp)) {
-            SelectionContainer { Text(currentExercise.problemStatement.orEmpty()) }
-        }
+        ProblemStatementView(
+            modifier = childModifier.verticalScroll(rememberScrollState()),
+            exercise = exercise
+        )
     }
     val editor = @Composable { childModifier: Modifier ->
         TextExerciseParticipationUi(
