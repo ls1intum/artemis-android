@@ -33,6 +33,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.R
 import de.tum.informatics.www1.artemis.native_app.core.ui.date.getRelativeTime
 import de.tum.informatics.www1.artemis.native_app.core.ui.date.hasPassed
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.util.ExerciseResultUtil
+import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.util.isAiFeedback
 import de.tum.informatics.www1.artemis.native_app.core.ui.material.colors.ExerciseColors
 
 private const val MIN_SCORE_GREEN = 80
@@ -234,7 +235,7 @@ internal enum class AiFeedbackState(val icon: ImageVector?, @StringRes val messa
 
 @Composable
 internal fun Result.aiFeedbackState(): AiFeedbackState? = when {
-    assessmentType != Exercise.AssessmentType.AUTOMATIC_ATHENA -> null
+    !isAiFeedback -> null
     successful == true -> AiFeedbackState.Successful
     successful == false -> AiFeedbackState.Failed
     // The server sets the end of the time limit as the completion date of a requested result.
