@@ -3,6 +3,7 @@ package de.tum.informatics.www1.artemis.native_app.feature.lectureview
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -54,6 +55,7 @@ import de.tum.informatics.www1.artemis.native_app.core.model.lecture.lecture_uni
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalLinkOpener
 import de.tum.informatics.www1.artemis.native_app.core.ui.Spacings
 import de.tum.informatics.www1.artemis.native_app.core.ui.collectArtemisContextAsState
+import de.tum.informatics.www1.artemis.native_app.core.ui.common.ArtemisButton
 import de.tum.informatics.www1.artemis.native_app.core.ui.date.DateFormats
 import de.tum.informatics.www1.artemis.native_app.core.ui.date.format
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
@@ -201,6 +203,7 @@ internal fun LectureOverviewTab(
                 lectureUnits = lectureUnits,
                 onViewExercise = onViewExercise,
                 onMarkAsCompleted = onMarkAsCompleted,
+                onClickOpenCompletePdf = { openCompletePdf(lecture, session, opener) },
                 onHeaderClick = { lectureUnit ->
                     if (lectureUnit is LectureUnitAttachmentVideo && lectureUnit.isPageMedia)
                         openMedia(lectureUnit)
@@ -424,15 +427,29 @@ private fun LazyListScope.lectureUnitSection(
     lectureUnits: List<LectureUnit>,
     onViewExercise: (exerciseId: Long) -> Unit,
     onMarkAsCompleted: (lectureUnitId: Long, isCompleted: Boolean) -> Unit,
+    onClickOpenCompletePdf: () -> Unit,
     onHeaderClick: (LectureUnit) -> Unit,
 ) {
     stickyHeader {
-        Text(
+        // The button moves below the title if there is not enough space next to it.
+        FlowRow(
             modifier =
                 modifier.padding(vertical = 16.dp).background(MaterialTheme.colorScheme.background),
-            text = stringResource(id = R.string.lecture_view_overview_section_lecture_units),
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-        )
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(id = R.string.lecture_view_overview_section_lecture_units),
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            )
+
+            if (lectureUnits.hasCompletePdf) {
+                ArtemisButton(
+                    text = stringResource(id = R.string.lecture_view_download_complete_pdf),
+                    onClick = onClickOpenCompletePdf,
+                )
+            }
+        }
     }
 
     lectureUnits.forEachIndexed { _, lectureUnit ->
