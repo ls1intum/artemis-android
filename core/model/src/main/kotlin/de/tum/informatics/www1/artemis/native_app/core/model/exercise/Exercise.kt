@@ -214,6 +214,12 @@ val Exercise.currentUserPoints: Float
 val Exercise.latestParticipation: Participation?
     get() = studentParticipations.orEmpty().firstOrNull()
 
+/**
+ * The due date that applies to the student, which is the individual due date if the student has one.
+ */
+val Exercise.studentDueDate: Instant?
+    get() = getDueDate(getSpecificStudentParticipation(testRun = false))
+
 val Exercise.IncludedInOverallScore.label: Int
     get() = when (this) {
         Exercise.IncludedInOverallScore.INCLUDED_COMPLETELY -> R.string.exercise_includedInOverallScore_includedCompletely

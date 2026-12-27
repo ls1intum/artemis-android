@@ -293,7 +293,7 @@ fun ConversationChatListScreen(
                             Icon(
                                 imageVector = Icons.Default.Search,
                                 tint = MaterialTheme.colorScheme.primary,
-                                contentDescription = null
+                                contentDescription = stringResource(id = R.string.conversation_search_messages)
                             )
                         }
 
@@ -305,7 +305,7 @@ fun ConversationChatListScreen(
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
                                 tint = MaterialTheme.colorScheme.primary,
-                                contentDescription = null
+                                contentDescription = stringResource(id = R.string.conversation_more_options)
                             )
 
                             InfoDropdownMenu(

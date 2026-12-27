@@ -86,6 +86,8 @@ class LoginTextsTest {
         every { serverUrl } returns MutableStateFlow("https://artemis.example.org")
         every { serverProfileInfo } returns MutableStateFlow(DataState.Success(ProfileInfo(accountName = "TUM")))
         every { oidcLoginJob } returns MutableStateFlow(null)
+        every { loginJob } returns MutableStateFlow(null)
+        every { passkeyLoginJob } returns MutableStateFlow(null)
     }
 
     private fun showOidcLogin(idpName: String?) {
@@ -95,6 +97,8 @@ class LoginTextsTest {
                 idpName = idpName,
                 rememberMe = false,
                 updateRememberMe = {},
+                isLoginButtonEnabled = true,
+                termsCheckBox = {},
                 onLoginButtonClicked = {}
             )
         }
