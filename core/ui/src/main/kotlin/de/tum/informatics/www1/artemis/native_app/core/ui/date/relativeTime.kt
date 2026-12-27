@@ -1,12 +1,17 @@
 package de.tum.informatics.www1.artemis.native_app.core.ui.date
 
 import android.icu.text.DateFormat
+import android.icu.text.RelativeDateTimeFormatter
+import android.icu.text.RelativeDateTimeFormatter.Direction
+import android.icu.text.RelativeDateTimeFormatter.RelativeUnit
 import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
+import java.time.Period
+import java.time.ZoneId
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlin.time.Clock
@@ -21,6 +26,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Format the given time relative to now and update as often as relevant.
  * @param formatSeconds if second precision should be used or minute precision.
+ * @param alwaysRelative if a time more than a week away is given in weeks, months or years instead of as a date.
  */
 @Composable
 fun getRelativeTime(
@@ -28,7 +34,8 @@ fun getRelativeTime(
     clock: Clock = Clock.System,
     formatSeconds: Boolean = false,
     showDate: Boolean = true,
-    showDateAndTime: Boolean = false
+    showDateAndTime: Boolean = false,
+    alwaysRelative: Boolean = false
 ): CharSequence {
     val isShowDateParameterCombinationIllegal = showDateAndTime && !showDate
     require(!isShowDateParameterCombinationIllegal)
@@ -51,6 +58,8 @@ fun getRelativeTime(
                     emit(
                         to.format(DateFormats.DefaultDateAndTime.format)
                     )
+                } else if (timeDifference >= 7.days && alwaysRelative) {
+                    emit(formatInWeeksOrLonger(to, now))
                 } else if (formatSeconds || timeDifference >= 1.minutes) {
                     emit(
                         DateUtils.getRelativeTimeSpanString(
@@ -88,6 +97,20 @@ fun getRelativeTime(
     }
 
     return flow.collectAsState(initial = "").value
+}
+
+/** [DateUtils] formats a time that is more than a week away as a date. */
+private fun formatInWeeksOrLonger(to: Instant, now: Instant): String {
+    val earlier = minOf(to, now).toJavaInstant().atZone(ZoneId.systemDefault()).toLocalDate()
+    val later = maxOf(to, now).toJavaInstant().atZone(ZoneId.systemDefault()).toLocalDate()
+    val period = Period.between(earlier, later)
+    val (count, unit) = when {
+        period.years > 0 -> period.years to RelativeUnit.YEARS
+        period.months > 0 -> period.months to RelativeUnit.MONTHS
+        else -> (period.days / 7).coerceAtLeast(1) to RelativeUnit.WEEKS
+    }
+    val direction = if (to < now) Direction.LAST else Direction.NEXT
+    return RelativeDateTimeFormatter.getInstance().format(count.toDouble(), direction, unit)
 }
 
 fun Instant.format(f: DateFormat) = f.format(Date.from(this.toJavaInstant()))

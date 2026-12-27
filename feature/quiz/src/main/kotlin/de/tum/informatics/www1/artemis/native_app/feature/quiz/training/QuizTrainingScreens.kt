@@ -268,6 +268,8 @@ private fun TrainingSessionPage(
                     Text(stringResource(R.string.training_retry))
                 }
             }
+            TrainingStage.NO_QUESTIONS ->
+                NoTrainingQuestions(onRetry = { vm.act { start() } }, onFinish = onFinish)
             TrainingStage.RESTART_REQUIRED -> {
                 Text(stringResource(R.string.training_restart_detail))
                 Button(onClick = { vm.act { start() } }) {
@@ -382,5 +384,19 @@ private fun TrainingSessionPage(
                 }
             }
         }
+    }
+}
+
+/** Part of a column, like the other stages of the session. */
+@Composable
+internal fun NoTrainingQuestions(onRetry: () -> Unit, onFinish: () -> Unit) {
+    Text(
+        stringResource(R.string.training_no_questions_title),
+        style = MaterialTheme.typography.headlineMedium,
+    )
+    Text(stringResource(R.string.training_no_questions_detail))
+    Button(onClick = onRetry) { Text(stringResource(R.string.training_no_questions_retry)) }
+    OutlinedButton(onClick = onFinish) {
+        Text(stringResource(R.string.training_no_questions_finish))
     }
 }

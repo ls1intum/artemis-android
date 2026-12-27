@@ -19,6 +19,11 @@
     <string name="push_notification_settings_device_not_registered_dialog_message">This device could not be registered for push notifications. Check your internet connection and whether Google Play services are available. You can also try again later in the settings.</string>
     <string name="push_notification_settings_sync_failed_dialog_dismiss">@android:string/cancel</string>
 
+    <string name="push_notification_settings_blocked_dialog_title">Notifications are blocked</string>
+    <string name="push_notification_settings_blocked_dialog_message">Android does not allow this app to show notifications. You can allow them in the system settings.</string>
+    <string name="push_notification_settings_blocked_dialog_positive">Open settings</string>
+    <string name="push_notification_settings_blocked_dialog_dismiss">@android:string/cancel</string>
+
     <string name="push_notification_settings_unsaved_changes_dialog_title">You have unsaved changes!</string>
     <string name="push_notification_settings_unsaved_changes_dialog_message">Would you like to save your changes before continuing?</string>
     <string name="push_notification_settings_unsaved_changes_dialog_positive">Save</string>

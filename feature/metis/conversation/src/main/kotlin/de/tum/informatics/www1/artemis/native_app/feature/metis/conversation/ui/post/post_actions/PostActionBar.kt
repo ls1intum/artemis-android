@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import de.tum.informatics.www1.artemis.native_app.core.ui.material.colors.PostColors
@@ -110,18 +111,22 @@ private fun PinSaveActionGroup(
 
     VerticalDivider()
 
-    val pinIconDrawableRes = if (post.displayPriority == DisplayPriority.PINNED) R.drawable.unpin else R.drawable.pin
+    val isPinned = post.displayPriority == DisplayPriority.PINNED
+    val pinIconDrawableRes = if (isPinned) R.drawable.unpin else R.drawable.pin
     NullableActionIconButton(
         modifier = Modifier.testTag(TEST_TAG_PIN_POST),
         onClick = requestPinPost,
         icon = ImageVector.vectorResource(pinIconDrawableRes),
+        contentDescription = stringResource(id = if (isPinned) R.string.post_unpin else R.string.post_pin),
     )
 
-    val saveIcon = if (post.isSaved == true) Icons.Default.BookmarkRemove else Icons.Default.BookmarkAdd
+    val isSaved = post.isSaved == true
+    val saveIcon = if (isSaved) Icons.Default.BookmarkRemove else Icons.Default.BookmarkAdd
     NullableActionIconButton(
         modifier = Modifier.testTag(TEST_TAG_SAVE_POST),
         onClick = requestSavePost,
         icon = saveIcon,
+        contentDescription = stringResource(id = if (isSaved) R.string.post_unsave else R.string.post_save),
     )
 }
 
@@ -133,12 +138,14 @@ private fun CopyForwardActionGroup(
     NullableActionIconButton(
         onClick = onCopyText,
         icon = Icons.Default.ContentCopy,
+        contentDescription = stringResource(id = R.string.post_copy_text),
     )
 
     NullableActionIconButton(
         modifier = Modifier.testTag(TEST_TAG_FORWARD_POST),
         onClick = requestForwardPost,
         icon = ImageVector.vectorResource(R.drawable.forward),
+        contentDescription = stringResource(id = R.string.post_forward),
     )
 }
 
@@ -157,12 +164,14 @@ private fun EditDeleteActionGroup(
         modifier = Modifier.testTag(TEST_TAG_POST_EDIT),
         onClick = requestEditPost,
         icon = Icons.Default.Edit,
+        contentDescription = stringResource(id = R.string.post_edit),
     )
 
     NullableActionIconButton(
         modifier = Modifier.testTag(TEST_TAG_POST_DELETE),
         onClick = requestDeletePost,
         icon = Icons.Default.Delete,
+        contentDescription = stringResource(id = R.string.post_delete),
         tint = PostColors.Actions.delete
     )
 }
@@ -172,6 +181,7 @@ private fun NullableActionIconButton(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)?,
     icon: ImageVector,
+    contentDescription: String,
     tint: Color = MaterialTheme.colorScheme.primary
 ) {
     if (onClick == null) {
@@ -185,7 +195,7 @@ private fun NullableActionIconButton(
         Icon(
             imageVector = icon,
             tint = tint,
-            contentDescription = null
+            contentDescription = contentDescription
         )
     }
 }

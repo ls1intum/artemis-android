@@ -58,8 +58,9 @@ class LoginViewModel(
         private const val USERNAME_KEY = "username"
         private const val PASSWORD_KEY = "password"
         private const val REMEMBER_ME_KEY = "rememberMe"
-        private const val USER_ACCEPTED_TERMS_KEY = "rememberMe"
+        private const val USER_ACCEPTED_TERMS_KEY = "userAcceptedTerms"
         private const val AUTH_PHASE = "authPhase"
+        private const val LOGIN_OPTIONS_KEY = "loginOptions"
     }
 
     val username: StateFlow<String> = savedStateHandle.getStateFlow(USERNAME_KEY, "")
@@ -73,11 +74,17 @@ class LoginViewModel(
     val hasUserAcceptedTerms: StateFlow<Boolean> =
         savedStateHandle.getStateFlow(USER_ACCEPTED_TERMS_KEY, false)
 
-    private val _loginOptions = MutableStateFlow<LoginOptionsDto?>(null)
-    val loginOptions: StateFlow<LoginOptionsDto?> = _loginOptions.asStateFlow()
+    val loginOptions: StateFlow<LoginOptionsDto?> = savedStateHandle.getStateFlow(LOGIN_OPTIONS_KEY, null)
 
     private val _singleSSOOption = MutableStateFlow<LoginOptionsDto?>(null)
     val singleSSOOption: StateFlow<LoginOptionsDto?> = _singleSSOOption.asStateFlow()
+
+    // The running logins are kept here, so that their result is not lost if the activity is recreated.
+    private val _loginJob = MutableStateFlow<Deferred<Boolean>?>(null)
+    val loginJob: StateFlow<Deferred<Boolean>?> = _loginJob.asStateFlow()
+
+    private val _passkeyLoginJob = MutableStateFlow<Deferred<PasskeyLoginResult>?>(null)
+    val passkeyLoginJob: StateFlow<Deferred<PasskeyLoginResult>?> = _passkeyLoginJob.asStateFlow()
 
     private val _oidcLoginJob = MutableStateFlow<Deferred<Boolean>?>(null)
     val oidcLoginJob: StateFlow<Deferred<Boolean>?> = _oidcLoginJob.asStateFlow()
@@ -95,7 +102,9 @@ class LoginViewModel(
         ) { username, password, userAcceptedTerms, serverProfileInfo ->
             val needsToAcceptTerms = when (serverProfileInfo) {
                 is DataState.Success -> serverProfileInfo.data.needsToAcceptTerms
-                else -> false
+                // Not known yet, the credentials may have been restored before the profile info is loaded again.
+                is DataState.Loading -> return@combine false
+                is DataState.Failure -> false
             }
             username.isNotBlank() && password.isNotBlank() && (!needsToAcceptTerms || userAcceptedTerms)
         }
@@ -120,7 +129,7 @@ class LoginViewModel(
                     val singleSso = determineSingleSSOOption(dataState.data)
                     _singleSSOOption.value = singleSso
                     if (singleSso != null) {
-                        _loginOptions.value = singleSso
+                        updateLoginOptions(singleSso)
                         updateAuthPhase(AuthPhase.CREDENTIALS)
                     }
                 }
@@ -173,6 +182,10 @@ class LoginViewModel(
         savedStateHandle[USER_ACCEPTED_TERMS_KEY] = newUserAcceptedTerms
     }
 
+    private fun updateLoginOptions(newLoginOptions: LoginOptionsDto?) {
+        savedStateHandle[LOGIN_OPTIONS_KEY] = newLoginOptions
+    }
+
     fun fetchLoginOptions(): Deferred<Boolean> {
         return viewModelScope.async(coroutineContext) {
             val serverUrlVal = serverUrl.value
@@ -181,7 +194,7 @@ class LoginViewModel(
             when (val response = loginService.fetchLoginOptions(usernameVal, serverUrlVal)) {
                 is NetworkResponse.Response -> {
                     android.util.Log.d("LoginViewModel", "Fetched login options: ${response.data}")
-                    _loginOptions.value = response.data
+                    updateLoginOptions(response.data)
                     updateAuthPhase(AuthPhase.CREDENTIALS)
                     return@async true
                 }
@@ -202,7 +215,7 @@ class LoginViewModel(
                     val idpLabel =
                         (profile as? DataState.Success)?.data?.saml2?.identityProviderName
 
-                    _loginOptions.value = LoginOptionsDto(fallbackMethod, idpLabel)
+                    updateLoginOptions(LoginOptionsDto(fallbackMethod, idpLabel))
                     updateAuthPhase(AuthPhase.CREDENTIALS)
                     return@async true
                 }
@@ -212,7 +225,7 @@ class LoginViewModel(
 
     fun resetToUsernamePhase() {
         updateAuthPhase(AuthPhase.USERNAME)
-        _loginOptions.value = null
+        updateLoginOptions(null)
         updatePassword("")
     }
 
@@ -222,14 +235,18 @@ class LoginViewModel(
             val rememberMe = rememberMe.first()
 
             loginService.loginWithCredentials(
-                username.first(),
+                username.first().trim(),
                 password.first(),
                 rememberMe,
                 serverUrl
             )
                 .bind { startSession(it.idToken, rememberMe, serverUrl) }
                 .or(false)
-        }
+        }.also { _loginJob.value = it }
+    }
+
+    fun clearLoginJob() {
+        _loginJob.value = null
     }
 
     fun loginWithPasskey(): Deferred<PasskeyLoginResult> {
@@ -248,6 +265,9 @@ class LoginViewModel(
             if (result is AndroidCredentialService.SignInResult.NoCredential) {
                 return@async PasskeyLoginResult.NO_PASSKEY
             }
+            if (result is AndroidCredentialService.SignInResult.Cancelled) {
+                return@async PasskeyLoginResult.CANCELLED
+            }
             if (result is AndroidCredentialService.SignInResult.Failure) {
                 return@async PasskeyLoginResult.FAILED
             }
@@ -263,7 +283,11 @@ class LoginViewModel(
                 .or(PasskeyLoginResult.FAILED)
 
 //            serverResponse.bind { it.authenticated }.or(false)
-        }
+        }.also { _passkeyLoginJob.value = it }
+    }
+
+    fun clearPasskeyLoginJob() {
+        _passkeyLoginJob.value = null
     }
 
     /**

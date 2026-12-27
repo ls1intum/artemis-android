@@ -7,9 +7,12 @@ import kotlinx.coroutines.flow.map
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-fun Instant.hasPassedFlow(): Flow<Boolean> = flow {
+/**
+ * @param clock the clock that decides whether the time has passed. Defaults to the clock of the device, which may be wrong.
+ */
+fun Instant.hasPassedFlow(clock: Clock = Clock.System): Flow<Boolean> = flow {
     val time = this@hasPassedFlow
-    val now = Clock.System.now()
+    val now = clock.now()
     emit(time < now)
 
     if (time > now) {
