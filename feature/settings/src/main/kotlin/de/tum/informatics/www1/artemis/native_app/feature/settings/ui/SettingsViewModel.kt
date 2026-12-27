@@ -11,12 +11,14 @@ import de.tum.informatics.www1.artemis.native_app.core.data.service.network.Acco
 import de.tum.informatics.www1.artemis.native_app.core.data.stateIn
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.isLoggedIn
+import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerProfileInfoService
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.ui.ReloadableViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.AndroidCredentialService
 import de.tum.informatics.www1.artemis.native_app.feature.settings.service.ChangeProfilePictureService
 import de.tum.informatics.www1.artemis.native_app.feature.settings.service.PasskeySettingsService
+import de.tum.informatics.www1.artemis.native_app.feature.settings.ui.ai_experience.aiExperienceAvailability
 import de.tum.informatics.www1.artemis.native_app.feature.settings.ui.passkeys.PasskeysUseCase
 import de.tum.informatics.www1.artemis.native_app.feature.settings.ui.util.ProfilePictureBitmapUtil
 import de.tum.informatics.www1.artemis.native_app.feature.settings.ui.util.ProfilePictureUploadResult
@@ -42,6 +44,7 @@ class SettingsViewModel(
     passkeySettingsService: PasskeySettingsService,
     androidCredentialService: AndroidCredentialService,
     appVersionProvider: AppVersionProvider,
+    serverProfileInfoService: ServerProfileInfoService,
     private val coroutineContext: CoroutineContext = EmptyCoroutineContext
 ) : ReloadableViewModel() {
     val appVersion = appVersionProvider.appVersion
@@ -52,6 +55,14 @@ class SettingsViewModel(
     private val _account = MutableSharedFlow<DataState<Account>>(extraBufferCapacity = 1)
     val account: StateFlow<DataState<Account>> = _account
         .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly)
+
+    val isAiExperienceAvailable: StateFlow<Boolean> = aiExperienceAvailability(
+        serverUrl = accountDataService.onArtemisContextChanged.map { it.serverUrl },
+        requestReload = requestReload,
+        networkStatusProvider = networkStatusProvider,
+        serverProfileInfoService = serverProfileInfoService
+    )
+        .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, false)
 
     val passkeysUseCase = PasskeysUseCase(
         networkStatusProvider = networkStatusProvider,

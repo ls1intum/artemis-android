@@ -7,9 +7,11 @@ import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
+import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AiSelectionUpdateResult
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
+import de.tum.informatics.www1.artemis.native_app.core.model.account.AiSelectionDecision
 import de.tum.informatics.www1.artemis.native_app.core.model.account.CourseAccessRights
 import de.tum.informatics.www1.artemis.native_app.core.model.account.CourseRole
 import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
@@ -117,6 +119,9 @@ class ConversationReloadPostActionsTest {
         }
 
         override suspend fun getCachedAccountData(): Account = account
+
+        override suspend fun updateAiSelection(selection: AiSelectionDecision): AiSelectionUpdateResult =
+            AiSelectionUpdateResult.Rejected
     }
 
     private val viewModel = ConversationViewModel(

@@ -40,6 +40,7 @@ data class ProfileInfo(
      */
     val isPasswordLoginDisabled: Boolean = saml2 != null && saml2.passwordLoginDisabled
     val isPasskeyLoginEnabled: Boolean = activeModuleFeatures.contains(ActiveModuleFeature.Passkey.rawValue)
+    val isIrisEnabled: Boolean = activeModuleFeatures.contains(ActiveModuleFeature.Iris.rawValue)
     val compatibleVersions: CompatibleVersions? = null
 }
 
