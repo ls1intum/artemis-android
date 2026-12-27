@@ -12,6 +12,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.S
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.UserIdentifier
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.SavedPostStatus
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.QuizType
+import java.io.File
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
@@ -47,6 +48,8 @@ class AppModuleTest {
                 IrisContext::class,
                 // A suspending function without parameters.
                 Function1::class,
+                // The folder of the images of notifications.
+                File::class,
             )
         )
     }
