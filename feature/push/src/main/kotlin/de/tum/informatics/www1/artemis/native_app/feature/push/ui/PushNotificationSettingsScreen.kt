@@ -79,7 +79,10 @@ fun PushNotificationSettingsScreen(
                     icon = {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null
+                            // The button hides its text from screen readers and expects its name here.
+                            contentDescription = stringResource(
+                                id = R.string.initial_push_notification_settings_fab_text_without_save
+                            )
                         )
                     }
                 )

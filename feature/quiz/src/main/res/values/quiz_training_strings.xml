@@ -18,6 +18,10 @@
     <string name="training_no_ranking">No leaderboard entries yet.</string>
     <string name="training_loading">Finding your next question…</string>
     <string name="training_page_error">The next questions could not be loaded. Try again to continue from the same place.</string>
+    <string name="training_no_questions_title">No questions available</string>
+    <string name="training_no_questions_detail">Training uses released quiz questions from this course. Check again later.</string>
+    <string name="training_no_questions_retry">Retry</string>
+    <string name="training_no_questions_finish">Finish training</string>
     <string name="training_restart_detail">The available revision questions have changed. Start a fresh session to use the updated recommendations.</string>
     <string name="training_restart">Start a fresh session</string>
     <string name="training_unrated_title">Extra practice</string>
