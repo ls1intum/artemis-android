@@ -48,6 +48,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CourseDeepli
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.ExerciseDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.FaqDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.LectureDeeplinks
+import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.IrisDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.BoundExerciseActions
 import de.tum.informatics.www1.artemis.native_app.core.ui.navigation.animatedComposable
 import de.tum.informatics.www1.artemis.native_app.feature.courseview.R
@@ -107,6 +108,15 @@ private data class CourseLecturesRoute(val courseId: Long)
 @Serializable
 private data class CourseFaqRoute(val courseId: Long)
 
+/**
+ * The course screen with its Iris tab opened.
+ */
+@Serializable
+private data class CourseIrisRoute(
+    val courseId: Long,
+    val sessionId: Long? = null
+)
+
 @Serializable
 sealed class CourseTab {
     @Serializable
@@ -127,6 +137,10 @@ sealed class CourseTab {
 
 fun NavController.navigateToCourse(courseId: Long, builder: NavOptionsBuilder.() -> Unit) {
     navigate(CourseScreenRoute(courseId), builder)
+}
+
+fun NavController.navigateToCourseIris(courseId: Long) {
+    navigate(CourseIrisRoute(courseId))
 }
 
 fun NavGraphBuilder.course(
@@ -150,7 +164,7 @@ fun NavGraphBuilder.course(
             CommunicationDeeplinks.ToOneToOneChatByUsername.generateLinks() +
             CommunicationDeeplinks.ToOneToOneChatByUserId.generateLinks() +
             CommunicationDeeplinks.ToPostById.generateLinks()
-    val courseScreen: @Composable (CourseScreenRoute, CourseTab) -> Unit = { route, defaultTab ->
+    val courseScreen: @Composable (CourseScreenRoute, CourseTab, CourseIrisRoute?) -> Unit = { route, defaultTab, irisRoute ->
         val courseId = route.courseId
 
         val artemisContextProvider = LocalArtemisContextProvider.current
@@ -176,6 +190,8 @@ fun NavGraphBuilder.course(
             userId = userId,
             openCommunication = route.openCommunication,
             defaultTab = defaultTab,
+            openIris = irisRoute != null,
+            irisSessionId = irisRoute?.sessionId,
             onNavigateToExercise = onNavigateToExercise,
             onNavigateToTextExerciseParticipation = onNavigateToTextExerciseParticipation,
             onNavigateToExerciseResultView = onNavigateToExerciseResultView,
@@ -205,7 +221,7 @@ fun NavGraphBuilder.course(
     animatedComposable<CourseScreenRoute>(
         deepLinks = deepLinks
     ) { backStackEntry ->
-        courseScreen(backStackEntry.toRoute(), CourseTab.Exercises)
+        courseScreen(backStackEntry.toRoute(), CourseTab.Exercises, null)
     }
 
     animatedComposable<CourseCommunicationRoute>(
@@ -218,7 +234,8 @@ fun NavGraphBuilder.course(
                 conversationId = route.conversationId,
                 openCommunication = true
             ),
-            CourseTab.Exercises
+            CourseTab.Exercises,
+            null
         )
     }
 
@@ -226,14 +243,21 @@ fun NavGraphBuilder.course(
         deepLinks = LectureDeeplinks.ToLectureOverview.generateLinks()
     ) { backStackEntry ->
         val route: CourseLecturesRoute = backStackEntry.toRoute()
-        courseScreen(CourseScreenRoute(route.courseId), CourseTab.Lectures)
+        courseScreen(CourseScreenRoute(route.courseId), CourseTab.Lectures, null)
     }
 
     animatedComposable<CourseFaqRoute>(
         deepLinks = FaqDeeplinks.ToFaqOverview.generateLinks()
     ) { backStackEntry ->
         val route: CourseFaqRoute = backStackEntry.toRoute()
-        courseScreen(CourseScreenRoute(route.courseId), CourseTab.Faq)
+        courseScreen(CourseScreenRoute(route.courseId), CourseTab.Faq, null)
+    }
+
+    animatedComposable<CourseIrisRoute>(
+        deepLinks = IrisDeeplinks.ToIris.generateLinks()
+    ) { backStackEntry ->
+        val route: CourseIrisRoute = backStackEntry.toRoute()
+        courseScreen(CourseScreenRoute(courseId = route.courseId), CourseTab.Exercises, route)
     }
 }
 
@@ -248,6 +272,8 @@ fun CourseUiScreen(
     userId: Long? = null,
     openCommunication: Boolean = false,
     defaultTab: CourseTab = CourseTab.Exercises,
+    openIris: Boolean = false,
+    irisSessionId: Long? = null,
     onNavigateToExercise: (exerciseId: Long) -> Unit,
     onNavigateToTextExerciseParticipation: (exerciseId: Long, participationId: Long) -> Unit,
     onNavigateToExerciseResultView: (exerciseId: Long) -> Unit,
@@ -295,6 +321,8 @@ fun CourseUiScreen(
         userId = userId,
         openCommunication = openCommunication,
         defaultTab = defaultTab,
+        openIris = openIris,
+        irisSessionId = irisSessionId,
         lectureSearchConfiguration = lectureSearchConfiguration,
         exerciseSearchConfiguration = exerciseSearchConfiguration,
         collapsingContentState = collapsingContentState,
@@ -337,6 +365,8 @@ internal fun CourseUiScreen(
     userId: Long? = null,
     openCommunication: Boolean = false,
     defaultTab: CourseTab = CourseTab.Exercises,
+    openIris: Boolean = false,
+    irisSessionId: Long? = null,
     lectureSearchConfiguration: CourseSearchConfiguration,
     collapsingContentState: CollapsingContentState,
     exerciseSearchConfiguration: CourseSearchConfiguration,
@@ -409,6 +439,7 @@ internal fun CourseUiScreen(
         conversationId != null || postId != null -> CourseTab.Communication
         username != null || userId != null -> CourseTab.Communication
         openCommunication -> CourseTab.Communication
+        openIris -> CourseTab.Iris
         else -> defaultTab
     }
 
@@ -540,6 +571,7 @@ internal fun CourseUiScreen(
                 courseId = courseId,
                 scaffold = scaffold,
                 collapsingContentState = collapsingContentState,
+                initialSessionId = irisSessionId,
                 onOpenChat = onNavigateToIrisChat,
                 onOpenDestination = onOpenIrisDestination,
                 onOpenAiExperience = onOpenAiExperience,

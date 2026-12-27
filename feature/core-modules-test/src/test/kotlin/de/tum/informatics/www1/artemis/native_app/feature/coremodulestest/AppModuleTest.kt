@@ -7,6 +7,7 @@ import androidx.work.WorkerParameters
 import de.tum.informatics.www1.artemis.native_app.android.appModule
 import de.tum.informatics.www1.artemis.native_app.core.common.CurrentActivityListener
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisContext
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.StandalonePostId
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.UserIdentifier
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.SavedPostStatus
@@ -43,6 +44,7 @@ class AppModuleTest {
                 QuizType.WorkableQuizType::class,
                 QuizType.ViewableQuizType::class,
                 SavedPostStatus::class,
+                IrisContext::class,
                 // A suspending function without parameters.
                 Function1::class,
             )

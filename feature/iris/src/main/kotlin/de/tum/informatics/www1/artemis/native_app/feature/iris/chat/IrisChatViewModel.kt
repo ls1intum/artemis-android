@@ -93,6 +93,7 @@ sealed interface IrisChatEvent {
 internal class IrisChatViewModel(
     courseId: Long,
     private val sessionId: Long,
+    initialContext: IrisContext?,
     private val irisService: IrisService,
     private val savedStateHandle: SavedStateHandle,
     awaitUserSession: suspend () -> IrisUserSession?,
@@ -112,7 +113,7 @@ internal class IrisChatViewModel(
         private set
 
     private val userSession = scope.async {
-        awaitUserSession()?.also { restoreDraft(it) }
+        awaitUserSession()?.also { restoreDraft(it, initialContext) }
     }
 
     /** Loads one after the other, so an older answer never replaces a newer one. */
@@ -174,6 +175,7 @@ internal class IrisChatViewModel(
                 is NetworkResponse.Response -> {
                     val knownMessages = _state.value.conversation.messages.size
                     updateConversation { it.afterHistory(response.data, revision, now()) }
+                    if (_state.value.nextContext?.isSameAs(_state.value.conversation.context) == true) updateNextContext(null)
                     if (_state.value.conversation.messages.size > knownMessages) lastSignOfLife = now()
                     _state.update { it.copy(loadFailure = null) }
                 }
@@ -398,14 +400,19 @@ internal class IrisChatViewModel(
         if (userSession.await()?.isCurrent?.invoke() == true) action()
     }
 
-    private fun restoreDraft(session: IrisUserSession) {
+    private fun restoreDraft(session: IrisUserSession, initialContext: IrisContext?) {
         val isOwn = savedStateHandle.get<String>(KEY_OWNER) == session.owner
         val saved = savedStateHandle.get<String>(KEY_DRAFT).takeIf { isOwn }
         if (isOwn && savedStateHandle.get<Boolean>(KEY_IS_DRAFT_SENT) == true) {
             _state.update { it.copy(delivery = IrisChatState.Delivery.Unconfirmed) }
         }
-        val savedContext = savedStateHandle.get<String>(KEY_NEXT_CONTEXT).takeIf { isOwn }
-        updateNextContext(savedContext?.let { Json.decodeFromString<IrisContext>(it) })
+        updateNextContext(
+            if (isOwn) {
+                savedStateHandle.get<String>(KEY_NEXT_CONTEXT)?.let { Json.decodeFromString<IrisContext>(it) }
+            } else {
+                initialContext
+            }
+        )
         savedStateHandle[KEY_OWNER] = session.owner
         if (!isOwn) savedStateHandle[KEY_IS_DRAFT_SENT] = false
         updateDraft(saved.orEmpty())

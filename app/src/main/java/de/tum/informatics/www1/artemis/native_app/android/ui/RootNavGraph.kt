@@ -163,7 +163,9 @@ fun NavGraphBuilder.rootNavGraph(
         onNavigateToFaq = { courseId, faqId ->
             navController.navigateToFaqDetail(courseId, faqId) {}
         },
-        onNavigateToIrisChat = navController::navigateToIrisChat,
+        onNavigateToIrisChat = { courseId, sessionId, draft ->
+            navController.navigateToIrisChat(courseId, sessionId, draft)
+        },
         onOpenIrisDestination = onOpenIrisDestination,
         onOpenAiExperience = navController::navigateToAiExperience,
         onNavigateBack = navController::navigateUp,

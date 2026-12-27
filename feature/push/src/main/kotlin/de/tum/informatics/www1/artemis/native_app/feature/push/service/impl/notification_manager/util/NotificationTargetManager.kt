@@ -8,6 +8,7 @@ import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionTok
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CourseDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.ExerciseDeeplinks
+import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.IrisDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.LectureDeeplinks
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
@@ -17,6 +18,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.CommunicationPostTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.CourseTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.ExerciseTarget
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.IrisChatTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.LectureTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.MetisTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
@@ -64,6 +66,11 @@ internal object NotificationTargetManager {
                     is LectureTarget -> LectureDeeplinks.ToLecture.inAppLink(
                         notificationTarget.courseId,
                         notificationTarget.lectureId
+                    )
+
+                    is IrisChatTarget -> IrisDeeplinks.ToIris.inAppLink(
+                        notificationTarget.courseId,
+                        notificationTarget.sessionId
                     )
 
                     is CourseTarget -> CourseDeeplinks.ToCourse.inAppLink(notificationTarget.courseId)

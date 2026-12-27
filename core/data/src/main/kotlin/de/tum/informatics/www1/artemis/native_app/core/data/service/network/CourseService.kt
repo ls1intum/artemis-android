@@ -3,6 +3,7 @@ package de.tum.informatics.www1.artemis.native_app.core.data.service.network
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.data.service.artemis_context.LoggedInBasedService
 import de.tum.informatics.www1.artemis.native_app.core.model.Course
+import de.tum.informatics.www1.artemis.native_app.core.model.CourseAvailableTabs
 
 interface CourseService : LoggedInBasedService {
 
@@ -22,4 +23,9 @@ interface CourseService : LoggedInBasedService {
      * content, so this issues those requests in parallel and merges the responses.
      */
     suspend fun getCourseWithContent(courseId: Long): NetworkResponse<Course>
+
+    /**
+     * What the course offers the user, for screens that show a part of the course without loading all of it.
+     */
+    suspend fun getAvailableTabs(courseId: Long): NetworkResponse<CourseAvailableTabs>
 }

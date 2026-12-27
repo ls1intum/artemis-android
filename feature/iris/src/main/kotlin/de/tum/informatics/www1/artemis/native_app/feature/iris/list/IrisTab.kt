@@ -77,11 +77,14 @@ import org.koin.core.parameter.parametersOf
 /**
  * The chats of the user with Iris in a course. Large screens show the opened chat next to the list, phones open it
  * through [onOpenChat].
+ *
+ * @param initialSessionId a chat to open at once
  */
 @Composable
 fun IrisTab(
     modifier: Modifier = Modifier,
     courseId: Long,
+    initialSessionId: Long? = null,
     collapsingContentState: CollapsingContentState,
     onOpenChat: (sessionId: Long, draft: String?) -> Unit,
     onOpenDestination: (IrisDestination) -> Unit,
@@ -124,6 +127,15 @@ fun IrisTab(
     }
 
     val isAiEnabled = state.aiSelection.orElse(null)?.isAiEnabled == true
+    var isInitialChatPending by rememberSaveable { mutableStateOf(initialSessionId != null) }
+    LaunchedEffect(isInitialChatPending, isAiEnabled) {
+        // The list says why there are no chats without consent.
+        if (isAiEnabled && isInitialChatPending && initialSessionId != null) {
+            isInitialChatPending = false
+            openChat(initialSessionId, null)
+        }
+    }
+
     val searchConfiguration = if (isAiEnabled) {
         CourseSearchConfiguration.Search(
             query = state.query,

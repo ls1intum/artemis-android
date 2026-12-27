@@ -94,4 +94,6 @@
     <string name="iris_point_out_page_and_time">Seite %1$d, Video bei %2$s</string>
     <string name="iris_point_out_in_unit">%1$s in %2$s</string>
     <string name="iris_quiz_answer_in_browser">Öffne dieses Quiz im Webclient, um es zu beantworten.</string>
+    <string name="iris_ask">Iris fragen</string>
+    <string name="iris_ask_failed">Der Chat konnte nicht geöffnet werden.</string>
 </resources>

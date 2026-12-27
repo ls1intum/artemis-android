@@ -91,6 +91,7 @@ internal fun IrisChatScreen(
     courseId: Long,
     sessionId: Long,
     draft: String?,
+    context: IrisContext? = null,
     navigationIcon: @Composable () -> Unit,
     onOpenChat: (sessionId: Long, draft: String?) -> Unit,
     onOpenDestination: (IrisDestination) -> Unit,
@@ -98,7 +99,7 @@ internal fun IrisChatScreen(
     onTitleChange: () -> Unit
 ) {
     val viewModel = koinViewModel<IrisChatViewModel>(key = "iris|$sessionId") {
-        parametersOf(courseId, sessionId)
+        parametersOf(courseId, sessionId, context)
     }
     // The chat can be known already, on a tablet it stays in memory.
     var isDraftOffered by rememberSaveable { mutableStateOf(false) }

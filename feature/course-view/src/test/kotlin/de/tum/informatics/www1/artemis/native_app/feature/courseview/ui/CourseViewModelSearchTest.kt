@@ -9,6 +9,7 @@ import de.tum.informatics.www1.artemis.native_app.core.data.service.network.Cour
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.CourseService
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
 import de.tum.informatics.www1.artemis.native_app.core.model.Course
+import de.tum.informatics.www1.artemis.native_app.core.model.CourseAvailableTabs
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.TextExercise
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.participation.Participation
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.participation.StudentParticipation
@@ -71,6 +72,9 @@ class CourseViewModelSearchTest {
         courseService = object : CourseService {
             override val onArtemisContextChanged: Flow<ArtemisContext.LoggedIn> =
                 flowOf(ArtemisContextImpl.LoggedIn("https://artemis.example", "token", "student"))
+
+            override suspend fun getAvailableTabs(courseId: Long): NetworkResponse<CourseAvailableTabs> =
+                error("Not used")
 
             override suspend fun getCourse(courseId: Long): NetworkResponse<Course> = NetworkResponse.Response(course)
 
