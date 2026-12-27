@@ -33,13 +33,5 @@ fun CourseWithScore.upcomingExercises(): List<Exercise> {
             val dueDate = exercise.dueDate
             dueDate == null || dueDate > Clock.System.now()
         }
-        .sortedWith { exerciseA, exerciseB ->
-            val dueDateA = exerciseA.dueDate
-            val dueDateB = exerciseB.dueDate
-            when {
-                dueDateA != null && dueDateB != null -> dueDateA.compareTo(dueDateB)
-                dueDateA == null -> 1
-                else -> -1
-            }
-        }
+        .sortedWith(compareBy(nullsLast()) { it.dueDate })
 }
