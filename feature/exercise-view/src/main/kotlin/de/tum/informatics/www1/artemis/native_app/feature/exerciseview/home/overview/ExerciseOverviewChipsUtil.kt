@@ -10,6 +10,7 @@ import de.tum.informatics.www1.artemis.native_app.core.model.exercise.currentUse
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.formatExerciseResultScore
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.formatExercisePoints
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.label
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.studentDueDate
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.ProvideDefaultExerciseTemplateStatus
 import de.tum.informatics.www1.artemis.native_app.core.ui.material.colors.ExerciseColors
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.R
@@ -53,7 +54,7 @@ object ExerciseOverviewChipUtil {
             }
 
             // Due date
-            exercise.dueDate?.let { due ->
+            exercise.studentDueDate?.let { due ->
                 val now = Clock.System.now()
                 val remaining = due - now
 
@@ -115,7 +116,11 @@ object ExerciseOverviewChipUtil {
                 add(
                     SpecialBadgeData(
                         text = stringResource(exercise.includedInOverallScore.label),
-                        background = ExerciseColors.Type.notIncluded
+                        background = if (exercise.includedInOverallScore == Exercise.IncludedInOverallScore.INCLUDED_AS_BONUS) {
+                            ExerciseColors.Type.bonus
+                        } else {
+                            ExerciseColors.Type.notIncluded
+                        }
                     )
                 )
             }
@@ -134,7 +139,7 @@ object ExerciseOverviewChipUtil {
             if (remainder > 0) {
                 add(
                     SpecialBadgeData(
-                        text = "+$remainder more",
+                        text = stringResource(R.string.exercise_chips_more_categories, remainder),
                         background = Color.LightGray
                     )
                 )

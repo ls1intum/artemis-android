@@ -3,8 +3,9 @@ package de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.not
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextProvider
-import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.authTokenOrEmptyString
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionWork
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionWork.awaitOwner
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -12,7 +13,7 @@ import kotlinx.coroutines.withContext
 class MarkConversationAsReadWorker(
     appContext: Context,
     params: WorkerParameters,
-    private val artemisContextProvider: ArtemisContextProvider,
+    private val sessionGate: SessionGate,
     private val conversationService: ConversationService,
 ) : CoroutineWorker(appContext, params) {
 
@@ -30,12 +31,23 @@ class MarkConversationAsReadWorker(
                 return@withContext Result.failure()
             }
 
-            val artemisContext = artemisContextProvider.stateFlow.value
+            // In a process started for this work the session is restored asynchronously. The work only runs for the
+            // session that scheduled it, with that session's credentials.
+            val session = when (val owner = sessionGate.awaitOwner(inputData)) {
+                is SessionWork.Owner.Current -> owner.snapshot
+                SessionWork.Owner.NotReady -> return@withContext Result.retry()
+                // Work of an older app version or of an ended session, retrying would not help.
+                SessionWork.Owner.Foreign -> return@withContext Result.failure()
+            }
+
+            // The session may have ended since the work was validated, its credentials must not be used anymore.
+            if (!sessionGate.isCurrent(session.token)) return@withContext Result.failure()
+
             conversationService.markConversationAsRead(
                 courseId = courseId,
                 conversationId = conversationId,
-                authToken = artemisContext.authTokenOrEmptyString,
-                serverUrl = artemisContext.serverUrl
+                authToken = session.authToken,
+                serverUrl = session.token.serverUrl
             )
 
             Result.success()

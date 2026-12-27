@@ -124,7 +124,7 @@ class MetisServiceImpl(
 
                 parameter("pagingEnabled", true)
                 parameter("page", pageNum)
-                parameter("pageSize", pageSize)
+                parameter("size", pageSize)
 
                 cookieAuth(authToken)
             }.body()

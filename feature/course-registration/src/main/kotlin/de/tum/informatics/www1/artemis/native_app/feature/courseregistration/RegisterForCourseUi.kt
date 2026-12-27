@@ -142,7 +142,7 @@ internal fun RegisterForCourseScreen(
                     }
                 },
                 title = if (candidate.enrollmentConfirmationMessage.isBlank()) {
-                    { Text(text = candidate.title) }
+                    { Text(text = CourseUtil.getDisplayTitle(candidate)) }
                 } else null
             )
         }
@@ -167,7 +167,7 @@ internal fun RegisterForCourseScreen(
 @Composable
 private fun RegisterForCourseContent(
     modifier: Modifier,
-    courses: DataState<List<RegisterForCourseViewModel.SemesterCourses>>,
+    courses: DataState<List<SemesterCourses>>,
     reloadCourses: () -> Unit,
     onClickSignup: (Course) -> Unit
 ) {
@@ -205,7 +205,9 @@ private fun RegisterForCourseContent(
             data.forEach { semesterCourses ->
                 item(span = { GridItemSpan(columnCount) }) {
                     Text(
-                        text = semesterCourses.semester,
+                        text = semesterCourses.semester.ifEmpty {
+                            stringResource(id = R.string.course_registration_no_semester)
+                        },
                         color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         modifier = Modifier

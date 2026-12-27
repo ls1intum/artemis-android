@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conversation_overview_search_hint">Nach einer Konversation suchen</string>
+
+    <string name="conversation_overview_conversation_item_show_actions">Aktionen anzeigen</string>
+
+    <string name="conversation_overview_conversation_item_mark_as_favorite">Zu Favoriten hinzufügen</string>
+    <string name="conversation_overview_conversation_item_unmark_as_favorite">Aus Favoriten entfernen</string>
+
+    <string name="conversation_overview_conversation_item_mark_as_hidden">Archivieren</string>
+    <string name="conversation_overview_conversation_item_unmark_as_hidden">Archivierung aufheben</string>
+
+    <string name="conversation_overview_conversation_item_mark_as_muted">Stummschalten</string>
+    <string name="conversation_overview_conversation_item_unmark_as_muted">Stummschaltung aufheben</string>
+
+    <string name="conversation_overview_conversation_item_mark_as_unread">Als ungelesen markieren</string>
+    <string name="conversation_overview_mark_as_unread_failed_title">Markieren als ungelesen fehlgeschlagen</string>
+    <string name="conversation_overview_mark_as_unread_no_message">Es gibt keine Nachricht von einer anderen Person, die als ungelesen markiert werden könnte.</string>
+    <string name="conversation_overview_mark_as_unread_failed_message">Beim Markieren der Konversation als ungelesen ist etwas schiefgelaufen. Bitte versuche es erneut.</string>
+
+    <string name="conversation_overview_section_unread">Ungelesene Nachrichten (%d)</string>
+    <string name="conversation_overview_section_favorites">Favoriten (%d)</string>
+    <string name="conversation_overview_section_general_channels">Allgemein (%d)</string>
+    <string name="conversation_overview_section_exercise_channels">Aufgaben (%d)</string>
+    <string name="conversation_overview_section_lecture_channels">Vorlesungen (%d)</string>
+    <string name="conversation_overview_section_exam_channels">Klausuren (%d)</string>
+    <string name="conversation_overview_section_groups">Gruppenchats (%d)</string>
+    <string name="conversation_overview_section_direct_messages">Direktnachrichten (%d)</string>
+    <string name="conversation_overview_section_hidden">Archiv (%d)</string>
+    <string name="conversation_overview_section_saved_posts">Gespeicherte Nachrichten</string>
+
+    <string name="conversation_overview_section_add_channel_browse">Kanäle durchsuchen</string>
+    <string name="conversation_overview_section_add_channel_create">Kanal erstellen</string>
+    <string name="conversation_overview_add_conversation">Konversation hinzufügen</string>
+
+    <string name="conversation_overview_archived_channel_name">%1$s (Archiviert)</string>
+
+    <string name="conversation_overview_loading">Konversationen werden geladen…</string>
+    <string name="conversation_overview_loading_failed">Deine Konversationen konnten nicht geladen werden.</string>
+    <string name="conversation_overview_loading_try_again">Erneut versuchen</string>
+
+
+    <string name="conversation_overview_button_show_code_of_conduct">Verhaltenskodex</string>
+
+    <string name="mark_all_messages_as_read">Alle als gelesen markieren</string>
+    <string name="mark_all_messages_as_read_failed_title">Markieren als gelesen fehlgeschlagen</string>
+    <string name="mark_all_messages_as_read_failed_message">Beim Markieren deiner Nachrichten als gelesen ist etwas schiefgelaufen. Bitte versuche es erneut.</string>
+    <string name="mark_all_messages_as_read_failed_positive">@android:string/ok</string>
+
+    <string name="conversation_overview_filter_all">Alle</string>
+    <string name="conversation_overview_filter_unread">Ungelesen</string>
+    <string name="conversation_overview_filter_recent">Kürzlich</string>
+    <string name="conversation_overview_filter_unresolved">Ungeklärt</string>
+</resources>

@@ -10,12 +10,14 @@ import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannels
 import de.tum.informatics.www1.artemis.native_app.core.common.CurrentActivityListener
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.restrictCookieToInitialOrigin
 import io.sentry.android.core.SentryAndroid
 import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.OkHttpClient
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.workmanager.koin.workManagerFactory
+import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 
 class ArtemisApplication : Application(), SingletonImageLoader.Factory, CurrentActivityListener {
@@ -42,6 +44,9 @@ class ArtemisApplication : Application(), SingletonImageLoader.Factory, CurrentA
 
             modules(appModule)
         }
+
+        // Finishes interrupted session transitions before anything reads the login state.
+        GlobalContext.get().get<SessionGate>().start()
 
         ArtemisNotificationChannels.createAll(this)
 

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="create_reply_click_to_write_prefix">Nachricht</string>
+    <string name="create_reply_sending_reply">Antwort wird gesendet…</string>
+</resources>

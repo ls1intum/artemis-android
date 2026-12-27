@@ -3,4 +3,5 @@
     <string name="navigate_to_user_conversation_ui_loading">Loading…</string>
     <string name="navigate_to_user_conversation_ui_failed">Could not load conversation with user.</string>
     <string name="navigate_to_user_conversation_ui_try_again">Try again</string>
+    <string name="conversation_not_selected">Please select a conversation from the list.</string>
 </resources>

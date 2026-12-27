@@ -3,5 +3,6 @@
 
     <string name="basic_data_state_ui_loading">Loading ...</string>
     <string name="basic_data_state_ui_failure">Something went wrong</string>
+    <string name="animated_data_state_ui_failure">Failed to load data</string>
     <string name="basic_data_state_ui_retry">Retry</string>
 </resources>

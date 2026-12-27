@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <string name="conversation_vm_">Die Konversation konnte nicht geladen werden</string>
+    <string name="conversation_vm_file_size_exceed">Die Datei überschreitet das Limit von 5 MB.</string>
+    <string name="conversation_vm_file_type_unsupported">Der ausgewählte Dateityp wird nicht unterstützt.</string>
+    <string name="conversation_vm_file_upload_failed">Beim Hochladen der Datei ist ein Problem aufgetreten.</string>
+    <string name="conversation_vm_file_not_selected">Keine Datei ausgewählt</string>
+</resources>
