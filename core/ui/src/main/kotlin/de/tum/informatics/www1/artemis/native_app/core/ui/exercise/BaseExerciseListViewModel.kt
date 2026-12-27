@@ -3,7 +3,7 @@ package de.tum.informatics.www1.artemis.native_app.core.ui.exercise
 import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.CourseExerciseService
-import de.tum.informatics.www1.artemis.native_app.core.model.exercise.participation.Participation
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.Exercise
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission.Result
 import de.tum.informatics.www1.artemis.native_app.core.ui.ReloadableViewModel
 import kotlinx.coroutines.flow.Flow
@@ -19,12 +19,11 @@ abstract class BaseExerciseListViewModel(
 ) : ReloadableViewModel() {
 
     protected companion object {
-        fun Flow<Result>.mapFilterToNewParticipationData(): Flow<NewParticipationData> = mapNotNull {
+        fun Flow<Result>.mapFilterToNewParticipationData(): Flow<NewParticipationData> = mapNotNull { result ->
             NewParticipationData(
-                exerciseId = it.participation?.exercise?.id
+                exerciseId = result.participation?.exercise?.id
                     ?: return@mapNotNull null,
-                newParticipation = it.participation
-                    ?: return@mapNotNull null
+                update = { it.withLiveResult(result) }
             )
         }
     }
@@ -38,7 +37,9 @@ abstract class BaseExerciseListViewModel(
         viewModelScope.launch {
             when (val response = courseExerciseService.startExercise(exerciseId)) {
                 is NetworkResponse.Response -> {
-                    startedExerciseFlow.emit(NewParticipationData(exerciseId, response.data))
+                    startedExerciseFlow.emit(
+                        NewParticipationData(exerciseId) { it.withUpdatedParticipation(response.data) }
+                    )
 
                     onStartedSuccessfully(
                         response.data.id ?: return@launch
@@ -49,8 +50,11 @@ abstract class BaseExerciseListViewModel(
         }
     }
 
-    protected data class NewParticipationData(
+    /**
+     * @param update applies the new participation or its new result to the exercise
+     */
+    protected class NewParticipationData(
         val exerciseId: Long,
-        val newParticipation: Participation
+        val update: (Exercise) -> Exercise
     )
 }
