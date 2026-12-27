@@ -126,6 +126,17 @@ class CourseCommunicationDeeplinkTest {
         assertEquals(false, openCommunication())
     }
 
+    @Test
+    fun `lecture and faq overview links open their tab of the course`() {
+        open("artemis://courses/3/lectures")
+        assertDestination("CourseLecturesRoute")
+        assertEquals(3L, argument("courseId"))
+
+        open("artemis://courses/3/faq")
+        assertDestination("CourseFaqRoute")
+        assertEquals(3L, argument("courseId"))
+    }
+
     private fun open(link: String) {
         val uri = IncomingLinkNormalizer.normalize(Uri.parse(link))!!
         navController.navigate(uri)

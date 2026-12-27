@@ -45,6 +45,7 @@
     <string name="exercise_result_has_result_score_with_date">%1$s (%2$s)</string>
     <string name="exercise_result_has_result_score_late_with_date">Late: %1$s (%2$s)</string>
     <string name="exercise_result_build_failed">Build failed</string>
+    <string name="exercise_result_manual">Manual result</string>
     <string name="exercise_result_build_successful_no_tests">Build successful, no tests executed</string>
     <string name="exercise_result_build_successful_tests">%1$s of %2$s passed</string>
     <string name="exercise_result_code_issues">%s, %s, %s issues, %s points</string>
@@ -52,6 +53,9 @@
     <string name="exercise_result_code_issues_without_points">%s, %s, %s issues</string>
     <string name="exercise_result_no_code_issues_without_points">%s, %s</string>
     <string name="exercise_result_is_preliminary">preliminary</string>
+    <string name="exercise_result_ai_feedback_in_progress">AI feedback is being generated…</string>
+    <string name="exercise_result_ai_feedback_failed">AI feedback could not be generated</string>
+    <string name="exercise_result_ai_feedback_timed_out">AI feedback timed out</string>
     <string name="exercise_result_programming_short_with_build_information">%s, %s</string>
 
     <!--  When a result exists but the score field is not set.  -->

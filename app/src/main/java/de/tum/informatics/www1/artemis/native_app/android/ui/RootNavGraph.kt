@@ -1,9 +1,12 @@
 package de.tum.informatics.www1.artemis.native_app.android.ui
 
+import android.content.Context
+import android.widget.Toast
 import androidx.core.net.toUri
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
+import de.tum.informatics.www1.artemis.native_app.core.ui.R as CoreUiR
 import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.ui.list.CourseNotificationListSheet
 import de.tum.informatics.www1.artemis.native_app.feature.courseregistration.courseRegistration
 import de.tum.informatics.www1.artemis.native_app.feature.courseregistration.navigateToCourseRegistration
@@ -197,5 +200,10 @@ internal fun NavController.navigateToContinuationAfterLogin(deepLink: String) {
         navigate(deepLink.toUri())
     } catch (_: IllegalArgumentException) {
         // The link does not match any destination of the app, the dashboard stays open.
+        showLinkCannotBeOpened(context)
     }
+}
+
+internal fun showLinkCannotBeOpened(context: Context) {
+    Toast.makeText(context, CoreUiR.string.link_cannot_be_opened, Toast.LENGTH_LONG).show()
 }
