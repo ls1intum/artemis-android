@@ -175,6 +175,7 @@ class CourseListSectionsTest : BaseComposeTest() {
                 onNavigateToLecture = {},
                 onClickStartTextExercise = {},
                 onNavigateToFaq = {},
+                onOpenIrisDestination = {},
                 onNavigateToIrisChat = { _, _ -> },
                 onOpenAiExperience = {},
                 onNavigateBack = {},

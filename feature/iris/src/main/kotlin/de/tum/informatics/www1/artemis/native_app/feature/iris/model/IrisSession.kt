@@ -1,8 +1,8 @@
 package de.tum.informatics.www1.artemis.native_app.feature.iris.model
 
+import kotlin.time.Instant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlin.time.Instant
 
 /**
  * What a chat with Iris is about. Every property of this type needs a default, so a mode of a newer server does not
@@ -76,10 +76,23 @@ data class IrisCitationSource(
 /**
  * The lecture or exercise Iris uses to answer. The chat of a whole course has [IrisChatMode.Course].
  */
+@Serializable
 data class IrisContext(
     val mode: IrisChatMode,
     val entityId: Long,
     val name: String? = null
 ) {
     fun isSameAs(other: IrisContext?): Boolean = other != null && mode == other.mode && entityId == other.entityId
+
+    /** False for the whole course. */
+    val isSpecific: Boolean
+        get() = when (mode) {
+            IrisChatMode.Lecture,
+            IrisChatMode.TextExercise,
+            IrisChatMode.ProgrammingExercise -> true
+
+            IrisChatMode.Course,
+            IrisChatMode.TutorSuggestion,
+            IrisChatMode.Unknown -> false
+        }
 }

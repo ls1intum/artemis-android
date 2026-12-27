@@ -2,11 +2,11 @@ package de.tum.informatics.www1.artemis.native_app.feature.courseview.ui.course_
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +54,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.courseview.R
 import de.tum.informatics.www1.artemis.native_app.feature.courseview.ui.CourseViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.SinglePageExerciseBody
 import de.tum.informatics.www1.artemis.native_app.feature.faq.ui.SinglePageFaqBody
+import de.tum.informatics.www1.artemis.native_app.feature.iris.IrisDestination
 import de.tum.informatics.www1.artemis.native_app.feature.iris.list.IrisTab
 import de.tum.informatics.www1.artemis.native_app.feature.lectureview.SinglePageLectureBody
 import de.tum.informatics.www1.artemis.native_app.feature.metis.ConversationConfiguration
@@ -138,6 +139,7 @@ fun NavGraphBuilder.course(
     onNavigateToLecture: (courseId: Long, lectureId: Long) -> Unit,
     onNavigateToFaq: (courseId: Long, faqId: Long) -> Unit,
     onNavigateToIrisChat: (courseId: Long, sessionId: Long, draft: String?) -> Unit,
+    onOpenIrisDestination: (IrisDestination) -> Unit,
     onOpenAiExperience: () -> Unit,
     onNavigateBack: () -> Unit,
     notificationSheet: @Composable (courseId: Long, onDismissRequest: () -> Unit) -> Unit
@@ -189,6 +191,7 @@ fun NavGraphBuilder.course(
             onNavigateToLecture = { lectureId -> onNavigateToLecture(courseId, lectureId) },
             onNavigateToFaq = { faqId -> onNavigateToFaq(courseId, faqId) },
             onNavigateToIrisChat = { sessionId, draft -> onNavigateToIrisChat(courseId, sessionId, draft) },
+            onOpenIrisDestination = onOpenIrisDestination,
             onOpenAiExperience = onOpenAiExperience,
             onNavigateBack = onNavigateBack,
             onNavigateNotificationSection = { showNotifications = true }
@@ -254,6 +257,7 @@ fun CourseUiScreen(
     onNavigateToLecture: (lectureId: Long) -> Unit,
     onNavigateToFaq: (faqId: Long) -> Unit,
     onNavigateToIrisChat: (sessionId: Long, draft: String?) -> Unit,
+    onOpenIrisDestination: (IrisDestination) -> Unit,
     onOpenAiExperience: () -> Unit,
     onNavigateBack: () -> Unit,
     onNavigateNotificationSection: (courseId: Long) -> Unit
@@ -307,6 +311,7 @@ fun CourseUiScreen(
         onNavigateToLecture = onNavigateToLecture,
         onNavigateToFaq = onNavigateToFaq,
         onNavigateToIrisChat = onNavigateToIrisChat,
+        onOpenIrisDestination = onOpenIrisDestination,
         onOpenAiExperience = onOpenAiExperience,
         postId = postId,
         onReloadCourse = viewModel::onRequestReload,
@@ -348,6 +353,7 @@ internal fun CourseUiScreen(
     onClickStartTextExercise: (exerciseId: Long) -> Unit,
     onNavigateToFaq: (faqId: Long) -> Unit,
     onNavigateToIrisChat: (sessionId: Long, draft: String?) -> Unit,
+    onOpenIrisDestination: (IrisDestination) -> Unit,
     onOpenAiExperience: () -> Unit,
     onNavigateBack: () -> Unit,
     onReloadCourse: () -> Unit,
@@ -535,6 +541,7 @@ internal fun CourseUiScreen(
                 scaffold = scaffold,
                 collapsingContentState = collapsingContentState,
                 onOpenChat = onNavigateToIrisChat,
+                onOpenDestination = onOpenIrisDestination,
                 onOpenAiExperience = onOpenAiExperience,
                 title = courseName
             )

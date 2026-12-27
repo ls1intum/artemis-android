@@ -22,11 +22,14 @@ import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.navigateT
 import de.tum.informatics.www1.artemis.native_app.feature.faq.ui.detail.faqDetail
 import de.tum.informatics.www1.artemis.native_app.feature.faq.ui.detail.navigateToFaqDetail
 import de.tum.informatics.www1.artemis.native_app.feature.force_update.ui.updateNavGraph
+import de.tum.informatics.www1.artemis.native_app.feature.iris.IrisDestination
 import de.tum.informatics.www1.artemis.native_app.feature.iris.chat.irisChat
 import de.tum.informatics.www1.artemis.native_app.feature.iris.chat.navigateToIrisChat
 import de.tum.informatics.www1.artemis.native_app.feature.lectureview.completeLectureMediaReference
 import de.tum.informatics.www1.artemis.native_app.feature.lectureview.lecture
 import de.tum.informatics.www1.artemis.native_app.feature.lectureview.navigateToLecture
+import de.tum.informatics.www1.artemis.native_app.feature.lectureview.navigateToLectureSlide
+import de.tum.informatics.www1.artemis.native_app.feature.lectureview.navigateToLectureUnit
 import de.tum.informatics.www1.artemis.native_app.feature.login.LoginScreenRoute
 import de.tum.informatics.www1.artemis.native_app.feature.login.loginNavGraph
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.QuizType
@@ -70,6 +73,34 @@ fun NavGraphBuilder.rootNavGraph(
 
     val onClickViewQuizResults = { courseId: Long, exerciseId: Long ->
         navController.navigateToQuizResult(courseId, exerciseId)
+    }
+
+    val onOpenIrisDestination = { destination: IrisDestination ->
+        when (destination) {
+            is IrisDestination.Exercise -> navController.navigateToExercise(
+                exerciseId = destination.exerciseId,
+                showSideBarIcon = false,
+                viewMode = ExerciseViewMode.Overview,
+            ) {}
+
+            is IrisDestination.Lecture -> navController.navigateToLecture(
+                lectureId = destination.lectureId,
+                courseId = destination.courseId,
+            ) {}
+
+            is IrisDestination.LectureUnit -> navController.navigateToLectureUnit(
+                courseId = destination.courseId,
+                lectureId = destination.lectureId,
+                lectureUnitId = destination.lectureUnitId,
+                page = destination.page,
+            )
+
+            is IrisDestination.Slide -> navController.navigateToLectureSlide(
+                courseId = destination.courseId,
+                lectureUnitId = destination.lectureUnitId,
+                slideNumber = destination.number,
+            )
+        }
     }
 
     loginNavGraph(
@@ -133,6 +164,7 @@ fun NavGraphBuilder.rootNavGraph(
             navController.navigateToFaqDetail(courseId, faqId) {}
         },
         onNavigateToIrisChat = navController::navigateToIrisChat,
+        onOpenIrisDestination = onOpenIrisDestination,
         onOpenAiExperience = navController::navigateToAiExperience,
         onNavigateBack = navController::navigateUp,
         notificationSheet = { courseId, onDismissRequest ->
@@ -165,7 +197,7 @@ fun NavGraphBuilder.rootNavGraph(
 
     faqDetail()
 
-    irisChat(navController)
+    irisChat(navController, onOpenIrisDestination)
 
     quizParticipation(
         onLeaveQuiz = {

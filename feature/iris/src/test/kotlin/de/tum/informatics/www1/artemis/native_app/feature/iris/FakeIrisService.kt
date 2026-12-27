@@ -36,6 +36,7 @@ internal class FakeIrisService : IrisService {
     var onSend: suspend (IrisMessageRequest) -> NetworkResponse<IrisMessage> = { offline() }
     var onResend: suspend () -> NetworkResponse<IrisMessage> = { offline() }
     var onRate: suspend (Boolean) -> NetworkResponse<IrisMessage> = { offline() }
+    var onGetVersion: suspend () -> NetworkResponse<Int?> = { NetworkResponse.Response(null) }
 
     override suspend fun getSessions(courseId: Long): NetworkResponse<List<IrisSessionSummary>> {
         calls += "sessions"
@@ -77,7 +78,10 @@ internal class FakeIrisService : IrisService {
         return onRate(helpful)
     }
 
-    override suspend fun getAttachmentVersion(lectureUnitId: Long): NetworkResponse<Int?> = NetworkResponse.Response(null)
+    override suspend fun getAttachmentVersion(lectureUnitId: Long): NetworkResponse<Int?> {
+        calls += "version $lectureUnitId"
+        return onGetVersion()
+    }
 
     override fun observe(sessionId: Long): Flow<WebsocketData<IrisFrame>> = frames.receiveAsFlow()
 

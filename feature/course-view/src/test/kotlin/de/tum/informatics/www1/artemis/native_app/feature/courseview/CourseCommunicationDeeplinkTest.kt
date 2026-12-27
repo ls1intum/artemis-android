@@ -46,6 +46,7 @@ class CourseCommunicationDeeplinkTest {
                 onNavigateToLecture = { _, _ -> },
                 onNavigateToFaq = { _, _ -> },
                 onNavigateToIrisChat = { _, _, _ -> },
+                onOpenIrisDestination = {},
                 onOpenAiExperience = {},
                 onNavigateBack = { },
                 notificationSheet = { _, _ -> }

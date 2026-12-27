@@ -7,8 +7,14 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
+import de.tum.informatics.www1.artemis.native_app.core.data.orNull
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
+import de.tum.informatics.www1.artemis.native_app.feature.iris.IrisDestination
 import de.tum.informatics.www1.artemis.native_app.feature.iris.IrisUserSession
+import de.tum.informatics.www1.artemis.native_app.feature.iris.citation.IrisCitation
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisChatMode
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisCitationSource
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisContext
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisFrame
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisMessage
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisMessageRequest
@@ -41,12 +47,15 @@ import kotlinx.coroutines.plus
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 
 data class IrisChatState(
     val conversation: IrisConversation,
     /** Why the messages could not be loaded, null after a successful load. */
     val loadFailure: IrisFailure? = null,
     val delivery: Delivery = Delivery.Idle,
+    /** What the next question is about, null if that does not change. */
+    val nextContext: IrisContext? = null,
     val notice: IrisChatNotice? = null,
     /** A new chat is being created or this one is being deleted. */
     val isLeaving: Boolean = false
@@ -58,6 +67,10 @@ data class IrisChatState(
         /** No answer confirmed that the server received the draft. It may already be part of the chat. */
         Unconfirmed
     }
+
+    /** The lecture or exercise the next question is about, null for the whole course. */
+    val displayedContext: IrisContext?
+        get() = (nextContext ?: conversation.context)?.takeIf { it.isSpecific }
 
     val canSend: Boolean
         get() = conversation.isLoaded && delivery != Delivery.Sending && conversation.run !is IrisRun.Waiting
@@ -107,6 +120,9 @@ internal class IrisChatViewModel(
 
     /** The question whose arrival at the server is not confirmed yet. */
     private var undeliveredQuestion: IrisMessageRequest? = null
+
+    /** What [undeliveredQuestion] is about, null if it does not change that. */
+    private var undeliveredContext: IrisContext? = null
 
     private var lastSignOfLife: Instant = Instant.DISTANT_PAST
 
@@ -200,15 +216,42 @@ internal class IrisChatViewModel(
         updateDraft(listOf(draft, text).filter { it.isNotBlank() }.joinToString("\n"))
 
     /**
+     * @param context what the next question is about, null for the whole course.
+     */
+    fun selectContext(context: IrisContext?) {
+        val selected = context ?: IrisContext(IrisChatMode.Course, _state.value.conversation.courseId)
+        updateNextContext(selected.takeUnless { it.isSameAs(_state.value.conversation.context) })
+    }
+
+    private fun updateNextContext(context: IrisContext?) {
+        savedStateHandle[KEY_NEXT_CONTEXT] = context?.let(Json::encodeToString)
+        _state.update { it.copy(nextContext = context) }
+    }
+
+    /**
+     * Where the source can be found now. Its page is only used if the slides did not change since the answer.
+     */
+    suspend fun destination(citation: IrisCitation, source: IrisCitationSource): IrisDestination {
+        val currentVersion = if (citation.page != null && citation.attachmentVersion != null) {
+            irisService.getAttachmentVersion(source.entityId).orNull()
+        } else {
+            null
+        }
+        return citation.destination(source, currentVersion)
+    }
+
+    /**
      * Also sends a draft again whose arrival is unconfirmed, so the question can end up in the chat twice.
      */
     fun send() {
         val text = draft.trim()
         if (text.isEmpty() || !_state.value.canSend) return
 
-        val question = IrisMessageRequest(text, messageDifferentiator = Random.nextInt(1, Int.MAX_VALUE), context = null)
+        val context = _state.value.nextContext
+        val question = IrisMessageRequest(text, messageDifferentiator = Random.nextInt(1, Int.MAX_VALUE), context)
         val before = _state.value.conversation
         undeliveredQuestion = question
+        undeliveredContext = context
         // Remembered, because the app can be closed before an answer arrives.
         savedStateHandle[KEY_IS_DRAFT_SENT] = true
         _state.update {
@@ -242,7 +285,9 @@ internal class IrisChatViewModel(
 
     private fun onDelivered(message: IrisMessage) {
         val sentText = undeliveredQuestion?.content?.singleOrNull()?.textContent
+        val context = undeliveredContext
         undeliveredQuestion = null
+        undeliveredContext = null
         savedStateHandle[KEY_IS_DRAFT_SENT] = false
         // An unconfirmed question can arrive after the user has written something else.
         if (draft.trim() == sentText) updateDraft("")
@@ -250,10 +295,11 @@ internal class IrisChatViewModel(
             val conversation = it.conversation
             val asked = if (conversation.run is IrisRun.Waiting) conversation else conversation.afterAsking()
             it.copy(
-                conversation = asked.afterSent(message, context = null),
+                conversation = asked.afterSent(message, context),
                 delivery = IrisChatState.Delivery.Idle
             )
         }
+        if (context != null && _state.value.nextContext == context) updateNextContext(null)
     }
 
     private suspend fun onNotDelivered(failure: IrisFailure, before: IrisConversation) {
@@ -358,6 +404,8 @@ internal class IrisChatViewModel(
         if (isOwn && savedStateHandle.get<Boolean>(KEY_IS_DRAFT_SENT) == true) {
             _state.update { it.copy(delivery = IrisChatState.Delivery.Unconfirmed) }
         }
+        val savedContext = savedStateHandle.get<String>(KEY_NEXT_CONTEXT).takeIf { isOwn }
+        updateNextContext(savedContext?.let { Json.decodeFromString<IrisContext>(it) })
         savedStateHandle[KEY_OWNER] = session.owner
         if (!isOwn) savedStateHandle[KEY_IS_DRAFT_SENT] = false
         updateDraft(saved.orEmpty())
@@ -374,6 +422,7 @@ internal class IrisChatViewModel(
         private const val KEY_OWNER = "owner"
         private const val KEY_DRAFT = "draft"
         private const val KEY_IS_DRAFT_SENT = "isDraftSent"
+        private const val KEY_NEXT_CONTEXT = "nextContext"
 
         private val RELOAD_INTERVAL = 10.seconds
     }
