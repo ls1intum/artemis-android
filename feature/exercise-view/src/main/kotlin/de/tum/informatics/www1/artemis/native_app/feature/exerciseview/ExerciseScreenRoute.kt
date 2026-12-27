@@ -87,6 +87,7 @@ fun NavGraphBuilder.exercise(
     animatedComposable<ExerciseScreenRoute>(
         typeMap = mapOf(typeOf<ExerciseViewMode>() to ExerciseViewModeNavType),
         deepLinks = ExerciseDeeplinks.ToExercise.generateLinks() +
+                ExerciseDeeplinks.ToExerciseOfType.generateLinks() +
                 ExerciseDeeplinks.ToExerciseCourseAgnostic.generateLinks(),
     ) { backStackEntry ->
         val route: ExerciseScreenRoute = backStackEntry.toRoute()
