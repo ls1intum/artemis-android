@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.ui.date.format
+import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.formatExercisePoints
 import de.tum.informatics.www1.artemis.native_app.feature.search.R
 import de.tum.informatics.www1.artemis.native_app.feature.search.model.SearchFilter
 import de.tum.informatics.www1.artemis.native_app.feature.search.model.SearchResultDto
@@ -373,7 +374,7 @@ private fun metadataLine(result: SearchResultDto): String {
                 parts += stringResource(id = R.string.search_result_due_date, it.format(dateFormat))
             }
             metadata.points?.let {
-                parts += stringResource(id = R.string.search_result_points, formatPoints(it))
+                parts += stringResource(id = R.string.search_result_points, formatExercisePoints(it, precision = 2))
             }
         }
 
@@ -387,9 +388,6 @@ private fun metadataLine(result: SearchResultDto): String {
 
     return parts.joinToString(" • ")
 }
-
-private fun formatPoints(points: Double): String =
-    if (points % 1.0 == 0.0) points.toLong().toString() else points.toString()
 
 private val SearchFilter.titleId: Int
     get() = when (this) {

@@ -25,6 +25,7 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Category(UnitTest::class)
@@ -128,6 +129,15 @@ class GlobalSearchSectionUiTest {
             ),
             clicked
         )
+    }
+
+    @Test
+    @Config(qualifiers = "de-rDE")
+    fun `points have the decimal separator of the language`() {
+        val exerciseWithHalfPoints = exercise.copy(metadata = SearchResultMetadata(courseId = 3, points = 10.5))
+        setSection(query = "sorting", results = listOf(exerciseWithHalfPoints))
+
+        composeTestRule.onNodeWithText("10,5 Punkte").assertIsDisplayed()
     }
 
     @Test
