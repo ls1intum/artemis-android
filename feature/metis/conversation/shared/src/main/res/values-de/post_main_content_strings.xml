@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="post_edited_hint">Bearbeitet (%1$s)</string>
+    <string name="post_sending_failed">Der Beitrag konnte nicht gesendet werden. Tippe, um es erneut zu versuchen.</string>
+
+    <plurals name="post_is_being_deleted">
+        <item quantity="one">Der Beitrag wird in %d Sekunde gelöscht.</item>
+        <item quantity="other">Der Beitrag wird in %d Sekunden gelöscht.</item>
+    </plurals>
+    <string name="post_undo_delete">Löschen rückgängig machen</string>
+
+
+    <string name="post_forwarded_from">Weitergeleitet von</string>
+    <string name="post_forwarded_from_a_thread">einem Thread in %s</string>
+    <string name="post_forwarded_from_a_direct_message">einer Direktnachricht</string>
+    <string name="post_forwarded_from_a_group_chat">einer Gruppennachricht</string>
+    <string name="post_forwarded_from_default">einer Konversation</string>
+    <string name="post_forwarded_deleted">Diese Nachricht wurde gelöscht</string>
+</resources>

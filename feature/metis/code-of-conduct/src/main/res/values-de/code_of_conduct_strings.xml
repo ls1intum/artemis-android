@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="code_of_conduct_loading">Konversationen werden geladen…</string>
+    <string name="code_of_conduct_failure">Der Status des Verhaltenskodex konnte nicht geladen werden.</string>
+    <string name="code_of_conduct_try_again">Erneut versuchen</string>
+
+    <string name="code_of_conduct_button_accept">Akzeptieren</string>
+
+    <string name="code_of_conduct_accept_failed_dialog_title">Verhaltenskodex konnte nicht akzeptiert werden</string>
+    <string name="code_of_conduct_accept_failed_dialog_message">Beim Akzeptieren des Verhaltenskodex ist etwas schiefgelaufen. Bitte versuche es später erneut.</string>
+    <string name="code_of_conduct_accept_failed_dialog_positive">@android:string/ok</string>
+</resources>

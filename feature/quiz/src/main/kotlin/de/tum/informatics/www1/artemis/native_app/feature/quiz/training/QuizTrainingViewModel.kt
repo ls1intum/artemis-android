@@ -44,7 +44,6 @@ internal class QuizTrainingViewModel(
                     captured == null ||
                         current !is ArtemisContext.LoggedIn ||
                         current.serverUrl != captured.serverUrl ||
-                        current.authToken != captured.authToken ||
                         current.loginName != captured.loginName ||
                         (current is ArtemisContext.Course && current.courseId != courseId)
                 )

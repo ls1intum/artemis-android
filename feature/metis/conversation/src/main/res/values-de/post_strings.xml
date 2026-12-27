@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="post_edit">Nachricht bearbeiten</string>
+    <string name="post_delete">Beitrag löschen</string>
+    <string name="post_copy_text">Text kopieren</string>
+    <string name="post_reply">Im Thread antworten</string>
+    <string name="post_resolves">Klärt den Beitrag</string>
+    <string name="post_does_not_resolve">Klärt den Beitrag nicht</string>
+    <string name="post_pin">Beitrag anheften</string>
+    <string name="post_unpin">Beitrag nicht mehr anheften</string>
+    <string name="post_forward">Beitrag weiterleiten</string>
+    <string name="post_save">Beitrag speichern</string>
+    <string name="post_unsave">Beitrag nicht mehr speichern</string>
+    <string name="post_is_resolved">Geklärt</string>
+    <string name="post_is_pinned">Angeheftet</string>
+    <string name="post_is_saved">Für später gespeichert</string>
+
+    <string name="post_replies_count">%d Antworten</string>
+    <plurals name="post_replies_count">
+        <item quantity="one">%d Antwort</item>
+        <item quantity="other">%d Antworten</item>
+    </plurals>
+    <string name="post_reactions_show_all">Alle (%d)</string>
+
+    <string name="post_forwarded_from">Weitergeleitet von</string>
+    <string name="post_forwarded_from_a_thread">einem Thread in %s</string>
+    <string name="post_forwarded_from_a_direct_message">einer Direktnachricht</string>
+    <string name="post_forwarded_from_a_group_chat">einer Gruppennachricht</string>
+    <string name="post_forwarded_from_default">einer Konversation</string>
+    <string name="post_forwarded_deleted">Diese Nachricht wurde gelöscht</string>
+
+    <string name="post_forward_title">Diesen Beitrag weiterleiten</string>
+    <string name="post_forward_hint">Füge bei Bedarf eine Nachricht hinzu</string>
+    <string name="post_forward_send">Senden</string>
+    <string name="post_forward_too_many_recipients">Du kannst höchstens 9 Nutzer:innen auswählen.</string>
+    <string name="post_forward_error_DM_creation">Der Direktchat mit der ausgewählten Person konnte nicht erstellt werden.</string>
+    <string name="post_forward_error_group_creation">Der Gruppenchat mit den ausgewählten Personen konnte nicht erstellt werden.</string>
+    <string name="post_forward_success">Der Beitrag wurde weitergeleitet.</string>
+
+    <string name="post_sending_failed">Der Beitrag konnte nicht gesendet werden. Tippe, um es erneut zu versuchen.</string>
+</resources>

@@ -6,6 +6,7 @@ import de.tum.informatics.www1.artemis.native_app.core.data.performNetworkCall
 import de.tum.informatics.www1.artemis.native_app.core.data.service.Api
 import de.tum.informatics.www1.artemis.native_app.core.data.service.KtorProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.CourseUser
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.StandalonePost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ConversationUser
@@ -542,6 +543,61 @@ class ConversationServiceImpl(private val ktorProvider: KtorProvider) : Conversa
 
                 cookieAuth(authToken)
                 contentType(ContentType.Application.Json)
+            }.status.isSuccess()
+        }
+    }
+
+    override suspend fun getNewestMessages(
+        courseId: Long,
+        conversationId: Long,
+        count: Int,
+        authToken: String,
+        serverUrl: String
+    ): NetworkResponse<List<StandalonePost>> {
+        return performNetworkCall {
+            ktorProvider.ktorClient.get(serverUrl) {
+                url {
+                    appendPathSegments(
+                        *Api.Communication.Courses.path,
+                        courseId.toString(),
+                        Api.Communication.standalonePostSegment
+                    )
+
+                    parameter("conversationIds", conversationId)
+                    parameter("postSortCriterion", "CREATION_DATE")
+                    parameter("sortingOrder", "DESCENDING")
+                    parameter("page", 0)
+                    // The server reads the page size of a Spring Pageable from "size".
+                    parameter("size", count)
+                }
+
+                cookieAuth(authToken)
+            }.body()
+        }
+    }
+
+    override suspend fun markMessageAsUnread(
+        courseId: Long,
+        conversationId: Long,
+        messageId: Long,
+        authToken: String,
+        serverUrl: String
+    ): NetworkResponse<Boolean> {
+        return performNetworkCall {
+            ktorProvider.ktorClient.patch(serverUrl) {
+                url {
+                    appendPathSegments(
+                        *Api.Communication.Courses.path,
+                        courseId.toString(),
+                        "conversations",
+                        conversationId.toString(),
+                        Api.Communication.standalonePostSegment,
+                        messageId.toString(),
+                        "mark-as-unread"
+                    )
+                }
+
+                cookieAuth(authToken)
             }.status.isSuccess()
         }
     }

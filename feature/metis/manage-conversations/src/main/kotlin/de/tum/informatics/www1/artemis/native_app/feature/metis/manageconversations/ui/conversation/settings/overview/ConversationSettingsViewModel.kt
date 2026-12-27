@@ -3,18 +3,17 @@ package de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversat
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import de.tum.informatics.www1.artemis.native_app.core.common.flatMapLatest
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.onFailure
 import de.tum.informatics.www1.artemis.native_app.core.data.onSuccess
 import de.tum.informatics.www1.artemis.native_app.core.data.orNull
-import de.tum.informatics.www1.artemis.native_app.core.data.retryOnInternet
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.core.data.stateIn
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.authToken
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
+import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.common.mapIsChannelNameIllegal
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.common.mapIsDescriptionOrTopicIllegal
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.settings.SettingsBaseViewModel
@@ -35,7 +34,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
 import kotlin.coroutines.CoroutineContext
@@ -49,6 +47,7 @@ internal class ConversationSettingsViewModel(
     serverConfigurationService: ServerConfigurationService,
     networkStatusProvider: NetworkStatusProvider,
     accountDataService: AccountDataService,
+    websocketProvider: WebsocketProvider,
     private val savedStateHandle: SavedStateHandle,
     private val coroutineContext: CoroutineContext = EmptyCoroutineContext
 ) : SettingsBaseViewModel(
@@ -59,6 +58,7 @@ internal class ConversationSettingsViewModel(
     serverConfigurationService,
     networkStatusProvider,
     accountDataService,
+    websocketProvider,
     coroutineContext
 ) {
 
@@ -109,13 +109,8 @@ internal class ConversationSettingsViewModel(
     }
         .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly)
 
-    val previewMembers: StateFlow<DataState<List<ConversationUser>>> = flatMapLatest(
-        conversationSettings,
-        accountService.authToken,
-        serverConfigurationService.serverUrl,
-        requestReload.onStart { emit(Unit) }
-    ) { conversationSettings, authToken, serverUrl, _ ->
-        retryOnInternet(networkStatusProvider.currentNetworkStatus) {
+    val previewMembers: StateFlow<DataState<List<ConversationUser>>> =
+        loadConversationData { conversationSettings, authToken, serverUrl ->
             conversationService.getMembers(
                 courseId = conversationSettings.courseId,
                 conversationId = conversationSettings.conversationId,
@@ -126,7 +121,6 @@ internal class ConversationSettingsViewModel(
                 serverUrl = serverUrl
             )
         }
-    }
         .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly)
 
     private val isNameDirty = isDirtyFlow(_name) {

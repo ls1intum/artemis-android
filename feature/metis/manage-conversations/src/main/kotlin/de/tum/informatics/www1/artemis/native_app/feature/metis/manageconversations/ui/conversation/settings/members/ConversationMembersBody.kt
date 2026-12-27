@@ -135,8 +135,10 @@ private fun ConversationMembersList(
     onRequestGrantModerationPermission: (ConversationUser) -> Unit,
     onRequestRevokeModerationPermission: (ConversationUser) -> Unit
 ) {
-    when (members.loadState.refresh) {
-        LoadState.Loading -> {
+    val refreshState = members.loadState.refresh
+    when {
+        // While the members are loaded again, e.g. as another user added a member, the current ones stay visible.
+        refreshState is LoadState.Loading && members.itemCount == 0 -> {
             Box(
                 modifier = modifier,
                 contentAlignment = Alignment.Center
@@ -155,7 +157,7 @@ private fun ConversationMembersList(
             }
         }
 
-        is LoadState.Error -> {
+        refreshState is LoadState.Error -> {
             Box(
                 modifier = modifier,
                 contentAlignment = Alignment.Center
@@ -169,7 +171,7 @@ private fun ConversationMembersList(
             }
         }
 
-        is LoadState.NotLoading -> {
+        else -> {
             if (members.itemCount == 0 && query.isNotEmpty()) {
                 Box(
                     modifier = modifier,

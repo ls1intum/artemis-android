@@ -27,8 +27,8 @@ val coreTestModules = listOf(
     module {
         single<ServerConfigurationService> { TestServerConfigurationProvider() }
         single<ArtemisContextProvider> { ArtemisContextProviderImpl(
+            sessionGate = get(),
             serverConfigurationService = get(),
-            accountService = get(),
             scope = GlobalScope
         ) }
     }

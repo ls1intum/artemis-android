@@ -14,6 +14,7 @@ dependencies {
     implementation(project(":core:ui"))
     implementation(project(":core:data"))
     implementation(project(":core:device"))
+    implementation(project(":feature:iris"))
     implementation(project(":feature:metis"))
 
     implementation(libs.kotlinx.datetime)
@@ -25,4 +26,5 @@ dependencies {
 
     testImplementation(project(":feature:login"))
     testImplementation(project(":feature:login-test"))
+    testImplementation(project(":feature:metis-test"))
 }

@@ -3,6 +3,8 @@ package de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.not
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ArtemisNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.ArtemisNotificationBuilder
 import de.tum.informatics.www1.artemis.native_app.feature.push.R
@@ -10,25 +12,35 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.GeneralNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationPriorityClass
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.getNotificationPlaceholders
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.publicTitle
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.sortKey
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationIcon
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
-import kotlinx.coroutines.runBlocking
 
-internal class GeneralNotificationManager(private val context: Context) : BaseNotificationManager {
+internal class GeneralNotificationManager(
+    private val context: Context,
+    private val sessionGate: SessionGate
+) : BaseNotificationManager {
 
     /**
-     * Pop a notification based on the decrypted payload received from the server.
+     * Pop a notification based on the decrypted payload received from the server, only while the session of [token]
+     * is current.
      */
-    fun popGeneralNotification(
+    suspend fun popGeneralNotification(
+        token: SessionToken,
         artemisNotification: ArtemisNotification<GeneralNotificationType>
     ) {
         val notificationType = artemisNotification.courseNotificationDTO.notificationType as? GeneralNotificationType
         if (notificationType == null) {
             // A general notification type this app version does not know, e.g. one introduced by a newer server.
-            val notificationId = runBlocking { ArtemisNotificationManager.getNextNotificationId(context) }
-            popNotification(context, buildUnknownNotification(context), notificationId)
+            sessionGate.commitIfCurrent(token) {
+                popNotification(
+                    context,
+                    buildUnknownNotification(context),
+                    ArtemisNotificationManager.getNextNotificationId(context)
+                )
+            }
             return
         }
 
@@ -55,15 +67,15 @@ internal class GeneralNotificationManager(private val context: Context) : BaseNo
                 setSmallIcon(R.drawable.push_notification_icon)
 
                 // A lock screen that hides sensitive content shows only the kind of the notification, e.g. "Exercise
-                // Released", not which exercise or course.
+                // Released", not which exercise or course, see publicTitle.
                 setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 setPublicVersion(
                     NotificationCompat.Builder(context, ArtemisNotificationChannel.MiscNotificationChannel.id)
                         .setSmallIcon(R.drawable.push_notification_icon)
-                        .setContentTitle(notificationContent.title)
+                        .setContentTitle(context.getString(notificationType.publicTitle))
                         .build()
                 )
-                setContentIntent(NotificationTargetManager.buildOnClickIntent(context, artemisNotification))
+                setContentIntent(NotificationTargetManager.buildOnClickIntent(context, token, artemisNotification))
                 setAutoCancel(true)
 
                 // In the group of its course, below the conversations. Without a course title there is no summary to
@@ -75,15 +87,16 @@ internal class GeneralNotificationManager(private val context: Context) : BaseNo
             }
             .build()
 
-        val notificationId = runBlocking { ArtemisNotificationManager.getNextNotificationId(context) }
-
-        if (courseTitle == null) {
-            popNotification(context, notification, notificationId)
-            return
-        }
-        CommunicationNotificationSummary.withGroupLock {
-            popNotification(context, notification, notificationId)
-            CommunicationNotificationSummary.show(context, courseId, courseTitle)
+        sessionGate.commitIfCurrent(token) {
+            val notificationId = ArtemisNotificationManager.getNextNotificationId(context)
+            if (courseTitle == null) {
+                popNotification(context, notification, notificationId)
+            } else {
+                CommunicationNotificationSummary.withGroupLock {
+                    popNotification(context, notification, notificationId)
+                    CommunicationNotificationSummary.show(context, token, courseId, courseTitle)
+                }
+            }
         }
     }
 }

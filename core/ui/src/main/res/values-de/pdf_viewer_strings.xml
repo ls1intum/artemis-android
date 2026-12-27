@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <string name="pdf_view_share_menu_item">PDF teilen</string>
+    <string name="pdf_view_download_menu_item">PDF herunterladen</string>
+    <string name="pdf_view_rotate_menu_item">Ansicht wechseln</string>
+
+    <string name="pdf_view_page_count">Seite %1$d von %2$d</string>
+
+    <string name="file_downloading_toast">Wird in den Ordner „Downloads“ heruntergeladen…</string>
+    <string name="pdf_view_share_title">PDF teilen über</string>
+    <string name="pdf_view_share_error">Das PDF konnte nicht geteilt werden</string>
+
+    <string name="pdf_view_error_loading">Das PDF konnte nicht geladen werden</string>
+    <string name="file_error_no_internet">Fehler: Keine Internetverbindung</string>
+    <string name="file_error_downloading">Die Datei konnte nicht heruntergeladen werden</string>
+
+</resources>

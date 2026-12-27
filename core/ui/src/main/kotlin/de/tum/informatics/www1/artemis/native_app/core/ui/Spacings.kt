@@ -47,8 +47,12 @@ object Spacings {
 
 
     object CourseItem {
-        val height = 250.dp
         val headerHeight = 70.dp
+
+        /**
+         * Only a minimum, so that the content is not cut off when the user has chosen a large font.
+         */
+        val minContentHeight = 164.dp
         val previewHeaderHeight = 40.dp
         val gridSpacing = 16.dp
     }

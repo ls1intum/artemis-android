@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="markdown_textfield_tab_text">Bearbeiten</string>
+    <string name="markdown_textfield_tab_preview">Vorschau</string>
+
+    <string name="markdown_textfield_autocomplete_category_users">Nutzer:innen</string>
+    <string name="markdown_textfield_autocomplete_category_exercises">Aufgaben</string>
+    <string name="markdown_textfield_autocomplete_category_lectures">Vorlesungen</string>
+    <string name="markdown_textfield_autocomplete_category_channels">Kanäle</string>
+    <string name="markdown_textfield_autocomplete_category_faqs">FAQs</string>
+
+    <string name="markdown_textfield_unsupported_warning">Der ausgewählte Dateityp wird nicht unterstützt.</string>
+    <string name="reply_resize">Größe des Eingabefelds ändern</string>
+    <string name="reply_resize_expand">Eingabefeld vergrößern</string>
+    <string name="reply_resize_collapse">Eingabefeld verkleinern</string>
+    <string name="reply_resize_expanded">Vergrößert</string>
+    <string name="reply_resize_collapsed">Verkleinert</string>
+</resources>

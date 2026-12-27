@@ -67,7 +67,8 @@ internal fun <T : Any> decodedSubscription(
 ): Flow<WebsocketProvider.WebsocketData<T>> {
     val decoded: Flow<WebsocketProvider.WebsocketData<T>> = frames.mapNotNull { frame ->
         decodeFrameOrNull(topic, frame, json, deserializer)?.let { message ->
-            Log.d(TAG, "Received message: $message")
+            // Never log the message: it can be a private chat.
+            Log.d(TAG, "Received message on $topic")
             WebsocketProvider.WebsocketData.Message(message)
         }
     }

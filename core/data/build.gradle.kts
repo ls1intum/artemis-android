@@ -30,6 +30,7 @@ dependencies {
     implementation(libs.androidx.dataStore.preferences)
 
     testImplementation(libs.ktor.client.cio)
+    testImplementation("io.ktor:ktor-client-mock:${libs.versions.ktor.get()}")
     testImplementation(libs.mockk.android)
     testImplementation(libs.mockk.agent)
 
