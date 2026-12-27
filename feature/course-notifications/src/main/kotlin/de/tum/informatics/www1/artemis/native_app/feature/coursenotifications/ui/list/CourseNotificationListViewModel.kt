@@ -15,6 +15,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationFilter
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.UnknownNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationUpdateResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -90,8 +91,12 @@ internal class CourseNotificationListViewModel(
      */
     val isRegistering: StateFlow<Boolean> = _isRegistering.asStateFlow()
 
-    private val _registrationFailed = MutableStateFlow(false)
-    val registrationFailed: StateFlow<Boolean> = _registrationFailed.asStateFlow()
+    private val _failedRegistration = MutableStateFlow<PushNotificationUpdateResult?>(null)
+
+    /**
+     * Why the last registration failed, until the user dismisses it.
+     */
+    val failedRegistration: StateFlow<PushNotificationUpdateResult?> = _failedRegistration.asStateFlow()
 
     fun selectFilter(filter: NotificationFilter) {
         _filter.value = filter
@@ -106,13 +111,13 @@ internal class CourseNotificationListViewModel(
 
         viewModelScope.launch(coroutineContext) {
             try {
-                val successful = pushNotificationConfigurationService.updateArePushNotificationEnabled(
+                val result = pushNotificationConfigurationService.updateArePushNotificationEnabled(
                     newIsEnabled = true,
                     serverUrl = serverConfigurationService.serverUrl.first(),
                     authToken = accountService.authToken.first()
                 )
-                if (!successful) {
-                    _registrationFailed.value = true
+                if (result != PushNotificationUpdateResult.Successful) {
+                    _failedRegistration.value = result
                 }
             } finally {
                 _isRegistering.value = false
@@ -138,7 +143,7 @@ internal class CourseNotificationListViewModel(
     }
 
     fun dismissRegistrationFailed() {
-        _registrationFailed.value = false
+        _failedRegistration.value = null
     }
 
     private fun CourseNotificationDTO.matches(filter: NotificationFilter): Boolean = when (filter) {

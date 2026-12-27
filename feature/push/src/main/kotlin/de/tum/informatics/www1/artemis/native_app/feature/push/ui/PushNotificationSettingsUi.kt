@@ -44,6 +44,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.alert.TextAlertDialog
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.InfoMessageCard
 import de.tum.informatics.www1.artemis.native_app.core.ui.material.colors.linkTextColor
 import de.tum.informatics.www1.artemis.native_app.feature.push.R
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationUpdateResult
 import kotlinx.coroutines.Job
 import org.koin.androidx.compose.koinViewModel
 
@@ -55,7 +56,20 @@ fun PushNotificationSettingsUi(
     val arePushNotificationEnabled by viewModel.arePushNotificationsEnabled.collectAsState()
 
     var updatePushNotificationEnabledJob: Job? by remember { mutableStateOf(null) }
-    var displayUpdatePushNotificationsFailed: Boolean by rememberSaveable { mutableStateOf(false) }
+    var failedUpdateResult: PushNotificationUpdateResult? by rememberSaveable { mutableStateOf(null) }
+    var requestedIsEnabled: Boolean by rememberSaveable { mutableStateOf(false) }
+
+    val updatePushNotificationEnabled = { isEnabled: Boolean ->
+        requestedIsEnabled = isEnabled
+        updatePushNotificationEnabledJob = viewModel
+            .updatePushNotificationEnabled(isEnabled) { result ->
+                updatePushNotificationEnabledJob = null
+
+                if (result != PushNotificationUpdateResult.Successful) {
+                    failedUpdateResult = result
+                }
+            }
+    }
 
     Column(
         modifier = modifier,
@@ -69,16 +83,7 @@ fun PushNotificationSettingsUi(
         ReceivePushNotificationsSwitch(
             modifier = Modifier.fillMaxWidth(),
             isChecked = arePushNotificationEnabled,
-            onCheckedChange = { isEnabled ->
-                updatePushNotificationEnabledJob = viewModel
-                    .updatePushNotificationEnabled(isEnabled) { wasSuccessful ->
-                        updatePushNotificationEnabledJob = null
-
-                        if (!wasSuccessful) {
-                            displayUpdatePushNotificationsFailed = true
-                        }
-                    }
-            }
+            onCheckedChange = updatePushNotificationEnabled
         )
 
     }
@@ -90,10 +95,15 @@ fun PushNotificationSettingsUi(
         }
     }
 
-    if (displayUpdatePushNotificationsFailed) {
-        PushNotificationSyncFailedDialog {
-            displayUpdatePushNotificationsFailed = false
-        }
+    failedUpdateResult?.let { result ->
+        PushNotificationSyncFailedDialog(
+            result = result,
+            onRetry = {
+                failedUpdateResult = null
+                updatePushNotificationEnabled(requestedIsEnabled)
+            },
+            onDismissRequest = { failedUpdateResult = null }
+        )
     }
 }
 
@@ -263,13 +273,23 @@ fun PushNotificationSyncChangesDialog(onDismissRequest: () -> Unit) {
 }
 
 @Composable
-fun PushNotificationSyncFailedDialog(onDismissRequest: () -> Unit) {
+fun PushNotificationSyncFailedDialog(
+    result: PushNotificationUpdateResult,
+    onRetry: () -> Unit,
+    onDismissRequest: () -> Unit
+) {
     TextAlertDialog(
         title = stringResource(id = R.string.push_notification_settings_sync_failed_dialog_title),
-        text = stringResource(id = R.string.push_notification_settings_sync_failed_dialog_message),
-        confirmButtonText = stringResource(id = R.string.push_notification_settings_sync_failed_dialog_positive),
-        dismissButtonText = null,
-        onPressPositiveButton = onDismissRequest,
+        text = stringResource(
+            id = if (result == PushNotificationUpdateResult.DeviceNotRegistered) {
+                R.string.push_notification_settings_device_not_registered_dialog_message
+            } else {
+                R.string.push_notification_settings_sync_failed_dialog_message
+            }
+        ),
+        confirmButtonText = stringResource(id = R.string.push_notification_settings_try_again),
+        dismissButtonText = stringResource(id = R.string.push_notification_settings_sync_failed_dialog_dismiss),
+        onPressPositiveButton = onRetry,
         onDismissRequest = onDismissRequest
     )
 }

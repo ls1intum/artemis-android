@@ -4,4 +4,6 @@
         <item quantity="one">%1$d Übung</item>
         <item quantity="other">%1$d Übungen</item>
     </plurals>
+
+    <string name="exercise_view_start_failed">Die Aufgabe konnte nicht gestartet werden. Bitte versuche es erneut.</string>
 </resources>
