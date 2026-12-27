@@ -230,7 +230,7 @@ class PushNotificationSetupSkippedTest {
             newIsEnabled: Boolean,
             serverUrl: String,
             authToken: String
-        ): Boolean = throw UnsupportedOperationException()
+        ): PushNotificationUpdateResult = throw UnsupportedOperationException()
 
         override suspend fun getCurrentAESKey(): SecretKey? = null
 

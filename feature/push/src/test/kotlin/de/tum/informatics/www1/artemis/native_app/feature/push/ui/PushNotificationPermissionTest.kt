@@ -26,6 +26,7 @@ import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationUpdateResult
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -166,7 +167,7 @@ class PushNotificationPermissionTest {
             pushNotificationConfigurationService.updateArePushNotificationEnabled(any(), any(), any())
         } answers {
             updates += firstArg<Boolean>()
-            true
+            PushNotificationUpdateResult.Successful
         }
         val accountService = mockk<AccountService>()
         every { accountService.authenticationData } returns flowOf(
