@@ -90,7 +90,7 @@ fun NavGraphBuilder.faqDetail() {
 fun FaqDetailContent(
     courseId: Long,
     faqId: Long,
-    onSidebarToggle: () -> Unit = {},
+    onSidebarToggle: (() -> Unit)? = null,
 ) {
     // The course is not selected yet if a link or the restored app opens this screen directly.
     val artemisContextProvider = LocalArtemisContextProvider.current
@@ -122,7 +122,7 @@ fun FaqDetailUi(
     modifier: Modifier = Modifier,
     faqDataState: DataState<Faq>,
     onReloadRequest: () -> Unit,
-    onSidebarToggle: () -> Unit,
+    onSidebarToggle: (() -> Unit)?,
     serverUrl: String
 ) {
     Scaffold(

@@ -64,12 +64,12 @@ sealed interface ExerciseViewUiNestedNavigation {
 data class ExerciseScreenRoute(
     val exerciseId: Long,
     val viewMode: ExerciseViewMode = ExerciseViewMode.Overview,
-    val showSideBarIcon: Boolean = true
+    val showSideBarIcon: Boolean = false
 )
 
 fun NavController.navigateToExercise(
     exerciseId: Long,
-    showSideBarIcon: Boolean = true,
+    showSideBarIcon: Boolean = false,
     viewMode: ExerciseViewMode,
     builder: NavOptionsBuilder.() -> Unit
 ) {
