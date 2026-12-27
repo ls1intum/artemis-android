@@ -173,7 +173,7 @@ private fun StatusHasResult(
     val completionDate = result.completionDate
 
     //The relative time to this result being finished.
-    val relativeTime = if (completionDate == null) null else getRelativeTime(to = completionDate)
+    val relativeTime = if (completionDate == null) null else getRelativeTime(to = completionDate, alwaysRelative = true)
 
     val text = remember(formattedScore, relativeTime, showPoints, exercise, result, isLate, aiFeedbackState) {
         // The score of the result has no meaning until the feedback exists.

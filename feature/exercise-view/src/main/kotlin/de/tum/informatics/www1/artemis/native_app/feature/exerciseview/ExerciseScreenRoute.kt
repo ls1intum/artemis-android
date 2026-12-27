@@ -67,12 +67,12 @@ sealed interface ExerciseViewUiNestedNavigation {
 data class ExerciseScreenRoute(
     val exerciseId: Long,
     val viewMode: ExerciseViewMode = ExerciseViewMode.Overview,
-    val showSideBarIcon: Boolean = true
+    val showSideBarIcon: Boolean = false
 )
 
 fun NavController.navigateToExercise(
     exerciseId: Long,
-    showSideBarIcon: Boolean = true,
+    showSideBarIcon: Boolean = false,
     viewMode: ExerciseViewMode,
     builder: NavOptionsBuilder.() -> Unit
 ) {
@@ -85,12 +85,7 @@ fun NavGraphBuilder.exercise(
     onClickViewQuizResults: (courseId: Long, exerciseId: Long) -> Unit
 ) {
     animatedComposable<ExerciseScreenRoute>(
-        typeMap = mapOf(
-            typeOf<ExerciseViewMode>() to KSerializableNavType(
-                isNullableAllowed = false,
-                ExerciseViewMode.Overview.serializer()
-            )
-        ),
+        typeMap = mapOf(typeOf<ExerciseViewMode>() to ExerciseViewModeNavType),
         deepLinks = ExerciseDeeplinks.ToExercise.generateLinks() +
                 ExerciseDeeplinks.ToExerciseCourseAgnostic.generateLinks(),
     ) { backStackEntry ->
@@ -229,6 +224,11 @@ internal fun <T> ExerciseDataStateUi(
     )
 }
 
+internal val ExerciseViewModeNavType: KSerializableNavType<ExerciseViewMode> = KSerializableNavType(
+    isNullableAllowed = false,
+    serializer = ExerciseViewMode.serializer()
+)
+
 @Serializable
 sealed interface ExerciseViewMode {
     @Serializable
@@ -288,8 +288,12 @@ fun ExerciseDetailContent(
                         ExerciseViewUiNestedNavigation.ParticipateTextExercise(pid)
                     )
                 },
-                onParticipateInQuiz = { courseId, isPractice ->
-                    actions.onClickPracticeQuiz(exerciseId)
+                onParticipateInQuiz = { _, isPractice ->
+                    if (isPractice) {
+                        actions.onClickPracticeQuiz(exerciseId)
+                    } else {
+                        actions.onClickStartQuiz(exerciseId)
+                    }
                 },
                 onClickViewQuizResults = { courseId ->
                     actions.onClickViewQuizResults(exerciseId)

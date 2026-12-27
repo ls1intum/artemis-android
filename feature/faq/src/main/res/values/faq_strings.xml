@@ -8,9 +8,7 @@
     <string name="faq_loading_faq_failed">Something went wrong while loading your FAQ.</string>
     <string name="faq_loading_faq_try_again">Try again</string>
 
-    <string name="faq_overview_read_more">Read more</string>
-
-    <string name="faq_overview_no_faqs">No FAQs found</string>
+    <string name="faq_overview_no_faqs">No FAQs</string>
     <string name="faq_overview_no_faqs_selected">Please select an FAQ from sidebar</string>
     <string name="faq_overview_no_faqs_search">\"%s\" did not match any FAQs.</string>
     <string name="faq_search_hint">Search for an FAQ</string>
