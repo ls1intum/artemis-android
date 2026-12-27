@@ -4,11 +4,23 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.WorkerParameters
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionSnapshot
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionWork
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionWork.awaitOwner
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionWork.putSessionToken
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.ui.post.util.ForwardedSourcePostContent
 import kotlinx.serialization.json.Json
 
-abstract class BaseCreatePostWorker(appContext: Context, workerParams: WorkerParameters) :
-    CoroutineWorker(appContext, workerParams) {
+/**
+ * The work only runs for the session that scheduled it, see [SessionWork].
+ */
+abstract class BaseCreatePostWorker(
+    appContext: Context,
+    workerParams: WorkerParameters,
+    protected val sessionGate: SessionGate
+) : CoroutineWorker(appContext, workerParams) {
 
     companion object {
         const val KEY_POST_TYPE = "type"
@@ -24,6 +36,7 @@ abstract class BaseCreatePostWorker(appContext: Context, workerParams: WorkerPar
         const val KEY_CLIENT_SIDE_POST_ID = "client_side_post_id"
 
         fun createWorkInput(
+            token: SessionToken,
             courseId: Long,
             conversationId: Long,
             clientSidePostId: String,
@@ -35,6 +48,7 @@ abstract class BaseCreatePostWorker(appContext: Context, workerParams: WorkerPar
             val encodedSourcePostsList = Json.encodeToString(forwardedSourcePostList)
 
             return Data.Builder()
+                .putSessionToken(token)
                 .putLong(KEY_COURSE_ID, courseId)
                 .putLong(KEY_CONVERSATION_ID, conversationId)
                 .putString(KEY_CLIENT_SIDE_POST_ID, clientSidePostId)
@@ -69,7 +83,15 @@ abstract class BaseCreatePostWorker(appContext: Context, workerParams: WorkerPar
         val clientSidePostId =
             inputData.getString(KEY_CLIENT_SIDE_POST_ID) ?: return Result.failure()
 
+        val session = when (val owner = sessionGate.awaitOwner(inputData)) {
+            is SessionWork.Owner.Current -> owner.snapshot
+            SessionWork.Owner.NotReady -> return Result.retry()
+            // Work without a token is from an older app version, other work belongs to an ended session.
+            SessionWork.Owner.Foreign -> return Result.failure()
+        }
+
         return doWork(
+            session = session,
             courseId = courseId,
             conversationId = conversationId,
             clientSidePostId = clientSidePostId,
@@ -80,7 +102,12 @@ abstract class BaseCreatePostWorker(appContext: Context, workerParams: WorkerPar
         )
     }
 
+    /**
+     * @param session the session that scheduled the work: its credentials are used for network calls and local
+     * results are only committed for its token.
+     */
     abstract suspend fun doWork(
+        session: SessionSnapshot,
         courseId: Long,
         conversationId: Long,
         clientSidePostId: String,

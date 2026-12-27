@@ -4,8 +4,10 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
@@ -18,17 +20,21 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import io.mockk.coEvery
 import io.mockk.mockk
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import kotlin.time.Clock
-import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 @Category(UnitTest::class)
 @RunWith(RobolectricTestRunner::class)
@@ -42,11 +48,19 @@ class ChannelManagementNotificationTest {
         coEvery { getCachedAccountData() } returns null
     }
 
+    private val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+
+    /**
+     * The session the notifications are received for.
+     */
+    private val token: SessionToken = runBlocking { sessions.login() }.token
+
     private val manager = CommunicationNotificationManagerImpl(
         context = context,
         dbProvider = databaseProvider,
         artemisImageProvider = mockk<ArtemisImageProvider>(relaxed = true),
-        accountDataService = accountDataService
+        accountDataService = accountDataService,
+        sessionGate = sessions.gate
     )
 
     @After
@@ -104,7 +118,7 @@ class ChannelManagementNotificationTest {
 
     @Test
     fun `channel management notifications have no actions and show the event text`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.CHANNEL_DELETED_NOTIFICATION, notificationId = 103))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.CHANNEL_DELETED_NOTIFICATION, notificationId = 103))
 
         val stored = assertNotNull(dao.findCommunication(PushCommunicationKind.CHANNEL_MANAGEMENT, -113))
 

@@ -24,9 +24,12 @@ class ReviewSessionStateTest {
         assertEquals(ReviewSessionState.Unavailable, resolveReviewSession(null, ArtemisContextImpl.ServerSelected(session.serverUrl)))
     }
 
-    @Test fun `a pinned session ends when account, server or token change or the user logs out`() {
+    @Test fun `a pinned session continues when the server renews its token`() {
+        assertEquals(ReviewSessionState.Active(session), resolveReviewSession(session, session.copy(authToken = "renewed")))
+    }
+
+    @Test fun `a pinned session ends when account or server change or the user logs out`() {
         assertEquals(ReviewSessionState.Active(session), resolveReviewSession(session, session.copy()))
-        assertEquals(ReviewSessionState.Unavailable, resolveReviewSession(session, session.copy(authToken = "new")))
         assertEquals(ReviewSessionState.Unavailable, resolveReviewSession(session, session.copy(loginName = "other")))
         assertEquals(ReviewSessionState.Unavailable, resolveReviewSession(session, session.copy(serverUrl = "https://other.example")))
         assertEquals(ReviewSessionState.Unavailable, resolveReviewSession(session, ArtemisContextImpl.ServerSelected(session.serverUrl)))

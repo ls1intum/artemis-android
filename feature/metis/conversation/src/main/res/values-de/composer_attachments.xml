@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reply_attachment_manage_file">Dateianhang verwalten: %1$s</string>
+    <string name="reply_attachment_manage_image">Bildanhang verwalten: %1$s</string>
+    <string name="reply_attachment_file">Datei</string>
+    <string name="reply_attachment_image">Bild</string>
+    <string name="reply_attachment_rename_title">Anhang umbenennen</string>
+    <string name="reply_attachment_remove">Anhang entfernen</string>
+    <string name="reply_attachment_name">Name des Anhangs</string>
+    <string name="reply_attachment_rename">Umbenennen</string>
+    <string name="reply_attachment_cancel">Abbrechen</string>
+    <string name="reply_attachment_changed">Dieser Anhang wurde geändert. Schließe diesen Dialog und versuche es erneut.</string>
+    <string name="reply_attachment_invalid_name">Gib einen Namen ohne Zeilenumbrüche oder Steuerzeichen ein.</string>
+</resources>

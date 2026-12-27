@@ -4,6 +4,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.CommunicationPostTarget.Companion.MESSAGE_NEW_REPLY
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.CourseTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.ExerciseTarget
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.IrisChatTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.LectureTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.NotificationTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.UnknownNotificationTarget
@@ -138,6 +139,15 @@ object NotificationTargetGenerator {
                 courseNotificationDTO
             )
          
+            GeneralNotificationType.IRIS_RESPONSE_NOTIFICATION -> {
+                val sessionId = courseNotificationDTO.parameters.sessionId
+                if (sessionId == null) {
+                    CourseTarget(courseId = courseNotificationDTO.courseId)
+                } else {
+                    IrisChatTarget(courseId = courseNotificationDTO.courseId, sessionId = sessionId)
+                }
+            }
+
             else -> UnknownNotificationTarget
         }
     }

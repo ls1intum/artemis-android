@@ -12,6 +12,7 @@ enum class Feature(val rawValue: String) {
 
 enum class ActiveModuleFeature(val rawValue: String) {
     Passkey("passkey"),
+    Iris("iris"),
 }
 
 private const val TAG = "FeatureAvailability"

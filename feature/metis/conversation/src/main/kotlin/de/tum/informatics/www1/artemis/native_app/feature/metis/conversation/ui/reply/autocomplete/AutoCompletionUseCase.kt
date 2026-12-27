@@ -93,7 +93,8 @@ class AutoCompletionUseCase(
             produceConversationAutoCompleteHints(query),
             produceFaqAutoCompletionHints(query)
         ) { exerciseAndLectureHints, conversationHints, faqHints ->
-            exerciseAndLectureHints.join(conversationHints, faqHints)
+            // FAQs that are still loading or cannot be loaded must not hold back the other hints.
+            exerciseAndLectureHints.join(conversationHints, DataState.Success(faqHints.orElse(emptyList())))
                 .bind { (a, b, c) -> a + b + c }
         }
         else -> flowOf(DataState.Success(emptyList()))
@@ -174,7 +175,7 @@ class AutoCompletionUseCase(
                     }
 
                 val lectureAutoCompleteItems = course.lectures
-                    .filter { query in it.title }
+                    .filter { it.title.contains(query, ignoreCase = true) }
                     .mapNotNull { lecture ->
                         val lectureId = lecture.id ?: return@mapNotNull null
                         val link = LectureDeeplinks.ToLecture.markdownLink(courseId, lectureId)

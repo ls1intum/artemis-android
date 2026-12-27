@@ -8,6 +8,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.createGraph
 import androidx.test.core.app.ApplicationProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.ui.R as CoreUiR
 import de.tum.informatics.www1.artemis.native_app.feature.dashboard.ui.DashboardScreenRoute
 import de.tum.informatics.www1.artemis.native_app.feature.login.LoginScreenRoute
 import org.junit.After
@@ -18,6 +19,7 @@ import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
 
 /**
  * Where the login flow ends up for a link that the login was started for, and where back leads from there.
@@ -80,5 +82,9 @@ class LoginContinuationTest {
 
         assertTrue(controller.currentDestination?.route.orEmpty().contains("DashboardScreenRoute"))
         assertEquals(1, controller.backStackRoutes().size)
+        assertEquals(
+            ApplicationProvider.getApplicationContext<Context>().getString(CoreUiR.string.link_cannot_be_opened),
+            ShadowToast.getTextOfLatestToast()
+        )
     }
 }

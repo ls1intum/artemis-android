@@ -13,6 +13,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.courseview.courseViewM
 import de.tum.informatics.www1.artemis.native_app.feature.dashboard.dashboardModule
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.exerciseModule
 import de.tum.informatics.www1.artemis.native_app.feature.faq.faqModule
+import de.tum.informatics.www1.artemis.native_app.feature.iris.irisModule
 import de.tum.informatics.www1.artemis.native_app.feature.force_update.updateModule
 import de.tum.informatics.www1.artemis.native_app.feature.lectureview.lectureModule
 import de.tum.informatics.www1.artemis.native_app.feature.login.loginModule
@@ -40,6 +41,7 @@ val appModule = module { includes(
     settingsModule,
     lectureModule,
     faqModule,
+    irisModule,
     pushModule,
     dbModule,
     updateModule,

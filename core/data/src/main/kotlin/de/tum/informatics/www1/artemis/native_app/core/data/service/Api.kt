@@ -35,6 +35,11 @@ sealed class Api(
         data object Passkeys : Api(*Account.path, "passkeys")
     }
 
+    data object Iris : Api(api, "iris") {
+        data object Chat : Api(*Iris.path, "chat")
+        data object Sessions : Api(*Iris.path, "sessions")
+    }
+
     data object Admin: Api(api, "admin")
 
     data object Core: Api(api, "core") {

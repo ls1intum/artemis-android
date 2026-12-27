@@ -55,7 +55,7 @@ fun UpdateScreen(
             ) {
                 Image(
                     painter = painterResource(R.drawable.ic_launcher_foreground),
-                    contentDescription = "Update Icon",
+                    contentDescription = stringResource(R.string.update_screen_icon),
                     modifier = Modifier
                         .size(Spacings.UpdateScreen.imageSize)
                         .align(Alignment.CenterHorizontally),
@@ -117,7 +117,7 @@ fun UpdateScreen(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(text = "Skip")
+                    Text(text = stringResource(R.string.update_screen_skip_button))
                 }
             }
         }

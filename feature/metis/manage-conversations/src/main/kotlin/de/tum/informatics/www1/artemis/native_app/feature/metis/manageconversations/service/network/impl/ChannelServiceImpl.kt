@@ -56,7 +56,7 @@ class ChannelServiceImpl(
             parameter("sortingOrder", "DESCENDING")
             parameter("pagingEnabled", "true")
             parameter("page", "0")
-            parameter("size", "\\(50)")
+            parameter("size", 50)
             parameter("filterToCourseWide", "true")
             parameter("filterToUnresolved", "true")
         }.bind {
@@ -67,9 +67,9 @@ class ChannelServiceImpl(
     }
 
     override suspend fun getExerciseChannel(
+        courseId: Long,
         exerciseId: Long,
     ): NetworkResponse<ChannelChat> {
-        val courseId = courseId()
         return getRequest {
             url {
                 appendPathSegments(

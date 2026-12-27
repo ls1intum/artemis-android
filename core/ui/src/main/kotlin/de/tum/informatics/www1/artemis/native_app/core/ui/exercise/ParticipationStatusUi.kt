@@ -9,11 +9,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.Exercise
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.ProgrammingExercise
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.QuizExercise
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.isUninitialized
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.notStarted
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.participation.Participation
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.participation.Participation.InitializationState
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.studentDueDate
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
 import de.tum.informatics.www1.artemis.native_app.core.ui.date.hasPassed
 
@@ -39,20 +41,13 @@ fun ParticipationStatusUi(
 
     val participation =
         remember(exercise) { exercise.getSpecificStudentParticipation(showUngradedResults) }
-    var result = participation
-        ?.submissions
-        ?.firstOrNull()?.results.orEmpty()
-
-    if (showUngradedResults) {
-        result = result.filter { it.rated == true }.sortedBy { it.completionDate }
-    }
 
     val length = if (isChip) TextLength.Short else TextLength.Full
     val textStyle =  if (isChip)  MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         else MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.secondary)
 
 
-    if (participation != null && result != null) {
+    if (participation != null && shouldShowResult(exercise, participation)) {
         // Display dynamic updates component
         ExerciseResult(
             modifier = modifier,
@@ -68,13 +63,40 @@ fun ParticipationStatusUi(
             length = length
         )
 
-        if (text == null) return
-
         Text(
             modifier = modifier,
             text = text,
             style = textStyle
         )
+    }
+}
+
+private val Participation.hasResults: Boolean
+    get() = results.orEmpty().isNotEmpty() || submissions.orEmpty().any { it.results.orEmpty().isNotEmpty() }
+
+/**
+ * Whether the status is described by a result or the state of the submission, and not by the state of the participation.
+ * See submission-result-status.component.ts of the web client.
+ */
+@Composable
+private fun shouldShowResult(exercise: Exercise, participation: Participation): Boolean = when (exercise) {
+    is QuizExercise -> participation.hasResults
+    is ProgrammingExercise -> participation.hasResults || !isNotSubmitted(exercise, participation)
+    // The overview of the course omits the submission until its result is published.
+    else -> participation.initializationState == InitializationState.FINISHED &&
+            participation.submissions.orEmpty().isNotEmpty()
+}
+
+@Composable
+private fun isNotSubmitted(exercise: Exercise, participation: Participation): Boolean {
+    val isAfterDueDate = exercise.studentDueDate?.hasPassed() ?: false
+
+    return isAfterDueDate && when (exercise) {
+        is QuizExercise -> false
+        is ProgrammingExercise -> participation.submissions.orEmpty().isEmpty()
+        // Only submitting finishes the participation.
+        else -> participation.initializationState != InitializationState.FINISHED &&
+                participation.submissions.orEmpty().none { it.submitted == true }
     }
 }
 
@@ -84,16 +106,19 @@ private fun getSubmissionResultStatusText(
     participation: Participation?,
     exercise: Exercise,
     length: TextLength
-): String? {
-    val isAfterDueDate = exercise.dueDate?.hasPassed() ?: false
+): String {
+    val isAfterDueDate = exercise.studentDueDate?.hasPassed() ?: false
     val exerciseMissedDeadline = isAfterDueDate && participation == null
 
     val uninitialized =
         if (exercise is QuizExercise) exercise.isUninitializedC else !isAfterDueDate && participation == null
 
-    val notSubmitted =
-        isAfterDueDate && participation != null && participation.submissions.orEmpty()
-            .isEmpty()
+    val notSubmitted = participation != null && isNotSubmitted(exercise, participation)
+
+    val isStartedQuiz =
+        exercise is QuizExercise && participation?.initializationState == InitializationState.INITIALIZED
+    val batches = (exercise as? QuizExercise)?.quizBatches.orEmpty()
+    val isBatchStarted = batches.any { it.started == true }
 
     val id = when {
         exercise.teamMode && exercise.studentAssignedTeamIdComputed && exercise.studentAssignedTeamId == null -> when (length) {
@@ -111,27 +136,34 @@ private fun getSubmissionResultStatusText(
             TextLength.Short -> R.string.exercise_exercise_missed_deadline_short
         }
 
-        participation?.initializationState == InitializationState.FINISHED -> when (length) {
-            TextLength.Full -> R.string.exercise_user_submitted
-            TextLength.Short -> R.string.exercise_user_submitted_short
-        }
-
-        participation?.initializationState == InitializationState.INITIALIZED && exercise is QuizExercise -> when (length) {
-            TextLength.Full -> R.string.exercise_user_participating
-            TextLength.Short -> R.string.exercise_user_participating_short
-        }
-
-        exercise is QuizExercise && exercise.notStartedC -> when (length) {
-            TextLength.Full -> R.string.exercise_quiz_not_started
-            TextLength.Short -> R.string.exercise_not_yet_started
-        }
-
         notSubmitted -> when (length) {
             TextLength.Full -> R.string.exercise_exercise_not_submitted
             TextLength.Short -> R.string.exercise_status_dash
         }
 
-        else -> if (length == TextLength.Full) return null else R.string.exercise_status_dash
+        participation?.initializationState == InitializationState.FINISHED ||
+                (isStartedQuiz && participation?.submissions.orEmpty().any { it.submitted == true }) -> when (length) {
+            TextLength.Full -> R.string.exercise_user_submitted
+            TextLength.Short -> R.string.exercise_user_submitted_short
+        }
+
+        isStartedQuiz && !isBatchStarted && isAfterDueDate -> when (length) {
+            TextLength.Full -> R.string.exercise_exercise_missed_deadline
+            TextLength.Short -> R.string.exercise_exercise_missed_deadline_short
+        }
+
+        // The overview of the course does not contain the batches.
+        isStartedQuiz && (isBatchStarted || batches.isEmpty()) -> when (length) {
+            TextLength.Full -> R.string.exercise_user_participating
+            TextLength.Short -> R.string.exercise_user_participating_short
+        }
+
+        isStartedQuiz || exercise is QuizExercise && exercise.notStartedC -> when (length) {
+            TextLength.Full -> R.string.exercise_quiz_not_started
+            TextLength.Short -> R.string.exercise_not_yet_started
+        }
+
+        else -> R.string.exercise_status_dash
     }
 
     return stringResource(id = id)

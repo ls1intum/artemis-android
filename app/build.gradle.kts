@@ -128,6 +128,7 @@ dependencies {
     implementation(project(":feature:push"))
     implementation(project(":feature:metis"))
     implementation(project(":feature:faq"))
+    implementation(project(":feature:iris"))
     implementation(project(":feature:force-update"))
     implementation(project(":feature:search"))
 

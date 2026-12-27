@@ -1,9 +1,12 @@
 package de.tum.informatics.www1.artemis.native_app.android.ui
 
+import android.content.Context
+import android.widget.Toast
 import androidx.core.net.toUri
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
+import de.tum.informatics.www1.artemis.native_app.core.ui.R as CoreUiR
 import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.ui.list.CourseNotificationListSheet
 import de.tum.informatics.www1.artemis.native_app.feature.courseregistration.courseRegistration
 import de.tum.informatics.www1.artemis.native_app.feature.courseregistration.navigateToCourseRegistration
@@ -21,9 +24,14 @@ import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.navigateT
 import de.tum.informatics.www1.artemis.native_app.feature.faq.ui.detail.faqDetail
 import de.tum.informatics.www1.artemis.native_app.feature.faq.ui.detail.navigateToFaqDetail
 import de.tum.informatics.www1.artemis.native_app.feature.force_update.ui.updateNavGraph
+import de.tum.informatics.www1.artemis.native_app.feature.iris.IrisDestination
+import de.tum.informatics.www1.artemis.native_app.feature.iris.chat.irisChat
+import de.tum.informatics.www1.artemis.native_app.feature.iris.chat.navigateToIrisChat
 import de.tum.informatics.www1.artemis.native_app.feature.lectureview.completeLectureMediaReference
 import de.tum.informatics.www1.artemis.native_app.feature.lectureview.lecture
 import de.tum.informatics.www1.artemis.native_app.feature.lectureview.navigateToLecture
+import de.tum.informatics.www1.artemis.native_app.feature.lectureview.navigateToLectureSlide
+import de.tum.informatics.www1.artemis.native_app.feature.lectureview.navigateToLectureUnit
 import de.tum.informatics.www1.artemis.native_app.feature.login.LoginScreenRoute
 import de.tum.informatics.www1.artemis.native_app.feature.login.loginNavGraph
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.QuizType
@@ -34,6 +42,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.quiz.training.quizTrai
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.view_result.navigateToQuizResult
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.view_result.quizResults
 import de.tum.informatics.www1.artemis.native_app.feature.search.model.SearchResultTarget
+import de.tum.informatics.www1.artemis.native_app.feature.settings.ui.navigateToAiExperience
 import de.tum.informatics.www1.artemis.native_app.feature.settings.ui.navigateToSettings
 import de.tum.informatics.www1.artemis.native_app.feature.settings.ui.settingsNavGraph
 
@@ -67,6 +76,34 @@ fun NavGraphBuilder.rootNavGraph(
 
     val onClickViewQuizResults = { courseId: Long, exerciseId: Long ->
         navController.navigateToQuizResult(courseId, exerciseId)
+    }
+
+    val onOpenIrisDestination = { destination: IrisDestination ->
+        when (destination) {
+            is IrisDestination.Exercise -> navController.navigateToExercise(
+                exerciseId = destination.exerciseId,
+                showSideBarIcon = false,
+                viewMode = ExerciseViewMode.Overview,
+            ) {}
+
+            is IrisDestination.Lecture -> navController.navigateToLecture(
+                lectureId = destination.lectureId,
+                courseId = destination.courseId,
+            ) {}
+
+            is IrisDestination.LectureUnit -> navController.navigateToLectureUnit(
+                courseId = destination.courseId,
+                lectureId = destination.lectureId,
+                lectureUnitId = destination.lectureUnitId,
+                page = destination.page,
+            )
+
+            is IrisDestination.Slide -> navController.navigateToLectureSlide(
+                courseId = destination.courseId,
+                lectureUnitId = destination.lectureUnitId,
+                slideNumber = destination.number,
+            )
+        }
     }
 
     val onNavigateToSearchResult = { target: SearchResultTarget ->
@@ -149,9 +186,14 @@ fun NavGraphBuilder.rootNavGraph(
                 courseId = courseId,
             ) {}
         },
-        onNavigateToFaq = { faqId ->
-            navController.navigateToFaqDetail(faqId) {}
+        onNavigateToFaq = { courseId, faqId ->
+            navController.navigateToFaqDetail(courseId, faqId) {}
         },
+        onNavigateToIrisChat = { courseId, sessionId, draft ->
+            navController.navigateToIrisChat(courseId, sessionId, draft)
+        },
+        onOpenIrisDestination = onOpenIrisDestination,
+        onOpenAiExperience = navController::navigateToAiExperience,
         onNavigateBack = navController::navigateUp,
         notificationSheet = { courseId, onDismissRequest ->
             CourseNotificationListSheet(
@@ -183,6 +225,8 @@ fun NavGraphBuilder.rootNavGraph(
     )
 
     faqDetail()
+
+    irisChat(navController, onOpenIrisDestination)
 
     quizParticipation(
         onLeaveQuiz = {
@@ -224,5 +268,10 @@ internal fun NavController.navigateToContinuationAfterLogin(deepLink: String) {
         navigate(deepLink.toUri())
     } catch (_: IllegalArgumentException) {
         // The link does not match any destination of the app, the dashboard stays open.
+        showLinkCannotBeOpened(context)
     }
+}
+
+internal fun showLinkCannotBeOpened(context: Context) {
+    Toast.makeText(context, CoreUiR.string.link_cannot_be_opened, Toast.LENGTH_LONG).show()
 }

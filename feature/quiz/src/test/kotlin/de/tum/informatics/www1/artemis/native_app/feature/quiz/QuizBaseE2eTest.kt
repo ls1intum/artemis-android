@@ -4,6 +4,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.login.test.user1Userna
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.SavedStateHandle
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.ParticipationService
+import de.tum.informatics.www1.artemis.native_app.core.data.service.network.ServerTimeService
 import de.tum.informatics.www1.artemis.native_app.core.model.Course
 import de.tum.informatics.www1.artemis.native_app.core.test.BaseComposeTest
 import de.tum.informatics.www1.artemis.native_app.core.test.coreTestModules
@@ -39,6 +40,11 @@ internal abstract class QuizBaseE2eTest(
      * Modules that replace what the tests share, e.g. to reach the server by another way
      */
     protected open fun overrideModules(): List<Module> = emptyList()
+
+    /**
+     * The service the quiz gets the time of the server from
+     */
+    protected open fun createServerTimeService(): ServerTimeService = get()
 
     protected var courseId: Long = 0L
     protected lateinit var course: Course
@@ -90,7 +96,7 @@ internal abstract class QuizBaseE2eTest(
             websocketProvider = get(),
             networkStatusProvider = get(),
             participationService = get(),
-            serverTimeService = get()
+            serverTimeService = createServerTimeService()
         )
 
         composeTestRule.setContent {

@@ -11,15 +11,14 @@ import de.tum.informatics.www1.artemis.native_app.core.data.service.network.Acco
 import de.tum.informatics.www1.artemis.native_app.core.data.stateIn
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.isLoggedIn
+import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerProfileInfoService
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.ui.ReloadableViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.AndroidCredentialService
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationJobService
-import de.tum.informatics.www1.artemis.native_app.feature.push.unsubscribeFromNotifications
 import de.tum.informatics.www1.artemis.native_app.feature.settings.service.ChangeProfilePictureService
 import de.tum.informatics.www1.artemis.native_app.feature.settings.service.PasskeySettingsService
+import de.tum.informatics.www1.artemis.native_app.feature.settings.ui.ai_experience.aiExperienceAvailability
 import de.tum.informatics.www1.artemis.native_app.feature.settings.ui.passkeys.PasskeysUseCase
 import de.tum.informatics.www1.artemis.native_app.feature.settings.ui.util.ProfilePictureBitmapUtil
 import de.tum.informatics.www1.artemis.native_app.feature.settings.ui.util.ProfilePictureUploadResult
@@ -41,12 +40,11 @@ class SettingsViewModel(
     private val accountService: AccountService,
     accountDataService: AccountDataService,
     networkStatusProvider: NetworkStatusProvider,
-    private val pushNotificationJobService: PushNotificationJobService,
-    private val pushNotificationConfigurationService: PushNotificationConfigurationService,
     private val changeProfilePictureService: ChangeProfilePictureService,
     passkeySettingsService: PasskeySettingsService,
     androidCredentialService: AndroidCredentialService,
     appVersionProvider: AppVersionProvider,
+    serverProfileInfoService: ServerProfileInfoService,
     private val coroutineContext: CoroutineContext = EmptyCoroutineContext
 ) : ReloadableViewModel() {
     val appVersion = appVersionProvider.appVersion
@@ -57,6 +55,14 @@ class SettingsViewModel(
     private val _account = MutableSharedFlow<DataState<Account>>(extraBufferCapacity = 1)
     val account: StateFlow<DataState<Account>> = _account
         .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly)
+
+    val isAiExperienceAvailable: StateFlow<Boolean> = aiExperienceAvailability(
+        serverUrl = accountDataService.onArtemisContextChanged.map { it.serverUrl },
+        requestReload = requestReload,
+        networkStatusProvider = networkStatusProvider,
+        serverProfileInfoService = serverProfileInfoService
+    )
+        .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, false)
 
     val passkeysUseCase = PasskeysUseCase(
         networkStatusProvider = networkStatusProvider,
@@ -81,12 +87,7 @@ class SettingsViewModel(
 
     fun onRequestLogout() {
         viewModelScope.launch(coroutineContext) {
-            // the user manually logs out. Therefore we need to tell the server asap.
-            unsubscribeFromNotifications(
-                pushNotificationConfigurationService,
-                pushNotificationJobService
-            )
-
+            // Ending the session also unsubscribes this device from the push notifications of the account.
             accountService.logout()
         }
     }
@@ -97,10 +98,14 @@ class SettingsViewModel(
         }
     }
 
-    fun onDeleteProfilePicture() {
-        viewModelScope.launch(coroutineContext) {
-            changeProfilePictureService.delete()
+    /**
+     * @return whether the profile picture has been deleted
+     */
+    fun onDeleteProfilePicture(): Deferred<Boolean> {
+        return viewModelScope.async(coroutineContext) {
+            val response = changeProfilePictureService.delete()
             onRequestReload()
+            response is NetworkResponse.Response
         }
     }
 
