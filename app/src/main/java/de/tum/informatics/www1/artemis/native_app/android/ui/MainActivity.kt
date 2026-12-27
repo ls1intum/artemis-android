@@ -49,9 +49,14 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.alert.TextAlertDialog
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.IncomingLinkNormalizer
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.link_resolving.LocalMarkdownLinkResolver
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.LocalArtemisImageProvider
+import de.tum.informatics.www1.artemis.native_app.feature.courseview.ui.course_overview.navigateToCourseIris
 import de.tum.informatics.www1.artemis.native_app.feature.dashboard.ui.DashboardScreenRoute
 import de.tum.informatics.www1.artemis.native_app.feature.force_update.repository.UpdateRepository
 import de.tum.informatics.www1.artemis.native_app.feature.force_update.ui.navigateToUpdateScreen
+import de.tum.informatics.www1.artemis.native_app.feature.iris.ask.IrisNavigation
+import de.tum.informatics.www1.artemis.native_app.feature.iris.ask.LocalIrisNavigation
+import de.tum.informatics.www1.artemis.native_app.feature.iris.chat.navigateToIrisChat
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisContext
 import de.tum.informatics.www1.artemis.native_app.feature.login.LoginScreenRoute
 import de.tum.informatics.www1.artemis.native_app.feature.login.PendingLoginDestination
 import de.tum.informatics.www1.artemis.native_app.feature.login.navigateToLogin
@@ -67,16 +72,16 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.communication_not
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKind
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.koin.android.ext.android.get
 import org.koin.compose.koinInject
-import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.flow.filterNotNull
 
 private const val IN_APP_SCHEME = "artemis"
 
@@ -235,6 +240,13 @@ class MainActivity : AppCompatActivity(),
                     LaunchedEffect(navController) {
                         // Deep links can only be handled once the navigation graph is set.
                         navController.currentBackStackEntryFlow.first()
+
+                        // The navigation handles the link that started the app and ignores it if it matches no destination.
+                        val initialLink = intent?.data
+                        if (isInitialStart && initialLink != null && !navController.graph.hasDeepLink(initialLink)) {
+                            showLinkCannotBeOpened(this@MainActivity)
+                        }
+
                         pendingDeepLink.filterNotNull().collect { request ->
                             handleDeepLinkWhileRunning(request.uri, navController)
                             // A newer request that arrived in the meantime is kept.
@@ -323,6 +335,7 @@ class MainActivity : AppCompatActivity(),
                 navController.navigate(uri)
             } catch (_: IllegalArgumentException) {
                 // The link does not match any destination of the app.
+                showLinkCannotBeOpened(this)
             }
 
             else -> navController.navigateToLogin(nextDestination = uri.toString()) {
@@ -365,9 +378,19 @@ class MainActivity : AppCompatActivity(),
             AppLinkOpener(this@MainActivity, navController)
         }
 
+        val irisNavigation = remember {
+            object : IrisNavigation {
+                override fun openIrisTab(courseId: Long) = navController.navigateToCourseIris(courseId)
+
+                override fun openChat(courseId: Long, sessionId: Long, context: IrisContext) =
+                    navController.navigateToIrisChat(courseId, sessionId, context = context)
+            }
+        }
+
         CompositionLocalProvider(
             LocalWindowSizeClassProvider provides windowSizeClassProvider,
             LocalLinkOpener provides linkOpener,
+            LocalIrisNavigation provides irisNavigation,
             LocalArtemisImageProvider provides koinInject(),
             LocalMarkdownLinkResolver provides koinInject(),
             LocalArtemisContextProvider provides koinInject()

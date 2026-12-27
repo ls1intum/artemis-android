@@ -5,6 +5,14 @@
         <item quantity="other">%1$d Aufgaben</item>
     </plurals>
 
+    <string name="exercise_view_start_failed">Die Aufgabe konnte nicht gestartet werden. Bitte versuche es erneut.</string>
+
+    <string name="exercise_view_overview_problem_statement_loading">Aufgabenstellung wird geladen…</string>
+    <string name="exercise_view_overview_problem_statement_failure">Die Aufgabenstellung konnte nicht geladen werden.</string>
+    <string name="exercise_view_overview_problem_statement_try_again">Erneut versuchen</string>
+
+    <string name="exercise_view_refresh_failure">Die Aufgabe konnte nicht aktualisiert werden. Bitte versuche es erneut.</string>
+
     <string name="exercise_view_loading">Aufgabe wird geladen…</string>
     <string name="exercise_view_suspended">Deine Internetverbindung ist möglicherweise instabil. Die Aufgabe konnte nicht geladen werden.</string>
     <string name="exercise_view_failure">Die Aufgabe konnte nicht geladen werden.</string>

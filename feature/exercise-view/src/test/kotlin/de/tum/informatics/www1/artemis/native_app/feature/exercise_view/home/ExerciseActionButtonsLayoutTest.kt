@@ -70,9 +70,6 @@ class ExerciseActionButtonsLayoutTest {
                         exercise = assessedExercise,
                         exerciseChannel = null,
                         isLongToolbar = false,
-                        webViewState = null,
-                        setWebView = {},
-                        webView = null,
                         actions = actions
                     )
                 }

@@ -224,6 +224,9 @@ class CourseListScrollPositionTest : BaseComposeTest() {
             onNavigateToLecture = {},
             onClickStartTextExercise = {},
             onNavigateToFaq = {},
+            onOpenIrisDestination = {},
+            onNavigateToIrisChat = { _, _ -> },
+            onOpenAiExperience = {},
             onNavigateBack = {},
             onReloadCourse = {},
             onNavigateNotificationSection = {}

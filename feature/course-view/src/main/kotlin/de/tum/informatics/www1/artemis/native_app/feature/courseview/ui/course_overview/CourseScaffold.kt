@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -54,6 +55,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.compose.NotificationBu
 internal fun CourseScaffold(
     modifier: Modifier = Modifier,
     courseDataState: DataState<Course>,
+    isRefreshing: Boolean = courseDataState is DataState.Loading,
     isCourseTabSelected: (CourseTab) -> Boolean,
     searchConfiguration: CourseSearchConfiguration,
     collapsingContentState: CollapsingContentState,
@@ -105,6 +107,7 @@ internal fun CourseScaffold(
             loadingText = stringResource(id = R.string.course_ui_loading_course_loading),
             failureText = stringResource(id = R.string.course_ui_loading_course_failed),
             retryButtonText = stringResource(id = R.string.course_ui_loading_course_try_again),
+            isRefreshing = isRefreshing,
             onClickRetry = onReloadCourse
         ) {
             content()
@@ -250,6 +253,12 @@ data class NavigationItem(
             route = CourseTab.Faq
         )
 
+        val iris = NavigationItem(
+            labelStringId = R.string.course_ui_tab_iris,
+            icon = Icons.Default.Visibility,
+            route = CourseTab.Iris
+        )
+
         val defaults = listOf(exercise, lecture, communication)
     }
 }
@@ -259,6 +268,9 @@ fun getNavigationItems(courseDataState: DataState<Course>): List<NavigationItem>
     val items = NavigationItem.defaults.toMutableList()
     if (courseDataState.isSuccess && (courseDataState as DataState.Success).data.faqEnabled) {
         items += NavigationItem.faq
+    }
+    if (courseDataState.isSuccess && (courseDataState as DataState.Success).data.irisEnabled) {
+        items += NavigationItem.iris
     }
     return items
 }

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ai_experience_header">Künstliche Intelligenz</string>
+    <string name="settings_ai_experience_subtext">Wähle, ob und wie Artemis KI für dich nutzt</string>
+    <string name="ai_experience_title">KI-Erfahrung</string>
+    <string name="ai_experience_header">Wähle deine KI-Erfahrung</string>
+    <string name="ai_experience_subtitle">Deine Daten, deine Wahl. Du kannst das jederzeit ändern.</string>
+    <string name="ai_experience_badge_recommended">Empfohlen</string>
+    <string name="ai_experience_badge_experimental">Experimentell</string>
+    <string name="ai_experience_cloud_title">Cloud-KI</string>
+    <string name="ai_experience_cloud_description">Schnelle, hochwertige KI basierend auf modernsten Cloud-Modellen</string>
+    <string name="ai_experience_cloud_feature_quality">Hohe Antwortqualität</string>
+    <string name="ai_experience_cloud_feature_speed">Schnelle Antwortzeiten</string>
+    <string name="ai_experience_cloud_feature_processing">DSGVO-konforme Verarbeitung auf Azure</string>
+    <string name="ai_experience_feature_storage">Alle Daten auf universitären Servern gespeichert</string>
+    <string name="ai_experience_local_title">Lokale KI</string>
+    <string name="ai_experience_local_description">Ideal für höchsten Datenschutz, bei etwas geringerer Qualität. Die KI läuft im universitären Rechenzentrum, nicht auf diesem Gerät.</string>
+    <string name="ai_experience_local_feature_quality">Etwas geringere Antwortqualität</string>
+    <string name="ai_experience_local_feature_speed">Etwas langsamere Antwortzeiten</string>
+    <string name="ai_experience_local_feature_processing">Verarbeitung nur in universitären Rechenzentren</string>
+    <string name="ai_experience_none_title">Keine KI</string>
+    <string name="ai_experience_none_description">Nutze Artemis ohne KI-Unterstützung. Iris und KI-gestütztes Feedback sind dann nicht verfügbar.</string>
+    <string name="ai_experience_last_changed">Zuletzt geändert: %1$s</string>
+    <string name="ai_experience_privacy">Artemis wird niemals deine persönlichen Daten wie Matrikelnummer oder E-Mail-Adresse an ein großes Sprachmodell senden.</string>
+    <string name="ai_experience_privacy_warning">Gib in Chats mit Iris keine persönlichen Daten ein.</string>
+    <string name="ai_experience_learn_more">Erfahre mehr über deine Optionen</string>
+    <string name="ai_experience_load_failed">Deine aktuelle Auswahl konnte nicht geladen werden.</string>
+    <string name="ai_experience_not_saved">Deine Auswahl wurde nicht gespeichert. Bitte versuche es erneut.</string>
+    <string name="ai_experience_unconfirmed">Deine Änderung wurde nicht bestätigt. Du siehst die Auswahl, die der Server gerade meldet.</string>
+    <string name="ai_experience_unknown">Es ist unklar, ob deine Auswahl gespeichert wurde, weil der Server nicht erreichbar ist.</string>
+    <string name="ai_experience_reload">Neu laden</string>
+</resources>

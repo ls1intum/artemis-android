@@ -56,4 +56,5 @@
     <string name="loading_notification_settings">Benachrichtigungseinstellungen werden geladen…</string>
     <string name="failed_to_load_notification_settings">Die Benachrichtigungseinstellungen konnten nicht geladen werden</string>
     <string name="try_again">Erneut versuchen</string>
+    <string name="iris_response_settings_name">Iris-Antwort</string>
 </resources> 

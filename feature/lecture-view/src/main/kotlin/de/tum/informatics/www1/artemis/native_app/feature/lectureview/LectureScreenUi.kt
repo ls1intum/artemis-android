@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.lectureview
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -76,6 +77,18 @@ fun NavController.navigateToLecture(
     navigate(LectureScreenRoute(lectureId, courseId = courseId?.takeIf { it > 0 }), builder)
 }
 
+/**
+ * @param page in the slides the user can see, null to open the unit.
+ */
+fun NavController.navigateToLectureUnit(
+    courseId: Long,
+    lectureId: Long,
+    lectureUnitId: Long,
+    page: Int?,
+) {
+    navigate(LectureScreenRoute(lectureId, lectureUnitId = lectureUnitId, page = page, courseId = courseId))
+}
+
 /** Ignore a late launch callback after its lookup destination has already been left. */
 fun NavController.completeLectureMediaReference(entryId: String): Boolean =
     currentBackStackEntry?.id == entryId && popBackStack()
@@ -89,6 +102,8 @@ fun NavGraphBuilder.lecture(
         deepLinks =
             LectureDeeplinks.ToLecture.generateLinks() +
                 LectureDeeplinks.ToLectureCourseAgnostic.generateLinks() +
+                LectureDeeplinks.ToLectureWithUnit.generateLinks() +
+                LectureDeeplinks.ToLectureWithUnitCourseAgnostic.generateLinks() +
                 LectureDeeplinks.ToLectureUnit.generateLinks()
     ) { backStackEntry ->
         val route: LectureScreenRoute = backStackEntry.toRoute()
@@ -177,11 +192,20 @@ internal fun LectureScreen(
     val lectureChannel by viewModel.channelDataState.collectAsState()
     val lectureUnits by viewModel.lectureUnits.collectAsState()
     val unitsLoaded by viewModel.lectureUnitsLoaded.collectAsState()
+    val isRefreshing by viewModel.isRefreshing.collectAsState()
+
+    val context = LocalContext.current
+    LaunchedEffect(viewModel) {
+        viewModel.refreshFailed.collect {
+            Toast.makeText(context, R.string.lecture_view_lecture_refresh_failure, Toast.LENGTH_LONG).show()
+        }
+    }
 
     LectureScreen(
         modifier = modifier,
         serverUrl = serverUrl,
         lectureDataState = lectureDataState,
+        isRefreshing = isRefreshing,
         lectureChannel = lectureChannel,
         lectureUnits = lectureUnits,
         onViewExercise = onViewExercise,
@@ -202,6 +226,7 @@ internal fun LectureScreen(
 @Composable
 internal fun LectureScreen(
     lectureDataState: DataState<Lecture>,
+    isRefreshing: Boolean = lectureDataState is DataState.Loading,
     modifier: Modifier,
     serverUrl: String,
     lectureChannel: DataState<ChannelChat>,
@@ -339,6 +364,7 @@ internal fun LectureScreen(
                         .padding(top = padding.calculateTopPadding())
                         .consumeWindowInsets(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
                 lectureDataState = lectureDataState,
+                isRefreshing = isRefreshing,
                 lectureChannel = lectureChannel,
                 lectureUnits = lectureUnits,
                 onViewExercise = onViewExercise,

@@ -54,4 +54,7 @@
         <item quantity="one">%1$d Vorlesung</item>
         <item quantity="other">%1$d Vorlesungen</item>
     </plurals>
+    <string name="lecture_view_download_complete_pdf">Vollständiges PDF herunterladen</string>
+    <string name="lecture_view_lecture_refresh_failure">Die Vorlesung konnte nicht aktualisiert werden. Bitte versuche es erneut.</string>
+    <string name="lecture_view_lecture_unit_completed">Vorlesungseinheit abgeschlossen</string>
 </resources>

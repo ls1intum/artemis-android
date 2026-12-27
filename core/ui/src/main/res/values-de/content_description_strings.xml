@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_button_description">Benachrichtigungen</string>
+    <string name="sidebar_button_description">Seitenleiste ein- oder ausblenden</string>
+</resources>

@@ -2,6 +2,7 @@ package de.tum.informatics.www1.artemis.native_app.feature.courseview.ui
 
 import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
+import de.tum.informatics.www1.artemis.native_app.core.data.ReloadingContent
 import de.tum.informatics.www1.artemis.native_app.core.data.service.artemis_context.performAutoReloadingNetworkCall
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.CourseExerciseService
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.CourseService
@@ -47,10 +48,20 @@ class CourseViewModel(
     private val _lectureQuery = MutableStateFlow("")
     val lectureQuery: StateFlow<String> = _lectureQuery
 
+    private val reloadingCourse = ReloadingContent<Course>(
+        isIncomplete = { it.failedContent.isNotEmpty() },
+        keepLoadedParts = { previous, new -> new.withFailedContentFrom(previous) }
+    )
+
+    val isRefreshing: StateFlow<Boolean> = reloadingCourse.isRefreshing
+
+    val refreshFailed: Flow<Unit> = reloadingCourse.refreshFailed
+
     val course: StateFlow<DataState<Course>> = courseService
         .performAutoReloadingNetworkCall(
             networkStatusProvider = networkStatusProvider,
-            manualReloadFlow = requestReload
+            manualReloadFlow = requestReload,
+            reloadingContent = reloadingCourse
         ) {
             getCourseWithContent(courseId)
         }
@@ -62,7 +73,7 @@ class CourseViewModel(
      */
     private val exerciseWithParticipationStatusFlow: Flow<DataState<List<Exercise>>> =
         course
-            .map { courseDataState -> courseDataState.bind { it.exercises } }
+            .map { courseDataState -> courseDataState.content(Course.Content.EXERCISES) { it.exercises } }
             .transformLatest { exercisesDataState ->
                 when (exercisesDataState) {
                     is DataState.Success -> {
@@ -83,15 +94,12 @@ class CourseViewModel(
                             startedExerciseFlow
                         ).collect { newParticipationData ->
                             //Find the associated exercise, so that the submissions can be updated.
-                            val participation = newParticipationData.newParticipation
-
                             val associatedExerciseId = newParticipationData.exerciseId
                             val associatedExercise =
                                 exercisesById[associatedExerciseId] ?: return@collect
 
                             //Replace the exercise
-                            val newExercise =
-                                associatedExercise.withUpdatedParticipation(participation)
+                            val newExercise = newParticipationData.update(associatedExercise)
                             exercisesById[associatedExerciseId] = newExercise
 
                             participationStatusMap[associatedExerciseId] = newExercise
@@ -107,7 +115,7 @@ class CourseViewModel(
         combine(exerciseWithParticipationStatusFlow, exerciseQuery) { exercisesDataState, query ->
             exercisesDataState.bind { exercises ->
                 exercises
-                    .filter { exercise -> query.isBlank() || exercise.title?.contains(query, ignoreCase = true) ?: false }
+                    .filter { exercise -> query.isBlank() || exercise.title?.contains(query.trim(), ignoreCase = true) ?: false }
                     .groupByTimeFrame(
                         getStartDate = { it.releaseDate },
                         getEndDate = { it.studentDueDate },
@@ -127,10 +135,9 @@ class CourseViewModel(
 
     internal val lecturesTimeFrame: StateFlow<DataState<List<TimeFrame<Lecture>>>> =
         combine(course, _lectureQuery) { courseDataState, query ->
-            courseDataState.bind { course ->
-                course
-                    .lectures
-                    .filter { lecture -> query.isBlank() || lecture.title.contains(query, ignoreCase = true) }
+            courseDataState.content(Course.Content.LECTURES) { it.lectures }.bind { lectures ->
+                lectures
+                    .filter { lecture -> query.isBlank() || lecture.title.contains(query.trim(), ignoreCase = true) }
                     .groupByTimeFrame(
                         getStartDate = { it.startDate },
                         getEndDate = { it.endDateOrOneWeekAfterStart(TimeZone.currentSystemDefault()) },
@@ -142,6 +149,16 @@ class CourseViewModel(
         }
             .flowOn(coroutineContext)
             .stateIn(viewModelScope, SharingStarted.Lazily, DataState.Loading())
+
+    /**
+     * The given content of the course, or a failure if only this part of the course could not be loaded.
+     */
+    private fun <T> DataState<Course>.content(content: Course.Content, get: (Course) -> T): DataState<T> =
+        if (this is DataState.Success && content in data.failedContent) {
+            DataState.Failure(IllegalStateException("Could not load $content of the course"))
+        } else {
+            bind(get)
+        }
 
     fun onUpdateExerciseQuery(query: String) {
         _exerciseQuery.value = query

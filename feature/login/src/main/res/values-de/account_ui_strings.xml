@@ -14,7 +14,7 @@
     <string name="account_login_register_selection_register_text">Oder registriere dich jetzt.</string>
     <string name="account_login_register_selection_register_button">Konto erstellen</string>
 
-    <string name="account_change_artemis_instance_label">Nicht deine Universität?</string>
+    <string name="account_change_artemis_instance_label">Universität auswählen</string>
 
 
     <!--  Artemis instance selection ui  -->
@@ -86,7 +86,6 @@
 
     <string name="login_password_or_saml_divider_text">oder</string>
 
-    <string name="login_please_sign_in_account">Bitte melde dich mit deinen %1$s-Zugangsdaten an.</string>
     <string name="login_username_label">Login</string>
     <string name="login_password_label">Passwort</string>
     <string name="login_remember_me_label">Automatische Anmeldung</string>
@@ -99,7 +98,6 @@
     <string name="login_saml_please_sign_in_provider">Bitte melde dich mit %1$s an</string>
     <string name="login_saml_please_sign_in">Bitte melde dich via Single Sign-on an.</string>
     <string name="login_saml_button_label">SAML2-Anmeldung</string>
-    <string name="login_oidc_sign_in_provider">Mit %1$s anmelden</string>
 
     <string name="login_error_accept_terms">Bitte akzeptiere die Nutzungsbedingungen.</string>
 
@@ -114,6 +112,9 @@
     <string name="login_saml_screen_login_webview_loading">Anmeldeseite wird geladen…</string>
     <string name="login_saml_screen_login_webview_try_again">Jetzt neu laden</string>
     <string name="login_accept_terms_label">Nutzungsbedingungen akzeptieren</string>
+    <string name="login_enter_username_to_continue">Gib deinen %1$s-Login ein, um fortzufahren</string>
+    <string name="login_oidc_button_label">Mit %1$s anmelden</string>
+    <string name="login_oidc_default_provider">SSO</string>
     <string name="login_saml_screen_login_response_internal_account">Dieses Konto wird nicht vom Identitätsanbieter verwaltet. Bitte melde dich mit deinem Artemis-Passwort an.</string>
     <string name="register_saved_dialog_title">Registrierung gespeichert!</string>
     <string name="register_saved_dialog_message">Bitte überprüfe deine E-Mails auf eine Bestätigung.</string>

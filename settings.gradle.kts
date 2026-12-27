@@ -49,6 +49,7 @@ include(":feature:settings")
 include(":feature:push")
 include(":feature:faq")
 include(":feature:faq-test")
+include(":feature:iris")
 include(":feature:force-update")
 
 include(":feature:metis")

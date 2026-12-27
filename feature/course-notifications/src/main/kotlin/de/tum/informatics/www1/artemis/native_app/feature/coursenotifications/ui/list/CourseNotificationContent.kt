@@ -4,6 +4,7 @@ import android.content.Context
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CourseDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.ExerciseDeeplinks
+import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.IrisDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.LectureDeeplinks
 import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.R
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
@@ -344,6 +345,15 @@ private fun generalContent(
             context.getString(R.string.course_notification_list_text_tutorial_group_deleted, groupTitle),
             links.course()
         )
+
+        // The name of Iris is the same in every language.
+        GeneralNotificationType.IRIS_RESPONSE_NOTIFICATION -> CourseNotificationContent(
+            title = "Iris",
+            subtitle = params.chatTitle,
+            body = params.messagePreview,
+            author = null,
+            deeplink = links.iris(params.sessionId)
+        )
     }
 }
 
@@ -389,6 +399,9 @@ private class Links(private val courseId: Long) {
      */
     fun exerciseOrCourse(exerciseId: Long?, examId: Long?): String =
         if (exerciseId != null && examId == null) exercise(exerciseId) else course()
+
+    fun iris(sessionId: Long?): String =
+        if (sessionId != null) IrisDeeplinks.ToIris.inAppLink(courseId, sessionId) else course()
 
     fun lecture(lectureId: Long?): String {
         return if (lectureId != null) LectureDeeplinks.ToLecture.inAppLink(courseId, lectureId) else course()

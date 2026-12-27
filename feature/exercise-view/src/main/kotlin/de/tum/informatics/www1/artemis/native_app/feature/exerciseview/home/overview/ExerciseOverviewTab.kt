@@ -1,7 +1,5 @@
 package de.tum.informatics.www1.artemis.native_app.feature.exerciseview.home.overview
 
-import android.annotation.SuppressLint
-import android.webkit.WebView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -35,32 +33,27 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
-import com.google.accompanist.web.WebViewState
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.Exercise
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.ProgrammingExercise
-import de.tum.informatics.www1.artemis.native_app.core.model.exercise.QuizExercise
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalLinkOpener
 import de.tum.informatics.www1.artemis.native_app.core.ui.Spacings
-import de.tum.informatics.www1.artemis.native_app.core.ui.compose.ArtemisWebView
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.ExerciseActionButtons
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.ExerciseActions
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.ProvideDefaultExerciseTemplateStatus
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.R
+import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.problemstatement.ProblemStatementView
+import de.tum.informatics.www1.artemis.native_app.feature.iris.ask.AskIrisButton
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.common.getChannelIconImageVector
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.humanReadableName
 
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun ExerciseOverviewTab(
     modifier: Modifier = Modifier,
     exercise: Exercise,
     exerciseChannel: ChannelChat?,
     isLongToolbar: Boolean,
-    webViewState: WebViewState?,
-    setWebView: (WebView) -> Unit,
-    webView: WebView?,
     actions: ExerciseActions
 ) {
     val density = LocalDensity.current
@@ -106,6 +99,13 @@ internal fun ExerciseOverviewTab(
 
             ExerciseOverviewChips(exercise = exercise)
 
+            AskIrisButton(
+                modifier = Modifier
+                    .padding(horizontal = Spacings.ScreenHorizontalSpacing)
+                    .padding(top = 8.dp),
+                exercise = exercise
+            )
+
             Spacer(modifier = Modifier.height(16.dp))
 
             if (exerciseChannel != null) {
@@ -130,27 +130,12 @@ internal fun ExerciseOverviewTab(
                 )
             }
 
-            if (exercise !is QuizExercise && webViewState != null) {
-                Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-                ArtemisWebView(
-                    modifier = Modifier
-                        .fillMaxWidth(),
-                    webViewState = webViewState,
-                    webView = webView,
-                    adjustHeightForContent = true,
-                    setWebView = setWebView
-                )
-            } else {
-                Text(
-                    text = stringResource(id = R.string.exercise_view_overview_problem_statement_not_available),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacings.ScreenHorizontalSpacing),
-                    color = MaterialTheme.colorScheme.secondary,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
+            ProblemStatementView(
+                modifier = Modifier.fillMaxWidth(),
+                exercise = exercise
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
 

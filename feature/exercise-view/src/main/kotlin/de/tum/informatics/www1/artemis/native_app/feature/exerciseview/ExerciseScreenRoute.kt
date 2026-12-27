@@ -3,6 +3,7 @@ package de.tum.informatics.www1.artemis.native_app.feature.exerciseview
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -10,6 +11,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavOptionsBuilder
@@ -84,6 +87,7 @@ fun NavGraphBuilder.exercise(
     animatedComposable<ExerciseScreenRoute>(
         typeMap = mapOf(typeOf<ExerciseViewMode>() to ExerciseViewModeNavType),
         deepLinks = ExerciseDeeplinks.ToExercise.generateLinks() +
+                ExerciseDeeplinks.ToExerciseOfType.generateLinks() +
                 ExerciseDeeplinks.ToExerciseCourseAgnostic.generateLinks(),
     ) { backStackEntry ->
         val route: ExerciseScreenRoute = backStackEntry.toRoute()
@@ -122,7 +126,9 @@ fun NavGraphBuilder.exercise(
         }
 
         NavHost(navController = nestedNavController, startDestination = startDestination) {
-            animatedComposable<ExerciseViewUiNestedNavigation.Home> {
+            animatedComposable<ExerciseViewUiNestedNavigation.Home> { homeEntry ->
+                ReloadExerciseOnReturn(homeEntry, exerciseViewModel::onRequestReload)
+
                 ExerciseScreen(
                     modifier = Modifier.fillMaxSize(),
                     viewModel = exerciseViewModel,
@@ -160,6 +166,8 @@ fun NavGraphBuilder.exercise(
 
                 val participationId: Long = nestedRoute.participationId
 
+                RequestExerciseReloadOnReturn(nestedNavController)
+
                 val exerciseDataState by exerciseViewModel.exerciseDataState.collectAsState()
 
                 EmptyDataStateUi(dataState = exerciseDataState) { exercise ->
@@ -175,10 +183,35 @@ fun NavGraphBuilder.exercise(
     }
 }
 
+/**
+ * The student can submit in the current destination, so the previous one has to reload the exercise when it is shown again.
+ */
+@Composable
+internal fun RequestExerciseReloadOnReturn(navController: NavController) {
+    LaunchedEffect(navController) {
+        navController.previousBackStackEntry?.savedStateHandle?.set(ExerciseViewDestination.REQUIRE_RELOAD_KEY, true)
+    }
+}
+
+/**
+ * Waits until the destination is resumed, because it is still composed while the next one opens.
+ */
+@Composable
+internal fun ReloadExerciseOnReturn(backStackEntry: NavBackStackEntry, onReload: () -> Unit) {
+    LifecycleResumeEffect(Unit, lifecycleOwner = backStackEntry) {
+        if (backStackEntry.savedStateHandle.remove<Boolean>(ExerciseViewDestination.REQUIRE_RELOAD_KEY) == true) {
+            onReload()
+        }
+
+        onPauseOrDispose {}
+    }
+}
+
 @Composable
 internal fun <T> ExerciseDataStateUi(
     modifier: Modifier,
     value: DataState<T>,
+    isRefreshing: Boolean,
     onSuccess: @Composable (BoxScope.(T) -> Unit),
     onClickRetry: () -> Unit
 ) {
@@ -188,6 +221,7 @@ internal fun <T> ExerciseDataStateUi(
         loadingText = stringResource(id = R.string.exercise_view_loading),
         failureText = stringResource(id = R.string.exercise_view_failure),
         retryButtonText = stringResource(id = R.string.exercise_view_try_again),
+        isRefreshing = isRefreshing,
         onClickRetry = onClickRetry,
         successUi = onSuccess
     )
@@ -245,7 +279,9 @@ fun ExerciseDetailContent(
         navController    = nestedNav,
         startDestination = startDestination
     ) {
-        animatedComposable<ExerciseViewUiNestedNavigation.Home> {
+        animatedComposable<ExerciseViewUiNestedNavigation.Home> { homeEntry ->
+            ReloadExerciseOnReturn(homeEntry, vm::onRequestReload)
+
             ExerciseScreen(
                 modifier = Modifier.fillMaxSize(),
                 viewModel = vm,
@@ -282,6 +318,8 @@ fun ExerciseDetailContent(
         animatedComposable<ExerciseViewUiNestedNavigation.ParticipateTextExercise> { entry ->
             val route: ExerciseViewUiNestedNavigation.ParticipateTextExercise = entry.toRoute()
             val participationId = route.participationId
+
+            RequestExerciseReloadOnReturn(nestedNav)
 
             val exerciseState by vm.exerciseDataState.collectAsState()
 

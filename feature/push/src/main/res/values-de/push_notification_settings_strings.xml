@@ -16,7 +16,6 @@
 
     <string name="push_notification_settings_sync_failed_dialog_title">Synchronisierung fehlgeschlagen!</string>
     <string name="push_notification_settings_sync_failed_dialog_message">Beim Synchronisieren deiner Einstellungen ist etwas schiefgelaufen.</string>
-    <string name="push_notification_settings_sync_failed_dialog_positive">@android:string/ok</string>
 
     <string name="push_notification_settings_unsaved_changes_dialog_title">Du hast ungespeicherte Änderungen!</string>
     <string name="push_notification_settings_unsaved_changes_dialog_message">Möchtest du deine Änderungen speichern, bevor du fortfährst?</string>
@@ -32,4 +31,6 @@
     <string name="push_notification_settings_blocked_dialog_message">Android erlaubt dieser App nicht, Benachrichtigungen anzuzeigen. Du kannst sie in den Systemeinstellungen erlauben.</string>
     <string name="push_notification_settings_blocked_dialog_positive">Einstellungen öffnen</string>
     <string name="push_notification_settings_blocked_dialog_dismiss">@android:string/cancel</string>
+    <string name="push_notification_settings_device_not_registered_dialog_message">Dieses Gerät konnte nicht für Push-Benachrichtigungen registriert werden. Prüfe deine Internetverbindung und ob die Google Play-Dienste verfügbar sind. Du kannst es auch später in den Einstellungen erneut versuchen.</string>
+    <string name="push_notification_settings_sync_failed_dialog_dismiss">@android:string/cancel</string>
 </resources>
