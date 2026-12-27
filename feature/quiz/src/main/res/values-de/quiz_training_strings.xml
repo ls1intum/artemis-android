@@ -18,6 +18,10 @@
     <string name="training_no_ranking">Noch keine Einträge in der Rangliste.</string>
     <string name="training_loading">Nächste Frage wird gesucht…</string>
     <string name="training_page_error">Die nächsten Fragen konnten nicht geladen werden. Versuche es erneut, um an derselben Stelle fortzufahren.</string>
+    <string name="training_no_questions_title">Keine Fragen verfügbar</string>
+    <string name="training_no_questions_detail">Das Training verwendet veröffentlichte Quizfragen aus diesem Kurs. Schau später noch einmal vorbei.</string>
+    <string name="training_no_questions_retry">Erneut versuchen</string>
+    <string name="training_no_questions_finish">Training beenden</string>
     <string name="training_restart_detail">Die verfügbaren Wiederholungsfragen haben sich geändert. Starte eine neue Sitzung mit den aktuellen Empfehlungen.</string>
     <string name="training_restart">Neue Sitzung starten</string>
     <string name="training_unrated_title">Zusätzliches Üben</string>

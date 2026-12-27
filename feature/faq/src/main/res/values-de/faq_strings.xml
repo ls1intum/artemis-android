@@ -8,7 +8,6 @@
     <string name="faq_loading_faq_failed">Die FAQ konnte nicht geladen werden.</string>
     <string name="faq_loading_faq_try_again">Erneut versuchen</string>
 
-    <string name="faq_overview_read_more">Mehr lesen</string>
 
     <string name="faq_overview_no_faqs">Keine FAQs gefunden</string>
     <string name="faq_overview_no_faqs_selected">Bitte wähle eine FAQ aus der Seitenleiste aus</string>

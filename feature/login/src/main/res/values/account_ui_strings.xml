@@ -73,6 +73,10 @@
     <string name="register_password_mismatch_dialog_message">The password and its confirmation do not match!</string>
     <string name="register_password_mismatch_dialog_positive">@android:string/ok</string>
 
+    <string name="register_saved_dialog_title">Registration saved!</string>
+    <string name="register_saved_dialog_message">Please check your email for confirmation.</string>
+    <string name="register_saved_dialog_positive">@android:string/ok</string>
+
     <string name="register_failed_dialog_message">Something went wrong while registering you. Please try again.</string>
     <string name="register_failed_dialog_positive">@android:string/ok</string>
 
@@ -101,6 +105,7 @@
     <string name="login_saml_button_label">SAML2 Login</string>
     <string name="login_oidc_sign_in_provider">Sign in with %1$s</string>
 
+    <string name="login_accept_terms_label">Accept terms</string>
     <string name="login_error_accept_terms">Please accept terms.</string>
 
     <string name="artemis_instance_custom">Other</string>
@@ -110,6 +115,7 @@
     <string name="login_saml_screen_login_response_failure">Something went wrong. Please try again.</string>
     <string name="login_saml_screen_login_response_try_again">Try again</string>
     <string name="login_saml_screen_login_response_forbidden">Forbidden: %1$s</string>
+    <string name="login_saml_screen_login_response_internal_account">This account is not managed by the identity provider. Please sign in with your Artemis password.</string>
     <string name="login_saml_screen_login_response_unexpected_error">An unexpected error occurred. Please try again or use a different login method.</string>
     <string name="login_saml_screen_login_webview_loading">Loading authentication website…</string>
     <string name="login_saml_screen_login_webview_try_again">Reload now</string>

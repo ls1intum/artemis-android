@@ -15,6 +15,7 @@ import androidx.credentials.exceptions.CreateCredentialException
 import androidx.credentials.exceptions.CreateCredentialInterruptedException
 import androidx.credentials.exceptions.CreateCredentialProviderConfigurationException
 import androidx.credentials.exceptions.CreateCredentialUnknownException
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import androidx.credentials.exceptions.publickeycredential.CreatePublicKeyCredentialDomException
@@ -175,6 +176,10 @@ class AndroidCredentialServiceImpl(
                 // any credentials yet.
                 Log.d(TAG, "No credentials found")
                 AndroidCredentialService.SignInResult.NoCredential
+            }
+            is GetCredentialCancellationException -> {
+                Log.d(TAG, "Sign-in cancelled by user")
+                AndroidCredentialService.SignInResult.Cancelled
             }
             else -> {
                 // Handle other errors.

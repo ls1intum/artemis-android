@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performTextInput
 import de.tum.informatics.www1.artemis.native_app.core.common.test.DefaultTestTimeoutMillis
 import de.tum.informatics.www1.artemis.native_app.core.common.test.EndToEndTest
 import de.tum.informatics.www1.artemis.native_app.core.common.test.testServerUrl
+import de.tum.informatics.www1.artemis.native_app.core.data.service.network.ServerTimeService
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.QuizExercise
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission.quiz.MultipleChoiceSubmittedAnswer
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission.quiz.ShortAnswerSubmittedAnswer
@@ -21,7 +22,11 @@ import de.tum.informatics.www1.artemis.native_app.core.test.test_setup.DefaultTi
 import de.tum.informatics.www1.artemis.native_app.core.test.test_setup.course_creation.createQuiz
 import de.tum.informatics.www1.artemis.native_app.feature.login.test.getAdminAccessToken
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.participation.QuizParticipationScreen
+import de.tum.informatics.www1.artemis.native_app.feature.quiz.participation.QuizParticipationViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.screens.work.TEST_TAG_WORK_ON_QUIZ_QUESTIONS_SCREEN
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onCompletion
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
@@ -30,7 +35,9 @@ import org.robolectric.Shadows.shadowOf
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 
@@ -51,7 +58,17 @@ import kotlin.time.toJavaDuration
 internal class QuizParticipationTimingE2eTest : QuizBaseE2eTest(QuizType.Live, useRealWebsocket = true) {
 
     private val correctOptionText = "Enter a correct answer option here"
+    private var isServerTimeMeasured = false
     private val neverSavedText get() = context.getString(R.string.quiz_participation_never_saved)
+
+    override fun createServerTimeService(): ServerTimeService {
+        val service = super.createServerTimeService()
+
+        return object : ServerTimeService by service {
+            override fun getSynchronizedServerClock() = service.getSynchronizedServerClock()
+                .onCompletion { cause -> isServerTimeMeasured = cause == null }
+        }
+    }
 
     @Test(timeout = DefaultTestTimeoutMillis)
     fun `saves at most every 30 seconds while the answers change`() {
@@ -97,10 +114,13 @@ internal class QuizParticipationTimingE2eTest : QuizBaseE2eTest(QuizType.Live, u
     @Test(timeout = DefaultTestTimeoutMillis)
     fun `ends the quiz for the student when the time is up`() {
         val quiz = startQuiz(durationInSeconds = 600)
-        openQuiz(quiz)
+        val quizEnd = endOf(quiz)
+        val viewModel = openQuiz(quiz)
+        val serverClock = awaitServerClock(viewModel)
 
         composeTestRule.onNodeWithText("Deadline:", substring = true).assertExists()
-        passTime(590.seconds)
+        val remainingTime = (quizEnd - serverClock.now().toEpochMilliseconds()).milliseconds
+        passTime(remainingTime - 10.seconds)
         composeTestRule.onNodeWithTag(TEST_TAG_WORK_ON_QUIZ_QUESTIONS_SCREEN).assertExists()
 
         passTime(20.seconds)
@@ -109,6 +129,21 @@ internal class QuizParticipationTimingE2eTest : QuizBaseE2eTest(QuizType.Live, u
             composeTestRule.onAllNodes(hasTestTag(TEST_TAG_WORK_ON_QUIZ_QUESTIONS_SCREEN)).fetchSemanticsNodes().isEmpty()
         }
         composeTestRule.onNodeWithText(context.getString(R.string.quiz_participation_submit_button)).assertDoesNotExist()
+    }
+
+    /**
+     * The app measures the time of the server several times, a second apart. After each of them it works out anew how long
+     * the quiz still takes. The time of the server is real, so a measurement that comes after the clock was moved forward
+     * would undo that.
+     */
+    private fun awaitServerClock(viewModel: QuizParticipationViewModel): Clock {
+        val giveUp = System.currentTimeMillis() + DefaultTimeoutMillis
+        while (!isServerTimeMeasured && System.currentTimeMillis() < giveUp) {
+            passTime(1.seconds)
+        }
+        assertTrue(isServerTimeMeasured, "The app did not finish measuring the time of the server")
+
+        return runBlockingWithTestTimeout { viewModel.quizClock.filterNotNull().first() }
     }
 
     private fun secondChange() {
@@ -147,8 +182,8 @@ internal class QuizParticipationTimingE2eTest : QuizBaseE2eTest(QuizType.Live, u
         assertNotNull(batch.startTime).toEpochMilliseconds() + quiz.duration!! * 1000L
     }
 
-    private fun openQuiz(quiz: QuizExercise) {
-        setupUi(quiz.id) { viewModel ->
+    private fun openQuiz(quiz: QuizExercise): QuizParticipationViewModel {
+        val viewModel = setupUi(quiz.id) { viewModel ->
             QuizParticipationScreen(
                 modifier = Modifier.fillMaxSize(),
                 viewModel = viewModel,
@@ -158,6 +193,8 @@ internal class QuizParticipationTimingE2eTest : QuizBaseE2eTest(QuizType.Live, u
         }
 
         composeTestRule.waitUntilExactlyOneExists(hasTestTag(TEST_TAG_WORK_ON_QUIZ_QUESTIONS_SCREEN), DefaultTimeoutMillis)
+
+        return viewModel
     }
 
     private fun waitUntilSaved() {

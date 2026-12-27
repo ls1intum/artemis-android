@@ -15,7 +15,6 @@
 
     <string name="settings_about_section">Über</string>
     <string name="settings_server_specifics_information">Impressum und Datenschutzerklärung hängen vom aktuell ausgewählten Server ab.</string>
-    <string name="settings_server_url">Server-URL:</string>
     <string name="settings_server_specifics_unavailable">Impressum und Datenschutzerklärung sind nicht verfügbar, da du noch keine Serverinstanz ausgewählt hast. Bitte wähle eine Serverinstanz aus, um deren Datenschutzerklärung und Impressum anzusehen.</string>
     <string name="settings_server_specifics_unavailable_select_instance_button">Instanz auswählen</string>
     <string name="settings_about_privacy_policy">Datenschutzerklärung</string>

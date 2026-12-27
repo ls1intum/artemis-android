@@ -113,4 +113,9 @@
     <string name="login_saml_screen_login_response_unexpected_error">Ein unerwarteter Fehler ist aufgetreten. Bitte versuche es erneut oder verwende eine andere Anmeldemethode.</string>
     <string name="login_saml_screen_login_webview_loading">Anmeldeseite wird geladen…</string>
     <string name="login_saml_screen_login_webview_try_again">Jetzt neu laden</string>
+    <string name="login_accept_terms_label">Nutzungsbedingungen akzeptieren</string>
+    <string name="login_saml_screen_login_response_internal_account">Dieses Konto wird nicht vom Identitätsanbieter verwaltet. Bitte melde dich mit deinem Artemis-Passwort an.</string>
+    <string name="register_saved_dialog_title">Registrierung gespeichert!</string>
+    <string name="register_saved_dialog_message">Bitte überprüfe deine E-Mails auf eine Bestätigung.</string>
+    <string name="register_saved_dialog_positive">@android:string/ok</string>
 </resources>

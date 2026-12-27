@@ -34,5 +34,6 @@
     <string name="passkey_settings_section_delete_passkey_negative">@android:string/cancel</string>
     <string name="passkey_settings_delete_success">Der Passkey wurde gelöscht</string>
     <string name="passkey_settings_delete_failed">Der Passkey konnte nicht gelöscht werden</string>
-
+    <string name="profile_picture_delete_error_failed">Das Foto konnte nicht gelöscht werden</string>
+    <string name="profile_picture_unreadable_image">Dieses Bild konnte nicht gelesen werden</string>
 </resources>

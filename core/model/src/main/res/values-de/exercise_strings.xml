@@ -2,5 +2,5 @@
 <resources>
     <string name="exercise_includedInOverallScore_includedCompletely">Miteinbezogen</string>
     <string name="exercise_includedInOverallScore_includedAsBonus">Bonus</string>
-    <string name="exercise_includedInOverallScore_notIncluded">Nicht miteinbezogen</string>
+    <string name="exercise_includedInOverallScore_notIncluded">Optional</string>
 </resources>

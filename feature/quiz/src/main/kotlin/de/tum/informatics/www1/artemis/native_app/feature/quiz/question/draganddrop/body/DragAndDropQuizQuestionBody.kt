@@ -79,6 +79,7 @@ internal fun DragAndDropQuizQuestionBody(
                             currentDropTarget = DropTarget.AvailableItemsRow
                         }
                     },
+                question = question,
                 dragItems = data.availableDragItems,
                 type = when (data) {
                     is QuizQuestionData.DragAndDropData.Editable -> DragAndDropDragItemsRowType.Editable(
@@ -111,7 +112,7 @@ internal fun DragAndDropQuizQuestionBody(
                     .zIndex(if (isDraggingFromArea) 20f else 1f),
                 dropLocationMapping = dropLocationMapping,
                 imageUrl = backgroundFilePath,
-                dropLocations = question.dropLocations,
+                question = question,
                 type = data.getDragAndDropAreaType(
                     currentDropTarget = currentDropTarget,
                     isSampleSolutionDisplayed = isSampleSolutionDisplayed,

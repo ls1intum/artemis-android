@@ -40,4 +40,9 @@
     <string name="standalone_post_unavailable">Diese Nachricht ist nicht mehr verfügbar.</string>
     <string name="standalone_post_try_again">Erneut versuchen</string>
     <string name="unread_post_indicator_text">Neu</string>
+    <string name="conversation_connection_loading">Verbindung: Nachrichten werden geladen</string>
+    <string name="conversation_connection_outdated">Verbindung: Nachrichten sind möglicherweise veraltet</string>
+    <string name="conversation_connection_up_to_date">Verbindung: Nachrichten sind aktuell</string>
+    <string name="conversation_more_options">Weitere Optionen</string>
+    <string name="conversation_search_messages">Nachrichten suchen</string>
 </resources>

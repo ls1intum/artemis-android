@@ -3,7 +3,7 @@
     <string name="course_overview_title">Kurse</string>
 
     <string name="course_overview_recently_accessed_section">Zuletzt aufgerufen</string>
-    <string name="course_overview_all_courses_section">Weitere</string>
+    <string name="course_overview_all_courses_section">Alle Kurse</string>
 
     <string name="course_overview_search_courses_hint">Nach einem Kurs suchen</string>
     <string name="course_overview_no_search_results">Keine Kurse gefunden</string>

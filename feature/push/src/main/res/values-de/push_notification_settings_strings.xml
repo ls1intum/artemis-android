@@ -28,4 +28,8 @@
     <string name="initial_push_notification_settings_title">Benachrichtigungen einrichten</string>
     <string name="initial_push_notification_settings_fab_text_with_save">Speichern &amp; weiter</string>
     <string name="initial_push_notification_settings_fab_text_without_save">Weiter</string>
+    <string name="push_notification_settings_blocked_dialog_title">Benachrichtigungen sind blockiert</string>
+    <string name="push_notification_settings_blocked_dialog_message">Android erlaubt dieser App nicht, Benachrichtigungen anzuzeigen. Du kannst sie in den Systemeinstellungen erlauben.</string>
+    <string name="push_notification_settings_blocked_dialog_positive">Einstellungen öffnen</string>
+    <string name="push_notification_settings_blocked_dialog_dismiss">@android:string/cancel</string>
 </resources>

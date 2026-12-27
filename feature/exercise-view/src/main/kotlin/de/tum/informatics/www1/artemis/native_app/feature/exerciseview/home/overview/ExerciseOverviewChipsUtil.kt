@@ -115,7 +115,11 @@ object ExerciseOverviewChipUtil {
                 add(
                     SpecialBadgeData(
                         text = stringResource(exercise.includedInOverallScore.label),
-                        background = ExerciseColors.Type.notIncluded
+                        background = if (exercise.includedInOverallScore == Exercise.IncludedInOverallScore.INCLUDED_AS_BONUS) {
+                            ExerciseColors.Type.bonus
+                        } else {
+                            ExerciseColors.Type.notIncluded
+                        }
                     )
                 )
             }

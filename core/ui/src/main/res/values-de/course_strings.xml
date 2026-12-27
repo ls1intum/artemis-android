@@ -30,4 +30,5 @@
     <string name="course_prerequisites_title">Voraussetzungen</string>
     <string name="course_prerequisites_expanded">Ausgeklappt</string>
     <string name="course_prerequisites_collapsed">Eingeklappt</string>
+    <string name="course_list_time_frame_title">%1$s (%2$s)</string>
 </resources>

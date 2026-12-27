@@ -50,5 +50,8 @@
     <string name="lecture_list_lecture_item_start_date_set">Startdatum: %1$s</string>
     <string name="lecture_list_lecture_item_start_date_not_set">Kein Startdatum</string>
     <string name="lecture_list_lecture_item_not_selected">Bitte wähle eine Vorlesung aus der Liste aus.</string>
-
+    <plurals name="lecture_list_lecture_count">
+        <item quantity="one">%1$d Vorlesung</item>
+        <item quantity="other">%1$d Vorlesungen</item>
+    </plurals>
 </resources>

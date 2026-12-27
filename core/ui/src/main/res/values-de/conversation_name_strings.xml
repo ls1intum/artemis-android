@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="conversation_unknown_user">Unbekannte:r Nutzer:in</string>
+    <string name="conversation_only_you">Nur du</string>
+    <plurals name="conversation_and_others">
+        <item quantity="one">%1$s, %2$d weitere Person</item>
+        <item quantity="other">%1$s, %2$d weitere Personen</item>
+    </plurals>
 </resources>
