@@ -8,6 +8,7 @@ interface FaqRemoteService: CourseBasedService {
     suspend fun getFaqs(): NetworkResponse<List<FaqDto>>
 
     suspend fun getFaq(
+        courseId: Long,
         faqId: Long,
     ): NetworkResponse<FaqDto>
 }

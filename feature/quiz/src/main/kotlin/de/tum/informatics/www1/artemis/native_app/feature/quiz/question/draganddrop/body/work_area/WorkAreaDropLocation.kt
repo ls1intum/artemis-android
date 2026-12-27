@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.quiz.question.draganddrop.body.work_area
 
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,7 +53,9 @@ internal sealed interface WorkAreaDropLocationType {
 @Composable
 internal fun WorkAreaDropLocation(
     modifier: Modifier,
+    label: String,
     dragItem: DragAndDropQuizQuestion.DragItem?,
+    pictureDescription: String?,
     type: WorkAreaDropLocationType
 ) {
     val targetInfo = LocalDragTargetInfo.current.currentDragTargetInfo
@@ -113,9 +116,15 @@ internal fun WorkAreaDropLocation(
         targetInfo is DragTargetInfo.Dragging && targetInfo.dragItem == dragItem
 
     val status = (type as? WorkAreaDropLocationType.ViewOnly)?.let { if (it.isDisplayingSampleSolution) stringResource(R.string.quiz_review_sample) else it.outcome.label() }
+    val emptyLabel = stringResource(R.string.training_empty_target)
     Box(
         modifier = modifier
-            .semantics { status?.let { stateDescription = it } }
+            .semantics {
+                contentDescription = label
+                listOfNotNull(emptyLabel.takeIf { dragItem == null }, status)
+                    .takeIf { it.isNotEmpty() }
+                    ?.let { stateDescription = it.joinToString() }
+            }
             .let {
                 // Only needed in edit mode
                 if (type is WorkAreaDropLocationType.Editable) {
@@ -152,7 +161,8 @@ internal fun WorkAreaDropLocation(
                     modifier = Modifier.fillMaxSize(),
                     text = dragItem.text,
                     pictureFilePath = dragItem.pictureFilePath,
-                    fontColor = Color.Black
+                    fontColor = Color.Black,
+                    pictureDescription = pictureDescription
                 )
             }
 
@@ -168,6 +178,7 @@ internal fun WorkAreaDropLocation(
                                 modifier = Modifier.zIndex(20f),
                                 text = dragItem.text,
                                 pictureFilePath = dragItem.pictureFilePath,
+                                pictureDescription = pictureDescription,
                             )
                         } else {
                             nonDraggedElementContent()

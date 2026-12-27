@@ -235,6 +235,13 @@ class ConversationListUiTest : BaseComposeTest() {
         assertEquals(listOf(withPartner), collections.filtered("other").conversations)
     }
 
+    @Test
+    fun `test GIVEN a channel without a section of its own WHEN displaying the list THEN it is a general topic`() {
+        setupUi(withChannel(markableChannel))
+
+        composeTestRule.onNodeWithText("General Topics (1)").assertIsDisplayed()
+    }
+
     private val requestingUser = ConversationUser(id = 20, name = "Current user", isRequestingUser = true)
 
     private val otherUser = ConversationUser(id = 1234, name = "Other user")
