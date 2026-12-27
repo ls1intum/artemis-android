@@ -51,7 +51,7 @@ internal fun QuizParticipationUi(
     val isConnected by viewModel.isConnected.collectAsState(initial = false)
     val batch by viewModel.quizBatch.collectAsState(initial = null)
 
-    val serverClock by viewModel.serverClock.collectAsState(initial = Clock.System)
+    val quizClock by viewModel.quizClock.collectAsState(initial = null)
 
     val result: Result? by viewModel.result.collectAsState()
 
@@ -106,7 +106,7 @@ internal fun QuizParticipationUi(
                 exercise = quizExercise,
                 isConnected = isConnected,
                 batch = batch,
-                clock = serverClock,
+                clock = quizClock ?: Clock.System,
                 isStartingOrJoiningQuiz = startBatchDeferred != null || joinBatchDeferred != null,
                 onRequestRefresh = {
                     viewModel.onRequestReload()
@@ -157,11 +157,12 @@ internal fun QuizParticipationUi(
                     quizType = viewModel.quizType,
                     questionsWithData = questionsWithData,
                     lastSubmissionTime = lastSubmission.submissionDate,
-                    endDate = endDate,
+                    // Without the server time, the remaining time is unknown
+                    endDate = endDate.takeIf { quizClock != null },
                     isConnected = isConnected,
                     overallPoints = overallPoints,
                     latestSavedSubmission = latestSavedSubmission,
-                    clock = serverClock,
+                    clock = quizClock ?: Clock.System,
                     onRequestRetrySave = viewModel::requestSaveSubmission
                 )
             }

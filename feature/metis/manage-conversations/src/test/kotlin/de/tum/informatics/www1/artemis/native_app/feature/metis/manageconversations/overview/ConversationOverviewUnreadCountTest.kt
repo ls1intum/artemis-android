@@ -21,6 +21,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.M
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisPostDTO
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.StandalonePost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.OneToOneChat
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.ConversationNotificationRemover
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
 import androidx.lifecycle.viewModelScope
 import io.mockk.coEvery
@@ -179,6 +180,9 @@ class ConversationOverviewUnreadCountTest {
                 serverConfigurationService = serverConfigurationService,
                 accountService = accountService,
                 conversationPreferenceService = conversationPreferenceService,
+                conversationNotificationRemover = object : ConversationNotificationRemover {
+                    override suspend fun removeConversationNotifications(courseId: Long, conversationId: Long) = Unit
+                },
                 websocketProvider = websocketProvider,
                 networkStatusProvider = NetworkStatusProviderStub(),
                 appForegroundProvider = AppForegroundProviderStub(),

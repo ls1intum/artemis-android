@@ -7,7 +7,12 @@ private class MediaRedirectScope(val initialOrigin: String?) {
     var crossedOrigin: Boolean = false
 }
 
-fun mediaHttpClient(serverUrl: String, authToken: String): OkHttpClient = OkHttpClient.Builder()
+fun mediaHttpClient(serverUrl: String, authToken: String): OkHttpClient = mediaHttpClient(serverUrl) { authToken }
+
+/**
+ * @param currentAuthToken read for every request, so that a client in use keeps working when the server renews the token
+ */
+fun mediaHttpClient(serverUrl: String, currentAuthToken: () -> String): OkHttpClient = OkHttpClient.Builder()
     .addInterceptor { chain ->
         val request = chain.request().newBuilder()
             .tag(MediaRedirectScope::class.java, MediaRedirectScope(normalizedMediaOrigin(chain.request().url.toString())))
@@ -21,6 +26,7 @@ fun mediaHttpClient(serverUrl: String, authToken: String): OkHttpClient = OkHttp
         val scope = chain.request().tag(MediaRedirectScope::class.java)
         val origin = normalizedMediaOrigin(chain.request().url.toString())
         if (scope != null && origin != scope.initialOrigin) scope.crossedOrigin = true
+        val authToken = currentAuthToken()
         if (authToken.isNotBlank() && scope?.crossedOrigin == false &&
             scope.initialOrigin == normalizedMediaOrigin(serverUrl) && sameMediaOrigin(serverUrl, chain.request().url.toString())) {
             request.header("Cookie", "jwt=$authToken")
