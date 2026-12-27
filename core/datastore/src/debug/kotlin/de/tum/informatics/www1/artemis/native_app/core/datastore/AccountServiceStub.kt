@@ -7,7 +7,7 @@ class AccountServiceStub(
     override val authenticationData: Flow<AccountService.AuthenticationData> =
         flowOf(AccountService.AuthenticationData.LoggedIn("", "Kate Bell"))
 ) : AccountService {
-    override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean) = Unit
+    override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean) = true
 
     override suspend fun logout() = Unit
 }

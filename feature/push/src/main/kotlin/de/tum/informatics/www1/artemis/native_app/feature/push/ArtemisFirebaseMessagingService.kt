@@ -3,18 +3,20 @@ package de.tum.informatics.www1.artemis.native_app.feature.push
 import android.util.Log
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationCipher
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationHandler
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationJobService
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.android.ext.android.get
 import java.security.NoSuchAlgorithmException
 import javax.crypto.Cipher
 import javax.crypto.NoSuchPaddingException
+import kotlin.time.Duration.Companion.seconds
 
 class ArtemisFirebaseMessagingService : FirebaseMessagingService() {
 
@@ -22,6 +24,11 @@ class ArtemisFirebaseMessagingService : FirebaseMessagingService() {
         private const val TAG = "ArtemisFirebaseMessagingService"
 
         private const val Algorithm = "AES/CBC/PKCS7Padding"
+
+        /**
+         * The whole handling has to finish within a few seconds, a session that is restored later misses the push.
+         */
+        private val SESSION_TIMEOUT = 5.seconds
 
         private val cipher: Cipher? = try {
             Cipher.getInstance(Algorithm)
@@ -37,7 +44,7 @@ class ArtemisFirebaseMessagingService : FirebaseMessagingService() {
     private val pushNotificationJobService: PushNotificationJobService = get()
     private val pushNotificationConfigurationService: PushNotificationConfigurationService = get()
     private val serverConfigurationService: ServerConfigurationService = get()
-    private val communicationNotificationManager: CommunicationNotificationManager = get()
+    private val sessionGate: SessionGate = get()
 
     /**
      * Whenever this functions is called we need to synchronize the new token with the server.
@@ -66,8 +73,13 @@ class ArtemisFirebaseMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         Log.d(TAG, "New push notification received")
 
-        // Taken before the push is processed: an account that logs out or switches meanwhile must not receive it.
-        val receivedScope = runBlocking { communicationNotificationManager.receptionScope() }
+        // The session is captured first: the notification is only stored and shown while this session is current,
+        // the decryption and preparation happen outside of the session gate.
+        val session = runBlocking { withTimeoutOrNull(SESSION_TIMEOUT) { sessionGate.awaitSnapshot() } }
+        if (session == null) {
+            Log.d(TAG, "No session to show the push notification for")
+            return
+        }
 
         val payloadCiphertext = message.data["payload"] ?: return
         val iv = message.data["iv"] ?: return
@@ -79,6 +91,6 @@ class ArtemisFirebaseMessagingService : FirebaseMessagingService() {
             return
         }
 
-        pushNotificationHandler.handleServerPushNotification(payload, receivedScope)
+        pushNotificationHandler.handleServerPushNotification(session.token, payload)
     }
 }

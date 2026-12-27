@@ -3,6 +3,7 @@
     <string name="lecture_view_lecture_loading">Loading lecture…</string>
     <string name="lecture_view_lecture_loading_suspended">Your internet connection may be unstable.</string>
     <string name="lecture_view_lecture_loading_failure">Something went wrong while loading the lecture.</string>
+    <string name="lecture_view_lecture_refresh_failure">The lecture could not be refreshed. Please try again.</string>
     <string name="lecture_view_lecture_loading_try_again">Try again</string>
 
     <string name="lecture_view_tab_overview">Overview</string>
@@ -16,6 +17,7 @@
     <string name="lecture_view_overview_section_description">Description</string>
     <string name="lecture_view_overview_section_communication">Communication</string>
     <string name="lecture_view_overview_section_lecture_units">Lecture Units</string>
+    <string name="lecture_view_download_complete_pdf">Download Complete PDF</string>
     <string name="lecture_view_lecture_unit_type_attachment">Attachment</string>
     <string name="lecture_view_lecture_unit_type_exercise">Exercise</string>
     <string name="lecture_view_lecture_unit_type_online">Link</string>
@@ -41,6 +43,7 @@
     <string name="lecture_view_open_link_dialog_positive">Open</string>
     <string name="lecture_view_open_link_dialog_negative">@android:string/cancel</string>
 
+    <string name="lecture_view_lecture_unit_completed">Lecture unit completed</string>
     <string name="lecture_view_lecture_unit_set_completed_failed_dialog_title">Error!</string>
     <string name="lecture_view_lecture_unit_set_completed_failed_dialog_message">Something went wrong while setting the lecture unit as completed.</string>
     <string name="lecture_view_lecture_unit_set_completed_failed_dialog_positive">@android:string/ok</string>
@@ -48,8 +51,12 @@
     <!--  Lecture list  -->
     <string name="lecture_list_lectures_no_search_results_title">No lectures found</string>
     <string name="lecture_list_lectures_no_search_results_body">\"%s\" did not match any lectures.</string>
+    <plurals name="lecture_list_lecture_count">
+        <item quantity="one">%1$d Lecture</item>
+        <item quantity="other">%1$d Lectures</item>
+    </plurals>
     <string name="lecture_list_lecture_item_start_date_set">Start date: %1$s</string>
-    <string name="lecture_list_lecture_item_start_date_not_set">No due date</string>
+    <string name="lecture_list_lecture_item_start_date_not_set">No date associated</string>
     <string name="lecture_list_lecture_item_not_selected">Please select a lecture from the list.</string>
 
 </resources>

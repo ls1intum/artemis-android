@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="create_standalone_post_title">Beitrag erstellen</string>
+    <string name="create_standalone_post_fab_create">Speichern</string>
+
+    <string name="create_standalone_post_label_select_context">Kontext:</string>
+    <string name="create_standalone_post_info_announcement">Ankündigungen werden standardmäßig angeheftet und oben in der Kursübersicht angezeigt. Antworten darauf können nicht als klärend markiert werden. Nur Lehrende können Ankündigungen erstellen. Alle Teilnehmenden des Kurses, die dies nicht ausdrücklich deaktiviert haben, erhalten automatisch eine E-Mail mit dem Inhalt der Ankündigung.</string>
+
+    <string name="create_standalone_post_section_title">Titel</string>
+    <string name="create_standalone_post_title_label">Gib einen zusammenfassenden Titel ein</string>
+    <string name="create_standalone_post_title_label_required">Ein Titel ist erforderlich.</string>
+    <string name="create_standalone_post_section_content">Inhalt</string>
+    <string name="create_standalone_post_content_label_required">Ein Inhalt ist erforderlich.</string>
+    <string name="create_standalone_post_section_tags">Tags</string>
+    <string name="create_standalone_post_tags_info">Füge bis zu drei Tags hinzu, die deinen Beitrag beschreiben. Trenne die Tags durch Kommas.</string>
+    <string name="create_standalone_post_more_than_three_tags_error">Es sind höchstens drei Tags erlaubt.</string>
+</resources>

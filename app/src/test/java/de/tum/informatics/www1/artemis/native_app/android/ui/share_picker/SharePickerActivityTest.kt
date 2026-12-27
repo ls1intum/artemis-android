@@ -17,25 +17,32 @@ import de.tum.informatics.www1.artemis.native_app.android.appModule
 import de.tum.informatics.www1.artemis.native_app.android.ui.MainActivity
 import de.tum.informatics.www1.artemis.native_app.android.ui.NavigationBoundaryTestApplication
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContext
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
-import de.tum.informatics.www1.artemis.native_app.core.datastore.LoginSession
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
 import de.tum.informatics.www1.artemis.native_app.core.model.Course
 import de.tum.informatics.www1.artemis.native_app.core.model.CourseWithScore
 import de.tum.informatics.www1.artemis.native_app.core.model.Dashboard
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.feature.dashboard.service.DashboardService
+import de.tum.informatics.www1.artemis.native_app.feature.login.service.ServerNotificationStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.share_picker.testTagForSharePickerConversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -68,9 +75,11 @@ class SharePickerActivityTest {
 
     private val serverUrl = "https://artemis.invalid/"
 
-    private val authentication = MutableStateFlow<AccountService.AuthenticationData>(
-        AccountService.AuthenticationData.LoggedIn("token", "ge12abc")
-    )
+    private val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default), serverUrl)
+
+    private val token: SessionToken = runBlocking { sessions.login("ge12abc") }.token
+
+    private val endedToken = token.copy(generation = token.generation - 1)
 
     private val courseTitle = "Course Three"
 
@@ -80,10 +89,19 @@ class SharePickerActivityTest {
 
     private val testModule = module {
         single<Application> { ApplicationProvider.getApplicationContext() } bind Context::class
+        single<SessionGate> { sessions.gate }
+        // Otherwise the app starts with the notification setup.
+        single<ServerNotificationStorageService> {
+            object : ServerNotificationStorageService {
+                override suspend fun hasDisplayedForServer(serverUrl: String): Boolean = true
+                override suspend fun setHasDisplayed(serverUrl: String) = Unit
+            }
+        }
         single<AccountService> {
             object : AccountService {
-                override val authenticationData: Flow<AccountService.AuthenticationData> = authentication
-                override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean) = Unit
+                override val authenticationData: Flow<AccountService.AuthenticationData> =
+                    flowOf(AccountService.AuthenticationData.LoggedIn("ge12abc", "ge12abc"))
+                override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean) = true
                 override suspend fun logout() = Unit
             }
         }
@@ -230,7 +248,7 @@ class SharePickerActivityTest {
 
     @Test
     fun `a picker link of another app to a waiting request shows its picker and assigns nothing`() {
-        val requestId = shares.addRequest("Shared", serverUrl, "ge12abc", LoginSession.of("token"))
+        val requestId = shares.addRequest("Shared", token)
 
         launch(pickerLink(requestId))
 
@@ -253,7 +271,7 @@ class SharePickerActivityTest {
 
     @Test
     fun `a picker link of another app to a request of another login leaves and keeps the request`() {
-        val requestId = shares.addRequest("Shared", serverUrl, "ge12abc", LoginSession.of("old token"))
+        val requestId = shares.addRequest("Shared", endedToken)
 
         val controller = launch(pickerLink(requestId))
         assertPickerGone()
@@ -284,7 +302,7 @@ class SharePickerActivityTest {
     fun `a picker link that opens no picker while the app runs leaves the open picker as it is`() {
         val controller = launch(shareWithoutShortcut())
         val requestId = requestIds().single()
-        val foreign = shares.addRequest("Foreign", serverUrl, "ge12abc", LoginSession.of("old token"))
+        val foreign = shares.addRequest("Foreign", endedToken)
 
         listOf(
             Intent(Intent.ACTION_VIEW, "artemis://share-picker".toUri()).setClass(context, MainActivity::class.java),
@@ -308,7 +326,7 @@ class SharePickerActivityTest {
     fun `the picker link of another waiting request while the app runs replaces the open picker`() {
         val controller = launch(shareWithoutShortcut())
         val first = requestIds().single()
-        val second = shares.addRequest("Second", serverUrl, "ge12abc", LoginSession.of("token"))
+        val second = shares.addRequest("Second", token)
 
         controller.newIntent(pickerLink(second))
         composeTestRule.waitForIdle()

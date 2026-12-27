@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reply_undo">Rückgängig</string>
+    <string name="reply_redo">Wiederholen</string>
+    <string name="reply_placeholder">Nachricht an %1$s</string>
+    <string name="reply_editing">Nachricht wird bearbeitet</string>
+    <string name="reply_edit_placeholder">Nachricht bearbeiten</string>
+    <string name="reply_cancel">Abbrechen</string>
+    <string name="reply_send">Nachricht senden</string>
+    <string name="reply_save">Änderungen speichern</string>
+    <string name="reply_attach">Anhang oder Verweis hinzufügen</string>
+    <string name="reply_show_formatting">Formatierung einblenden</string>
+    <string name="reply_hide_formatting">Formatierung ausblenden</string>
+    <string name="reply_add_emoji">Emoji hinzufügen</string>
+    <string name="reply_mention_member">Mitglied erwähnen</string>
+    <string name="reply_reference">Kanal erwähnen</string>
+    <string name="reply_format_bold">Fett</string>
+    <string name="reply_format_italic">Kursiv</string>
+    <string name="reply_format_underline">Unterstrichen</string>
+    <string name="reply_format_strikethrough">Durchgestrichen</string>
+    <string name="reply_format_quote">Zitat</string>
+    <string name="reply_format_link">Link</string>
+    <string name="reply_link_text">Anzuzeigender Text</string>
+    <string name="reply_link_url">Linkadresse</string>
+    <string name="reply_link_invalid">Gib eine gültige https://-, http://- oder mailto:-Adresse ein</string>
+    <string name="reply_link_apply">Übernehmen</string>
+    <string name="reply_link_draft_changed">Der ausgewählte Text wurde geändert. Schließe diesen Dialog und wähle den Text erneut aus.</string>
+    <string name="reply_format_unordered">Ungeordnete Liste</string>
+    <string name="reply_format_ordered">Geordnete Liste</string>
+    <string name="reply_format_code_block">Codeblock</string>
+    <string name="reply_format_inline_code">Inline-Code</string>
+    <string name="reply_format_image_upload">Bild hochladen</string>
+    <string name="reply_format_file_upload">Anhang hochladen</string>
+    <string name="reply_format_mention_members">Mitglieder</string>
+    <string name="reply_format_mention_channels">Kanäle</string>
+    <string name="reply_format_mention_exercises">Aufgaben</string>
+    <string name="reply_format_mention_lectures">Vorlesungen</string>
+    <string name="reply_format_mention_faqs">FAQs</string>
+    <string name="reply_thread_placeholder">Im Thread antworten</string>
+</resources>

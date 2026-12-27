@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <string name="conversation_vm_">Die Konversation konnte nicht geladen werden</string>
+    <string name="conversation_vm_file_size_exceed">Die Datei überschreitet das Limit von 5 MB.</string>
+    <string name="conversation_vm_file_type_unsupported">Der ausgewählte Dateityp wird nicht unterstützt.</string>
+    <string name="conversation_vm_file_upload_failed">Beim Hochladen der Datei ist ein Problem aufgetreten.</string>
+    <string name="conversation_vm_file_not_selected">Keine Datei ausgewählt</string>
+    <plurals name="share_files_not_added">
+        <item quantity="one">%1$d von %2$d Datei konnte nicht hinzugefügt werden.</item>
+        <item quantity="other">%1$d von %2$d Dateien konnten nicht hinzugefügt werden.</item>
+    </plurals>
+    <plurals name="share_files_cut">
+        <item quantity="one">Nur %1$d Datei wurde übernommen.</item>
+        <item quantity="other">Nur die ersten %1$d Dateien wurden übernommen.</item>
+    </plurals>
+    <string name="share_files_draft_full">Der Entwurf ist voll.</string>
+    <string name="share_files_permission_lost">Du kannst in dieser Konversation nichts mehr schreiben.</string>
+</resources>

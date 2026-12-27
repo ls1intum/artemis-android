@@ -29,6 +29,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.common.EmptyListHint
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.NoSearchResults
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.timeframe.TimeFrame
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.timeframe.TimeFrameItemsLazyColumn
+import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.timeframe.TimeFrameSectionsState
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.selectionBorder
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.CollapsingContentState
 import de.tum.informatics.www1.artemis.native_app.core.ui.date.getRelativeTime
@@ -41,6 +42,7 @@ fun LectureOverviewBody(
     lectures: List<TimeFrame<Lecture>>,
     collapsingContentState: CollapsingContentState,
     query: String,
+    sectionsState: TimeFrameSectionsState,
     onSelectLecture: (Long) -> Unit,
     selectedLectureId: Long?
 ) {
@@ -49,6 +51,7 @@ fun LectureOverviewBody(
         lectures = lectures,
         collapsingContentState = collapsingContentState,
         query = query,
+        sectionsState = sectionsState,
         onClickLecture = { lec -> onSelectLecture(lec.id ?: 0L) },
         selectedLectureId = selectedLectureId
     )
@@ -60,6 +63,7 @@ internal fun LectureListUi(
     lectures: List<TimeFrame<Lecture>>,
     collapsingContentState: CollapsingContentState,
     query: String,
+    sectionsState: TimeFrameSectionsState,
     onClickLecture: (Lecture) -> Unit,
     selectedLectureId: Long?
 ) {
@@ -89,6 +93,8 @@ internal fun LectureListUi(
             .testTag(TEST_TAG_LECTURE_LIST),
         timeFrameGroup = lectures,
         query = query,
+        sectionsState = sectionsState,
+        itemCountRes = R.plurals.lecture_list_lecture_count,
         getItemId = { id ?: 0L }
     ) { itemMod, lecture ->
         LectureListItem(

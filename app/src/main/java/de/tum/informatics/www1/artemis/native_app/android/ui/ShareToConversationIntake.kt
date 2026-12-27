@@ -7,12 +7,11 @@ import android.net.Uri
 import android.os.Parcelable
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
-import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
-import de.tum.informatics.www1.artemis.native_app.core.datastore.LoginSession
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.notificationAccountScope
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.accountScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
@@ -26,7 +25,7 @@ import kotlinx.coroutines.runBlocking
  * it reaches the deep link handling, the notification taps or the login.
  */
 internal class ShareToConversationIntake(
-    private val accountService: AccountService,
+    private val sessionGate: SessionGate,
     private val serverConfigurationService: ServerConfigurationService,
     private val pendingConversationShares: PendingConversationShares
 ) {
@@ -54,25 +53,20 @@ internal class ShareToConversationIntake(
     fun sanitise(context: Context, intent: Intent, isRecreated: Boolean): Intent {
         if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return intent
 
-        val (authentication, serverUrl) = runBlocking {
-            accountService.authenticationData.first() to serverConfigurationService.serverUrl.first()
-        }
         val openApp = Intent(context, MainActivity::class.java)
-        val signedIn = authentication as? AccountService.AuthenticationData.LoggedIn ?: return openApp
-        val share = parse(context, intent, notificationAccountScope(signedIn.username, serverUrl)) ?: return openApp
+        // Only waits until the session of a new process was restored, not for a login or logout that is running.
+        val token = runBlocking { sessionGate.sessions.first() }?.token ?: return openApp
+        val share = parse(context, intent, accountScope(token)) ?: return openApp
 
         // A launch from the recents delivers the share again as well.
         val isRedelivered = isRecreated || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         val destination = share.destination
-        val session = LoginSession.of(signedIn.authToken)
         if (destination == null) {
             // The request of the first delivery is still open in its picker, or it is gone.
             if (isRedelivered) return openApp
             val requestId = pendingConversationShares.addRequest(
                 text = share.text,
-                serverUrl = serverUrl,
-                username = signedIn.username,
-                session = session,
+                token = token,
                 files = share.files
             )
             return viewInApp(context, CommunicationDeeplinks.ToSharePicker.inAppLink(requestId))
@@ -83,9 +77,7 @@ internal class ShareToConversationIntake(
             pendingConversationShares.add(
                 key = PendingConversationShares.Key(serverHost, destination.courseId, destination.conversationId),
                 text = share.text,
-                serverUrl = serverUrl,
-                username = signedIn.username,
-                session = session,
+                token = token,
                 files = share.files
             )
         }

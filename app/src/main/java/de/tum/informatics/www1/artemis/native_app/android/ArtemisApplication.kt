@@ -10,13 +10,14 @@ import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannels
 import de.tum.informatics.www1.artemis.native_app.core.common.CurrentActivityListener
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.restrictCookieToInitialOrigin
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.NotificationScopeTracker
 import io.sentry.android.core.SentryAndroid
 import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.OkHttpClient
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.workmanager.koin.workManagerFactory
+import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 
 class ArtemisApplication : Application(), SingletonImageLoader.Factory, CurrentActivityListener {
@@ -37,15 +38,15 @@ class ArtemisApplication : Application(), SingletonImageLoader.Factory, CurrentA
                 if (BuildConfig.DEBUG) "" else "https://8b4d69ac628d4462995ee6178365541f@sentry.ase.in.tum.de/3"
         }
 
-        val koinApplication = startKoin {
+        startKoin {
             androidContext(this@ArtemisApplication)
             workManagerFactory()
 
             modules(appModule)
         }
 
-        // Also a process started only for a push must drop what belongs to an account that is not signed in anymore.
-        koinApplication.koin.get<NotificationScopeTracker>().start()
+        // Finishes interrupted session transitions before anything reads the login state.
+        GlobalContext.get().get<SessionGate>().start()
 
         ArtemisNotificationChannels.createAll(this)
 

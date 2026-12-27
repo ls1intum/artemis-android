@@ -1,15 +1,17 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui
 
+import android.content.ContextWrapper
+import android.content.res.Resources
 import android.net.Uri
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.core.net.toUri
 import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextImpl
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
-import de.tum.informatics.www1.artemis.native_app.core.datastore.LoginSession
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.model.Course
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.FileUploadExercise
@@ -19,6 +21,7 @@ import de.tum.informatics.www1.artemis.native_app.core.model.exercise.QuizExerci
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.TextExercise
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.UnknownExercise
 import de.tum.informatics.www1.artemis.native_app.core.model.lecture.Lecture
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.device.test.NetworkStatusProviderStub
 import de.tum.informatics.www1.artemis.native_app.feature.faq.repository.data.Faq
@@ -37,12 +40,14 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.OneToOneChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
@@ -52,6 +57,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -75,7 +81,6 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -96,13 +101,8 @@ class ConversationSharedTextTest {
 
     private val shareKey = PendingConversationShares.Key("artemis.example", 1, 2)
 
-    private fun share(
-        text: String,
-        username: String = "user",
-        serverUrl: String = "https://artemis.example/",
-        session: String = LoginSession.of("token")
-    ) {
-        shares.add(shareKey, text, serverUrl, username, session)
+    private fun share(text: String, token: SessionToken = TOKEN) {
+        shares.add(shareKey, text, token)
     }
 
     @Test
@@ -115,7 +115,7 @@ class ConversationSharedTextTest {
             assertEquals(emptyMap(), shares.state.value.entries)
             // The caret follows the shared text.
             assertEquals(6, fixture.viewModel.newMessageText.value.selection.start)
-            verify(exactly = 0) { fixture.createPost.createPost(any(), any(), any()) }
+            coVerify(exactly = 0) { fixture.createPost.createPost(any(), any(), any(), any(), any(), any()) }
         } finally { fixture.close() }
     }
 
@@ -123,7 +123,7 @@ class ConversationSharedTextTest {
     fun `a share to the open conversation is appended after its stored draft`() = runTest {
         val fixture = Fixture(this, shares)
         try {
-            fixture.storage.updateStoredReplyText("artemis.example", 1, 2, null, "Draft")
+            fixture.storage.updateStoredReplyText(TOKEN, "artemis.example", 1, 2, null, "Draft")
             runCurrent()
 
             share("Shared")
@@ -188,7 +188,7 @@ class ConversationSharedTextTest {
             runCurrent()
 
             assertNull(send.await())
-            verify(exactly = 1) { fixture.createPost.createPost(1, 2, "Typed\n\nShared") }
+            coVerify(exactly = 1) { fixture.createPost.createPost(TOKEN, 1, 2, "Typed\n\nShared") }
             assertEquals("", fixture.storage.text(null))
             assertEquals("", fixture.viewModel.newMessageText.value.text)
         } finally { fixture.close() }
@@ -207,7 +207,7 @@ class ConversationSharedTextTest {
             runCurrent()
 
             assertNull(send.await())
-            verify(exactly = 1) { fixture.createPost.createPost(1, 2, "Typed") }
+            coVerify(exactly = 1) { fixture.createPost.createPost(TOKEN, 1, 2, "Typed") }
             assertEquals("Shared", fixture.storage.text(null))
             assertEquals("Shared", fixture.viewModel.newMessageText.value.text)
         } finally { fixture.close() }
@@ -240,7 +240,7 @@ class ConversationSharedTextTest {
             share("Shared")
             runCurrent()
 
-            fixture.authentication.value = AccountService.AuthenticationData.LoggedIn("token", "other")
+            fixture.signIn("other")
             fixture.storage.resumeWrites()
             runCurrent()
 
@@ -315,12 +315,13 @@ class ConversationSharedTextTest {
     }
 
     @Test
-    fun `a share of another account is dropped`() = runTest {
-        share("Shared", username = "other")
+    fun `a share of another account is not taken`() = runTest {
+        share("Shared", TOKEN.copy(loginName = "other"))
         val fixture = Fixture(this, shares)
         try {
             assertEquals("", fixture.storage.text(null))
-            assertEquals(emptyMap(), shares.state.value.entries)
+            // It waits for the conversation that the other account opens, the end of its session drops it.
+            assertEquals(listOf("Shared"), shares.state.value.entries[shareKey]?.map { it.text })
         } finally { fixture.close() }
     }
 
@@ -328,7 +329,7 @@ class ConversationSharedTextTest {
     fun `a share is dropped when the account changed before the conversation took it`() = runTest {
         val fixture = Fixture(this, shares)
         try {
-            fixture.authentication.value = AccountService.AuthenticationData.LoggedIn("token", "other")
+            fixture.signIn("other")
             runCurrent()
 
             share("Shared")
@@ -343,7 +344,7 @@ class ConversationSharedTextTest {
     fun `a share is dropped when the user signed out before the conversation took it`() = runTest {
         val fixture = Fixture(this, shares)
         try {
-            fixture.authentication.value = AccountService.AuthenticationData.NotLoggedIn
+            fixture.signOut()
             runCurrent()
 
             share("Shared")
@@ -355,8 +356,8 @@ class ConversationSharedTextTest {
     }
 
     @Test
-    fun `a share of the same server under another address is dropped`() = runTest {
-        share("Shared", serverUrl = "https://artemis.example/other/")
+    fun `a share of the same server under another address is not taken`() = runTest {
+        share("Shared", TOKEN.copy(serverUrl = "https://artemis.example/other/"))
         val fixture = Fixture(this, shares)
         try {
             assertEquals("", fixture.storage.text(null))
@@ -394,7 +395,7 @@ class ConversationSharedTextTest {
 
     @Test
     fun `a share is taken by the conversation it was shared to only`() = runTest {
-        shares.add(shareKey.copy(conversationId = 3), "Elsewhere", "https://artemis.example/", "user", LoginSession.of("token"))
+        shares.add(shareKey.copy(conversationId = 3), "Elsewhere", TOKEN)
         val fixture = Fixture(this, shares)
         try {
             assertEquals("", fixture.storage.text(null))
@@ -421,9 +422,9 @@ class ConversationSharedTextTest {
         try {
             fixture.awaitDraft("Caption\n\n![Holiday-photo.png](https://artemis.example/api/files/1)")
 
-            assertEquals(listOf(Upload("Holiday-photo.png", "https://artemis.example/", "token")), fixture.uploads)
+            assertEquals(listOf(Upload("Holiday-photo.png", "https://artemis.example/", "user:0")), fixture.uploads)
             assertEquals(emptyMap(), shares.state.value.entries)
-            verify(exactly = 0) { fixture.createPost.createPost(any(), any(), any()) }
+            coVerify(exactly = 0) { fixture.createPost.createPost(any(), any(), any(), any(), any(), any()) }
         } finally { fixture.close() }
     }
 
@@ -434,9 +435,9 @@ class ConversationSharedTextTest {
         try {
             fixture.awaitDraft("Notes\n\n[Report-final.pdf](https://artemis.example/api/files/1)")
 
-            assertEquals(listOf(Upload("Report-final.pdf", "https://artemis.example/", "token")), fixture.uploads)
+            assertEquals(listOf(Upload("Report-final.pdf", "https://artemis.example/", "user:0")), fixture.uploads)
             assertEquals(emptyMap(), shares.state.value.entries)
-            verify(exactly = 0) { fixture.createPost.createPost(any(), any(), any()) }
+            coVerify(exactly = 0) { fixture.createPost.createPost(any(), any(), any(), any(), any(), any()) }
         } finally { fixture.close() }
     }
 
@@ -484,7 +485,7 @@ class ConversationSharedTextTest {
 
             fixture.awaitDraft("![a.png](https://artemis.example/api/files/1)")
             assertNull(send.await())
-            verify(exactly = 1) { fixture.createPost.createPost(1, 2, "Typed") }
+            coVerify(exactly = 1) { fixture.createPost.createPost(TOKEN, 1, 2, "Typed") }
         } finally { fixture.close() }
     }
 
@@ -566,7 +567,7 @@ class ConversationSharedTextTest {
             val read = CompletableDeferred<Unit>()
             val image = "content://other.app/slow".toUri()
             shadowOf(RuntimeEnvironment.getApplication().contentResolver).registerInputStreamSupplier(image) {
-                fixture.authentication.value = AccountService.AuthenticationData.LoggedIn("token", "other")
+                fixture.signIn("other")
                 read.complete(Unit)
                 ByteArrayInputStream(PNG)
             }
@@ -587,7 +588,7 @@ class ConversationSharedTextTest {
             fixture.pauseUploads()
             shareImage(image("a.png"))
             fixture.awaitUploads(1)
-            fixture.authentication.value = AccountService.AuthenticationData.LoggedIn("token", "other")
+            fixture.signIn("other")
             fixture.resumeUploads()
             runCurrent()
 
@@ -703,24 +704,14 @@ class ConversationSharedTextTest {
     fun `a logout while the summary waits for the main thread shows nothing`() = runTest {
         val fixture = Fixture(this, shares)
         try {
-            // The check of the login that follows the failed read queues a logout on the main thread, so that it runs
-            // after the conversation took the failure and before the summary is shown. Queued from the read itself, it
-            // would depend on whether the conversation resumes from Dispatchers.IO with or without a dispatch.
-            val failing = "content://other.app/failing".toUri()
-            val hasFailed = AtomicBoolean(false)
-            shadowOf(RuntimeEnvironment.getApplication().contentResolver).registerInputStreamSupplier(failing) {
-                hasFailed.set(true)
-                throw SecurityException("no permission")
+            // Reading the text of the summary queues a logout on the main thread, so that it runs after the conversation
+            // took the failure and before the summary is shown.
+            fixture.onResourcesRead = {
+                fixture.onResourcesRead = null
+                launch(Dispatchers.Main) { fixture.signOut() }
             }
-            fixture.onAuthenticationRead = {
-                if (hasFailed.getAndSet(false)) {
-                    launch(Dispatchers.Main) {
-                        fixture.authentication.value = AccountService.AuthenticationData.NotLoggedIn
-                    }
-                }
-            }
-            shareFiles(listOf(image("a.png"), failing))
-            fixture.await { fixture.authentication.value == AccountService.AuthenticationData.NotLoggedIn }
+            shareFiles(listOf(image("a.png"), unreadableImage(SecurityException("no permission"))))
+            fixture.await { !fixture.isSignedIn }
             fixture.settle(shares, shareKey)
 
             assertEquals(link(1), fixture.storage.text(null))
@@ -831,7 +822,7 @@ class ConversationSharedTextTest {
             fixture.pauseUploads()
             shareFiles(listOf(image("a.png"), image("b.png"), image("c.png")))
             fixture.awaitUploads(1)
-            fixture.authentication.value = AccountService.AuthenticationData.LoggedIn("token", "other")
+            fixture.signIn("other")
             fixture.resumeUploads()
             fixture.settle(shares, shareKey)
 
@@ -848,9 +839,9 @@ class ConversationSharedTextTest {
             fixture.pauseUploads()
             shareFiles(listOf(image("a.png"), image("b.png")))
             fixture.awaitUploads(1)
-            fixture.authentication.value = AccountService.AuthenticationData.NotLoggedIn
+            fixture.signOut()
             shares.clear()
-            fixture.authentication.value = AccountService.AuthenticationData.LoggedIn("new token", "user")
+            fixture.signIn("user")
             fixture.resumeUploads()
             fixture.settle(shares, shareKey)
 
@@ -861,50 +852,32 @@ class ConversationSharedTextTest {
     }
 
     @Test
-    fun `a taken share is dropped after a logout even if the new login returns the same token`() = runTest {
+    fun `a share of an ended session is not taken after the same account signed in again`() = runTest {
+        share("Shared")
+        shareImage(image("a.png"))
+        val fixture = Fixture(this, shares, isSecondLogin = true)
+        try {
+            fixture.await { true }
+
+            assertEquals("", fixture.storage.text(null))
+            assertEquals(emptyList(), fixture.uploads)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `renewing the login keeps the shares, and the next upload uses the new credentials`() = runTest {
         val fixture = Fixture(this, shares)
         try {
             fixture.pauseUploads()
             shareFiles(listOf(image("a.png"), image("b.png")))
+            share("Next")
             fixture.awaitUploads(1)
-            fixture.authentication.value = AccountService.AuthenticationData.NotLoggedIn
-            shares.clear()
-            fixture.authentication.value = AccountService.AuthenticationData.LoggedIn("token", "user")
+            fixture.renewLogin()
             fixture.resumeUploads()
-            fixture.settle(shares, shareKey)
 
-            assertEquals(1, fixture.uploads.size)
-            assertEquals("", fixture.storage.text(null))
+            fixture.awaitDraft("${link(1)}\n\n${link(2, "b.png")}\n\nNext")
+            assertEquals(listOf("user:0", "user:1"), fixture.uploads.map { it.authToken })
             assertNull(ShadowToast.getLatestToast())
-        } finally { fixture.close() }
-    }
-
-    @Test
-    fun `a share is dropped after the token expired and the same account signed in again`() = runTest {
-        // Shared with the expired login, without a logout in between.
-        share("Shared")
-        shareImage(image("a.png"))
-        val fixture = Fixture(this, shares, token = "new token")
-        try {
-            fixture.settle(shares, shareKey)
-
-            assertEquals("", fixture.storage.text(null))
-            assertEquals(emptyList(), fixture.uploads)
-        } finally { fixture.close() }
-    }
-
-    @Test
-    fun `a share that arrived during the logout is dropped after the next login`() = runTest {
-        shares.clear()
-        // Still with the token of the login that is being closed.
-        share("Shared")
-        shareImage(image("a.png"))
-        val fixture = Fixture(this, shares, token = "new token")
-        try {
-            fixture.settle(shares, shareKey)
-
-            assertEquals("", fixture.storage.text(null))
-            assertEquals(emptyList(), fixture.uploads)
         } finally { fixture.close() }
     }
 
@@ -914,7 +887,7 @@ class ConversationSharedTextTest {
         try {
             val failing = "content://other.app/failing".toUri()
             shadowOf(RuntimeEnvironment.getApplication().contentResolver).registerInputStreamSupplier(failing) {
-                fixture.authentication.value = AccountService.AuthenticationData.NotLoggedIn
+                fixture.signOut()
                 throw IOException("gone")
             }
             shareFiles(listOf(failing, image("a.png")))
@@ -932,7 +905,7 @@ class ConversationSharedTextTest {
         try {
             fixture.onFetch = {
                 fixture.onFetch = null
-                fixture.authentication.value = AccountService.AuthenticationData.NotLoggedIn
+                fixture.signOut()
                 NetworkResponse.Failure(IOException("offline"))
             }
             shareFiles(listOf(image("a.png"), image("b.png")))
@@ -1178,8 +1151,8 @@ class ConversationSharedTextTest {
 
     private fun shareImage(image: Uri, text: String = "") = shareFiles(listOf(image), text)
 
-    private fun shareFiles(files: List<Uri>, text: String = "", session: String = LoginSession.of("token")) {
-        shares.add(shareKey, text, "https://artemis.example/", "user", session, files)
+    private fun shareFiles(files: List<Uri>, text: String = "") {
+        shares.add(shareKey, text, TOKEN, files)
     }
 
     private fun link(number: Int, name: String = "a.png") =
@@ -1205,6 +1178,11 @@ class ConversationSharedTextTest {
 
     private companion object {
         const val SERVER = "https://artemis.example"
+
+        /**
+         * The session of the first login of a [Fixture].
+         */
+        val TOKEN = SessionToken("https://artemis.example/", "user", 1)
 
         const val UPLOAD_FAILED = "There has been a problem with the file upload."
 
@@ -1237,16 +1215,31 @@ class ConversationSharedTextTest {
         override fun observeStoredReplyDraft(serverHost: String, courseId: Long, conversationId: Long, postId: Long?) =
             values.map { it[postId] ?: StoredReplyDraft("") }
 
-        override suspend fun updateStoredReplyText(serverHost: String, courseId: Long, conversationId: Long, postId: Long?, text: String) {
-            updateStoredReplyDraft(serverHost, courseId, conversationId, postId, StoredReplyDraft(text, UUID.randomUUID().toString()))
-        }
+        override suspend fun updateStoredReplyText(
+            token: SessionToken,
+            serverHost: String,
+            courseId: Long,
+            conversationId: Long,
+            postId: Long?,
+            text: String
+        ): Boolean =
+            updateStoredReplyDraft(token, serverHost, courseId, conversationId, postId, StoredReplyDraft(text, UUID.randomUUID().toString()))
 
-        override suspend fun updateStoredReplyDraft(serverHost: String, courseId: Long, conversationId: Long, postId: Long?, draft: StoredReplyDraft) {
+        override suspend fun updateStoredReplyDraft(
+            token: SessionToken,
+            serverHost: String,
+            courseId: Long,
+            conversationId: Long,
+            postId: Long?,
+            draft: StoredReplyDraft
+        ): Boolean {
             writeGate?.await()
             values.value = values.value + (postId to draft)
+            return true
         }
 
         override suspend fun clearStoredReplyDraftAfterSend(
+            token: SessionToken,
             serverHost: String,
             courseId: Long,
             conversationId: Long,
@@ -1254,29 +1247,32 @@ class ConversationSharedTextTest {
             sentDraft: StoredReplyDraft
         ): StoredReplyDraft {
             val current = values.value[postId] ?: StoredReplyDraft("")
-            if (current == sentDraft) updateStoredReplyText(serverHost, courseId, conversationId, postId, "")
+            if (current == sentDraft) updateStoredReplyText(token, serverHost, courseId, conversationId, postId, "")
             return values.value[postId] ?: StoredReplyDraft("")
         }
     }
 
     /**
      * @param conversation the conversation that the server returns, null if it cannot be loaded.
+     * @param isSecondLogin whether the account signed out and in again before, so that its session is not [TOKEN].
      */
     private class Fixture(
         private val scope: TestScope,
         shares: PendingConversationShares,
         var conversation: Conversation? = OneToOneChat(id = 2, members = emptyList()),
         initialPostId: StandalonePostId? = null,
-        token: String = "token",
+        isSecondLogin: Boolean = false,
         course: CompletableDeferred<NetworkResponse<Course>>? = null,
         faqs: Flow<DataState<List<Faq>>>? = null,
         otherConversations: List<Conversation> = emptyList()
     ) {
         val storage = DraftStorage()
-        val createPost = mockk<CreatePostService>(relaxed = true)
-        val authentication = MutableStateFlow<AccountService.AuthenticationData>(
-            AccountService.AuthenticationData.LoggedIn(token, "user")
-        )
+        private val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+
+        // Like CreatePostServiceImpl, posts are only accepted for the current session.
+        val createPost = mockk<CreatePostService>(relaxed = true) {
+            coEvery { createPost(any(), any(), any(), any(), any(), any()) } answers { sessions.gate.isCurrent(firstArg()) }
+        }
         val uploads = CopyOnWriteArrayList<Upload>()
 
         /**
@@ -1286,9 +1282,12 @@ class ConversationSharedTextTest {
         var isUploadFailing = false
 
         /**
-         * Runs on every read of the authentication data, before it is answered.
+         * Runs whenever the conversation reads a text of the app, before it is answered.
          */
-        var onAuthenticationRead: (() -> Unit)? = null
+        var onResourcesRead: (() -> Unit)? = null
+
+        val isSignedIn: Boolean get() = sessions.gate.currentSnapshot() != null
+
         private var uploadGate: CompletableDeferred<Unit>? = null
         private var conversationListGate: CompletableDeferred<Unit>? = null
         val viewModel: ConversationViewModel
@@ -1296,6 +1295,12 @@ class ConversationSharedTextTest {
         init {
             val dispatcher = StandardTestDispatcher(scope.testScheduler)
             Dispatchers.setMain(dispatcher)
+            signIn("user")
+            check(sessions.gate.currentSnapshot()?.token == TOKEN)
+            if (isSecondLogin) {
+                signOut()
+                signIn("user")
+            }
             viewModel = ConversationViewModel(
                 courseId = 1,
                 conversationId = 2,
@@ -1325,9 +1330,12 @@ class ConversationSharedTextTest {
                     every { host } returns flowOf("artemis.example")
                 },
                 accountService = mockk<AccountService> {
-                    every { authenticationData } answers {
-                        onAuthenticationRead?.invoke()
-                        authentication
+                    every { authenticationData } returns sessions.gate.sessions.map { session ->
+                        if (session == null) {
+                            AccountService.AuthenticationData.NotLoggedIn
+                        } else {
+                            AccountService.AuthenticationData.LoggedIn(session.authToken, session.token.loginName)
+                        }
                     }
                 },
                 networkStatusProvider = NetworkStatusProviderStub(),
@@ -1345,7 +1353,7 @@ class ConversationSharedTextTest {
                         every { onArtemisContextChanged } returns emptyFlow()
                     } else {
                         every { onArtemisContextChanged } returns flowOf(
-                            ArtemisContextImpl.LoggedIn("https://artemis.example/", token, "user")
+                            ArtemisContextImpl.LoggedIn("https://artemis.example/", "user:0", "user")
                         )
                         coEvery { getCourseWithContent(1) } coAnswers { course.await() }
                     }
@@ -1358,11 +1366,33 @@ class ConversationSharedTextTest {
                 metisService = mockk(relaxed = true) {
                     coEvery { getPosts(any(), any(), any(), any(), any()) } returns NetworkResponse.Response(emptyList())
                 },
+                sessionGate = sessions.gate,
                 pendingConversationShares = shares,
-                applicationContext = RuntimeEnvironment.getApplication(),
+                applicationContext = object : ContextWrapper(RuntimeEnvironment.getApplication()) {
+                    override fun getResources(): Resources {
+                        onResourcesRead?.invoke()
+                        return super.getResources()
+                    }
+                },
                 coroutineContext = dispatcher
             )
             scope.runCurrent()
+        }
+
+        /**
+         * Starts a session of [loginName], after ending the current one. Called from any thread.
+         */
+        fun signIn(loginName: String) {
+            runBlocking {
+                sessions.logout()
+                sessions.loginRenewable(loginName)
+            }
+        }
+
+        fun signOut() = runBlocking { sessions.logout() }
+
+        fun renewLogin() {
+            runBlocking { sessions.renew() }
         }
 
         fun pauseUploads() {
@@ -1402,12 +1432,12 @@ class ConversationSharedTextTest {
         fun awaitToast(text: String) = await { ShadowToast.getTextOfLatestToast() == text }
 
         /**
-         * Waits until the conversation took everything shared before, then shares text of no current login and waits
-         * until it was taken as well, so that everything before has ended.
+         * Waits until the conversation took everything shared before and the session has ended, then shares text of the ended session and
+         * waits until it was taken as well, so that everything before has ended.
          */
         fun settle(shares: PendingConversationShares, key: PendingConversationShares.Key) {
-            await { shares.state.value.entries.isEmpty() }
-            shares.add(key, "Next", "https://artemis.example/", "user", "settle")
+            await { shares.state.value.entries.isEmpty() && sessions.gate.currentSnapshot()?.token != TOKEN }
+            shares.add(key, "Next", TOKEN)
             await { shares.state.value.entries.isEmpty() }
         }
 

@@ -16,6 +16,9 @@ import androidx.core.content.ContextCompat.getString
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.common.flatMapLatest
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionSnapshot
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.data.filterSuccess
@@ -27,7 +30,6 @@ import de.tum.informatics.www1.artemis.native_app.core.data.service.network.Acco
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.CourseService
 import de.tum.informatics.www1.artemis.native_app.core.data.stateIn
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
-import de.tum.informatics.www1.artemis.native_app.core.datastore.LoginSession
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.authToken
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
@@ -85,8 +87,10 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.n
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.getConversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.subscribeToConversationUpdates
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.MetisViewModel
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.connection.notConnectedBannerVisible
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -145,6 +149,7 @@ internal open class ConversationViewModel(
     faqRepository: FaqRepository,
     accountDataService: AccountDataService,
     private val metisService: MetisService,
+    private val sessionGate: SessionGate,
     private val pendingConversationShares: PendingConversationShares,
     private val applicationContext: Context,
     private val coroutineContext: CoroutineContext = EmptyCoroutineContext
@@ -163,8 +168,22 @@ internal open class ConversationViewModel(
 
     val metisContext = MetisContext.Conversation(courseId, conversationId)
 
+    /**
+     * The session this conversation was opened in. All local writes of this ViewModel belong to it and are discarded
+     * once it ended, also when they were started before.
+     */
+    private val session: Deferred<SessionSnapshot?> = viewModelScope.async(coroutineContext) {
+        sessionGate.awaitSnapshot()
+    }
+
+    private suspend fun sessionToken(): SessionToken? = session.await()?.token
+
     private val _postId: MutableStateFlow<StandalonePostId?> = MutableStateFlow(initialPostId)
     val postId: StateFlow<StandalonePostId?> = _postId
+
+    // Set by swipe to reply; the thread focuses its reply field once and then clears it.
+    private val _threadReplyFocusPostId: MutableStateFlow<StandalonePostId?> = MutableStateFlow(null)
+    val threadReplyFocusPostId: StateFlow<StandalonePostId?> = _threadReplyFocusPostId
 
     private val deleteJobs = mutableMapOf<IBasePost, Job>()
     val isMarkedAsDeleteList = mutableStateListOf<IBasePost>()
@@ -192,7 +211,7 @@ internal open class ConversationViewModel(
         metisContext = metisContext,
         onRequestSoftReload = onRequestSoftReload,
         serverConfigurationService = serverConfigurationService,
-        accountService = accountService,
+        sessionGate = sessionGate,
         conversation = conversation,
         coroutineContext = coroutineContext,
         courseId = courseId,
@@ -208,6 +227,7 @@ internal open class ConversationViewModel(
         networkStatusProvider = networkStatusProvider,
         serverConfigurationService = serverConfigurationService,
         accountService = accountService,
+        sessionGate = sessionGate,
         coroutineContext = coroutineContext,
         courseId = courseId
     )
@@ -230,6 +250,7 @@ internal open class ConversationViewModel(
         conversationService = conversationService,
         accountService = accountService,
         createPostService = createPostService,
+        sessionToken = ::sessionToken,
         serverConfigurationService = serverConfigurationService,
         networkStatusProvider = networkStatusProvider,
         savedStateHandle = SavedStateHandle(),
@@ -267,6 +288,11 @@ internal open class ConversationViewModel(
         }
     }
         .stateIn(viewModelScope, SharingStarted.Eagerly, DataStatus.Outdated)
+
+    val isNotConnectedBannerVisible: StateFlow<Boolean> = websocketProvider
+        .isConnected
+        .notConnectedBannerVisible()
+        .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, false)
 
 
     val latestUpdatedConversation: StateFlow<DataState<Conversation>> = flatMapLatest(
@@ -364,12 +390,14 @@ internal open class ConversationViewModel(
     init {
         // Receive websocket updates and store them in the db.
         viewModelScope.launch(coroutineContext) {
+            val token = sessionToken() ?: return@launch
             combine(
                 serverConfigurationService.host,
                 clientId.filterSuccess()
             ) { host, clientId -> host to clientId }
                 .collect { (host, clientId) ->
                     webSocketUpdateUseCase.updatePosts(
+                        token = token,
                         host = host,
                         context = metisContext,
                         clientId = clientId
@@ -584,7 +612,9 @@ internal open class ConversationViewModel(
                 authToken = accountService.authToken.first()
             )
                 .onSuccess { updatedPost ->
-                    metisStorageService.updatePost(serverHost, metisContext, updatedPost)
+                    sessionToken()?.let { token ->
+                        metisStorageService.updatePost(token, serverHost, metisContext, updatedPost)
+                    }
                 }
                 .asMetisModificationFailure(MetisModificationFailure.UPDATE_POST)
         }
@@ -681,29 +711,32 @@ internal open class ConversationViewModel(
         // Content shared from another app to this conversation, both when the share opens the conversation and while it
         // is open already.
         viewModelScope.launch(coroutineContext) {
+            val token = sessionToken() ?: return@launch
             serverConfigurationService.host
                 .flatMapLatest { host ->
                     val shareKey = PendingConversationShares.Key(host, courseId, conversationId)
-                    pendingConversationShares.state.map { state -> shareKey.takeIf { it in state.entries } }
+                    pendingConversationShares.state.map { state ->
+                        shareKey.takeIf { pendingConversationShares.isWaitingFor(state, it, token) }
+                    }
                 }
                 .filterNotNull()
-                .collect(::consumeShares)
+                .collect { shareKey -> consumeShares(shareKey, token) }
         }
     }
 
     /**
      * Appends everything shared to the conversation to its top-level draft, one share after the other, once the
      * conversation is known. A share is dropped if the conversation cannot be loaded, the user may not post in it, or
-     * another login is signed in now. Nothing is sent, the user decides about the draft.
+     * the session of the share has ended. Nothing is sent, the user decides about the draft.
      */
-    private suspend fun consumeShares(shareKey: PendingConversationShares.Key) {
+    private suspend fun consumeShares(shareKey: PendingConversationShares.Key, token: SessionToken) {
         val draftKey = ReplyDraftKey(shareKey.serverHost, null)
         while (true) {
             // Read again for every share, the conversation may have been archived during the upload before.
             val loaded = conversation.first { it is DataState.Success || it is DataState.Failure }
             // The append before finishes even if the view model is cancelled, the next share then stays in the queue.
             currentCoroutineContext().ensureActive()
-            val entry = pendingConversationShares.take(shareKey) ?: return
+            val entry = pendingConversationShares.take(shareKey, token) ?: return
             if ((loaded as? DataState.Success)?.data?.allowsTopLevelMessages() != true) continue
             if (entry.text.isNotEmpty()) {
                 val result = appendSharedText(draftKey, entry)
@@ -720,7 +753,7 @@ internal open class ConversationViewModel(
      * Taken from the queue, the text reaches the draft even if the user leaves the conversation meanwhile.
      */
     private suspend fun appendSharedText(key: ReplyDraftKey, entry: PendingConversationShares.Entry): AppendResult {
-        val target = ArtemisShareLink.parse(entry.text, entry.serverUrl)?.takeIf { it.courseId == courseId }
+        val target = ArtemisShareLink.parse(entry.text, entry.token.serverUrl)?.takeIf { it.courseId == courseId }
         val reference = try {
             target?.let { autoCompletionUseCase.resolveReference(it) }
         } catch (e: CancellationException) {
@@ -781,7 +814,7 @@ internal open class ConversationViewModel(
 
         // The loaded conversation is not updated reliably, the server knows whether the user may still post.
         val fetched = try {
-            conversationService.getConversation(courseId, conversationId, login.authToken, entry.serverUrl).orNull()
+            conversationService.getConversation(courseId, conversationId, login.authToken, entry.token.serverUrl).orNull()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -792,7 +825,7 @@ internal open class ConversationViewModel(
         if (!fetched.allowsTopLevelMessages()) return SharedFileOutcome.PermissionLost
 
         val markdown = try {
-            uploadAsMarkdown(applicationContext, upload, entry.serverUrl, login.authToken)
+            uploadAsMarkdown(applicationContext, upload, entry.token.serverUrl, login.authToken)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -844,17 +877,12 @@ internal open class ConversationViewModel(
     }
 
     /**
-     * @return the signed in login if it is the one that shared [entry] and no logout happened since, null otherwise.
+     * @return the current session if [entry] was shared in it, with its latest credentials, null if it has ended.
      */
-    private suspend fun currentLogin(entry: PendingConversationShares.Entry): AccountService.AuthenticationData.LoggedIn? {
-        val signedIn = accountService.authenticationData.first() as? AccountService.AuthenticationData.LoggedIn ?: return null
-        val serverUrl = serverConfigurationService.serverUrl.first()
-        val isCurrent = signedIn.username == entry.username &&
-            serverUrl == entry.serverUrl &&
-            LoginSession.of(signedIn.authToken) == entry.session &&
-            pendingConversationShares.isCurrentGeneration(entry)
-        return signedIn.takeIf { isCurrent }
-    }
+    private fun currentLogin(entry: PendingConversationShares.Entry): SessionSnapshot? =
+        sessionGate.currentSnapshot()?.takeIf { session ->
+            session.token == entry.token && pendingConversationShares.isCurrentGeneration(entry)
+        }
 
     /**
      * The same path as an attachment, so that typed input and pending writes keep their order.
@@ -935,11 +963,14 @@ internal open class ConversationViewModel(
             coroutineContext + NonCancellable, start = CoroutineStart.UNDISPATCHED
         ) {
             val serverPostId = getPostId(key.postId)
+            val token = sessionToken() ?: return@launch
             replyDraftStorageMutex.withLock {
                 if (draftRevisionByKey[key] != draft.revision) return@withLock
-                replyTextStorageService.updateStoredReplyDraft(
-                    key.serverHost, courseId, conversationId, serverPostId, draft
+                // The session ended in the meantime, its draft must not be written for another one.
+                val isStored = replyTextStorageService.updateStoredReplyDraft(
+                    token, key.serverHost, courseId, conversationId, serverPostId, draft
                 )
+                if (!isStored) return@withLock
                 val current = replyTextStorageService.observeStoredReplyDraft(
                     key.serverHost, courseId, conversationId, serverPostId
                 ).first()
@@ -1009,13 +1040,13 @@ internal open class ConversationViewModel(
         )
     }
 
-    private suspend fun finishAcceptedSend(sent: SentReplyDraft) {
+    private suspend fun finishAcceptedSend(sent: SentReplyDraft, token: SessionToken) {
         val key = sent.key ?: return
         sent.pendingWrite?.join()
         replyDraftStorageMutex.withLock {
             val remaining = replyTextStorageService.clearStoredReplyDraftAfterSend(
-                key.serverHost, courseId, conversationId, getPostId(sent.postId), sent.draft
-            )
+                token, key.serverHost, courseId, conversationId, getPostId(sent.postId), sent.draft
+            ) ?: return@withLock
             // New input, including a change away and back to the same body, owns a new revision.
             if (!dirtyDraftRevisions.containsKey(key) && draftRevisionByKey[key] == sent.draft.revision &&
                 draftTextByKey[key]?.text == sent.draft.text
@@ -1032,12 +1063,21 @@ internal open class ConversationViewModel(
             null -> null
         }
 
+    /**
+     * The composer is only cleared if the post was accepted, i.e. enqueued for the session of this conversation.
+     */
     fun createPost(): MetisModificationTask {
         val sent = captureReplyForSend()
-        createPostService.createPost(courseId, conversationId, sent.draft.text)
         val finished = viewModelScope.async(coroutineContext, start = CoroutineStart.UNDISPATCHED) {
-            withContext(NonCancellable) { finishAcceptedSend(sent) }
-            null
+            // An accepted post always clears its draft, also when the sending is cancelled in the meantime.
+            withContext(NonCancellable) {
+                val token = sessionToken() ?: return@withContext MetisModificationFailure.CREATE_POST
+                val isAccepted = createPostService.createPost(token, courseId, conversationId, sent.draft.text)
+                if (!isAccepted) return@withContext MetisModificationFailure.CREATE_POST
+
+                finishAcceptedSend(sent, token)
+                null
+            }
         }
         sent.key?.let { key -> acceptedTopLevelSends[key] = finished }
         return finished
@@ -1056,8 +1096,10 @@ internal open class ConversationViewModel(
 
             val post =
                 metisStorageService.getStandalonePost(clientSidePostId).first() ?: return@launch
+            val token = sessionToken() ?: return@launch
 
             createPostService.retryCreatePost(
+                token = token,
                 courseId = courseId,
                 conversationId = conversationId,
                 clientSidePostId = clientSidePostId,
@@ -1072,22 +1114,31 @@ internal open class ConversationViewModel(
             val serverSideParentPostId =
                 getPostId(sent.postId) ?: return@async MetisModificationFailure.CREATE_POST
 
-            createPostService.createAnswerPost(
-                courseId,
-                conversationId,
-                serverSideParentPostId,
-                sent.draft.text
-            )
-            withContext(NonCancellable) { finishAcceptedSend(sent) }
-            null
+            // The composer is only cleared if the answer was accepted, see createPost.
+            withContext(NonCancellable) {
+                val token = sessionToken() ?: return@withContext MetisModificationFailure.CREATE_POST
+                val isAccepted = createPostService.createAnswerPost(
+                    token,
+                    courseId,
+                    conversationId,
+                    serverSideParentPostId,
+                    sent.draft.text
+                )
+                if (!isAccepted) return@withContext MetisModificationFailure.CREATE_POST
+
+                finishAcceptedSend(sent, token)
+                null
+            }
         }
     }
 
     fun retryCreateAnswerPost(clientPostId: String, content: String) {
         viewModelScope.launch(coroutineContext) {
             val serverSideParentPostId = getPostId() ?: return@launch
+            val token = sessionToken() ?: return@launch
 
             createPostService.retryCreateAnswerPost(
+                token = token,
                 courseId = courseId,
                 conversationId = conversationId,
                 clientSidePostId = clientPostId,
@@ -1097,7 +1148,18 @@ internal open class ConversationViewModel(
         }
     }
 
+    fun requestThreadReplyFocus(postId: StandalonePostId) {
+        _threadReplyFocusPostId.value = postId
+    }
+
+    fun clearThreadReplyFocus() {
+        _threadReplyFocusPostId.value = null
+    }
+
     fun updateOpenedThread(newPostId: StandalonePostId?) {
+        // A focus request only applies to the thread it was made for.
+        if (_threadReplyFocusPostId.value != newPostId) clearThreadReplyFocus()
+
         val previousPostId = _postId.value
         if (previousPostId == newPostId) return
 

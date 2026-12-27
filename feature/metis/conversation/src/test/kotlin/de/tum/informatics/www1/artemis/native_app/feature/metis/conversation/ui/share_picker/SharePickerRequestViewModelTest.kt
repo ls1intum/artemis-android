@@ -1,16 +1,19 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.share_picker
 
 import androidx.lifecycle.viewModelScope
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
-import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
-import de.tum.informatics.www1.artemis.native_app.core.datastore.LoginSession
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -18,6 +21,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Before
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import kotlin.test.assertEquals
@@ -30,22 +34,12 @@ import kotlin.test.assertNull
 @Category(UnitTest::class)
 class SharePickerRequestViewModelTest {
 
-    private val serverUrl = MutableStateFlow("https://artemis.example/")
-
-    private val authentication = MutableStateFlow<AccountService.AuthenticationData>(
-        AccountService.AuthenticationData.LoggedIn("token", "user")
-    )
+    private val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default))
 
     private val shares = PendingConversationShares()
 
-    private val accountService = object : AccountService {
-        override val authenticationData: Flow<AccountService.AuthenticationData> = authentication
-        override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean) = Unit
-        override suspend fun logout() = Unit
-    }
-
     private val serverConfigurationService = object : ServerConfigurationService {
-        override val serverUrl: Flow<String> = this@SharePickerRequestViewModelTest.serverUrl
+        override val serverUrl: Flow<String> = flowOf("https://artemis.example/")
         override suspend fun updateServerUrl(serverUrl: String) = Unit
     }
 
@@ -53,18 +47,34 @@ class SharePickerRequestViewModelTest {
 
     private val viewModels = mutableListOf<SharePickerRequestViewModel>()
 
+    /**
+     * Ends the session, if any, and starts a new one.
+     */
+    private fun signIn(loginName: String = "user"): SessionToken = runBlocking {
+        sessions.logout()
+        sessions.loginRenewable(loginName).token
+    }
+
+    private fun signOut() = runBlocking { sessions.logout() }
+
+    private fun currentToken(): SessionToken = checkNotNull(sessions.gate.currentSnapshot()).token
+
+    @Before
+    fun setUp() {
+        signIn()
+    }
+
     @After
     fun tearDown() {
         viewModels.forEach { it.viewModelScope.cancel() }
         Dispatchers.resetMain()
     }
 
-    private fun addRequest(text: String = "Shared", session: String = LoginSession.of("token")): String =
-        shares.addRequest(text, "https://artemis.example/", "user", session)
+    private fun addRequest(text: String = "Shared", token: SessionToken = currentToken()): String = shares.addRequest(text, token)
 
     private fun TestScope.open(requestId: String): SharePickerRequestViewModel {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val viewModel = SharePickerRequestViewModel(requestId, shares, accountService, serverConfigurationService)
+        val viewModel = SharePickerRequestViewModel(requestId, shares, sessions.gate, serverConfigurationService)
         viewModels += viewModel
         runCurrent()
         return viewModel
@@ -88,7 +98,7 @@ class SharePickerRequestViewModelTest {
 
     @Test
     fun `the picker of a request of another login leaves and keeps the request`() = runTest {
-        val id = addRequest(session = LoginSession.of("other token"))
+        val id = addRequest(token = currentToken().copy(generation = 0))
         val viewModel = open(id)
 
         assertEquals(SharePickerRequestViewModel.State.Left, viewModel.state.value)
@@ -115,16 +125,14 @@ class SharePickerRequestViewModelTest {
     @Test
     fun `a logout, another login, another server or a clear leave the picker`() = runTest {
         val changes = listOf<Pair<String, () -> Unit>>(
-            "logout" to { authentication.value = AccountService.AuthenticationData.NotLoggedIn },
-            "other session" to { authentication.value = AccountService.AuthenticationData.LoggedIn("new token", "user") },
-            "other account" to { authentication.value = AccountService.AuthenticationData.LoggedIn("token", "other") },
-            // The server changes before the account emits anything.
-            "other server" to { serverUrl.value = "https://other.example/" },
+            "logout" to { signOut() },
+            "other session" to { signIn() },
+            "other account" to { signIn("other") },
+            "other server" to { runBlocking { sessions.gate.changeServer("https://other.example/") {} } },
             "clear" to { shares.clear() }
         )
         changes.forEach { (case, change) ->
-            authentication.value = AccountService.AuthenticationData.LoggedIn("token", "user")
-            serverUrl.value = "https://artemis.example/"
+            signIn()
             val viewModel = open(addRequest())
 
             change()
@@ -132,6 +140,20 @@ class SharePickerRequestViewModelTest {
 
             assertEquals(SharePickerRequestViewModel.State.Left, viewModel.state.value, case)
         }
+    }
+
+    @Test
+    fun `renewing the login keeps the picker and its share`() = runTest {
+        val viewModel = open(addRequest())
+
+        runBlocking { sessions.renew() }
+        runCurrent()
+        assertEquals(SharePickerRequestViewModel.State.Picking(), viewModel.state.value)
+
+        viewModel.assign(courseId = 3, conversationId = 11)
+        runCurrent()
+        assertEquals(SharePickerRequestViewModel.State.Assigned(3, 11), viewModel.state.value)
+        assertEquals("Shared", shares.take(key, currentToken())?.text)
     }
 
     @Test
@@ -145,7 +167,7 @@ class SharePickerRequestViewModelTest {
         // The request is gone now, which is no expiry.
         assertEquals(SharePickerRequestViewModel.State.Assigned(3, 11), viewModel.state.value)
         assertEquals(emptyList(), shares.state.value.requests)
-        assertEquals("Shared", shares.take(key)?.text)
+        assertEquals("Shared", shares.take(key, currentToken())?.text)
 
         viewModel.onNavigated()
         assertEquals(SharePickerRequestViewModel.State.Navigated, viewModel.state.value)
@@ -157,7 +179,7 @@ class SharePickerRequestViewModelTest {
         viewModel.assign(courseId = 3, conversationId = 11)
         runCurrent()
 
-        authentication.value = AccountService.AuthenticationData.NotLoggedIn
+        signOut()
         runCurrent()
 
         assertEquals(SharePickerRequestViewModel.State.Left, viewModel.state.value)
@@ -169,17 +191,17 @@ class SharePickerRequestViewModelTest {
         val viewModel = open(id)
 
         // Assigned before the picker sees the new login.
-        authentication.value = AccountService.AuthenticationData.LoggedIn("new token", "user")
+        signIn()
         viewModel.assign(courseId = 3, conversationId = 11)
         runCurrent()
 
         assertEquals(SharePickerRequestViewModel.State.Left, viewModel.state.value)
-        assertNull(shares.take(key))
+        assertEquals(emptyMap(), shares.state.value.entries)
     }
 
     @Test
     fun `a full conversation keeps the picker and its request`() = runTest {
-        (1..5).forEach { shares.add(key, "Share $it", "https://artemis.example/", "user", LoginSession.of("token")) }
+        (1..5).forEach { shares.add(key, "Share $it", currentToken()) }
         val id = addRequest()
         val viewModel = open(id)
 
@@ -202,7 +224,7 @@ class SharePickerRequestViewModelTest {
         runCurrent()
 
         assertEquals(SharePickerRequestViewModel.State.Expired, viewModel.state.value)
-        assertNull(shares.take(key))
+        assertNull(shares.take(key, currentToken()))
     }
 
     @Test

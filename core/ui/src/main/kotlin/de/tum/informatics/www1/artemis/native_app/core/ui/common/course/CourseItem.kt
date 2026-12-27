@@ -64,7 +64,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.ExerciseDeep
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.CoursePointsDecimalFormat
 import de.tum.informatics.www1.artemis.native_app.core.ui.getArtemisAppLayout
 import de.tum.informatics.www1.artemis.native_app.core.ui.material.colors.CourseColors
-import java.text.DecimalFormat
+import kotlin.math.roundToInt
 
 const val TEST_TAG_ENROLL_BUTTON = "TEST_TAG_ENROLL_BUTTON"
 private const val progressFontSizeMultiplier = 0.25f
@@ -90,7 +90,7 @@ fun CourseItem(
 
     val progress = if (maxPoints == 0f) 0f else (currentPoints / maxPoints).coerceIn(0f, 1f)
     val progressPercentFormatted = remember(progress) {
-        DecimalFormat("0.##%").format(progress)
+        "${(progress * 100).roundToInt()}%"
     }
 
     val nextExercise = courseWithScore.upcomingExercises().firstOrNull { exercise ->
@@ -117,15 +117,22 @@ fun CourseItem(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
+                    .heightIn(min = Spacings.CourseItem.minContentHeight)
                     .padding(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 CourseItemContent(
                     modifier = Modifier.weight(1f),
-                    currentPointsFormatted = currentPointsFormatted,
-                    maxPointsFormatted = maxPointsFormatted,
+                    scoreText = if (maxPoints > 0f || currentPoints > 0f) {
+                        stringResource(
+                            id = R.string.course_overview_course_progress_pts,
+                            currentPointsFormatted,
+                            maxPointsFormatted
+                        )
+                    } else {
+                        stringResource(id = R.string.course_overview_course_no_score_available)
+                    },
                     nextExercise = nextExercise,
                     courseId = courseWithScore.course.id ?: 0L
                 )
@@ -135,7 +142,7 @@ fun CourseItem(
 
                     Box(
                         modifier = Modifier
-                            .width(if (isTablet) 150.dp else 120.dp)
+                            .width(if (isTablet) 132.dp else 120.dp)
                             .aspectRatio(1f)
                     ) {
                         CircularCourseProgress(
@@ -183,7 +190,7 @@ fun CompactCourseItem(
             )
 
             Text(
-                text = course.title,
+                text = CourseUtil.getDisplayTitle(course),
                 color = BackgroundColorBasedTextColor.of(courseColor),
                 style = MaterialTheme.typography.bodyMedium,
                 overflow = TextOverflow.Ellipsis,
@@ -228,6 +235,13 @@ fun CourseItemPreview(
                 )
             }
 
+            CoursePrerequisites(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                prerequisites = course.prerequisites
+            )
+
             Button(
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
@@ -259,6 +273,7 @@ private fun CourseItemHeader(
     course: Course,
     height: Dp = Spacings.CourseItem.headerHeight
 ) {
+    val title = CourseUtil.getDisplayTitle(course)
     val courseColor = rememberCourseColor(course)
 
     Row(
@@ -283,7 +298,7 @@ private fun CourseItemHeader(
                 .fillMaxWidth()
                 .padding(vertical = 8.dp)
                 .padding(end = 16.dp),
-            text = course.title,
+            text = title,
             color = BackgroundColorBasedTextColor.of(courseColor),
             textAlign = TextAlign.Center,
             fontSizeRange = FontSizeRange(min = 14.sp, max = 20.sp),
@@ -329,7 +344,7 @@ private fun CourseIcon(
         ) {
             Text(
                 modifier = Modifier.align(Alignment.Center),
-                text = course.title.first().toString(),
+                text = CourseUtil.getDisplayTitle(course).first().toString(),
                 style = initialStyle,
             )
         }
@@ -339,8 +354,7 @@ private fun CourseIcon(
 @Composable
 private fun CourseItemContent(
     modifier: Modifier,
-    currentPointsFormatted: String,
-    maxPointsFormatted: String,
+    scoreText: String,
     nextExercise: Exercise?,
     courseId: Long
 ) {
@@ -357,11 +371,7 @@ private fun CourseItemContent(
             )
 
             Text(
-                text = stringResource(
-                    id = R.string.course_overview_course_progress_pts,
-                    currentPointsFormatted,
-                    maxPointsFormatted
-                ),
+                text = scoreText,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Bold
             )
@@ -385,7 +395,7 @@ private fun CourseItemContent(
                 },
                 text = nextExercise?.title ?: stringResource(R.string.course_overview_course_no_exercise_planned),
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (nextExercise == null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

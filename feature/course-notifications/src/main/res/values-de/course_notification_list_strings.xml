@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The course notification list shows the texts of the iOS app. -->
+    <string name="course_notification_list_no_notifications">Keine Benachrichtigungen</string>
+    <string name="course_notification_list_close">Schließen</string>
+
+    <!-- Push notification setup at the top of the list -->
+    <string name="course_notification_list_push_setup_information">Push-Benachrichtigungen sind Ende-zu-Ende-verschlüsselt. Weitere Einstellungen kannst du später in deinen Profileinstellungen aktivieren oder deaktivieren.</string>
+    <string name="course_notification_list_push_setup_register">Registrieren</string>
+    <string name="course_notification_list_push_setup_skip">Überspringen</string>
+
+    <!-- Communication -->
+    <string name="course_notification_list_title_new_message">Neue Nachricht</string>
+    <string name="course_notification_list_title_new_announcement">Neue Ankündigung</string>
+    <string name="course_notification_list_title_new_reply">Neue Antwort</string>
+    <string name="course_notification_list_title_new_mention">Du wurdest erwähnt</string>
+    <string name="course_notification_list_title_added_to_channel">Du wurdest zu einem Kanal hinzugefügt</string>
+    <string name="course_notification_list_title_added_to_group_chat">Du wurdest zu einem Gruppenchat hinzugefügt</string>
+    <string name="course_notification_list_title_removed_from_channel">Du wurdest aus einem Kanal entfernt</string>
+    <string name="course_notification_list_title_removed_from_group_chat">Du wurdest aus einem Gruppenchat entfernt</string>
+    <string name="course_notification_list_title_channel_deleted">Kanal gelöscht</string>
+    <string name="course_notification_list_title_group_chat_deleted">Gruppenchat gelöscht</string>
+    <string name="course_notification_list_text_added_to_channel">Du wurdest von %2$s zum Kanal %1$s hinzugefügt.</string>
+    <string name="course_notification_list_text_added_to_channel_without_actor">Du wurdest zum Kanal %1$s hinzugefügt.</string>
+    <string name="course_notification_list_text_added_to_group_chat">Du wurdest von %2$s im Kurs %1$s zu einem Gruppenchat hinzugefügt.</string>
+    <string name="course_notification_list_text_added_to_group_chat_without_details">Du wurdest zu einem Gruppenchat hinzugefügt.</string>
+    <string name="course_notification_list_text_removed_from_channel">Du wurdest von %2$s aus dem Kanal %1$s entfernt.</string>
+    <string name="course_notification_list_text_removed_from_channel_without_actor">Du wurdest aus dem Kanal %1$s entfernt.</string>
+    <string name="course_notification_list_text_removed_from_group_chat">Du wurdest von %2$s im Kurs %1$s aus einem Gruppenchat entfernt.</string>
+    <string name="course_notification_list_text_removed_from_group_chat_without_details">Du wurdest aus einem Gruppenchat entfernt.</string>
+    <string name="course_notification_list_text_channel_deleted">Der Kanal %1$s wurde von %2$s gelöscht.</string>
+    <string name="course_notification_list_text_channel_deleted_without_actor">Der Kanal %1$s wurde gelöscht.</string>
+    <string name="course_notification_list_text_group_chat_deleted">Ein Gruppenchat wurde von %2$s im Kurs %1$s gelöscht.</string>
+    <string name="course_notification_list_text_group_chat_deleted_without_details">Ein Gruppenchat, in dem du Mitglied warst, wurde gelöscht.</string>
+
+    <!-- General -->
+    <string name="course_notification_list_title_attachment_changed">Anhang aktualisiert</string>
+    <string name="course_notification_list_text_attachment_changed">Der Anhang %1$s wurde aktualisiert.</string>
+    <string name="course_notification_list_attachment_fallback">ohne Namen</string>
+    <string name="course_notification_list_user_fallback">jemandem</string>
+    <string name="course_notification_list_title_tutorial_group_deregistered">Du wurdest von einer Übungsgruppe abgemeldet</string>
+    <string name="course_notification_list_text_tutorial_group_deregistered">Du wurdest von %2$s von der Übungsgruppe %1$s abgemeldet.</string>
+    <string name="course_notification_list_title_tutorial_group_registered">Du wurdest für eine Übungsgruppe registriert</string>
+    <string name="course_notification_list_text_tutorial_group_registered">Du wurdest von %2$s für die Übungsgruppe %1$s registriert.</string>
+    <string name="course_notification_list_title_tutorial_group_assigned">Dir wurde die Leitung einer Übungsgruppe zugeteilt</string>
+    <string name="course_notification_list_text_tutorial_group_assigned">Dir wurde von %2$s die Leitung der Übungsgruppe %1$s zugeteilt.</string>
+    <string name="course_notification_list_title_tutorial_group_unassigned">Dir wurde die Leitung einer Übungsgruppe entzogen</string>
+    <string name="course_notification_list_text_tutorial_group_unassigned">Dir wurde von %2$s die Leitung der Übungsgruppe %1$s entzogen.</string>
+    <string name="course_notification_list_title_tutorial_group_deleted">Übungsgruppe gelöscht</string>
+    <string name="course_notification_list_text_tutorial_group_deleted">Die Übungsgruppe %1$s wurde gelöscht.</string>
+    <string name="course_notification_list_title_duplicate_test_case">Doppelter Testfall gefunden</string>
+    <string name="course_notification_list_text_duplicate_test_case">In %1$s gibt es einen doppelten Testfall.</string>
+    <string name="course_notification_list_title_exercise_assessed">Abgabe bewertet</string>
+    <string name="course_notification_list_text_exercise_assessed">Deine Abgabe für die Aufgabe %2$s (%1$s) wurde bewertet.</string>
+    <string name="course_notification_list_title_exercise_practice">Aufgabe zum Üben freigegeben</string>
+    <string name="course_notification_list_text_exercise_practice">Die Aufgabe %1$s ist jetzt zum Üben freigegeben.</string>
+    <string name="course_notification_list_title_exercise_updated">Aufgabe aktualisiert</string>
+    <string name="course_notification_list_text_exercise_updated">Die Aufgabe %1$s wurde aktualisiert.</string>
+    <string name="course_notification_list_title_exercise_released">Aufgabe veröffentlicht</string>
+    <string name="course_notification_list_text_exercise_released">Eine neue Aufgabe %1$s wurde veröffentlicht.</string>
+    <string name="course_notification_list_title_quiz_started">Quiz gestartet</string>
+    <string name="course_notification_list_text_quiz_started">Das Quiz %1$s hat gerade begonnen.</string>
+    <string name="course_notification_list_title_manual_feedback_request">Neue Anfrage für manuelles Feedback</string>
+    <string name="course_notification_list_text_manual_feedback_request">Für die Programmieraufgabe %1$s gibt es eine neue Anfrage für manuelles Feedback. Bitte bewerte das Feedback vor der Einreichungsfrist.</string>
+    <string name="course_notification_list_title_new_similarity">Neue Übereinstimmung</string>
+    <string name="course_notification_list_text_new_similarity">Neue Übereinstimmung bei der Aufgabe \"%2$s\" (%1$s).</string>
+    <string name="course_notification_list_title_new_plagiarism_case">Neuer Plagiatsfall</string>
+    <string name="course_notification_list_text_new_plagiarism_case">Neuer Plagiatsfall bei der Aufgabe \"%2$s\" (%1$s).</string>
+    <string name="course_notification_list_title_plagiarism_case_verdict">Urteil zu deinem Plagiatsfall</string>
+    <string name="course_notification_list_text_plagiarism_case_verdict">Zu deinem Plagiatsfall bei der Aufgabe \"%2$s\" (%1$s) gibt es ein Urteil.</string>
+    <string name="course_notification_list_title_build_update">Build-Update</string>
+    <string name="course_notification_list_text_build_update">Es gibt ein neues Update zu einem Build in %1$s.</string>
+    <string name="course_notification_list_title_test_cases_changed">Testfälle einer Programmieraufgabe geändert</string>
+    <string name="course_notification_list_text_test_cases_changed">Die Testfälle der Programmieraufgabe \"%2$s\" im Kurs \"%1$s\" wurden aktualisiert. Die Abgaben der Studierenden sollten erneut gebaut und getestet werden, um neue Ergebnisse zu erstellen.</string>
+</resources>

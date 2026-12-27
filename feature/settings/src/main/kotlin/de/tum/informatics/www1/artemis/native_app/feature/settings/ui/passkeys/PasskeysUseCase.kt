@@ -37,21 +37,23 @@ class PasskeysUseCase(
     sealed class CreationResult {
         data object Success : CreationResult()
         data object Cancelled : CreationResult()
-        data class Failure(val error: String) : CreationResult()
+        data object Failure : CreationResult()
     }
 
     fun createPasskey(): Deferred<CreationResult> {
         return coroutineScope.async {
             val options = passkeySettingsService.getRegistrationOptions()
             if (options is NetworkResponse.Failure) {
-                return@async CreationResult.Failure(options.exception.localizedMessage ?: "Unknown error")
+                Log.e(TAG, "Failed to load the passkey registration options", options.exception)
+                return@async CreationResult.Failure
             }
 
             val requestJson = (options as NetworkResponse.Response).data
             val result = androidCredentialService.createPasskey(requestJson)
 
             if (result is AndroidCredentialService.PasskeyCreationResult.Failure) {
-                return@async CreationResult.Failure(result.error.localizedMessage ?: "Unknown error")
+                Log.e(TAG, "Failed to create passkey", result.error)
+                return@async CreationResult.Failure
             }
 
             if (result is AndroidCredentialService.PasskeyCreationResult.Cancelled) {
@@ -67,14 +69,14 @@ class PasskeysUseCase(
 
             when (registrationServerResponse) {
                 is NetworkResponse.Failure -> {
-                    Log.e(TAG, "Failed to register passkey: ${registrationServerResponse.exception}")
-                    CreationResult.Failure(registrationServerResponse.exception.localizedMessage ?: "Unknown error")
+                    Log.e(TAG, "Failed to register passkey", registrationServerResponse.exception)
+                    CreationResult.Failure
                 }
                 is NetworkResponse.Response -> {
                     val success = registrationServerResponse.data.success
                     if (!success) {
                         Log.e(TAG, "Failed to register passkey: Registration call result was not successful")
-                        return@async CreationResult.Failure("Registration call result was not successful")
+                        return@async CreationResult.Failure
                     }
 
                     Log.d(TAG, "Successfully registered passkey")
@@ -89,7 +91,7 @@ class PasskeysUseCase(
             val response = passkeySettingsService.deletePasskey(credentialId)
             if (response is NetworkResponse.Failure) {
                 Log.e(TAG, "Failed to delete passkey: ${response.exception}")
-                return@async CreationResult.Failure(response.exception.localizedMessage ?: "Unknown error")
+                return@async CreationResult.Failure
             }
             Log.d(TAG, "Successfully deleted passkey with credential ID: $credentialId")
             CreationResult.Success

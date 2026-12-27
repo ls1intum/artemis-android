@@ -1,8 +1,13 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.service
 
+import android.content.Context
 import android.content.Intent
+import androidx.core.app.NotificationManagerCompat
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKey
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKind
+import de.tum.informatics.www1.artemis.native_app.feature.push.session.NotificationSession
 
 /**
  * Tapping a notification sends no delete intent. The content intents of communication notifications therefore name
@@ -26,19 +31,50 @@ object CommunicationNotificationTap {
         data class Course(val courseId: Long) : Tap
     }
 
-    internal fun putCommunication(intent: Intent, key: PushCommunicationKey, notificationId: Int) {
-        intent
+    internal fun putCommunication(intent: Intent, token: SessionToken, key: PushCommunicationKey, notificationId: Int) {
+        NotificationSession.put(intent, token)
             .putExtra(EXTRA_KIND, key.kind.name)
             .putExtra(EXTRA_ID, key.id)
             .putExtra(EXTRA_NOTIFICATION_ID, notificationId)
-            // Extras are not part of the identity of a PendingIntent, two notifications can open the same link.
-            .setIdentifier("tap:${key.kind.name}:${key.id}:$notificationId")
+            // Extras are not part of the identity of a PendingIntent, two notifications can open the same link, and
+            // the notifications of two sessions must never share an intent.
+            .setIdentifier("tap:${key.kind.name}:${key.id}:$notificationId:${NotificationSession.identity(token)}")
     }
 
-    internal fun putCourse(intent: Intent, courseId: Long) {
-        intent
+    internal fun putCourse(intent: Intent, token: SessionToken, courseId: Long) {
+        NotificationSession.put(intent, token)
             .putExtra(EXTRA_COURSE_ID, courseId)
-            .setIdentifier("tap:course:$courseId")
+            .setIdentifier("tap:course:$courseId:${NotificationSession.identity(token)}")
+    }
+
+    /**
+     * Handles an intent that opened the app. For a tapped notification of the current session, removes what the
+     * system removed from the tray. A notification of an ended session, or of an older app version, is only cancelled
+     * and the link is removed from the intent, so that the app opens without navigating to a target of another
+     * session. The gate must have finished its startup recovery.
+     * @return false if the intent belongs to such a stale notification.
+     */
+    fun handle(
+        context: Context,
+        intent: Intent,
+        sessionGate: SessionGate,
+        communicationNotificationManager: CommunicationNotificationManager
+    ): Boolean {
+        val isFromNotification = NotificationSession.isFromNotification(intent)
+        val token = NotificationSession.read(intent)
+        val tap = consume(intent)
+        if (!isFromNotification && tap == null) return true
+
+        if (token != null && sessionGate.isCurrent(token)) {
+            tap?.let { communicationNotificationManager.onNotificationTapped(token, it) }
+            return true
+        }
+
+        (tap as? Tap.Communication)?.let { staleTap ->
+            NotificationManagerCompat.from(context).cancel(staleTap.notificationId)
+        }
+        intent.data = null
+        return false
     }
 
     /**
