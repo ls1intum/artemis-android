@@ -88,6 +88,10 @@
     <string name="exercise_list_loading_course_loading">Fetching your course from server…</string>
     <string name="exercise_list_loading_course_try_again">Try again</string>
     <string name="exercise_list_exercises_search_hint">Search for an exercise</string>
+    <plurals name="exercise_list_exercise_count">
+        <item quantity="one">%1$d Exercise</item>
+        <item quantity="other">%1$d Exercises</item>
+    </plurals>
     <string name="exercise_list_exercises_no_search_results_title">No exercises found</string>
     <string name="exercise_list_exercises_no_search_results_body">\"%s\" did not match any exercises.</string>
     <string name="exercise_list_exercise_item_not_selected">Please select an exercise from the list.</string>

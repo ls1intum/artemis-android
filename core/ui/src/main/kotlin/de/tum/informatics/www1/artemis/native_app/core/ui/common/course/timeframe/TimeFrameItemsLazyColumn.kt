@@ -1,6 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.core.ui.common.course.timeframe
 
 import android.os.Parcelable
+import androidx.annotation.PluralsRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -18,6 +19,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.SaverScope
@@ -27,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -37,12 +41,34 @@ import kotlinx.parcelize.Parcelize
 
 const val MAX_NUMBER_OF_ITEMS_WITHOUT_SUB_LABEL = 5
 
+/**
+ * Which sections of a [TimeFrameItemsLazyColumn] are expanded.
+ *
+ * @param expandedByUser only the sections the user has expanded or collapsed, all others follow the default
+ */
+@Stable
+class TimeFrameSectionsState internal constructor(internal val expandedByUser: SnapshotStateMap<String, Boolean>)
+
+@Composable
+fun rememberTimeFrameSectionsState(): TimeFrameSectionsState {
+    val expandedByUser = rememberSaveable(saver = TimeFrameItemsSectionExpandedSaver) {
+        SnapshotStateMap()
+    }
+    return remember(expandedByUser) { TimeFrameSectionsState(expandedByUser) }
+}
+
+/**
+ * @param sectionsState has to be remembered where it outlives the list, which is not shown while it is empty or loaded again
+ * @param itemCountRes the number of items in a section, such as "1 Lecture" or "2 Lectures"
+ */
 @Composable
 fun <T> TimeFrameItemsLazyColumn(
     modifier: Modifier,
     timeFrameGroup: List<TimeFrame<T>>,
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(8.dp),
     query: String,
+    sectionsState: TimeFrameSectionsState,
+    @PluralsRes itemCountRes: Int,
     getItemId: T.() -> Long,
     itemContent: @Composable (Modifier, T) -> Unit
 ) {
@@ -52,33 +78,9 @@ fun <T> TimeFrameItemsLazyColumn(
         TimeFrameUtils.defaultExpandedTimeFrames(timeFrameGroup)
     }
 
-    val timeFrameGroupExpandedState: MutableMap<String, Boolean> = rememberSaveable(
-        timeFrameGroup,
-        saver = TimeFrameItemsSectionExpandedSaver
-    ) {
-        SnapshotStateMap<String, Boolean>().apply {
-            timeFrameGroup.forEach { frame ->
-                val defaultExpanded = defaultExpandedTimeFrames.contains(frame.javaClass)
-                this[frame.key] = defaultExpanded
-            }
-        }
-    }
-
-    LaunchedEffect(query, timeFrameGroup) {
-        if (query.isNotBlank()) {
-            timeFrameGroup.forEach { frame ->
-                if (frame.items.isNotEmpty()) {
-                    timeFrameGroupExpandedState[frame.key] = true
-                }
-            }
-        } else {
-            timeFrameGroupExpandedState.forEach { (key, _) ->
-                val frame = timeFrameGroup.find { it.key == key } ?: return@forEach
-                val defaultExpanded = defaultExpandedTimeFrames.contains(frame.javaClass)
-                timeFrameGroupExpandedState[key] = defaultExpanded
-            }
-        }
-    }
+    // A search shows all matches. What the user collapses meanwhile does not count for the list without a search.
+    val isSearching = query.isNotBlank()
+    val expandedInSearch = remember(query) { mutableStateMapOf<String, Boolean>() }
 
     LaunchedEffect(defaultExpandedTimeFrames) {
         // Scroll to current / dueSoon section if future is expanded (because future is on the top of the list, but focus should be on current/dueSoon
@@ -103,17 +105,23 @@ fun <T> TimeFrameItemsLazyColumn(
         state = listState,
     ) {
         timeFrameGroup.forEach { group ->
-            val isExpanded = timeFrameGroupExpandedState[group.key] == true
+            val isExpanded = if (isSearching) {
+                expandedInSearch[group.key] ?: true
+            } else {
+                sectionsState.expandedByUser[group.key] ?: defaultExpandedTimeFrames.contains(group.javaClass)
+            }
             item {
                 TimeFrameItemsSectionHeader(
                     modifier = Modifier
                         .fillMaxWidth()
                         .animateItem()
                         .clickable {
-                            timeFrameGroupExpandedState[group.key] = !isExpanded
+                            val expandedState = if (isSearching) expandedInSearch else sectionsState.expandedByUser
+                            expandedState[group.key] = !isExpanded
                         }
                         .padding(horizontal = Spacings.ScreenHorizontalSpacing),
                     group = group,
+                    itemCountRes = itemCountRes,
                     expanded = isExpanded,
                 )
             }
@@ -167,10 +175,11 @@ fun <T> TimeFrameItemsLazyColumn(
 private fun <T> TimeFrameItemsSectionHeader(
     modifier: Modifier = Modifier,
     group: TimeFrame<T>,
+    @PluralsRes itemCountRes: Int,
     expanded: Boolean
 ) {
     val size = group.items.size
-    var groupTitle = when (group) {
+    val timeFrameTitle = when (group) {
         is TimeFrame.Past<*> -> stringResource(R.string.course_list_time_frame_past)
         is TimeFrame.Current<*> -> stringResource(R.string.course_list_time_frame_current)
         is TimeFrame.Future -> stringResource(R.string.course_list_time_frame_future)
@@ -178,7 +187,11 @@ private fun <T> TimeFrameItemsSectionHeader(
         is TimeFrame.DueSoon -> stringResource(R.string.course_list_time_frame_due_soon)
     }
 
-    groupTitle += " ($size)"
+    val groupTitle = stringResource(
+        R.string.course_list_time_frame_title,
+        timeFrameTitle,
+        pluralStringResource(itemCountRes, size, size)
+    )
 
     Row(
         modifier = modifier

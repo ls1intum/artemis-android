@@ -103,6 +103,43 @@ class CourseViewModelTimeFrameTest {
     }
 
     @Test
+    fun `exercises are sorted by their due date with the newest first and by title without one`() = runTest(dispatcher) {
+        val exercises = listOf(
+            TextExercise(id = 1, dueDate = now - 30.days),
+            TextExercise(id = 2, dueDate = now - 10.days),
+            TextExercise(id = 3, releaseDate = now + 1.days, dueDate = now + 5.days),
+            TextExercise(id = 4, releaseDate = now + 2.days, dueDate = now + 9.days),
+            TextExercise(id = 5, title = "sorting"),
+            TextExercise(id = 6, title = "Arrays"),
+            TextExercise(id = 7, title = "Loops", releaseDate = now - 1.days)
+        )
+
+        val timeFrames = viewModel(Course(exercises = exercises)).exercisesTimeFrame.filterSuccess().first()
+
+        assertEquals(
+            listOf(
+                "future" to listOf(4L, 3L),
+                "past" to listOf(2L, 1L),
+                "noDate" to listOf(6L, 7L, 5L)
+            ),
+            timeFrames.map { timeFrame -> timeFrame.key to timeFrame.items.map { it.id } }
+        )
+    }
+
+    @Test
+    fun `lectures are sorted by their end or else their start with the newest first`() = runTest(dispatcher) {
+        val lectures = listOf(
+            Lecture(id = 1, startDate = now - 40.days),
+            Lecture(id = 2, startDate = now - 50.days, endDate = now - 20.days),
+            Lecture(id = 3, startDate = now - 30.days)
+        )
+
+        val timeFrames = viewModel(Course(lectures = lectures)).lecturesTimeFrame.filterSuccess().first()
+
+        assertEquals(listOf(2L, 3L, 1L), timeFrames.single().items.map { it.id })
+    }
+
+    @Test
     fun `exercise with an individual due date is not past before that date`() = runTest(dispatcher) {
         val exercise = TextExercise(
             id = 1,

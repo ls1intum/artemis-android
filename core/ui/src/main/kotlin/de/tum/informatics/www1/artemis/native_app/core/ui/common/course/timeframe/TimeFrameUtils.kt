@@ -20,6 +20,8 @@ object TimeFrameUtils {
         now: Instant = Clock.System.now(),
         getStartDate: (T) -> Instant?,
         getEndDate: (T) -> Instant?,
+        getSortDate: (T) -> Instant?,
+        getTitle: (T) -> String?,
         isDueSoon: (T) -> Boolean = { false }
     ): List<TimeFrame<T>> {
         if (isEmpty()) return emptyList()
@@ -56,13 +58,17 @@ object TimeFrameUtils {
             hasStarted && notEnded
         }
 
-        fun List<T>.sortedByStartDate() = this.sortedBy { getStartDate(it) ?: Instant.DISTANT_PAST }
+        // Newest first. Items without a date come first, as the week without a date does, and are sorted by title.
+        fun List<T>.sorted() = this.sortedWith(
+            compareByDescending<T> { getSortDate(it) ?: Instant.DISTANT_FUTURE }
+                .thenBy { getTitle(it).orEmpty().lowercase() }
+        )
 
-        val pastSorted = past.sortedByStartDate()
-        val currentSorted = current.sortedByStartDate()
-        val dueSoonSorted = dueSoon.sortedByStartDate()
-        val futureSorted = (futureRelease + future).sortedByStartDate()
-        val noDateSorted = noDate.sortedByStartDate()
+        val pastSorted = past.sorted()
+        val currentSorted = current.sorted()
+        val dueSoonSorted = dueSoon.sorted()
+        val futureSorted = (futureRelease + future).sorted()
+        val noDateSorted = noDate.sorted()
 
         val grouped = buildList {
             if (futureSorted.isNotEmpty()) add(TimeFrame.Future(futureSorted))
