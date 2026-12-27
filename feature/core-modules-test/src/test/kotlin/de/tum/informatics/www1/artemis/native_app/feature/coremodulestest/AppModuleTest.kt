@@ -43,6 +43,8 @@ class AppModuleTest {
                 QuizType.WorkableQuizType::class,
                 QuizType.ViewableQuizType::class,
                 SavedPostStatus::class,
+                // A suspending function without parameters.
+                Function1::class,
             )
         )
     }

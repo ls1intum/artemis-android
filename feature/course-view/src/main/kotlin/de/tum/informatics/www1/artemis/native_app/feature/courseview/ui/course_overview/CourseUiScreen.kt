@@ -54,6 +54,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.courseview.R
 import de.tum.informatics.www1.artemis.native_app.feature.courseview.ui.CourseViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.SinglePageExerciseBody
 import de.tum.informatics.www1.artemis.native_app.feature.faq.ui.SinglePageFaqBody
+import de.tum.informatics.www1.artemis.native_app.feature.iris.list.IrisTab
 import de.tum.informatics.www1.artemis.native_app.feature.lectureview.SinglePageLectureBody
 import de.tum.informatics.www1.artemis.native_app.feature.metis.ConversationConfiguration
 import de.tum.informatics.www1.artemis.native_app.feature.metis.IgnoreCustomBackHandling
@@ -118,6 +119,9 @@ sealed class CourseTab {
 
     @Serializable
     data object Faq : CourseTab()
+
+    @Serializable
+    data object Iris : CourseTab()
 }
 
 fun NavController.navigateToCourse(courseId: Long, builder: NavOptionsBuilder.() -> Unit) {
@@ -133,6 +137,8 @@ fun NavGraphBuilder.course(
     onQuizTraining: (courseId: Long, scorePrecision: Int) -> Unit = { _, _ -> },
     onNavigateToLecture: (courseId: Long, lectureId: Long) -> Unit,
     onNavigateToFaq: (courseId: Long, faqId: Long) -> Unit,
+    onNavigateToIrisChat: (courseId: Long, sessionId: Long, draft: String?) -> Unit,
+    onOpenAiExperience: () -> Unit,
     onNavigateBack: () -> Unit,
     notificationSheet: @Composable (courseId: Long, onDismissRequest: () -> Unit) -> Unit
 ) {
@@ -182,6 +188,8 @@ fun NavGraphBuilder.course(
             onQuizTraining = onQuizTraining,
             onNavigateToLecture = { lectureId -> onNavigateToLecture(courseId, lectureId) },
             onNavigateToFaq = { faqId -> onNavigateToFaq(courseId, faqId) },
+            onNavigateToIrisChat = { sessionId, draft -> onNavigateToIrisChat(courseId, sessionId, draft) },
+            onOpenAiExperience = onOpenAiExperience,
             onNavigateBack = onNavigateBack,
             onNavigateNotificationSection = { showNotifications = true }
         )
@@ -245,6 +253,8 @@ fun CourseUiScreen(
     onQuizTraining: (courseId: Long, scorePrecision: Int) -> Unit = { _, _ -> },
     onNavigateToLecture: (lectureId: Long) -> Unit,
     onNavigateToFaq: (faqId: Long) -> Unit,
+    onNavigateToIrisChat: (sessionId: Long, draft: String?) -> Unit,
+    onOpenAiExperience: () -> Unit,
     onNavigateBack: () -> Unit,
     onNavigateNotificationSection: (courseId: Long) -> Unit
 ) {
@@ -296,6 +306,8 @@ fun CourseUiScreen(
         lecturesTimeFrameDataState = lecturesTimeFrameDataState,
         onNavigateToLecture = onNavigateToLecture,
         onNavigateToFaq = onNavigateToFaq,
+        onNavigateToIrisChat = onNavigateToIrisChat,
+        onOpenAiExperience = onOpenAiExperience,
         postId = postId,
         onReloadCourse = viewModel::onRequestReload,
         onClickStartTextExercise = { exerciseId: Long ->
@@ -335,6 +347,8 @@ internal fun CourseUiScreen(
     onNavigateToLecture: (lectureId: Long) -> Unit,
     onClickStartTextExercise: (exerciseId: Long) -> Unit,
     onNavigateToFaq: (faqId: Long) -> Unit,
+    onNavigateToIrisChat: (sessionId: Long, draft: String?) -> Unit,
+    onOpenAiExperience: () -> Unit,
     onNavigateBack: () -> Unit,
     onReloadCourse: () -> Unit,
     onNavigateNotificationSection: () -> Unit
@@ -514,6 +528,17 @@ internal fun CourseUiScreen(
             )
         }
 
+        composable<CourseTab.Iris> {
+            IrisTab(
+                modifier = Modifier.fillMaxSize(),
+                courseId = courseId,
+                scaffold = scaffold,
+                collapsingContentState = collapsingContentState,
+                onOpenChat = onNavigateToIrisChat,
+                onOpenAiExperience = onOpenAiExperience,
+                title = courseName
+            )
+        }
     }
 }
 

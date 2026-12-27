@@ -22,6 +22,8 @@ import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.navigateT
 import de.tum.informatics.www1.artemis.native_app.feature.faq.ui.detail.faqDetail
 import de.tum.informatics.www1.artemis.native_app.feature.faq.ui.detail.navigateToFaqDetail
 import de.tum.informatics.www1.artemis.native_app.feature.force_update.ui.updateNavGraph
+import de.tum.informatics.www1.artemis.native_app.feature.iris.chat.irisChat
+import de.tum.informatics.www1.artemis.native_app.feature.iris.chat.navigateToIrisChat
 import de.tum.informatics.www1.artemis.native_app.feature.lectureview.completeLectureMediaReference
 import de.tum.informatics.www1.artemis.native_app.feature.lectureview.lecture
 import de.tum.informatics.www1.artemis.native_app.feature.lectureview.navigateToLecture
@@ -34,6 +36,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.quiz.training.navigate
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.training.quizTraining
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.view_result.navigateToQuizResult
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.view_result.quizResults
+import de.tum.informatics.www1.artemis.native_app.feature.settings.ui.navigateToAiExperience
 import de.tum.informatics.www1.artemis.native_app.feature.settings.ui.navigateToSettings
 import de.tum.informatics.www1.artemis.native_app.feature.settings.ui.settingsNavGraph
 
@@ -129,6 +132,8 @@ fun NavGraphBuilder.rootNavGraph(
         onNavigateToFaq = { courseId, faqId ->
             navController.navigateToFaqDetail(courseId, faqId) {}
         },
+        onNavigateToIrisChat = navController::navigateToIrisChat,
+        onOpenAiExperience = navController::navigateToAiExperience,
         onNavigateBack = navController::navigateUp,
         notificationSheet = { courseId, onDismissRequest ->
             CourseNotificationListSheet(
@@ -159,6 +164,8 @@ fun NavGraphBuilder.rootNavGraph(
     )
 
     faqDetail()
+
+    irisChat(navController)
 
     quizParticipation(
         onLeaveQuiz = {

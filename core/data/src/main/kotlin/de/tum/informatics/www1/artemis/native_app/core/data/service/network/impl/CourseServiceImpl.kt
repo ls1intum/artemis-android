@@ -50,6 +50,7 @@ internal class CourseServiceImpl(
                         exercises = exercises.await().or(CourseExercisesForOverview()).exercises,
                         lectures = lectures,
                         faqEnabled = tabs.faq,
+                        irisEnabled = tabs.iris,
                     )
                 )
             }
