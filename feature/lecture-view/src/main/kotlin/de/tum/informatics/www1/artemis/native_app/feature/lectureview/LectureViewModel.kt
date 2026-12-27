@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.common.transformLatest
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
+import de.tum.informatics.www1.artemis.native_app.core.data.ReloadingContent
 import de.tum.informatics.www1.artemis.native_app.core.data.filterSuccess
 import de.tum.informatics.www1.artemis.native_app.core.data.onSuccess
 import de.tum.informatics.www1.artemis.native_app.core.data.retryOnInternet
@@ -38,7 +39,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
@@ -72,6 +72,12 @@ internal class LectureViewModel(
     private val lectureUnitCompletedMap: Flow<Map<Long, Boolean>> =
         savedStateHandle.getStateFlow(LECTURE_UNIT_COMPLETED_MAP_TAG, emptyMap())
 
+    private val reloadingLecture = ReloadingContent<Lecture>()
+
+    val isRefreshing: StateFlow<Boolean> = reloadingLecture.isRefreshing
+
+    val refreshFailed: Flow<Unit> = reloadingLecture.refreshFailed
+
     private val completionRequests = Mutex()
 
     /**
@@ -91,17 +97,18 @@ internal class LectureViewModel(
     val lectureDataState: StateFlow<DataState<Lecture>> =
         combine(
             serverConfigurationService.serverUrl,
-            loginName,
-            requestReload.onStart { emit(Unit) }
-        ) { serverUrl, _, _ -> serverUrl }
+            loginName
+        ) { serverUrl, _ -> serverUrl }
             .flatMapLatest { serverUrl ->
-                retryOnInternet(networkStatusProvider.currentNetworkStatus) {
-                    // Not while a change of the completion is saved, because the answer could lack that change.
-                    completionRequests.withLock {
-                        lectureService.loadLecture(
-                            lectureId, serverUrl, accountService.authToken.first()
-                        )
-                            .onSuccess { showLoadedCompletion(it) }
+                reloadingLecture.load(requestReload) {
+                    retryOnInternet(networkStatusProvider.currentNetworkStatus) {
+                        // Not while a change of the completion is saved, because the answer could lack that change.
+                        completionRequests.withLock {
+                            lectureService.loadLecture(
+                                lectureId, serverUrl, accountService.authToken.first()
+                            )
+                                .onSuccess { showLoadedCompletion(it) }
+                        }
                     }
                 }
             }

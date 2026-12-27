@@ -17,6 +17,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 internal fun ExerciseScreenBody(
     modifier: Modifier,
     exerciseDataState: DataState<Exercise>,
+    isRefreshing: Boolean,
     exerciseChannelDataState: DataState<ChannelChat>,
     isLongToolbar: Boolean,
     actions: ExerciseActions,
@@ -26,6 +27,7 @@ internal fun ExerciseScreenBody(
         modifier = modifier,
         onClickRetry = onClickRetry,
         value = exerciseDataState,
+        isRefreshing = isRefreshing,
         onSuccess = { exercise ->
             Column(
                 modifier = Modifier.fillMaxSize()

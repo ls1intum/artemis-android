@@ -56,7 +56,15 @@ internal fun ExerciseScreen(
     val artemisContextProvider = LocalArtemisContextProvider.current
 
     val exerciseDataState by viewModel.exerciseDataState.collectAsState()
+    val isRefreshing by viewModel.isRefreshing.collectAsState()
     val channelDataState by viewModel.channelDataState.collectAsState()
+
+    val context = LocalContext.current
+    LaunchedEffect(viewModel) {
+        viewModel.refreshFailed.collect {
+            Toast.makeText(context, R.string.exercise_view_refresh_failure, Toast.LENGTH_LONG).show()
+        }
+    }
 
     val courseId: Long? = exerciseDataState.courseId
 
@@ -141,6 +149,7 @@ internal fun ExerciseScreen(
                         .padding(top = padding.calculateTopPadding())
                         .consumeWindowInsets(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
                     exerciseDataState = exerciseDataState,
+                    isRefreshing = isRefreshing,
                     exerciseChannelDataState = channelDataState,
                     isLongToolbar = isLongToolbar,
                     actions = actions,

@@ -10,4 +10,6 @@
     <string name="exercise_view_overview_problem_statement_loading">Aufgabenstellung wird geladen…</string>
     <string name="exercise_view_overview_problem_statement_failure">Die Aufgabenstellung konnte nicht geladen werden.</string>
     <string name="exercise_view_overview_problem_statement_try_again">Erneut versuchen</string>
+
+    <string name="exercise_view_refresh_failure">Die Aufgabe konnte nicht aktualisiert werden. Bitte versuche es erneut.</string>
 </resources>

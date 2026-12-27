@@ -211,6 +211,7 @@ internal fun ReloadExerciseOnReturn(backStackEntry: NavBackStackEntry, onReload:
 internal fun <T> ExerciseDataStateUi(
     modifier: Modifier,
     value: DataState<T>,
+    isRefreshing: Boolean,
     onSuccess: @Composable (BoxScope.(T) -> Unit),
     onClickRetry: () -> Unit
 ) {
@@ -220,6 +221,7 @@ internal fun <T> ExerciseDataStateUi(
         loadingText = stringResource(id = R.string.exercise_view_loading),
         failureText = stringResource(id = R.string.exercise_view_failure),
         retryButtonText = stringResource(id = R.string.exercise_view_try_again),
+        isRefreshing = isRefreshing,
         onClickRetry = onClickRetry,
         successUi = onSuccess
     )
