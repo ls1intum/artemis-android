@@ -61,8 +61,8 @@ class ProblemStatementServiceTest {
     private var renderStatus = HttpStatusCode.OK
 
     @Test
-    fun `the server renders the statement for the theme of the app`() = runTest {
-        val response = render(ProblemStatement("# Sorting", darkMode = true, result = null))
+    fun `the server renders the statement for the theme and the language of the app`() = runTest {
+        val response = render(ProblemStatement("# Sorting", darkMode = true, language = "de", result = null))
 
         assertEquals(NetworkResponse.Response("<p>Sorting</p>"), response)
         val request = requests.single()
@@ -71,6 +71,7 @@ class ProblemStatementServiceTest {
         assertTrue(request.headers[HttpHeaders.Cookie].orEmpty().contains("jwt=token"))
         assertEquals("# Sorting", renderRequest.getValue("markdown").jsonPrimitive.content)
         assertTrue(renderRequest.getValue("darkMode").jsonPrimitive.boolean)
+        assertEquals("de", renderRequest.getValue("locale").jsonPrimitive.content)
         assertTrue(renderRequest.getValue("includeCss").jsonPrimitive.boolean)
         assertTrue(renderRequest.getValue("includeJs").jsonPrimitive.boolean)
         assertTrue(testResults().isEmpty())
@@ -86,7 +87,7 @@ class ProblemStatementServiceTest {
             {"positive": false, "detailText": "No test"}
         ]"""
 
-        render(ProblemStatement(tasks, darkMode = false, result = result))
+        render(ProblemStatement(tasks, darkMode = false, language = "en", result = result))
 
         assertEquals("/api/assessment/participations/7/results/8/details", requests.first().url.encodedPath)
         assertEquals(mapOf(2L to false, 1L to true), testResults())
@@ -97,7 +98,7 @@ class ProblemStatementServiceTest {
 
     @Test
     fun `all tests have passed if a successful result has no feedback`() = runTest {
-        render(ProblemStatement(tasks, darkMode = false, result = result.copy(isSuccessful = true)))
+        render(ProblemStatement(tasks, darkMode = false, language = "en", result = result.copy(isSuccessful = true)))
 
         assertEquals(mapOf(1L to true, 2L to true, 3L to true), testResults())
     }
@@ -109,7 +110,7 @@ class ProblemStatementServiceTest {
         }
         val markdown = (1..101).joinToString { "<testid>$it</testid>" }
 
-        render(ProblemStatement(markdown, darkMode = false, result = result))
+        render(ProblemStatement(markdown, darkMode = false, language = "en", result = result))
 
         assertEquals(100, testResults().size)
         assertEquals(false, testResults()[101])
@@ -121,7 +122,7 @@ class ProblemStatementServiceTest {
     fun `the statement is shown without test results if the server does not give them`() = runTest {
         detailsStatus = HttpStatusCode.Forbidden
 
-        val response = render(ProblemStatement(tasks, darkMode = false, result = result))
+        val response = render(ProblemStatement(tasks, darkMode = false, language = "en", result = result))
 
         assertIs<NetworkResponse.Response<String>>(response)
         assertTrue(testResults().isEmpty())
@@ -131,14 +132,14 @@ class ProblemStatementServiceTest {
     fun `test results that could not be loaded are not left out silently`() = runTest {
         detailsFailure = IOException("offline")
 
-        assertIs<NetworkResponse.Failure<String>>(render(ProblemStatement(tasks, darkMode = false, result = result)))
+        assertIs<NetworkResponse.Failure<String>>(render(ProblemStatement(tasks, darkMode = false, language = "en", result = result)))
     }
 
     @Test
     fun `a refused request is a failure`() = runTest {
         renderStatus = HttpStatusCode.InternalServerError
 
-        assertIs<NetworkResponse.Failure<String>>(render(ProblemStatement("# Sorting", darkMode = false, result = null)))
+        assertIs<NetworkResponse.Failure<String>>(render(ProblemStatement("# Sorting", darkMode = false, language = "en", result = null)))
     }
 
     private fun testResults(): Map<Long, Boolean> = (renderRequest.getValue("testResults") as JsonArray).associate {

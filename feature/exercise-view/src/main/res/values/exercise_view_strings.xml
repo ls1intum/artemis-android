@@ -35,6 +35,8 @@
     <string name="exercise_participation_status_title">Your exercise status:</string>
 
     <string name="exercise_view_overview_problem_statement">Problem Statement</string>
+    <!-- The language code of the texts in this file. The server renders the problem statement in this language. -->
+    <string name="exercise_view_overview_problem_statement_language">en</string>
     <string name="exercise_view_overview_problem_statement_loading">Loading the problem statement…</string>
     <string name="exercise_view_overview_problem_statement_failure">The problem statement could not be loaded.</string>
     <string name="exercise_view_overview_problem_statement_try_again">Try again</string>
