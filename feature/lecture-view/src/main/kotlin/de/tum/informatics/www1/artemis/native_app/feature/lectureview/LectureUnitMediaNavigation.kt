@@ -3,6 +3,7 @@ package de.tum.informatics.www1.artemis.native_app.feature.lectureview
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContext
 import de.tum.informatics.www1.artemis.native_app.core.data.service.Api
 import de.tum.informatics.www1.artemis.native_app.core.model.lecture.Lecture
+import de.tum.informatics.www1.artemis.native_app.core.model.lecture.lecture_units.LectureUnit
 import de.tum.informatics.www1.artemis.native_app.core.model.lecture.lecture_units.LectureUnitAttachmentVideo
 import de.tum.informatics.www1.artemis.native_app.core.ui.LinkOpener
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.AttachmentUtil
@@ -25,10 +26,9 @@ private val LectureUnitAttachmentVideo.hasPdf: Boolean
         } == true
 
 /** Whether the server can merge the PDFs of the units into one. */
-internal val List<LectureUnitData>.hasCompletePdf: Boolean
+internal val List<LectureUnit>.hasCompletePdf: Boolean
     get() =
-        map { it.lectureUnit }
-            .filterIsInstance<LectureUnitAttachmentVideo>()
+        filterIsInstance<LectureUnitAttachmentVideo>()
             .any { it.visibleToStudents && it.hasPdf }
 
 internal fun openCompletePdf(
