@@ -18,7 +18,8 @@ class DefaultLoginService() : LoginService {
 
     override suspend fun loginSaml2(
         rememberMe: Boolean,
-        serverUrl: String
+        serverUrl: String,
+        sessionCookies: String?
     ): NetworkResponse<HttpResponse> = throw NotImplementedError()
 
     override suspend fun fetchLoginOptions(
