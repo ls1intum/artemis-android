@@ -10,10 +10,11 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import androidx.test.core.app.ApplicationProvider
 import coil3.request.ErrorResult
-import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
@@ -31,6 +32,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImageFiles
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationPdfPreviews
+import de.tum.informatics.www1.artemis.native_app.feature.push.session.PushSessionEndCleanup
 import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -38,14 +40,21 @@ import io.mockk.mockk
 import io.mockk.spyk
 import io.mockk.verify
 import io.mockk.every
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.test.runTest
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -58,15 +67,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
-import java.util.concurrent.CountDownLatch
-import kotlin.time.Clock
-import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
-import kotlin.test.assertNotEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /**
  * Top-level messages are shown as one notification per conversation, replies as one notification per thread.
@@ -92,17 +93,45 @@ class ConversationNotificationTest {
         coEvery { loadArtemisImage(any(), any()) } returns mockk<ErrorResult>(relaxed = true)
     }
 
+    /**
+     * The previews of the manager with images, which the end of the session ends.
+     */
+    private var endedPreviews: NotificationPdfPreviews? = null
+
+    private val sessions = TestSessionGate(
+        CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        cleanups = listOf(
+            PushSessionEndCleanup(
+                context = context,
+                pushNotificationJobService = mockk(relaxed = true),
+                pushNotificationConfigurationService = mockk(relaxed = true) { every { firebaseToken } returns flowOf(null) },
+                pushTokenJournal = mockk(relaxed = true),
+                dbProvider = databaseProvider,
+                shortcutPublisher = mockk(relaxed = true),
+                imageFiles = NotificationImageFiles(imageFolder()),
+                pdfPreviews = mockk { every { deleteAll() } answers { endedPreviews?.deleteAll() } }
+            )
+        )
+    )
+
+    /**
+     * The session the notifications are received for.
+     */
+    private val token: SessionToken = runBlocking { sessions.login() }.token
+
     private val manager = CommunicationNotificationManagerImpl(
         context = context,
         dbProvider = databaseProvider,
         artemisImageProvider = artemisImageProvider,
         accountDataService = accountDataService,
-        accountService = mockk { every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "ge12abc")) },
-        serverConfigurationService = mockk { every { serverUrl } returns flowOf("https://artemis.example.com") },
+        sessionGate = sessions.gate,
         shortcutPublisher = mockk(relaxed = true) {
             every { push(any()) } returns true
             every { find(any()) } returns null
-        }
+        },
+        notificationImages = NotificationImages { _, _ -> null },
+        imageFiles = mockk(relaxed = true),
+        pdfPreviews = mockk(relaxed = true)
     )
 
     private val conversation = PushCommunicationKey(PushCommunicationKind.CONVERSATION, 11)
@@ -112,7 +141,7 @@ class ConversationNotificationTest {
      * The summaries remember recent posts and cancels for a few seconds, not across tests.
      */
     @Before
-    fun forgetRecentGroupChanges() = CommunicationNotificationSummary.forgetRecent()
+    fun forgetRecentGroupChanges() = CommunicationNotificationSummary.forgetAll()
 
     @After
     fun tearDown() {
@@ -150,9 +179,9 @@ class ConversationNotificationTest {
 
     @Test
     fun `top-level messages of a conversation are one notification`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "first"))
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52, text = "second"))
-        manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION, postId = 53, text = "mention"))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "first"))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52, text = "second"))
+        manager.popNotification(token, notification(ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION, postId = 53, text = "mention"))
 
         val stored = dao.getCommunication(conversation.kind, conversation.id)
         assertEquals(listOf(stored.notificationId), activeNotifications().map { it.id })
@@ -168,8 +197,8 @@ class ConversationNotificationTest {
 
     @Test
     fun `replies are one notification per thread titled as reply`() = runTest {
-        manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
-        manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION, postId = 51, replyId = 18))
+        manager.popNotification(token, notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
+        manager.popNotification(token, notification(ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION, postId = 51, replyId = 18))
 
         val stored = dao.getCommunication(thread.kind, thread.id)
         assertEquals(listOf(stored.notificationId), activeNotifications().map { it.id })
@@ -180,8 +209,8 @@ class ConversationNotificationTest {
 
     @Test
     fun `conversation and thread with the same id are separate notifications with separate actions`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 60, channelId = 51))
-        manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 60, channelId = 51))
+        manager.popNotification(token, notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
 
         val conversation51 = dao.getCommunication(PushCommunicationKind.CONVERSATION, 51)
         val thread51 = dao.getCommunication(PushCommunicationKind.THREAD, 51)
@@ -210,9 +239,9 @@ class ConversationNotificationTest {
 
     @Test
     fun `announcement notifications offer no reply but can be marked as read and muted`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 60, channelId = 12))
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 61, channelId = 11))
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 62, channelId = 11))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 60, channelId = 12))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 61, channelId = 11))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 62, channelId = 11))
 
         val announcements = posted(dao.getCommunication(PushCommunicationKind.CONVERSATION, 11))
         assertEquals(2, announcements.actions.size)
@@ -226,10 +255,10 @@ class ConversationNotificationTest {
 
     @Test
     fun `clearing a conversation removes its messages and threads only`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
-        manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION, postId = null, notificationId = 90))
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 70, channelId = 12))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        manager.popNotification(token, notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION, postId = null, notificationId = 90))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 70, channelId = 12))
         val otherConversation = dao.getCommunication(PushCommunicationKind.CONVERSATION, 12)
 
         manager.deleteConversationCommunications(courseId = 3, conversationId = 11)
@@ -247,10 +276,10 @@ class ConversationNotificationTest {
 
     @Test
     fun `a stale action does not delete the communication that was created again`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
         val old = dao.getCommunication(conversation.kind, conversation.id)
         manager.deleteConversationCommunications(courseId = 3, conversationId = 11)
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52))
         val new = dao.getCommunication(conversation.kind, conversation.id)
 
         manager.deleteCommunication(conversation, old.notificationId)
@@ -264,11 +293,12 @@ class ConversationNotificationTest {
     @Test
     fun `own replies are shown as messages of the user`() = runTest {
         manager.popNotification(
+            token,
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "oneToOneChat", channelName = "Other Person")
         )
         val stored = dao.getCommunication(conversation.kind, conversation.id)
 
-        manager.addSelfMessage(conversation, stored.notificationId, "5", "Markus Paulsen", null, "my answer", Clock.System.now())
+        manager.addSelfMessage(token, conversation, stored.notificationId, "5", "Markus Paulsen", null, "my answer", Clock.System.now())
 
         val style = messagingStyle(posted(stored))
         assertEquals("Markus Paulsen", style.user.name.toString())
@@ -282,27 +312,27 @@ class ConversationNotificationTest {
 
     @Test
     fun `the number of a notification counts the stored messages of other persons`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
         val stored = dao.getCommunication(conversation.kind, conversation.id)
         assertEquals(1, posted(stored).number)
 
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52))
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 53))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 53))
         assertEquals(3, posted(stored).number)
 
         // A reply of the user from the notification is no new message.
-        manager.addSelfMessage(conversation, stored.notificationId, "5", "Markus Paulsen", null, "my answer", Clock.System.now())
+        manager.addSelfMessage(token, conversation, stored.notificationId, "5", "Markus Paulsen", null, "my answer", Clock.System.now())
         assertEquals(3, posted(stored).number)
     }
 
     @Test
     fun `without the account the number is not guessed`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
         val stored = dao.getCommunication(conversation.kind, conversation.id)
-        manager.addSelfMessage(conversation, stored.notificationId, "5", "Markus Paulsen", null, "my answer", Clock.System.now())
+        manager.addSelfMessage(token, conversation, stored.notificationId, "5", "Markus Paulsen", null, "my answer", Clock.System.now())
 
         cachedAccount = null
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52))
 
         val posted = posted(stored)
         assertEquals(0, posted.number)
@@ -313,7 +343,7 @@ class ConversationNotificationTest {
     @Test
     fun `the number of a notification also counts the messages that are no longer shown`() = runTest {
         (1..30).forEach { index ->
-            manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 100L + index))
+            manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 100L + index))
         }
 
         assertEquals(30, posted(dao.getCommunication(conversation.kind, conversation.id)).number)
@@ -321,27 +351,27 @@ class ConversationNotificationTest {
 
     @Test
     fun `own replies are not added to a notification that was cleared or replaced`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
         val old = dao.getCommunication(conversation.kind, conversation.id)
         manager.deleteConversationCommunications(courseId = 3, conversationId = 11)
 
-        manager.addSelfMessage(conversation, old.notificationId, "5", "Markus Paulsen", null, "too late", Clock.System.now())
+        manager.addSelfMessage(token, conversation, old.notificationId, "5", "Markus Paulsen", null, "too late", Clock.System.now())
         assertEquals(emptyList(), dao.getCommunications())
 
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52))
-        manager.addSelfMessage(conversation, old.notificationId, "5", "Markus Paulsen", null, "too late", Clock.System.now())
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52))
+        manager.addSelfMessage(token, conversation, old.notificationId, "5", "Markus Paulsen", null, "too late", Clock.System.now())
         assertEquals(1, dao.getCommunicationMessages(conversation.kind, conversation.id).size)
     }
 
     @Test
     fun `the user has a name when the account is unknown or has no name`() = runTest {
         cachedAccount = null
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
         val stored = dao.getCommunication(conversation.kind, conversation.id)
         assertEquals("You", messagingStyle(posted(stored)).user.name.toString())
 
         cachedAccount = Account(id = 5L, name = " ")
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52))
         assertEquals("You", messagingStyle(posted(stored)).user.name.toString())
     }
 
@@ -351,6 +381,7 @@ class ConversationNotificationTest {
             // Only the images for the last notification are checked.
             if (index == 30) clearMocks(artemisImageProvider, answers = false)
             manager.popNotification(
+                token,
                 notification(
                     StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION,
                     postId = 100L + index,
@@ -379,6 +410,7 @@ class ConversationNotificationTest {
 
         val pop = launch(Dispatchers.IO) {
             manager.popNotification(
+                token,
                 notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, authorImageUrl = "/images/slow.png")
             )
         }
@@ -479,6 +511,7 @@ class ConversationNotificationTest {
         val manager = managerWithImages(pdfPreviews = previews) { error("no image to load") }
 
         manager.popNotification(
+            token,
             notification(
                 StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION,
                 postId = 51,
@@ -507,6 +540,7 @@ class ConversationNotificationTest {
         val manager = managerWithImages(pdfPreviews = previews) { bitmap() }
 
         manager.popNotification(
+            token,
             notification(
                 StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION,
                 postId = 51,
@@ -527,10 +561,12 @@ class ConversationNotificationTest {
         val manager = managerWithImages(pdfPreviews = previews) { path -> requested += path; bitmap() }
 
         manager.popNotification(
+            token,
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "![a](/api/core/files/markdown/a.png)")
         )
         requested.clear()
         manager.popNotification(
+            token,
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52, text = "[b.pdf](/api/core/files/b.pdf)")
         )
 
@@ -553,6 +589,7 @@ class ConversationNotificationTest {
         val manager = managerWithImages(pdfPreviews = previews) { null }
 
         manager.popNotification(
+            token,
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "Slides [week1.pdf](/api/core/files/week1.pdf)")
         )
 
@@ -570,24 +607,23 @@ class ConversationNotificationTest {
         val previews = FakePdfPreviews { _, _, output ->
             renderStarted.complete(Unit)
             finishRender.await()
-            // The worker still holds its descriptor of the partial file, which the logout deleted.
-            runCatching { writePreview(output) }
-            true
+            writePreview(output)
         }
         val manager = managerWithImages(pdfPreviews = previews) { null }
         val build = launch(Dispatchers.IO) {
             manager.popNotification(
+                token,
                 notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "[a.pdf](/api/core/files/a.pdf)")
             )
         }
         withTimeout(5_000) { renderStarted.await() }
 
-        manager.clearForLogout()
+        sessions.logout()
         finishRender.complete(Unit)
         build.join()
 
-        // The renders of the account were ended before its files were deleted.
-        assertEquals(1, previews.deletedAccounts.size)
+        // The renders of the session were ended with it.
+        assertEquals(1, previews.deletions)
         assertEquals(emptyList(), activeNotifications())
         assertEquals(emptyList(), imageFolder().walk().filter { it.isFile }.toList())
     }
@@ -600,6 +636,7 @@ class ConversationNotificationTest {
         val manager = managerWithImages(pdfPreviews = render.previews, imageFiles = imageFiles) { null }
         val build = launch(Dispatchers.IO) {
             manager.popNotification(
+                token,
                 notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "[a.pdf](/api/core/files/a.pdf)")
             )
         }
@@ -618,19 +655,19 @@ class ConversationNotificationTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `a preview of an account that another one replaced while it rendered is not published`() = runBlocking {
-        val authentication = MutableStateFlow<AccountService.AuthenticationData>(AccountService.AuthenticationData.LoggedIn("token", "ge12abc"))
+    fun `a preview is not published if another account signed in while it rendered`() = runBlocking {
         val imageFiles = spyk(NotificationImageFiles(imageFolder()))
         val render = BlockedRender()
-        val manager = managerWithImages(pdfPreviews = render.previews, imageFiles = imageFiles, authentication = authentication) { null }
+        val manager = managerWithImages(pdfPreviews = render.previews, imageFiles = imageFiles) { null }
         val build = launch(Dispatchers.IO) {
             manager.popNotification(
+                token,
                 notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "[a.pdf](/api/core/files/a.pdf)")
             )
         }
         withTimeout(5_000) { render.started.await() }
 
-        authentication.value = AccountService.AuthenticationData.LoggedIn("other token", "ge34xyz")
+        sessions.login("ge34xyz")
         render.finish.complete(Unit)
         build.join()
 
@@ -646,6 +683,7 @@ class ConversationNotificationTest {
         val manager = managerWithImages { path -> requested += path; bitmap() }
 
         manager.popNotification(
+            token,
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "Look ![screenshot](/api/core/files/markdown/a.png)")
         )
 
@@ -669,6 +707,7 @@ class ConversationNotificationTest {
         val manager = managerWithImages { bitmap() }
 
         manager.popNotification(
+            token,
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "![](/api/core/files/markdown/a.png)")
         )
 
@@ -682,10 +721,11 @@ class ConversationNotificationTest {
         val manager = managerWithImages { bitmap() }
 
         manager.popNotification(
+            token,
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 1, text = "Look ![a](/api/core/files/markdown/a.png)")
         )
         (2L..25L).forEach { postId ->
-            manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = postId, text = "Text $postId"))
+            manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = postId, text = "Text $postId"))
         }
         val full = messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages
         // 25 messages with the image and its caption would be 26 entries. The oldest message makes room, here the one
@@ -697,6 +737,7 @@ class ConversationNotificationTest {
         assertEquals(emptyList(), imageFolder().walk().filter { it.isFile }.toList())
 
         manager.popNotification(
+            token,
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 26, text = "See ![b](/api/core/files/markdown/b.png)")
         )
         val messages = messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages
@@ -719,6 +760,7 @@ class ConversationNotificationTest {
 
         assertFailsWith<SecurityException> {
             manager.popNotification(
+                token,
                 notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "![a](/api/core/files/markdown/a.png)")
             )
         }
@@ -732,6 +774,7 @@ class ConversationNotificationTest {
         val manager = managerWithImages { null }
 
         manager.popNotification(
+            token,
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "Look ![screenshot](https://example.com/a.png)")
         )
 
@@ -745,6 +788,7 @@ class ConversationNotificationTest {
         val manager = managerWithImages { null }
 
         manager.popNotification(
+            token,
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "![](/api/core/files/markdown/a.png)")
         )
 
@@ -755,47 +799,66 @@ class ConversationNotificationTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `a build that is cancelled after writing its image leaves no file`() = runBlocking {
-        val holdsMutex = CountDownLatch(1)
-        val releaseMutex = CountDownLatch(1)
-        lateinit var manager: CommunicationNotificationManagerImpl
-        lateinit var busy: Job
-        manager = managerWithImages {
-            // Another operation takes the lock of the manager while the image is loaded, so that the build waits for it
-            // after writing its file.
-            busy = launch(Dispatchers.IO) {
-                manager.postUnderAdmittedScope(manager.receptionScope()) {
-                    holdsMutex.countDown()
-                    releaseMutex.await()
-                }
+    fun `a build that is cancelled while it writes its image leaves no file`() = runBlocking {
+        lateinit var build: Job
+        var isWritten = false
+        val imageFiles = spyk(NotificationImageFiles(imageFolder()))
+        // The cancellation discards the result of the commit that wrote the file.
+        every { imageFiles.write(any(), any()) } answers {
+            callOriginal().also { file ->
+                isWritten = file?.isFile == true
+                build.cancel()
             }
-            withTimeout(5_000) { while (holdsMutex.count > 0L) delay(10) }
-            bitmap()
         }
-        val build = launch(Dispatchers.IO) {
+        val manager = managerWithImages(imageFiles = imageFiles) { bitmap() }
+        build = launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             manager.popNotification(
+                token,
                 notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "![a](/api/core/files/markdown/a.png)")
             )
         }
-        try {
-            withTimeout(5_000) {
-                while (imageFolder().walkTopDown().none { it.isFile && it.extension == "jpg" }) delay(10)
-            }
-        } finally {
-            build.cancel()
-            releaseMutex.countDown()
-            build.join()
-            busy.join()
-        }
+        build.join()
 
+        assertTrue(isWritten)
         assertEquals(emptyList(), imageFolder().walkTopDown().filter { it.isFile }.toList())
     }
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `the image file is deleted with its notification and with the account`() = runTest {
+    fun `an image that is loaded when the session ends is not written`() = runBlocking {
+        val loadStarted = CompletableDeferred<Unit>()
+        val finishLoad = CompletableDeferred<Unit>()
+        val imageFiles = spyk(NotificationImageFiles(imageFolder()))
+        val manager = managerWithImages(imageFiles = imageFiles) {
+            loadStarted.complete(Unit)
+            finishLoad.await()
+            bitmap()
+        }
+        val build = launch(Dispatchers.IO) {
+            manager.popNotification(
+                token,
+                notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "![a](/api/core/files/markdown/a.png)")
+            )
+        }
+        withTimeout(5_000) { loadStarted.await() }
+
+        // Another login of the same account is another session.
+        sessions.logout()
+        sessions.login()
+        finishLoad.complete(Unit)
+        build.join()
+
+        verify(exactly = 0) { imageFiles.write(any(), any()) }
+        assertEquals(emptyList(), activeNotifications())
+        assertFalse(imageFolder().exists())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `the image file is deleted with its notification and with the session`() = runTest {
         val manager = managerWithImages { bitmap() }
         manager.popNotification(
+            token,
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "![a](/api/core/files/markdown/a.png)")
         )
         val first = assertNotNull(imageFile(messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.first()))
@@ -804,11 +867,12 @@ class ConversationNotificationTest {
         assertFalse(first.exists())
 
         manager.popNotification(
+            token,
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52, text = "![a](/api/core/files/markdown/a.png)")
         )
         val second = assertNotNull(imageFile(messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.first()))
 
-        manager.clearForLogout()
+        sessions.logout()
         assertFalse(second.exists())
     }
 
@@ -827,13 +891,14 @@ class ConversationNotificationTest {
             bitmap()
         }
         manager.popNotification(
+            token,
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "![a](/api/core/files/markdown/a.png)")
         )
 
         // The older build waits in its download while the newer one is posted.
-        val older = launch(Dispatchers.Default) { manager.repopNotification(conversation) }
+        val older = launch(Dispatchers.Default) { manager.repopNotification(token, conversation) }
         withTimeout(5_000) { firstLoadStarted.await() }
-        manager.repopNotification(conversation)
+        manager.repopNotification(token, conversation)
         val shownFile = assertNotNull(imageFile(messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.first()))
         releaseFirstLoad.complete(Unit)
         older.join()
@@ -848,18 +913,18 @@ class ConversationNotificationTest {
     /**
      * Renders like the worker would, see [NotificationPdfPreviews].
      */
-    private class FakePdfPreviews(private val renderInto: suspend (String, String, File) -> Boolean) : NotificationPdfPreviews {
+    private class FakePdfPreviews(private val renderInto: suspend (SessionToken, String, File) -> Boolean) : NotificationPdfPreviews {
         val rendered = mutableListOf<String>()
 
-        val deletedAccounts = mutableListOf<String>()
+        var deletions = 0
 
-        override suspend fun render(accountScope: String, path: String, output: File): Boolean {
+        override suspend fun render(token: SessionToken, path: String, output: File): Boolean {
             rendered += path
-            return renderInto(accountScope, path, output)
+            return renderInto(token, path, output)
         }
 
-        override fun deleteAccount(accountScope: String) {
-            deletedAccounts += accountScope
+        override fun deleteAll() {
+            deletions++
         }
     }
 
@@ -884,6 +949,8 @@ class ConversationNotificationTest {
     }
 
     private fun writePreview(output: File): Boolean {
+        // The end of the session deletes the folder, the worker still holds its descriptor of the partial file.
+        output.parentFile?.mkdirs()
         output.outputStream().use { stream -> bitmap().compress(Bitmap.CompressFormat.JPEG, 85, stream) }
         return true
     }
@@ -891,7 +958,6 @@ class ConversationNotificationTest {
     private fun managerWithImages(
         pdfPreviews: NotificationPdfPreviews = FakePdfPreviews { _, _, _ -> false },
         imageFiles: NotificationImageFiles = NotificationImageFiles(imageFolder()),
-        authentication: Flow<AccountService.AuthenticationData> = flowOf(AccountService.AuthenticationData.LoggedIn("token", "ge12abc")),
         pushShortcut: () -> Boolean = { true },
         load: suspend (String) -> Bitmap?
     ) = CommunicationNotificationManagerImpl(
@@ -899,16 +965,15 @@ class ConversationNotificationTest {
         dbProvider = databaseProvider,
         artemisImageProvider = artemisImageProvider,
         accountDataService = accountDataService,
-        accountService = mockk { every { authenticationData } returns authentication },
-        serverConfigurationService = mockk { every { serverUrl } returns flowOf("https://artemis.example.com") },
+        sessionGate = sessions.gate,
         shortcutPublisher = mockk(relaxed = true) {
             every { push(any()) } answers { pushShortcut() }
             every { find(any()) } returns null
         },
-        notificationImages = NotificationImages { path -> load(path) },
+        notificationImages = NotificationImages { _, path -> load(path) },
         imageFiles = imageFiles,
         pdfPreviews = pdfPreviews
-    )
+    ).also { endedPreviews = pdfPreviews }
 
     private fun bitmap(): Bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
 

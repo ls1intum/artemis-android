@@ -3,6 +3,7 @@ package de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.UserIdentifier
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.CourseUser
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.StandalonePost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ConversationUser
@@ -167,6 +168,29 @@ interface ConversationService {
     suspend fun markConversationAsRead(
         courseId: Long,
         conversationId: Long,
+        authToken: String,
+        serverUrl: String
+    ): NetworkResponse<Boolean>
+
+    /**
+     * Loads the newest [count] top-level messages of the conversation, newest first.
+     */
+    suspend fun getNewestMessages(
+        courseId: Long,
+        conversationId: Long,
+        count: Int,
+        authToken: String,
+        serverUrl: String
+    ): NetworkResponse<List<StandalonePost>>
+
+    /**
+     * Marks the given message and every later message of the conversation as unread for the user.
+     * The server rejects the user's own messages.
+     */
+    suspend fun markMessageAsUnread(
+        courseId: Long,
+        conversationId: Long,
+        messageId: Long,
         authToken: String,
         serverUrl: String
     ): NetworkResponse<Boolean>

@@ -3,14 +3,13 @@ package de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.not
 import android.app.Notification
 import android.content.Context
 import android.os.SystemClock
-import android.service.notification.StatusBarNotification
 import android.util.Log
-import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.text.bold
 import androidx.core.text.buildSpannedString
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.feature.push.R
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.DeleteCourseNotificationsReceiver
 
@@ -25,8 +24,6 @@ internal object CommunicationNotificationSummary {
 
     /** The tag keeps the id of the summary apart from the ids of all other notifications. */
     private const val SUMMARY_ID = 0
-
-    private const val SUMMARY_TAG_PREFIX = "communication_course_summary_"
 
     /** As many lines as the system shows for an inbox style. */
     private const val MAX_LINES = 5
@@ -53,7 +50,7 @@ internal object CommunicationNotificationSummary {
 
     fun groupKey(courseId: Long): String = "communication_course_$courseId"
 
-    private fun summaryTag(courseId: Long): String = "$SUMMARY_TAG_PREFIX$courseId"
+    private fun summaryTag(courseId: Long): String = "communication_course_summary_$courseId"
 
     /**
      * Posting into a group and cancelling its summary because the group looks empty must not interleave: the system
@@ -63,19 +60,12 @@ internal object CommunicationNotificationSummary {
     inline fun <T> withGroupLock(block: () -> T): T = synchronized(this) { block() }
 
     /**
-     * The courses whose summary is shown, also courses with only general notifications, which are not stored.
-     */
-    fun shownCourseIds(shown: List<StatusBarNotification>): Set<Long> = shown
-        .mapNotNull { notification -> notification.tag?.takeIf { tag -> tag.startsWith(SUMMARY_TAG_PREFIX) } }
-        .mapNotNull { tag -> tag.removePrefix(SUMMARY_TAG_PREFIX).toLongOrNull() }
-        .toSet()
-
-    /**
      * Brings the summary of the course in line with the notifications of its group: cancelled when none is left, else
      * posted or updated with a line per notification. Takes the group lock, call it in the same lock as the post or
      * cancel it follows. The system reports a post or cancel only a little later, so [posted] and [cancelledIds] name
      * what just changed.
      * They are remembered for a few seconds, so that a later change of the group sees them as well.
+     * @param token the session the notifications belong to. Without one the summary is only cancelled, never posted.
      * @param courseTitle the title of the course, null to keep the one of the shown summary.
      * @param groupRemovedAt the elapsed time at which the app learned that the system removed the group, e.g.
      * because its summary was tapped or dismissed: what was posted before is gone with it, what was posted later is kept.
@@ -83,6 +73,7 @@ internal object CommunicationNotificationSummary {
      */
     fun reconcile(
         context: Context,
+        token: SessionToken?,
         courseId: Long,
         activeNotifications: ActiveNotificationsProvider,
         courseTitle: String? = null,
@@ -102,7 +93,12 @@ internal object CommunicationNotificationSummary {
         }
         if (posted != null) {
             recentCancels.remove(posted.first)
-            recentPosts[posted.first] = now to posted.second
+            // The system never lists a post that it blocked.
+            if (isBlocked(context, posted.second)) {
+                recentPosts.remove(posted.first)
+            } else {
+                recentPosts[posted.first] = now to posted.second
+            }
         }
 
         val shown = activeNotifications.activeNotifications()
@@ -120,24 +116,30 @@ internal object CommunicationNotificationSummary {
             cancel(context, courseId)
             return@withGroupLock
         }
+        if (token == null) return@withGroupLock
         val title = courseTitle ?: courseTitles[courseId] ?: shown
             .firstOrNull { notification -> notification.tag == summaryTag(courseId) }
             ?.notification?.extras?.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
             // Without a title there is nothing to name the group with, the system then groups it itself.
             ?: return@withGroupLock
         courseTitles[courseId] = title
-        show(context, courseId, title, children)
+        show(context, token, courseId, title, children)
     }
 
     /**
      * Removes a general notification, which is not stored, and brings the summary of its course in line. Only called
      * for a notification the app named itself, see GeneralNotificationTapToken.
      */
-    fun removeChild(context: Context, courseId: Long, notificationId: Int, activeNotifications: ActiveNotificationsProvider) =
-        withGroupLock {
-            NotificationManagerCompat.from(context).cancel(notificationId)
-            reconcile(context, courseId, activeNotifications, cancelledIds = setOf(notificationId))
-        }
+    fun removeChild(
+        context: Context,
+        token: SessionToken,
+        courseId: Long,
+        notificationId: Int,
+        activeNotifications: ActiveNotificationsProvider
+    ) = withGroupLock {
+        NotificationManagerCompat.from(context).cancel(notificationId)
+        reconcile(context, token, courseId, activeNotifications, cancelledIds = setOf(notificationId))
+    }
 
     /**
      * @return the ids posted into the group of the course after the elapsed time [since], which the system may not
@@ -152,13 +154,32 @@ internal object CommunicationNotificationSummary {
     }
 
     /**
-     * The process of a test runs many tests, each with its own notifications and clock.
+     * Forgets everything about the notifications and courses of a session, when it ends and between tests.
      */
-    @VisibleForTesting
-    fun forgetRecent() = withGroupLock {
+    fun forgetAll() = withGroupLock {
         recentPosts.clear()
         recentCancels.clear()
         courseTitles.clear()
+    }
+
+    /**
+     * The system drops a notification without a word if the user turned off the notifications of the app, or the
+     * channel, the group of channels or the conversation it is posted to.
+     */
+    private fun isBlocked(context: Context, notification: Notification): Boolean {
+        val notificationManager = NotificationManagerCompat.from(context)
+        if (!notificationManager.areNotificationsEnabled()) return true
+
+        val channelId = NotificationCompat.getChannelId(notification) ?: return false
+        val shortcutId = NotificationCompat.getShortcutId(notification)
+        val channel = if (shortcutId != null) {
+            // The channel itself, unless the user changed the settings of the conversation.
+            notificationManager.getNotificationChannelCompat(channelId, shortcutId)
+        } else {
+            notificationManager.getNotificationChannelCompat(channelId)
+        } ?: return false
+        if (channel.importance == NotificationManagerCompat.IMPORTANCE_NONE) return true
+        return channel.group?.let(notificationManager::getNotificationChannelGroupCompat)?.isBlocked == true
     }
 
     /**
@@ -171,9 +192,10 @@ internal object CommunicationNotificationSummary {
     }
 
     /**
-     * Posts or updates the summary of the course. Tapping it opens the communication of the course.
+     * Posts or updates the summary of the course for the session of [token]. Tapping it opens the communication of the
+     * course.
      */
-    private fun show(context: Context, courseId: Long, courseTitle: String, children: List<Notification>) {
+    private fun show(context: Context, token: SessionToken, courseId: Long, courseTitle: String, children: List<Notification>) {
         // Shown where the group cannot be expanded, e.g. on a watch: the newest notifications first.
         val lines = children
             .sortedByDescending { notification -> notification.`when` }
@@ -196,7 +218,7 @@ internal object CommunicationNotificationSummary {
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             // The system removes an auto cancel summary together with the last notification of the group that is tapped.
             .setAutoCancel(true)
-            .setContentIntent(NotificationTargetManager.getCourseCommunicationContentIntent(context, courseId))
+            .setContentIntent(NotificationTargetManager.getCourseCommunicationContentIntent(context, token, courseId))
             // A lock screen that hides sensitive content names neither the course nor the messages, only how many.
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(
@@ -206,7 +228,7 @@ internal object CommunicationNotificationSummary {
                     .setContentText(count)
                     .build()
             )
-            .setDeleteIntent(DeleteCourseNotificationsReceiver.buildPendingIntent(context, courseId))
+            .setDeleteIntent(DeleteCourseNotificationsReceiver.buildPendingIntent(context, token, courseId))
             .build()
 
         try {

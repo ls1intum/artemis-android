@@ -4,9 +4,11 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CourseDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.ExerciseDeeplinks
+import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.IrisDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.LectureDeeplinks
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
@@ -16,9 +18,11 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.CommunicationPostTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.CourseTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.ExerciseTarget
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.IrisChatTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.LectureTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.MetisTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
+import de.tum.informatics.www1.artemis.native_app.feature.push.session.NotificationSession
 
 internal object NotificationTargetManager {
 
@@ -28,13 +32,20 @@ internal object NotificationTargetManager {
         get() = Class.forName(MAIN_ACTIVITY_CLASS_NAME)
 
     /**
+     * @param token the session the notification is posted for, see [NotificationSession].
      * @param configureIntent adds information about the tapped notification to the intent that is opened.
      */
     fun buildOnClickIntent(
         context: Context,
+        token: SessionToken,
         notification: ArtemisNotification<*>,
         configureIntent: Intent.() -> Unit = {}
     ): PendingIntent {
+        val configureSessionIntent: Intent.() -> Unit = {
+            NotificationSession.put(this, token)
+            setIdentifier(NotificationSession.identity(token))
+            configureIntent()
+        }
         try {
             val uriString: String? =
                 when (val notificationTarget =
@@ -60,16 +71,21 @@ internal object NotificationTargetManager {
                         notificationTarget.lectureId
                     )
 
+                    is IrisChatTarget -> IrisDeeplinks.ToIris.inAppLink(
+                        notificationTarget.courseId,
+                        notificationTarget.sessionId
+                    )
+
                     is CourseTarget -> CourseDeeplinks.ToCourse.inAppLink(notificationTarget.courseId)
 
                     else -> null
                 }
 
             return if (uriString != null) {
-                getDeeplinkIntent(context, uriString, configureIntent)
-            } else buildOpenAppIntent(context, configureIntent)
+                getDeeplinkIntent(context, uriString, configureSessionIntent)
+            } else buildOpenAppIntent(context, configureSessionIntent)
         } catch (e: Exception) {
-            return buildOpenAppIntent(context, configureIntent)
+            return buildOpenAppIntent(context, configureSessionIntent)
         }
     }
 
@@ -80,6 +96,9 @@ internal object NotificationTargetManager {
         runCatching { NotificationTargetGenerator.generateTarget(notification.courseNotificationDTO) is CourseTarget }
             .getOrDefault(false)
 
+    /**
+     * @param configureIntent adds the session and information about the tapped notification to the intent.
+     */
     fun getCourseContentIntent(context: Context, courseId: Long, configureIntent: Intent.() -> Unit): PendingIntent =
         getDeeplinkIntent(context, CourseDeeplinks.ToCourse.inAppLink(courseId), configureIntent)
 
@@ -129,12 +148,13 @@ internal object NotificationTargetManager {
     /**
      * Opens the communication of the course, used for the summary of the notifications of a course.
      */
-    fun getCourseCommunicationContentIntent(context: Context, courseId: Long): PendingIntent = getDeeplinkIntent(
-        context,
-        CommunicationDeeplinks.ToCourseCommunication.inAppLink(courseId)
-    ) {
-        CommunicationNotificationTap.putCourse(this, courseId)
-    }
+    fun getCourseCommunicationContentIntent(context: Context, token: SessionToken, courseId: Long): PendingIntent =
+        getDeeplinkIntent(
+            context,
+            CommunicationDeeplinks.ToCourseCommunication.inAppLink(courseId)
+        ) {
+            CommunicationNotificationTap.putCourse(this, token, courseId)
+        }
 
     private fun getDeeplinkIntent(
         context: Context,

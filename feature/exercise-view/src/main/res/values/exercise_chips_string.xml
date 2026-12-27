@@ -7,6 +7,7 @@
     <string name="exercise_chips_difficulty_title">Difficulty</string>
     <string name="exercise_chips_category_title">Category</string>
     <string name="exercise_chips_not_released">Not Released</string>
+    <string name="exercise_chips_more_categories">+%1$d more</string>
     <string name="exercise_chips_exercise_points">%1$s / %2$s</string>
     <string name="exercise_chips_points_max">%1$s</string>
     <string name="exercise_chips_points_none">No points</string>

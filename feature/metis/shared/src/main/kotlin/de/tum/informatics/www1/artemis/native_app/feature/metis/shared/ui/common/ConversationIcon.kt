@@ -17,7 +17,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.R
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.GroupChat
@@ -129,7 +131,7 @@ private fun FavoriteIndicator(modifier: Modifier = Modifier) {
         modifier = modifier
             .size(8.dp),
         imageVector = Icons.Default.Favorite,
-        contentDescription = "Favorite",
+        contentDescription = stringResource(R.string.conversation_icon_favorite),
         tint = MaterialTheme.colorScheme.error
     )
 }

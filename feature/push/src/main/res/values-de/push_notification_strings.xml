@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="push_notification_action_mark_as_read">Als gelesen markieren</string>
+    <string name="push_notification_action_mute">Stummschalten</string>
+
+    <string name="push_notification_action_reply">Antworten</string>
+    <!-- Shown as the sender of the messages the user wrote, if the name of the user is unknown. -->
+    <string name="push_notification_messaging_user_fallback_name">Du</string>
+    <string name="push_notification_message_image">Bild</string>
+    <string name="push_notification_action_open_course">Kurs öffnen</string>
+    <plurals name="push_notification_summary_count">
+        <item quantity="one">%d neue Benachrichtigung</item>
+        <item quantity="other">%d neue Benachrichtigungen</item>
+    </plurals>
+
+    <!-- Notification Type Titles -->
+    <string name="push_notification_title_addChannel">Zu Kanal hinzugefügt</string>
+    <string name="push_notification_title_deleteChannel">Kanal gelöscht</string>
+    <string name="push_notification_title_newAnnouncement">Neue Ankündigung</string>
+    <string name="push_notification_title_newReply">Neue Antwort</string>
+    <string name="push_notification_title_newMention">Neue Erwähnung</string>
+    <string name="push_notification_title_newMessage">Neue Nachricht</string>
+    <string name="push_notification_title_removeChannel">Aus Kanal entfernt</string>
+    <string name="push_notification_text_added_to_conversation">Du wurdest zu %1$s hinzugefügt.</string>
+    <string name="push_notification_text_removed_from_conversation">Du wurdest aus %1$s entfernt.</string>
+    <string name="push_notification_text_conversation_deleted">%1$s wurde gelöscht.</string>
+    <string name="push_notification_title_attachmentChanged">Anhang geändert</string>
+    <string name="push_notification_title_tutorialGroupDeregistered">Von Übungsgruppe abgemeldet</string>
+    <string name="push_notification_title_duplicateTestCase">Doppelter Testfall</string>
+    <string name="push_notification_title_exerciseSubmissionAssessed">Aufgabe bewertet</string>
+    <string name="push_notification_title_exerciseOpenForPractice">Aufgabe zum Üben freigegeben</string>
+    <string name="push_notification_title_exerciseUpdated">Aufgabe aktualisiert</string>
+    <string name="push_notification_title_newSimilarityCase">Neue Übereinstimmung</string>
+    <string name="push_notification_title_exerciseReleased">Aufgabe veröffentlicht</string>
+    <string name="push_notification_title_newManualFeedbackRequest">Neue Feedbackanfrage</string>
+    <string name="push_notification_title_newPlagiarismCase">Neuer Plagiatsfall</string>
+    <string name="push_notification_title_plagiarismCaseVerdict">Urteil zu Plagiatsfall</string>
+    <string name="push_notification_title_programmingBuildUpdate">Build-Update</string>
+    <string name="push_notification_title_programmingTestCasesChanged">Testfälle geändert</string>
+    <string name="push_notification_title_quizStarted">Quiz gestartet</string>
+    <string name="push_notification_title_tutorialGroupRegistered">Für Übungsgruppe registriert</string>
+    <string name="push_notification_title_tutorialGroupAssigned">Leitung einer Übungsgruppe zugeteilt</string>
+    <string name="push_notification_title_tutorialGroupDeleted">Übungsgruppe gelöscht</string>
+    <string name="push_notification_title_tutorialGroupUnassigned">Leitung einer Übungsgruppe entzogen</string>
+    <string name="push_notification_title_newCpcPlagiarismCheck">Neue Übereinstimmung</string>
+
+    <string name="push_notification_text_attachmentChange">Der Anhang \"%2$s\" von \"%3$s\" im Kurs \"%1$s\" wurde aktualisiert.</string>
+    <string name="push_notification_text_exerciseReleased">Eine neue Aufgabe \"%2$s\" wurde veröffentlicht.</string>
+    <string name="push_notification_text_exercisePractice">Die Aufgabe \"%2$s\" ist jetzt zum Üben freigegeben.</string>
+    <string name="push_notification_text_quizExerciseStarted">Das Quiz \"%2$s\" hat gerade begonnen.</string>
+    <string name="push_notification_text_liveExamExerciseUpdate">Die Klausuraufgabe \"%2$s\" wurde aktualisiert.</string>
+    <string name="push_notification_text_exerciseUpdated">Die Aufgabe \"%2$s\" im Kurs \"%1$s\" wurde aktualisiert.</string>
+    <string name="push_notification_text_programmingTestCasesChanged">Die Testfälle der Programmieraufgabe \"%2$s\" im Kurs \"%1$s\" wurden aktualisiert. Die Abgaben der Studierenden sollten erneut gebaut und getestet werden, um neue Ergebnisse zu erstellen.</string>
+    <string name="push_notification_text_newManualFeedbackRequest">Für die Programmieraufgabe \"%2$s\" im Kurs \"%1$s\" gibt es eine neue Anfrage für manuelles Feedback. Bitte bewerte das Feedback vor der Einreichungsfrist.</string>
+    <string name="push_notification_text_duplicateTestCase">In %2$s gibt es einen doppelten Testfall.</string>
+    <string name="push_notification_text_programmingBuildUpdate">Es gibt ein neues Update zu einem Build in %2$s.</string>
+    <string name="push_notification_text_newCpcPlagiarismCase">Neue Übereinstimmung bei der Aufgabe \"%3$s\" (%2$s).</string>
+    <string name="push_notification_text_newAnnouncementPost">Im Kurs \"%1$s\" gibt es eine neue Ankündigung.</string>
+
+    <string name="push_notification_title_newPlagiarismCaseStudent">Neuer Plagiatsfall</string>
+    <string name="push_notification_title_plagiarismCaseVerdictStudent">Urteil zu deinem Plagiatsfall</string>
+    <string name="push_notification_title_tutorialGroupRegistrationStudent">Du wurdest für eine Übungsgruppe registriert</string>
+    <string name="push_notification_title_tutorialGroupDeregistrationStudent">Du wurdest von einer Übungsgruppe abgemeldet</string>
+
+    <string name="push_notification_text_exerciseSubmissionAssessed">Deine Abgabe für die Aufgabe \"%3$s\" (%2$s) im Kurs \"%1$s\" wurde bewertet.</string>
+    <string name="push_notification_text_newPlagiarismCaseStudent">Neuer Plagiatsfall bei der Aufgabe \"%3$s\" (%2$s).</string>
+    <string name="push_notification_text_plagiarismCaseVerdictStudent">Zu deinem Plagiatsfall bei der Aufgabe \"%3$s\" (%2$s) gibt es ein Urteil.</string>
+    <string name="push_notification_text_tutorialGroupRegistrationStudent">Du wurdest von %3$s für die Übungsgruppe %2$s registriert.</string>
+    <string name="push_notification_text_tutorialGroupDeregistrationStudent">Du wurdest von %3$s von der Übungsgruppe %2$s abgemeldet.</string>
+    <string name="push_notification_text_tutorialGroupAssigned">Dir wurde von %3$s die Leitung der Übungsgruppe %2$s zugeteilt.</string>
+    <string name="push_notification_text_tutorialGroupUnassigned">Dir wurde von %3$s die Leitung der Übungsgruppe %2$s entzogen.</string>
+    <string name="push_notification_text_tutorialGroupDeleted">Die Übungsgruppe %2$s wurde gelöscht.</string>
+
+    <string name="public_title_message">Neue Nachricht von %1$s: %2$s</string>
+    <string name="public_title_announcement">Neue Ankündigung von %1$s</string>
+    <string name="public_title_conversation">Konversation</string>
+
+    <string name="conversation_title_announcement">Ankündigung</string>
+    <string name="conversation_title_direct_message">Direktnachricht</string>
+    <string name="conversation_title_group_chat">Gruppenchat</string>
+    <string name="conversation_title_thread">Re: %1$s</string>
+
+    <string name="push_notification_unknown_title">Deine App ist möglicherweise veraltet.</string>
+    <string name="push_notification_unknown_body">Du hast eine Benachrichtigung erhalten, die nicht verarbeitet werden konnte. Versuche, deine App zu aktualisieren.</string>
+</resources>

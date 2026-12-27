@@ -344,6 +344,50 @@ class QuizTrainingSessionTest {
     }
 
     @Test
+    fun `a course without questions offers no summary and can be tried again`() = runBlocking {
+        val api = Api()
+        api.pages += page()
+        api.pages += page(question(1))
+        val s = QuizTrainingSession(api)
+
+        s.start()
+        assertEquals(TrainingStage.NO_QUESTIONS, s.state.value.stage)
+
+        s.start()
+        assertEquals(TrainingStage.ANSWERING, s.state.value.stage)
+        assertEquals(listOf(TrainingPageRequest(), TrainingPageRequest()), api.requests)
+    }
+
+    @Test
+    fun `a session without any answer ends without a summary`() = runBlocking {
+        val api = Api()
+        api.pages += page(question(1))
+        val s = QuizTrainingSession(api)
+        s.start()
+
+        s.skipQuestion()
+
+        assertEquals(TrainingStage.NO_QUESTIONS, s.state.value.stage)
+        assertNull(s.state.value.current)
+    }
+
+    @Test
+    fun `a session with an answer ends with its summary`() = runBlocking {
+        val api = Api()
+        api.pages += page(question(1), more = true)
+        api.pages += page()
+        val s = QuizTrainingSession(api)
+        s.start()
+        s.submit()
+
+        s.next()
+
+        assertEquals(TrainingStage.SUMMARY, s.state.value.stage)
+        assertEquals(1, s.state.value.answered)
+        assertTrue(s.state.value.exhausted)
+    }
+
+    @Test
     fun `finishing after final evaluated question does not promise more questions`() = runBlocking {
         val api = Api()
         api.pages += page(question(1))

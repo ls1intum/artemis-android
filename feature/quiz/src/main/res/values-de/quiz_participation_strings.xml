@@ -44,6 +44,7 @@
     <string name="quiz_participation_single_choice_instruction">Wähle die richtige Antwortmöglichkeit aus.</string>
     <string name="quiz_participation_multiple_choice_help_button_content_description">Hinweis zu dieser Antwortmöglichkeit anzeigen.</string>
     <string name="quiz_participation_drag_and_drop_instruction">Ziehe die passenden Elemente auf die richtigen Bereiche.</string>
+    <string name="quiz_participation_drop_location">Ablagefeld %1$d</string>
     <string name="quiz_participation_load_dnd_image_loading">Bild zur Zuordnungsfrage wird geladen…</string>
     <string name="quiz_participation_load_dnd_image_failure">Das Bild zur Zuordnungsfrage konnte nicht geladen werden.</string>
     <string name="quiz_participation_load_dnd_image_retry">Erneut versuchen</string>
@@ -55,6 +56,7 @@
     <string name="quiz_participation_submit_dialog_positive">Abgeben</string>
     <string name="quiz_participation_submit_dialog_negative">@android:string/cancel</string>
     <string name="quiz_participation_submitting_dialog_message">Abgabe wird hochgeladen…</string>
+    <string name="quiz_participation_saving_dialog_message">Deine Antworten werden gespeichert…</string>
     <string name="quiz_participation_submit_failed_dialog_title">Abgabe fehlgeschlagen</string>
     <string name="quiz_participation_submit_failed_dialog_message">Deine Abgabe konnte nicht hochgeladen werden.</string>
     <string name="quiz_participation_submit_failed_dialog_positive">Erneut versuchen</string>
@@ -67,7 +69,7 @@
     <string name="quiz_participation_leave_without_submit_dialog_positive">Verlassen</string>
     <string name="quiz_participation_leave_without_submit_dialog_negative">Bleiben</string>
     <string name="quiz_participation_quiz_ended_live_text">Du kannst dieses Quiz nicht mehr bearbeiten. Entweder ist die Bearbeitungszeit abgelaufen oder du hast bereits abgegeben. Sobald deine Ergebnisse verfügbar sind, findest du sie in der Aufgabenübersicht.</string>
-    <string name="quiz_participation_quiz_ended_practice_text">Das Ergebnis wird abgewartet. Falls nichts passiert, versuche es mit der Schaltfläche unten erneut.</string>
+    <string name="quiz_participation_quiz_ended_practice_text">Warte auf das Ergebnis. Falls nichts passiert, tippe unten auf \"Abgeben\", um es erneut zu versuchen.</string>
     <string name="quiz_participation_quiz_ended_leave_button">Jetzt verlassen</string>
     <string name="quiz_participation_quiz_ended_submit_button">Abgeben</string>
 </resources>

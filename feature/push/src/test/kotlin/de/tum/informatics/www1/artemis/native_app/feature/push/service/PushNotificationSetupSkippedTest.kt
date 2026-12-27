@@ -164,7 +164,7 @@ class PushNotificationSetupSkippedTest {
                     override val authenticationData: Flow<AccountService.AuthenticationData> =
                         flowOf(AccountService.AuthenticationData.LoggedIn(authToken, "ada"))
 
-                    override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean) = Unit
+                    override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean) = true
 
                     override suspend fun logout() = Unit
                 },
@@ -230,11 +230,13 @@ class PushNotificationSetupSkippedTest {
             newIsEnabled: Boolean,
             serverUrl: String,
             authToken: String
-        ): Boolean = throw UnsupportedOperationException()
+        ): PushNotificationUpdateResult = throw UnsupportedOperationException()
 
         override suspend fun getCurrentAESKey(): SecretKey? = null
 
         override suspend fun storeAESKey(key: SecretKey) = Unit
+
+        override suspend fun deleteAESKey() = Unit
 
         override suspend fun storeFirebaseToken(token: String?) = Unit
     }

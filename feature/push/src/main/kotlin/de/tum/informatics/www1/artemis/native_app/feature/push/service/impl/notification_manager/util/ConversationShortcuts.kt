@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.core.content.LocusIdCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.net.toUri
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationEntity
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKind
@@ -15,14 +16,13 @@ import java.security.MessageDigest
 private const val TAG = "ConversationShortcuts"
 
 /**
- * Tells the notifications and shortcuts of different accounts and servers apart, the same ids of courses and
- * conversations exist on every server. It is hashed, so that neither the user nor the server appears in the ids that
- * the system stores and shows to other apps, e.g. launchers. The username comes with the login, unlike the account
- * id, which is only known once the account was loaded.
+ * Tells the shortcuts of different accounts and servers apart, the same ids of courses and conversations exist on every
+ * server. It is hashed, so that neither the user nor the server appears in the ids that the system stores and shows to
+ * other apps, e.g. launchers. It is the same for every login of the account.
  */
-fun notificationAccountScope(username: String, serverUrl: String): String {
-    val serverHost = Url(serverUrl).host
-    val digest = MessageDigest.getInstance("SHA-256").digest("$username@$serverHost".toByteArray(Charsets.UTF_8))
+internal fun accountScope(token: SessionToken): String {
+    val serverHost = Url(token.serverUrl).host
+    val digest = MessageDigest.getInstance("SHA-256").digest("${token.loginName}@$serverHost".toByteArray(Charsets.UTF_8))
     return digest.joinToString(separator = "") { byte -> "%02x".format(byte) }.take(16)
 }
 
@@ -35,10 +35,8 @@ internal class ConversationShortcuts(
     private val publisher: ShortcutPublisher
 ) {
 
-    fun shortcutId(accountScope: String, courseId: Long, conversationId: Long): String =
-        "${shortcutIdPrefix(accountScope)}$courseId-$conversationId"
-
-    private fun shortcutIdPrefix(accountScope: String): String = "conversation-$accountScope-"
+    private fun shortcutId(token: SessionToken, courseId: Long, conversationId: Long): String =
+        "$SHORTCUT_ID_PREFIX${accountScope(token)}-$courseId-$conversationId"
 
     /**
      * Publishes the shortcut of the conversation of the communication, also for a thread, which belongs to its
@@ -47,13 +45,13 @@ internal class ConversationShortcuts(
      * @return the id of the shortcut, null if the system did not publish it.
      */
     fun publish(
+        token: SessionToken,
         communication: PushCommunicationEntity,
         participants: ConversationParticipants,
-        accountScope: String,
         conversation: PushCommunicationEntity? = null
     ): String? {
         val target = communication.target
-        val id = shortcutId(accountScope, target.courseId, target.conversationId)
+        val id = shortcutId(token, target.courseId, target.conversationId)
         // The push of a reply carries no conversation type. Without its stored conversation, a thread keeps the shortcut
         // published for its conversation before, which knows its labels and icon. Rebuilt from the reply, a direct
         // message would be renamed to the course and an announcement would lose its megaphone.
@@ -100,14 +98,18 @@ internal class ConversationShortcuts(
         return Labels(short = title, long = title)
     }
 
-    fun remove(accountScope: String, courseId: Long, conversationId: Long) {
-        publisher.remove(listOf(shortcutId(accountScope, courseId, conversationId)))
+    fun remove(token: SessionToken, courseId: Long, conversationId: Long) {
+        publisher.remove(listOf(shortcutId(token, courseId, conversationId)))
     }
 
     /**
-     * Removes the shortcuts of all conversations of the account, the shortcuts of other accounts stay.
+     * Removes the shortcuts of all conversations, they name the people and channels of the account.
      */
-    fun removeAccount(accountScope: String) {
-        publisher.removeWithPrefix(shortcutIdPrefix(accountScope))
+    fun removeAll() {
+        publisher.removeWithPrefix(SHORTCUT_ID_PREFIX)
+    }
+
+    private companion object {
+        const val SHORTCUT_ID_PREFIX = "conversation-"
     }
 }

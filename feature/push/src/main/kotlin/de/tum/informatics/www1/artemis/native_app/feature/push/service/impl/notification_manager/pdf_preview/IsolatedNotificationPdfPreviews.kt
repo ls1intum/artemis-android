@@ -11,15 +11,12 @@ import android.os.Message
 import android.os.Messenger
 import android.os.ParcelFileDescriptor
 import android.os.RemoteException
-import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
-import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.ui.media.NotificationImageLoader
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImageFiles
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationPdfPreviews
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.notificationAccountScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -36,14 +33,14 @@ import java.util.concurrent.TimeUnit
  * A worker that may still run, because it timed out, its render was cancelled or its binding died after it got the
  * pdf, must have died before the next one is started; if its death is not confirmed in time, previews stay disabled
  * while the process of the app lives.
- * @param pdfRoot the folder of the downloaded pdfs, a folder per account.
- * @param download loads the bytes of the pdf of a path for an account, null if it is no pdf of the server, the account
- * is not signed in anymore or the pdf could not be loaded.
+ * @param pdfRoot the folder of the downloaded pdfs.
+ * @param download loads the bytes of the pdf of a path for a session, null if it is no pdf of the server, the session has
+ * ended or the pdf could not be loaded.
  * @param writePdf writes the downloaded pdf to its file.
  */
 internal class IsolatedNotificationPdfPreviews(
     private val pdfRoot: File,
-    private val download: suspend (accountScope: String, path: String) -> ByteArray?,
+    private val download: suspend (token: SessionToken, path: String) -> ByteArray?,
     private val workers: PdfPreviewWorkers,
     private val deadlineMillis: Long = PdfPreviewProtocol.DEADLINE_MILLIS,
     private val lockWaitMillis: Long = LOCK_WAIT_MILLIS,
@@ -52,9 +49,9 @@ internal class IsolatedNotificationPdfPreviews(
 
     /**
      * A render, from the moment it is requested to the reply of the worker. Its result is completed early once it is
-     * ended, e.g. because its account was deleted.
+     * ended, e.g. because its session ended.
      */
-    private class Operation(val id: Long, val accountScope: String) {
+    private class Operation(val id: Long, val token: SessionToken) {
         val result = CompletableDeferred<Boolean>()
 
         val isEnded: Boolean
@@ -70,7 +67,7 @@ internal class IsolatedNotificationPdfPreviews(
     private val renderMutex = Mutex()
 
     /**
-     * Guards [nextOperationId], [operations] and [activeFiles], which the replies and [deleteAccount] use as well.
+     * Guards [nextOperationId], [operations] and [activeFiles], which the replies and [deleteAll] use as well.
      */
     private val lock = Any()
 
@@ -99,11 +96,11 @@ internal class IsolatedNotificationPdfPreviews(
 
     private val replies: Messenger by lazy { Messenger(Handler(callbackHandler.looper) { message -> onReply(message) }) }
 
-    override suspend fun render(accountScope: String, path: String, output: File): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun render(token: SessionToken, path: String, output: File): Boolean = withContext(Dispatchers.IO) {
         if (isDisabled) return@withContext false
-        // Registered before it waits for its turn, so that deleting the account also ends a render that waits.
+        // Registered before it waits for its turn, so that the end of the session also ends a render that waits.
         val operation = synchronized(lock) {
-            Operation(++nextOperationId, accountScope).also { operations[it.id] = it }
+            Operation(++nextOperationId, token).also { operations[it.id] = it }
         }
         try {
             // A build does not wait longer than the renders before it can take.
@@ -113,18 +110,15 @@ internal class IsolatedNotificationPdfPreviews(
         }
     }
 
-    override fun deleteAccount(accountScope: String) {
-        val folder = folderOf(accountScope)
+    override fun deleteAll() {
         synchronized(lock) {
-            operations.values
-                .filter { operation -> operation.accountScope == accountScope }
-                .forEach { operation -> operation.result.complete(false) }
+            operations.values.forEach { operation -> operation.result.complete(false) }
         }
-        folder.deleteRecursively()
+        pdfRoot.deleteRecursively()
     }
 
     private suspend fun renderLocked(operation: Operation, path: String, output: File): Boolean {
-        // Previews may have been disabled or the account deleted while this render waited for its turn.
+        // Previews may have been disabled or the session ended while this render waited for its turn.
         if (isDisabled || operation.isEnded) return false
         val previousDeath = pendingDeath
         if (previousDeath != null) {
@@ -136,7 +130,7 @@ internal class IsolatedNotificationPdfPreviews(
         }
         sweep()
         if (operation.isEnded) return false
-        val bytes = download(operation.accountScope, path) ?: return false
+        val bytes = download(operation.token, path) ?: return false
         val pdfFile = savePdf(operation, bytes) ?: return false
         try {
             return runWorker(operation, pdfFile, output)
@@ -147,17 +141,15 @@ internal class IsolatedNotificationPdfPreviews(
     }
 
     /**
-     * @return the downloaded pdf in the folder of the account, null if it could not be written or the account was
-     * deleted meanwhile.
+     * @return the downloaded pdf, null if it could not be written or the session ended meanwhile.
      */
     private fun savePdf(operation: Operation, bytes: ByteArray): File? {
-        // Checked while holding the lock that the deletion of the account takes, so that its folder is not created
-        // again once it was deleted.
+        // Checked while holding the lock that the end of the session takes, so that no pdf is written once all of them
+        // were deleted.
         val file = synchronized(lock) {
             if (operation.isEnded) return null
-            val folder = folderOf(operation.accountScope)
-            if (!folder.isDirectory && !folder.mkdirs()) return null
-            File(folder, "${UUID.randomUUID()}.pdf").also(activeFiles::add)
+            if (!pdfRoot.isDirectory && !pdfRoot.mkdirs()) return null
+            File(pdfRoot, "${UUID.randomUUID()}.pdf").also(activeFiles::add)
         }
         return try {
             writePdf(file, bytes)
@@ -217,14 +209,10 @@ internal class IsolatedNotificationPdfPreviews(
     private fun sweep() {
         val now = System.currentTimeMillis()
         val active = synchronized(lock) { activeFiles.toSet() }
-        pdfRoot.listFiles()?.forEach { folder ->
-            folder.listFiles()?.forEach { file ->
-                if (file !in active && now - file.lastModified() > STALE_MILLIS) file.delete()
-            }
+        pdfRoot.listFiles()?.forEach { file ->
+            if (file !in active && now - file.lastModified() > STALE_MILLIS) file.delete()
         }
     }
-
-    private fun folderOf(accountScope: String): File = File(pdfRoot, NotificationImageFiles.folderName(accountScope))
 
     /**
      * Sends the request once the worker is connected and notices its death by its binder, also after the worker was
@@ -315,24 +303,18 @@ internal class IsolatedNotificationPdfPreviews(
         private val LOCK_WAIT_MILLIS = TimeUnit.SECONDS.toMillis(30)
 
         /**
-         * Downloads the pdfs from the server that is signed in, see [NotificationImageLoader.loadPdfBytes].
+         * Downloads the pdfs with the login of the session, see [NotificationImageLoader.loadPdfBytes].
          */
-        fun of(
-            context: Context,
-            serverConfigurationService: ServerConfigurationService,
-            accountService: AccountService
-        ) = IsolatedNotificationPdfPreviews(
+        fun of(context: Context, sessionGate: SessionGate) = IsolatedNotificationPdfPreviews(
             pdfRoot = File(context.cacheDir, FOLDER),
-            download = { accountScope, path ->
-                val serverUrl = serverConfigurationService.serverUrl.first()
-                val authentication = accountService.authenticationData.first() as? AccountService.AuthenticationData.LoggedIn
-                val pdfUrl = NotificationImageLoader.resolve(path, serverUrl)
-                // The render of an account that is not signed in anymore must not use the login of another one.
-                val isSameAccount = authentication != null && notificationAccountScope(authentication.username, serverUrl) == accountScope
-                if (authentication == null || pdfUrl == null || !isSameAccount) {
+            download = { token, path ->
+                // The render of a session that has ended must not use the login of another one.
+                val session = sessionGate.currentSnapshot()?.takeIf { current -> current.token == token }
+                val pdfUrl = NotificationImageLoader.resolve(path, token.serverUrl)
+                if (session == null || pdfUrl == null) {
                     null
                 } else {
-                    NotificationImageLoader.loadPdfBytes(pdfUrl, serverUrl, authentication.authToken)
+                    NotificationImageLoader.loadPdfBytes(pdfUrl, token.serverUrl, session.authToken)
                 }
             },
             workers = PdfPreviewWorkers.isolated(context.applicationContext)

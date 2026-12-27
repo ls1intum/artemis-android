@@ -14,7 +14,7 @@ class FaqRepositoryMock(
         return flowOf(DataState.Success(faqs))
     }
 
-    override fun getFaq(faqId: Long): Flow<DataState<Faq>> {
+    override fun getFaq(courseId: Long, faqId: Long): Flow<DataState<Faq>> {
         val faq: Faq? = faqs.firstOrNull { it.id == faqId }
         val dataState = if (faq != null) {
             DataState.Success(faq)

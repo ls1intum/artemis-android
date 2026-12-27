@@ -34,6 +34,26 @@ class GeneralNotificationExpiryTest {
     }
 
     @Test
+    fun `a due date as the server writes it is understood`() {
+        val type = GeneralNotificationType.NEW_EXERCISE_NOTIFICATION
+        val hour = 60 * 60 * 1000L
+        assertEquals(hour, GeneralNotificationExpiry.timeoutMillis(type, "21.12.2026 12:00 CET", now))
+        assertEquals(2 * hour, GeneralNotificationExpiry.timeoutMillis(type, "21.12.2026 12:00 UTC", now))
+
+        val summer = Instant.parse("2026-07-01T10:00:00Z")
+        assertEquals(hour, GeneralNotificationExpiry.timeoutMillis(type, "01.07.2026 13:00 CEST", summer))
+    }
+
+    @Test
+    fun `a due date in an unknown time zone or format does not remove the notification`() {
+        val type = GeneralNotificationType.NEW_EXERCISE_NOTIFICATION
+        // "IST" is the time of India, Israel or Ireland.
+        listOf("21.12.2026 12:00 IST", "21.12.2026 12:00", "31.02.2026 25:00 CET", "12/21/2026 12:00 CET", "-").forEach { dueDate ->
+            assertNull(GeneralNotificationExpiry.timeoutMillis(type, dueDate, now), dueDate)
+        }
+    }
+
+    @Test
     fun `a notification without a usable due date in the future stays`() {
         val type = GeneralNotificationType.NEW_EXERCISE_NOTIFICATION
         assertNull(GeneralNotificationExpiry.timeoutMillis(type, null, now))

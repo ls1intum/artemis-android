@@ -5,19 +5,25 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.BaseCommunicationNotificationReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ActiveNotificationsProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
+import de.tum.informatics.www1.artemis.native_app.feature.push.session.NotificationSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.get
 
 /**
  * Removes a general notification from the group of its course when it is dismissed, has expired or is marked as read,
  * so that the summary of the course lists only what is shown and goes with the last notification. Marking as read is
  * local, the server is not told.
  */
-class GeneralNotificationDismissReceiver : BroadcastReceiver() {
+class GeneralNotificationDismissReceiver : BroadcastReceiver(), KoinComponent {
 
     companion object {
         private const val TAG = "GeneralNotificationDismissReceiver"
@@ -35,15 +41,21 @@ class GeneralNotificationDismissReceiver : BroadcastReceiver() {
         /**
          * @param action keeps the intents of a notification apart, the delete intent and the action.
          */
-        internal fun buildPendingIntent(context: Context, courseId: Long, notificationId: Int, action: String): PendingIntent =
+        internal fun buildPendingIntent(
+            context: Context,
+            token: SessionToken,
+            courseId: Long,
+            notificationId: Int,
+            action: String
+        ): PendingIntent =
             PendingIntent.getBroadcast(
                 context,
-                0,
-                Intent(context, GeneralNotificationDismissReceiver::class.java)
+                NotificationSession.requestCode(notificationId, token),
+                NotificationSession.put(Intent(context, GeneralNotificationDismissReceiver::class.java), token)
                     .putExtra(COURSE_ID, courseId)
                     .putExtra(NOTIFICATION_ID, notificationId)
                     // Extras are not part of the identity of a PendingIntent.
-                    .setIdentifier("general:$action:$notificationId"),
+                    .setIdentifier("general:$action:$notificationId:${NotificationSession.identity(token)}"),
                 PendingIntent.FLAG_IMMUTABLE
             )
     }
@@ -52,16 +64,27 @@ class GeneralNotificationDismissReceiver : BroadcastReceiver() {
         val courseId = intent.getLongExtra(COURSE_ID, 0)
         val notificationId = intent.getIntExtra(NOTIFICATION_ID, 0)
         if (notificationId == 0) return
+        // The end of a session removes its notifications and summaries, nothing is left to do for them.
+        val token = NotificationSession.read(intent) ?: return
 
+        val sessionGate: SessionGate = get()
         val pendingResult = goAsync()
         receiverScope.launch {
             try {
-                CommunicationNotificationSummary.removeChild(
-                    context = context,
-                    courseId = courseId,
-                    notificationId = notificationId,
-                    activeNotifications = ActiveNotificationsProvider.system(context)
-                )
+                // The dismissal can start the process, whose session is then restored asynchronously.
+                if (!sessionGate.awaitReady(BaseCommunicationNotificationReceiver.SESSION_TIMEOUT)) {
+                    Log.w(TAG, "The session was not restored in time, the dismissal is ignored")
+                    return@launch
+                }
+                sessionGate.commitIfCurrent(token) {
+                    CommunicationNotificationSummary.removeChild(
+                        context = context,
+                        token = token,
+                        courseId = courseId,
+                        notificationId = notificationId,
+                        activeNotifications = ActiveNotificationsProvider.system(context)
+                    )
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "Could not remove the notification", e)
             } finally {

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conversation_members_title">Mitglieder</string>
+    <string name="conversation_members_query_placeholder">Nutzer:innen suchen</string>
+
+    <string name="conversation_members_loading">Mitglieder werden geladen…</string>
+    <string name="conversation_members_failure">Die Mitglieder der Konversation konnten nicht geladen werden.</string>
+    <string name="conversation_members_try_again">Erneut versuchen</string>
+
+    <string name="conversation_members_content_description_kick_user">Nutzer:in entfernen</string>
+    <string name="conversation_members_content_description_add_moderator">Zum/Zur Moderator:in machen</string>
+    <string name="conversation_members_content_description_remove_moderator">Als Moderator:in entfernen</string>
+
+    <string name="conversation_members_no_search_results_title">Keine Mitglieder gefunden</string>
+    <string name="conversation_members_no_search_results_body">Kein Mitglied passt zu \"%s\".</string>
+</resources>
