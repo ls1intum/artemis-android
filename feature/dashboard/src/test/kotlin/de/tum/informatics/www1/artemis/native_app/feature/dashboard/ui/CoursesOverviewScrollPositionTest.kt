@@ -1,5 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.feature.dashboard.ui
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,6 +50,7 @@ class CoursesOverviewScrollPositionTest {
     private val courses = (1L..20L).map { courseWithScore(Course(id = it, title = "Course $it")) }
     private lateinit var navController: NavHostController
     private lateinit var focusManager: FocusManager
+    private lateinit var backDispatcher: OnBackPressedDispatcher
     private var query by mutableStateOf("")
 
     @Test
@@ -96,6 +99,19 @@ class CoursesOverviewScrollPositionTest {
         compose.onNodeWithText(GLOBAL_SEARCH).assertIsDisplayed()
     }
 
+    @Test
+    fun `back closes the global search and returns to the position of the course list`() {
+        show(isGlobalSearchAvailable = true)
+        scrollTo(15L)
+        compose.onNode(hasSetTextAction()).performTextInput("Course 3")
+        compose.onNodeWithText(GLOBAL_SEARCH).assertIsDisplayed()
+
+        compose.runOnUiThread { backDispatcher.onBackPressed() }
+
+        compose.onNodeWithText(GLOBAL_SEARCH).assertDoesNotExist()
+        compose.onNodeWithTag(testTagForCourse(15L)).assertIsDisplayed()
+    }
+
     private fun scrollTo(courseId: Long) {
         compose.onNodeWithTag(TEST_TAG_COURSE_LIST).performScrollToNode(hasTestTag(testTagForCourse(courseId)))
         compose.onNodeWithTag(testTagForCourse(courseId)).assertIsDisplayed()
@@ -104,6 +120,7 @@ class CoursesOverviewScrollPositionTest {
     private fun show(isGlobalSearchAvailable: Boolean = false) {
         compose.setContent {
             focusManager = LocalFocusManager.current
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             navController = rememberNavController()
             NavHost(navController = navController, startDestination = DASHBOARD) {
                 composable(DASHBOARD) { Overview(isGlobalSearchAvailable) }

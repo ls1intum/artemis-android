@@ -1,6 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.feature.dashboard.ui
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -239,6 +241,13 @@ fun CoursesOverview(
     // The list would keep its first course in place and the search above it out of view. With its own state it starts at
     // the top, and the courses are where they were once the search closes.
     val visibleListState = if (showGlobalSearch) rememberLazyGridState() else courseListState
+
+    // The search field keeps its focus when the keyboard closes, so without this the search could not be closed.
+    val focusManager = LocalFocusManager.current
+    BackHandler(enabled = showGlobalSearch) {
+        onUpdateQuery("")
+        focusManager.clearFocus()
+    }
 
     // Trigger the dialog if service sets value to true
     OnTrueLaunchedEffect(shouldDisplayBetaDialog) {
