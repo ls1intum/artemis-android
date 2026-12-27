@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="course_ui_loading_exercises_failed">Beim Laden der Aufgaben ist etwas schiefgelaufen.</string>
+    <string name="course_ui_loading_lectures_failed">Beim Laden der Vorlesungen ist etwas schiefgelaufen.</string>
+    <string name="course_ui_refresh_failed">Der Kurs konnte nicht aktualisiert werden. Bitte versuche es erneut.</string>
+
+    <string name="course_ui_tab_exercises">Aufgaben</string>
+    <string name="course_ui_tab_lectures">Vorlesungen</string>
+    <string name="course_ui_tab_communication">Kommunikation</string>
+    <string name="course_ui_tab_faq">FAQ</string>
+    <string name="course_ui_loading_course_failed">Dein Kurs konnte nicht geladen werden.</string>
+    <string name="course_ui_loading_course_suspended">Deine Internetverbindung ist möglicherweise instabil.</string>
+    <string name="course_ui_loading_course_loading">Dein Kurs wird vom Server geladen…</string>
+    <string name="course_ui_loading_course_try_again">Erneut versuchen</string>
+    <string name="course_ui_exercises_search_hint">Nach einer Aufgabe suchen</string>
+    <string name="course_ui_communication_disabled">Die Kommunikation ist in diesem Kurs deaktiviert.</string>
+    <string name="course_ui_lectures_search_hint">Nach einer Vorlesung suchen</string>
+</resources>

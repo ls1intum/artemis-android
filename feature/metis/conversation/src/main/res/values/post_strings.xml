@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="post_edit">Edit Message</string>
-    <string name="post_delete">Delete Post</string>
+    <string name="post_delete">Delete Message</string>
     <string name="post_copy_text">Copy Text</string>
-    <string name="post_reply">Reply in Thread</string>
+    <string name="post_reply">Reply</string>
     <string name="post_resolves">Resolves Post</string>
     <string name="post_does_not_resolve">Doesn\'t Resolve Post</string>
-    <string name="post_pin">Pin Post</string>
-    <string name="post_unpin">Unpin Post</string>
-    <string name="post_forward">Forward Post</string>
-    <string name="post_save">Save Post</string>
-    <string name="post_unsave">Remove Bookmark</string>
+    <string name="post_pin">Pin Message</string>
+    <string name="post_unpin">Unpin Message</string>
+    <string name="post_forward">Forward</string>
+    <string name="post_save">Save</string>
+    <string name="post_unsave">Remove</string>
     <string name="post_share">Share</string>
     <string name="post_copy_link">Copy Link</string>
     <string name="post_links_title">Links in this message</string>

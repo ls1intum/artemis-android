@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -109,7 +110,10 @@ val QuizExercise.notStarted: Flow<Boolean>
     get() = notEndedSubmittedOrFinished.map { it && !statedQuizBatch }
 
 val QuizExercise.quizEnded: Flow<Boolean>
-    get() = dueDate?.hasPassedFlow() ?: flowOf(false)
+    get() = quizEnded(Clock.System)
+
+fun QuizExercise.quizEnded(clock: Clock): Flow<Boolean> =
+    dueDate?.hasPassedFlow(clock) ?: flowOf(false)
 
 val QuizExercise.quizStarted: Flow<Boolean>
     get() = releaseDate?.hasPassedFlow() ?: flowOf(true)

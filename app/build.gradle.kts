@@ -14,7 +14,7 @@ plugins {
     id("com.google.gms.google-services")
     id("com.google.firebase.appdistribution")
     id("com.google.android.gms.oss-licenses-plugin")
-    id("io.sentry.android.gradle") version "6.29.0"
+    id("io.sentry.android.gradle") version "6.30.0"
     id("artemis.android.room")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
@@ -22,7 +22,7 @@ plugins {
 android {
     namespace = "de.tum.informatics.www1.artemis.native_app.android"
 
-    val versionName = "3.2.2"
+    val versionName = "3.2.3"
     val versionCode = 624
 
     // Gradle 9 removed the "archivesBaseName" project property in favour of the base extension.
@@ -108,6 +108,7 @@ android {
 dependencies {
     testImplementation(libs.robolectric)
     testImplementation(project(":core:common-test"))
+    testImplementation(project(":core:core-test"))
 
     implementation(project(":core:common"))
     implementation(project(":core:data"))
@@ -129,6 +130,7 @@ dependencies {
     implementation(project(":feature:push"))
     implementation(project(":feature:metis"))
     implementation(project(":feature:faq"))
+    implementation(project(":feature:iris"))
     implementation(project(":feature:force-update"))
 
     kover(project(":core:common"))

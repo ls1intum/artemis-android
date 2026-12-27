@@ -42,6 +42,21 @@ class CourseScaffoldUiTest : BaseComposeTest() {
             .assertExists()
     }
 
+    @Test
+    fun `test GIVEN a course with iris disabled WHEN displaying the bottomNavBar THEN no iris tab is displayed`() {
+        setupUi(Course(id = 1, irisEnabled = false))
+
+        composeTestRule.onNodeWithText(context.getString(R.string.course_ui_tab_iris))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun `test GIVEN a course with iris enabled WHEN displaying the bottomNavBar THEN the iris tab is displayed`() {
+        setupUi(Course(id = 1, irisEnabled = true))
+
+        composeTestRule.onNodeWithText(context.getString(R.string.course_ui_tab_iris))
+            .assertExists()
+    }
 
     private fun setupUi(course: Course) {
         composeTestRule.setContent {

@@ -1,6 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share
 
 import android.net.Uri
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,17 +29,15 @@ class PendingConversationShares {
      * received the share exists. Empty if only text was shared.
      * @param isCut whether the share named more distinct files than [MAX_FILES_PER_SHARE], of which only the first are
      * kept.
-     * @param serverUrl the server, [username] the account and [session] the login that were signed in when the content
-     * was shared. The conversation only takes the content while the same login is signed in.
+     * @param token the session that the content was shared in. The conversation only takes the content while this session
+     * is current. Renewing the login keeps the session, and with it the content.
      * @param generation the generation of the queue that the share was added in, see [isCurrentGeneration].
      */
     data class Entry(
         val text: String,
         val files: List<Uri>,
         val isCut: Boolean,
-        val serverUrl: String,
-        val username: String,
-        val session: String,
+        val token: SessionToken,
         val generation: Long
     )
 
@@ -49,15 +48,6 @@ class PendingConversationShares {
     data class PendingRequest(
         val id: String,
         val entry: Entry
-    )
-
-    /**
-     * The login that a share must be of to be assigned, see [assign].
-     */
-    data class Identity(
-        val serverUrl: String,
-        val username: String,
-        val session: String
     )
 
     enum class AssignResult {
@@ -100,10 +90,10 @@ class PendingConversationShares {
      * [MAX_SHARES_PER_DESTINATION] wait, further ones are ignored. Of [files], duplicates are removed and the first
      * [MAX_FILES_PER_SHARE] kept.
      */
-    fun add(key: Key, text: String, serverUrl: String, username: String, session: String, files: List<Uri> = emptyList()) {
+    fun add(key: Key, text: String, token: SessionToken, files: List<Uri> = emptyList()) {
         _state.update { state ->
             // Stamped in the same update, so that a share added after a clear is never of the generation before it.
-            val entry = newEntry(text, files, serverUrl, username, session, state.generation)
+            val entry = newEntry(text, files, token, state.generation)
             val waiting = waitingFor(state, key, entry)
             state.copy(entries = withDestination(state, key, (waiting + entry).take(MAX_SHARES_PER_DESTINATION)))
         }
@@ -114,10 +104,10 @@ class PendingConversationShares {
      * dropped for a further one. Its files are handled like those of [add].
      * @return the id of the new request.
      */
-    fun addRequest(text: String, serverUrl: String, username: String, session: String, files: List<Uri> = emptyList()): String {
+    fun addRequest(text: String, token: SessionToken, files: List<Uri> = emptyList()): String {
         val id = UUID.randomUUID().toString()
         _state.update { state ->
-            val entry = newEntry(text, files, serverUrl, username, session, state.generation)
+            val entry = newEntry(text, files, token, state.generation)
             state.copy(requests = (state.requests + PendingRequest(id, entry)).takeLast(MAX_REQUESTS))
         }
         return id
@@ -126,9 +116,9 @@ class PendingConversationShares {
     /**
      * Moves the request [requestId] to the conversation [key], behind the shares that wait for it like [add]. In one
      * update, so that neither a [clear] nor another login gets in between the check and the move.
-     * @param expected the login that is signed in now, the request is only assigned if it was shared by it.
+     * @param expected the current session, the request is only assigned if it was shared in it.
      */
-    fun assign(requestId: String, key: Key, expected: Identity): AssignResult {
+    fun assign(requestId: String, key: Key, expected: SessionToken): AssignResult {
         var result = AssignResult.STALE
         _state.update { state ->
             val request = state.requests.firstOrNull { it.id == requestId }
@@ -152,13 +142,13 @@ class PendingConversationShares {
     }
 
     /**
-     * @return true if the request [requestId] waits for its conversation and was shared by [identity], the login that
-     * is signed in now, so that its picker may open.
+     * @return true if the request [requestId] waits for its conversation and was shared in [token], the current
+     * session, so that its picker may open.
      */
-    fun isWaiting(requestId: String, identity: Identity): Boolean {
+    fun isWaiting(requestId: String, token: SessionToken): Boolean {
         val state = _state.value
         val entry = state.requests.firstOrNull { it.id == requestId }?.entry ?: return false
-        return isOf(state, entry, identity)
+        return isOf(state, entry, token)
     }
 
     /**
@@ -170,51 +160,53 @@ class PendingConversationShares {
 
     /**
      * Removes and returns the first share waiting for the conversation, so that only one taker gets it.
+     * @param token the session of the taker, the share of another session is left to its own conversation.
      */
-    fun take(key: Key): Entry? = _state.getAndUpdate { state ->
-        val remaining = state.entries[key].orEmpty().drop(1)
+    fun take(key: Key, token: SessionToken): Entry? = _state.getAndUpdate { state ->
+        if (!isWaitingFor(state, key, token)) return@getAndUpdate state
+        val remaining = state.entries.getValue(key).drop(1)
         state.copy(entries = if (remaining.isEmpty()) state.entries - key else state.entries + (key to remaining))
-    }.entries[key]?.first()
+    }.let { state -> if (isWaitingFor(state, key, token)) state.entries.getValue(key).first() else null }
 
     /**
-     * Drops all waiting shares and requests and starts a new generation, e.g. when the account signs out or the server
-     * changes.
+     * @return whether a share of the session [token] waits for the conversation. All that wait for it are of one session.
+     */
+    fun isWaitingFor(state: State, key: Key, token: SessionToken): Boolean = state.entries[key]?.firstOrNull()?.token == token
+
+    /**
+     * Drops all waiting shares and requests and starts a new generation, when the session ends.
      */
     fun clear() {
         _state.update { State(it.generation + 1, emptyMap(), emptyList()) }
     }
 
     /**
-     * @return false if [clear] ran after [entry] was added, a taken share is then of a login that has ended.
+     * @return false if [clear] ran after [entry] was added, a taken share is then of a session that has ended.
      */
     fun isCurrentGeneration(entry: Entry): Boolean = entry.generation == _state.value.generation
 
     /**
-     * @return true if [entry] was shared by [identity] in the current generation of [state].
+     * @return true if [entry] was shared in the session [token] and in the current generation of [state].
      */
-    private fun isOf(state: State, entry: Entry, identity: Identity): Boolean =
-        entry.generation == state.generation && Identity(entry.serverUrl, entry.username, entry.session) == identity
+    private fun isOf(state: State, entry: Entry, token: SessionToken): Boolean =
+        entry.generation == state.generation && entry.token == token
 
     private fun newEntry(
         text: String,
         files: List<Uri>,
-        serverUrl: String,
-        username: String,
-        session: String,
+        token: SessionToken,
         generation: Long
     ): Entry {
         val distinctFiles = files.distinct()
         val keptFiles = distinctFiles.take(MAX_FILES_PER_SHARE)
         val isCut = distinctFiles.size > keptFiles.size
-        return Entry(truncate(text, MAX_TEXT_LENGTH), keptFiles, isCut, serverUrl, username, session, generation)
+        return Entry(truncate(text, MAX_TEXT_LENGTH), keptFiles, isCut, token, generation)
     }
 
     /**
-     * The shares waiting for [key] that are of the login of [entry], those of another login give way to it.
+     * The shares waiting for [key] that are of the session of [entry], those of another session give way to it.
      */
-    private fun waitingFor(state: State, key: Key, entry: Entry): List<Entry> = state.entries[key].orEmpty().filter {
-        it.serverUrl == entry.serverUrl && it.username == entry.username && it.session == entry.session
-    }
+    private fun waitingFor(state: State, key: Key, entry: Entry): List<Entry> = state.entries[key].orEmpty().filter { it.token == entry.token }
 
     /**
      * A destination keeps its place, the destinations shared to first are dropped first.

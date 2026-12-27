@@ -1,21 +1,58 @@
 package de.tum.informatics.www1.artemis.native_app.feature.lectureview
 
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContext
+import de.tum.informatics.www1.artemis.native_app.core.data.service.Api
+import de.tum.informatics.www1.artemis.native_app.core.model.lecture.Lecture
+import de.tum.informatics.www1.artemis.native_app.core.model.lecture.lecture_units.LectureUnit
 import de.tum.informatics.www1.artemis.native_app.core.model.lecture.lecture_units.LectureUnitAttachmentVideo
 import de.tum.informatics.www1.artemis.native_app.core.ui.LinkOpener
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.AttachmentUtil
 import de.tum.informatics.www1.artemis.native_app.core.ui.media.*
 import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
+import io.ktor.http.URLBuilder
+import io.ktor.http.appendPathSegments
 
 internal val LectureUnitAttachmentVideo.isPageMedia: Boolean
     get() =
         hasVideo ||
-            attachment?.let {
-                (it.studentVersion ?: it.link)
-                    ?.substringBefore('?')
-                    ?.substringBefore('#')
-                    ?.endsWith(".pdf", ignoreCase = true) == true
-            } == true
+            hasPdf
+
+private val LectureUnitAttachmentVideo.hasPdf: Boolean
+    get() =
+        attachment?.let {
+            (it.studentVersion ?: it.link)
+                ?.substringBefore('?')
+                ?.substringBefore('#')
+                ?.endsWith(".pdf", ignoreCase = true) == true
+        } == true
+
+/** Whether the server can merge the PDFs of the units into one. */
+internal val List<LectureUnit>.hasCompletePdf: Boolean
+    get() =
+        filterIsInstance<LectureUnitAttachmentVideo>()
+            .any { it.visibleToStudents && it.hasPdf }
+
+internal fun openCompletePdf(
+    lecture: Lecture,
+    session: ArtemisContext,
+    opener: LinkOpener,
+) {
+    val url =
+        URLBuilder(session.serverUrl)
+            .appendPathSegments(*Api.Core.Files.path)
+            .appendPathSegments("attachments", "lectures", lecture.id.toString(), "merge-pdf")
+            .buildString()
+    opener.openMediaPage(
+        MediaPageRequest(
+            url,
+            lecture.title,
+            "lecture/${lecture.id}/merged",
+            mediaPageScope(session),
+            MediaPageKind.PDF,
+            ShareNotice.COPYRIGHT,
+        )
+    )
+}
 
 internal fun openLectureUnitMedia(
     unit: LectureUnitAttachmentVideo,

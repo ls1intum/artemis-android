@@ -21,6 +21,8 @@ sealed class Conversation {
     abstract val typeAsString: String
 
     abstract fun withUnreadMessagesCount(unreadMessagesCount: Long): Conversation
+
+    abstract fun withLastMessageDate(lastMessageDate: Instant): Conversation
     abstract fun filterPredicate(query: String): Boolean
 }
 

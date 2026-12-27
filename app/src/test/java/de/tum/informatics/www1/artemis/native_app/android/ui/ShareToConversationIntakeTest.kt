@@ -12,17 +12,20 @@ import android.os.Parcelable
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import de.tum.informatics.www1.artemis.native_app.android.R
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
-import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
-import de.tum.informatics.www1.artemis.native_app.core.datastore.LoginSession
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.notificationAccountScope
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.accountScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -49,22 +52,18 @@ class ShareToConversationIntakeTest {
 
     private val serverUrl = "https://artemis.example.com/"
 
-    private val scope = notificationAccountScope("ge12abc", serverUrl)
+    private val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default), serverUrl)
+
+    private val token: SessionToken = runBlocking { sessions.loginRenewable("ge12abc") }.token
+
+    private val scope = accountScope(token)
 
     private val shortcutId = "conversation-$scope-3-11"
-
-    private val authentication = MutableStateFlow<AccountService.AuthenticationData>(
-        AccountService.AuthenticationData.LoggedIn("token", "ge12abc")
-    )
 
     private val shares = PendingConversationShares()
 
     private val intake = ShareToConversationIntake(
-        accountService = object : AccountService {
-            override val authenticationData: Flow<AccountService.AuthenticationData> = authentication
-            override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean) = Unit
-            override suspend fun logout() = Unit
-        },
+        sessionGate = sessions.gate,
         serverConfigurationService = object : ServerConfigurationService {
             override val serverUrl: Flow<String> = flowOf(this@ShareToConversationIntakeTest.serverUrl)
             override suspend fun updateServerUrl(serverUrl: String) = Unit
@@ -104,7 +103,7 @@ class ShareToConversationIntakeTest {
     private fun entry(text: String, image: Uri? = null) = entry(text, listOfNotNull(image))
 
     private fun entry(text: String, files: List<Uri>, isCut: Boolean = false) =
-        PendingConversationShares.Entry(text, files, isCut, serverUrl, "ge12abc", LoginSession.of("token"), 0)
+        PendingConversationShares.Entry(text, files, isCut, token, 0)
 
     private fun files(count: Int): List<Uri> = (1..count).map { "content://media/external/images/media/$it".toUri() }
 
@@ -164,8 +163,8 @@ class ShareToConversationIntakeTest {
             "upper case scope" to share(id = "conversation-${scope.uppercase()}-3-11"),
             "short scope" to share(id = "conversation-${scope.drop(1)}-3-11"),
             "id beyond long" to share(id = "conversation-$scope-3-9999999999999999999"),
-            "other account" to share(id = "conversation-${notificationAccountScope("other", serverUrl)}-3-11"),
-            "other server" to share(id = "conversation-${notificationAccountScope("ge12abc", "https://other.example.com")}-3-11")
+            "other account" to share(id = "conversation-${accountScope(token.copy(loginName = "other"))}-3-11"),
+            "other server" to share(id = "conversation-${accountScope(token.copy(serverUrl = "https://other.example.com"))}-3-11")
         )
         invalid.forEach { (case, intent) ->
             assertAppOpened(sanitise(intent), case)
@@ -175,7 +174,7 @@ class ShareToConversationIntakeTest {
 
     @Test
     fun `a share while logged out only opens the app`() {
-        authentication.value = AccountService.AuthenticationData.NotLoggedIn
+        runBlocking { sessions.logout() }
 
         assertAppOpened(sanitise(share()), "logged out")
         assertEquals(emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.state.value.entries)
@@ -305,18 +304,29 @@ class ShareToConversationIntakeTest {
 
     @Test
     fun `a share without a shortcut while logged out only opens the app`() {
-        authentication.value = AccountService.AuthenticationData.NotLoggedIn
+        runBlocking { sessions.logout() }
 
         assertAppOpened(sanitise(share(id = null)), "logged out")
         assertEquals(emptyList<PendingConversationShares.PendingRequest>(), shares.state.value.requests)
     }
 
     @Test
-    fun `a request is stamped with the signed in login`() {
-        authentication.value = AccountService.AuthenticationData.LoggedIn("other token", "ge12abc")
-        sanitise(share(id = null))
+    fun `a request is stamped with the current session, which a renewal of the login keeps`() {
+        sanitise(share(text = "First", id = null))
+        runBlocking { sessions.renew() }
+        sanitise(share(text = "Second", id = null))
+        val next = signInAgain()
+        sanitise(share(text = "Third", id = null))
 
-        assertEquals(LoginSession.of("other token"), shares.state.value.requests.single().entry.session)
+        assertEquals(listOf(token, token, next), shares.state.value.requests.map { it.entry.token })
+    }
+
+    /**
+     * @return the new session of the same account.
+     */
+    private fun signInAgain(): SessionToken = runBlocking {
+        sessions.logout()
+        sessions.login("ge12abc").token
     }
 
     @Test
@@ -331,7 +341,7 @@ class ShareToConversationIntakeTest {
         val types = listOf("image/png", "image/jpeg", "image/gif", "image/*", "IMAGE/PNG")
         types.forEach { type ->
             assertConversationLink(sanitise(shareImage(type = type)))
-            assertEquals(type, entry("", imageUri), shares.take(key))
+            assertEquals(type, entry("", imageUri), shares.take(key, token))
         }
     }
 
@@ -388,7 +398,7 @@ class ShareToConversationIntakeTest {
         val pdfUri = "content://com.android.providers.downloads.documents/document/7".toUri()
         listOf("application/pdf", "APPLICATION/PDF").forEach { type ->
             assertConversationLink(sanitise(shareImage(stream = pdfUri, text = " Notes ", type = type)))
-            assertEquals(type, entry("Notes", pdfUri), shares.take(key))
+            assertEquals(type, entry("Notes", pdfUri), shares.take(key, token))
         }
     }
 
@@ -398,7 +408,7 @@ class ShareToConversationIntakeTest {
         // The type is only a hint for the routing, the conversation decides by the content.
         listOf("*/*", "application/*", "image/*").forEach { type ->
             assertConversationLink(sanitise(shareImage(stream = pdfUri, type = type)))
-            assertEquals(type, entry("", pdfUri), shares.take(key))
+            assertEquals(type, entry("", pdfUri), shares.take(key, token))
         }
     }
 
@@ -435,19 +445,19 @@ class ShareToConversationIntakeTest {
         val files = files(3) + "content://com.android.providers.downloads.documents/document/7".toUri()
         listOf("image/*", "*/*", "application/*", "image/png", "application/pdf").forEach { type ->
             assertConversationLink(sanitise(shareFiles(streams = files, type = type)))
-            assertEquals(type, entry("", files), shares.take(key))
+            assertEquals(type, entry("", files), shares.take(key, token))
         }
     }
 
     @Test
     fun `text that comes along with several files is handed over with them`() {
         assertConversationLink(sanitise(shareFiles(text = " Caption ")))
-        assertEquals(entry("Caption", files(3)), shares.take(key))
+        assertEquals(entry("Caption", files(3)), shares.take(key, token))
 
         // Some apps share one text per file.
         val texts = shareFiles().putCharSequenceArrayListExtra(Intent.EXTRA_TEXT, arrayListOf<CharSequence>(" First ", " ", "Second"))
         assertConversationLink(sanitise(texts))
-        assertEquals(entry("First\n\nSecond", files(3)), shares.take(key))
+        assertEquals(entry("First\n\nSecond", files(3)), shares.take(key, token))
     }
 
     @Test
@@ -455,7 +465,7 @@ class ShareToConversationIntakeTest {
         assertConversationLink(sanitise(shareFiles(streams = files(12))))
 
         // The queue keeps the first ten and knows that there were more.
-        assertEquals(entry("", files(10), isCut = true), shares.take(key))
+        assertEquals(entry("", files(10), isCut = true), shares.take(key, token))
     }
 
     @Test
@@ -529,12 +539,12 @@ class ShareToConversationIntakeTest {
     }
 
     @Test
-    fun `a share is stamped with the login session of the signed in account`() {
-        authentication.value = AccountService.AuthenticationData.LoggedIn("other token", "ge12abc")
+    fun `a share is stamped with the current session`() {
+        val next = signInAgain()
         sanitise(share())
         sanitise(shareFiles())
 
-        assertEquals(listOf(LoginSession.of("other token"), LoginSession.of("other token")), shares.state.value.entries[key]?.map { it.session })
+        assertEquals(listOf(next, next), shares.state.value.entries[key]?.map { it.token })
     }
 
     @Test

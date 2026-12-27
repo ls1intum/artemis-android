@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_picker_conversation_search_hint">Konversationen suchen</string>
+    <string name="share_picker_conversation_section_channels">Kanäle</string>
+    <string name="share_picker_conversation_section_group_chats">Gruppenchats</string>
+    <string name="share_picker_conversation_section_direct_messages">Direktnachrichten</string>
+    <string name="share_picker_conversation_unnamed">Unbenannte Konversation</string>
+    <string name="share_picker_conversation_announcements_only">Nur Ankündigungen</string>
+    <string name="share_picker_conversation_archived">Archiviert</string>
+    <string name="share_picker_conversation_empty">In diesem Kurs gibt es keine Konversationen.</string>
+    <string name="share_picker_conversation_no_results">Keine Konversation passt zu deiner Suche.</string>
+    <string name="share_picker_conversation_full">Für diese Konversation warten schon zu viele geteilte Inhalte. Öffne sie zuerst oder wähle eine andere.</string>
+</resources>

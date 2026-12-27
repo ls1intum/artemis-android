@@ -15,6 +15,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.common.EmptyListHint
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.NoSearchResults
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.timeframe.TimeFrame
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.timeframe.TimeFrameItemsLazyColumn
+import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.timeframe.TimeFrameSectionsState
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.CollapsingContentState
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.ExerciseListItem
 
@@ -29,6 +30,7 @@ internal fun ExerciseListUi(
     modifier: Modifier,
     exercises: List<TimeFrame<Exercise>>,
     query: String,
+    sectionsState: TimeFrameSectionsState,
     collapsingContentState: CollapsingContentState,
     onClickExercise: (exerciseId: Long) -> Unit,
     selectedExerciseId: Long?
@@ -57,6 +59,8 @@ internal fun ExerciseListUi(
             .testTag(TEST_TAG_EXERCISE_LIST_LAZY_COLUMN),
         timeFrameGroup = exercises,
         query = query,
+        sectionsState = sectionsState,
+        itemCountRes = R.plurals.exercise_list_exercise_count,
         getItemId = { id ?: 0 }
     ) { m, exercise ->
         ExerciseListItem(

@@ -86,6 +86,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.OneToOneChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.common.ConversationIcon
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.humanReadableName
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.connection.NotConnectedBanner
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.localizedHumanReadableName
 import io.github.fornewid.placeholder.material3.placeholder
 
@@ -131,6 +132,7 @@ internal fun ConversationChatListScreen(
     val clientId by viewModel.clientId.collectAsState()
     val conversationDataState by viewModel.latestUpdatedConversation.collectAsState()
     val conversationDataStatus by viewModel.conversationDataStatus.collectAsState()
+    val isNotConnectedBannerVisible by viewModel.isNotConnectedBannerVisible.collectAsState()
 
     val chatListState: LazyListState = rememberLazyListState()
 
@@ -162,18 +164,31 @@ internal fun ConversationChatListScreen(
 
         if (conversationDataState.isSuccess) {
             CompositionLocalProvider(LocalReplyAutoCompleteHintProvider provides viewModel.autoCompletionUseCase) {
-                MetisChatList(
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .imePadding()
                         .padding(top = padding.calculateTopPadding())
-                        .consumeWindowInsets(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
-                    viewModel = viewModel,
-                    onClickViewPost = onClickViewPost,
-                    isReplyEnabled = isNewPostEnabled,
-                    state = chatListState,
-                    posts = posts
-                )
+                        .consumeWindowInsets(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                ) {
+                    NotConnectedBanner(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        visible = isNotConnectedBannerVisible
+                    )
+
+                    MetisChatList(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        viewModel = viewModel,
+                        onClickViewPost = onClickViewPost,
+                        isReplyEnabled = isNewPostEnabled,
+                        state = chatListState,
+                        posts = posts
+                    )
+                }
             }
         } else if (conversationDataState is DataState.Failure) {
             BasicDataStateUi(
@@ -290,7 +305,7 @@ fun ConversationChatListScreen(
                             Icon(
                                 imageVector = Icons.Default.Search,
                                 tint = MaterialTheme.colorScheme.primary,
-                                contentDescription = null
+                                contentDescription = stringResource(id = R.string.conversation_search_messages)
                             )
                         }
 
@@ -303,7 +318,7 @@ fun ConversationChatListScreen(
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
                                 tint = MaterialTheme.colorScheme.primary,
-                                contentDescription = null
+                                contentDescription = stringResource(id = R.string.conversation_more_options)
                             )
 
                             InfoDropdownMenu(

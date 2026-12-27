@@ -23,7 +23,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
+import de.tum.informatics.www1.artemis.native_app.core.ui.collectArtemisContextAsState
 
 const val TEST_TAG_PRIVATE_SHARE_DIALOG = "TEST_TAG_PRIVATE_SHARE_DIALOG"
 const val TEST_TAG_COPYRIGHT_SHARE_DIALOG = "TEST_TAG_COPYRIGHT_SHARE_DIALOG"
@@ -46,6 +48,21 @@ enum class ShareNotice {
  * The notice for the files that are linked in the markdown of the current surroundings.
  */
 val LocalShareNotice = compositionLocalOf { ShareNotice.NONE }
+
+/**
+ * The notice for the file at [url], which the markdown of the current surroundings links or shows.
+ */
+@Composable
+internal fun shareNoticeOfLinkedFile(url: String): ShareNotice {
+    val artemisContext by LocalArtemisContextProvider.current.collectArtemisContextAsState()
+    return shareNoticeOfLinkedFile(url, artemisContext.serverUrl, LocalShareNotice.current)
+}
+
+/**
+ * A file that is not known as one of the server gets the notice of its [surroundings].
+ */
+internal fun shareNoticeOfLinkedFile(url: String, serverUrl: String, surroundings: ShareNotice): ShareNotice =
+    ServerFile.of(url, serverUrl)?.shareNotice(surroundings) ?: surroundings
 
 private class PendingShare(
     val notice: ShareNotice,

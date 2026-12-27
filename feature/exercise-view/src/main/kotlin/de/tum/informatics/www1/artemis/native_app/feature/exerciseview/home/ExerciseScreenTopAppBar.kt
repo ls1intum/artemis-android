@@ -57,7 +57,7 @@ internal fun ExerciseScreenTopAppBar(
             },
             navigationIcon = {
                 AdaptiveNavigationIcon(
-                    onSidebarToggle = onSidebarToggle
+                    onSidebarToggle = onSidebarToggle.takeIf { showSideBarIcon }
                 )
             },
             actions = {

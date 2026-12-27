@@ -30,15 +30,16 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import de.tum.informatics.www1.artemis.native_app.android.ui.NavigationBoundaryTestApplication
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContext
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
-import de.tum.informatics.www1.artemis.native_app.core.datastore.LoginSession
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
 import de.tum.informatics.www1.artemis.native_app.core.model.Course
 import de.tum.informatics.www1.artemis.native_app.core.model.CourseWithScore
 import de.tum.informatics.www1.artemis.native_app.core.model.Dashboard
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.feature.dashboard.service.DashboardService
 import de.tum.informatics.www1.artemis.native_app.feature.dashboard.ui.DashboardScreenRoute
@@ -51,10 +52,13 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -106,9 +110,9 @@ class SharePickerFlowTest {
 
     private val serverUrl = "https://artemis.example.com/"
 
-    private val authentication = MutableStateFlow<AccountService.AuthenticationData>(
-        AccountService.AuthenticationData.LoggedIn("token", "ge12abc")
-    )
+    private val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default), serverUrl)
+
+    private val token: SessionToken = runBlocking { sessions.login("ge12abc") }.token
 
     private val shares = PendingConversationShares()
 
@@ -118,8 +122,9 @@ class SharePickerFlowTest {
     private var firstCourseAnswer: CompletableDeferred<NetworkResponse<List<Conversation>>>? = null
 
     private val accountService = object : AccountService {
-        override val authenticationData: Flow<AccountService.AuthenticationData> = authentication
-        override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean) = Unit
+        override val authenticationData: Flow<AccountService.AuthenticationData> =
+            flowOf(AccountService.AuthenticationData.LoggedIn("ge12abc", "ge12abc"))
+        override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean) = true
         override suspend fun logout() = Unit
     }
 
@@ -181,7 +186,7 @@ class SharePickerFlowTest {
         loadKoinModules(
             module {
                 viewModel { params ->
-                    SharePickerRequestViewModel(params[0], shares, accountService, serverConfigurationService)
+                    SharePickerRequestViewModel(params[0], shares, sessions.gate, serverConfigurationService)
                         .also { requestViewModels += it }
                 }
                 viewModel { params ->
@@ -197,8 +202,7 @@ class SharePickerFlowTest {
         CourseWithScore.TotalScores(0f, 0f, CourseWithScore.TotalScores.StudentScores(0f, 0f, 0f, 0f))
     )
 
-    private fun addRequest(session: String = LoginSession.of("token")): String =
-        shares.addRequest("Shared", serverUrl, "ge12abc", session)
+    private fun addRequest(token: SessionToken = this.token): String = shares.addRequest("Shared", token)
 
     /**
      * The entries of the conversation screen that the navigation showed, kept across recreations.
@@ -234,7 +238,7 @@ class SharePickerFlowTest {
     private fun openPicker(requestId: String) {
         composeTestRule.runOnIdle {
             navController.navigateToSharePicker(CommunicationDeeplinks.ToSharePicker.inAppLink(requestId).toUri()) { id ->
-                shares.isWaiting(id, PendingConversationShares.Identity(serverUrl, "ge12abc", LoginSession.of("token")))
+                shares.isWaiting(id, token)
             }
         }
         composeTestRule.waitForIdle()
@@ -372,7 +376,7 @@ class SharePickerFlowTest {
         composeTestRule.onNodeWithText("Third course").performClick()
         composeTestRule.waitForIdle()
 
-        authentication.value = AccountService.AuthenticationData.NotLoggedIn
+        runBlocking { sessions.logout() }
         composeTestRule.waitForIdle()
 
         assertPickerGone()
@@ -382,7 +386,7 @@ class SharePickerFlowTest {
     @Test
     fun `the picker of an unknown or foreign request leaves without a change to the queue`() {
         showApp()
-        val foreign = addRequest(session = LoginSession.of("old token"))
+        val foreign = addRequest(token.copy(generation = token.generation - 1))
 
         openPicker("unknown")
         assertEquals(listOf("dashboard"), screens())
@@ -395,7 +399,7 @@ class SharePickerFlowTest {
 
     @Test
     fun `a full conversation keeps the picker open and says so`() {
-        (1..5).forEach { shares.add(key, "Share $it", serverUrl, "ge12abc", LoginSession.of("token")) }
+        (1..5).forEach { shares.add(key, "Share $it", token) }
         showApp()
         val requestId = addRequest()
         openPicker(requestId)
@@ -412,7 +416,7 @@ class SharePickerFlowTest {
 
     @Test
     fun `the warning of a full conversation stays with its course`() {
-        (1..5).forEach { shares.add(key, "Share $it", serverUrl, "ge12abc", LoginSession.of("token")) }
+        (1..5).forEach { shares.add(key, "Share $it", token) }
         showApp()
         openPicker(addRequest())
         composeTestRule.onNodeWithText("Third course").performClick()
@@ -483,7 +487,7 @@ class SharePickerFlowTest {
 
         composeTestRule.mainClock.autoAdvance = false
         composeTestRule.onNodeWithTag(testTagForSharePickerConversation(11)).performClick()
-        composeTestRule.runOnIdle { authentication.value = AccountService.AuthenticationData.NotLoggedIn }
+        composeTestRule.runOnIdle { runBlocking { sessions.logout() } }
         // The share was assigned, but no frame ran since.
         assertEquals(listOf("Shared"), shares.state.value.entries[key]?.map { it.text })
         assertEquals(0, openedConversations.size)

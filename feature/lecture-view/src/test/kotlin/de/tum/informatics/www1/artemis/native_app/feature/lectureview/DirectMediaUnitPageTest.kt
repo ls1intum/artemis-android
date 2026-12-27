@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.lifecycle.ViewModelStore
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.ComposeNavigator
@@ -124,6 +125,42 @@ class DirectMediaUnitPageTest {
         compose.runOnIdle {
             assertEquals(listOf(MediaPageKind.VIDEO, MediaPageKind.PDF), requests.map { it.kind })
             assertEquals(List(2) { ShareNotice.COPYRIGHT }, requests.map { it.shareNotice })
+        }
+    }
+
+    @Test
+    fun completePdfOfTheLectureOpensInThePdfPage() {
+        showUnits(video, pdf)
+
+        compose.onNodeWithText("Download Complete PDF").performClick()
+
+        compose.runOnIdle {
+            val request = requests.single()
+            assertEquals(
+                "https://a.test/api/core/files/attachments/lectures/7/merge-pdf",
+                request.url,
+            )
+            assertEquals("Lecture", request.title)
+            assertEquals(MediaPageKind.PDF, request.kind)
+        }
+    }
+
+    @Test
+    fun lectureWithoutVisiblePdfUnitsHasNoCompletePdf() {
+        showUnits(video, pdf.copy(visibleToStudents = false))
+
+        compose.onNodeWithText("Lecture Units").assertExists()
+        compose.onNodeWithText("Download Complete PDF").assertDoesNotExist()
+    }
+
+    private fun showUnits(vararg units: LectureUnit) {
+        compose.setContent {
+            screen(
+                DataState.Success(
+                    Lecture(id = 7, title = "Lecture", lectureUnits = units.toList())
+                ),
+                units.toList(),
+            )
         }
     }
 

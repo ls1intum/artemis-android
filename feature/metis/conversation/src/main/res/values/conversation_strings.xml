@@ -23,6 +23,13 @@
     <string name="conversation_filter_messages_reacted">Reacted</string>
     <string name="conversation_filter_messages_pinned">Pinned</string>
 
+    <!--  Screen reader names of the buttons at the top of a conversation  -->
+    <string name="conversation_connection_loading">Connection: messages are loading</string>
+    <string name="conversation_connection_outdated">Connection: messages may be outdated</string>
+    <string name="conversation_connection_up_to_date">Connection: messages are up to date</string>
+    <string name="conversation_search_messages">Search Messages</string>
+    <string name="conversation_more_options">More options</string>
+
     <string name="course_wide_context_organization">Organization</string>
     <string name="course_wide_context_tech_support">Tech Support</string>
     <string name="course_wide_context_random">Random</string>

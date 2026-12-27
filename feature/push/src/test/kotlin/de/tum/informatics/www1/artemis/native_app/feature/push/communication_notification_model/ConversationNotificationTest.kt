@@ -7,10 +7,11 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import coil3.request.ErrorResult
-import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
@@ -29,9 +30,17 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.every
 import kotlinx.coroutines.test.runTest
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -41,13 +50,6 @@ import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import kotlin.time.Clock
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /**
  * Top-level messages are shown as one notification per conversation, replies as one notification per thread.
@@ -73,13 +75,19 @@ class ConversationNotificationTest {
         coEvery { loadArtemisImage(any(), any()) } returns mockk<ErrorResult>(relaxed = true)
     }
 
+    private val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+
+    /**
+     * The session the notifications are received for.
+     */
+    private val token: SessionToken = runBlocking { sessions.login() }.token
+
     private val manager = CommunicationNotificationManagerImpl(
         context = context,
         dbProvider = databaseProvider,
         artemisImageProvider = artemisImageProvider,
         accountDataService = accountDataService,
-        accountService = mockk { every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "ge12abc")) },
-        serverConfigurationService = mockk { every { serverUrl } returns flowOf("https://artemis.example.com") },
+        sessionGate = sessions.gate,
         shortcutPublisher = mockk(relaxed = true) {
             every { push(any()) } returns true
             every { find(any()) } returns null
@@ -115,9 +123,9 @@ class ConversationNotificationTest {
 
     @Test
     fun `top-level messages of a conversation are one notification`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "first"))
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52, text = "second"))
-        manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION, postId = 53, text = "mention"))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "first"))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52, text = "second"))
+        manager.popNotification(token, notification(ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION, postId = 53, text = "mention"))
 
         val stored = dao.getCommunication(conversation.kind, conversation.id)
         assertEquals(listOf(stored.notificationId), activeNotifications().map { it.id })
@@ -133,8 +141,8 @@ class ConversationNotificationTest {
 
     @Test
     fun `replies are one notification per thread titled as reply`() = runTest {
-        manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
-        manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION, postId = 51, replyId = 18))
+        manager.popNotification(token, notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
+        manager.popNotification(token, notification(ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION, postId = 51, replyId = 18))
 
         val stored = dao.getCommunication(thread.kind, thread.id)
         assertEquals(listOf(stored.notificationId), activeNotifications().map { it.id })
@@ -145,8 +153,8 @@ class ConversationNotificationTest {
 
     @Test
     fun `conversation and thread with the same id are separate notifications with separate actions`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 60, channelId = 51))
-        manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 60, channelId = 51))
+        manager.popNotification(token, notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
 
         val conversation51 = dao.getCommunication(PushCommunicationKind.CONVERSATION, 51)
         val thread51 = dao.getCommunication(PushCommunicationKind.THREAD, 51)
@@ -175,9 +183,9 @@ class ConversationNotificationTest {
 
     @Test
     fun `announcement notifications offer no reply but can be marked as read and muted`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 60, channelId = 12))
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 61, channelId = 11))
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 62, channelId = 11))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 60, channelId = 12))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 61, channelId = 11))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 62, channelId = 11))
 
         val announcements = posted(dao.getCommunication(PushCommunicationKind.CONVERSATION, 11))
         assertEquals(2, announcements.actions.size)
@@ -191,10 +199,10 @@ class ConversationNotificationTest {
 
     @Test
     fun `clearing a conversation removes its messages and threads only`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
-        manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION, postId = null, notificationId = 90))
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 70, channelId = 12))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        manager.popNotification(token, notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION, postId = null, notificationId = 90))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 70, channelId = 12))
         val otherConversation = dao.getCommunication(PushCommunicationKind.CONVERSATION, 12)
 
         manager.deleteConversationCommunications(courseId = 3, conversationId = 11)
@@ -212,10 +220,10 @@ class ConversationNotificationTest {
 
     @Test
     fun `a stale action does not delete the communication that was created again`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
         val old = dao.getCommunication(conversation.kind, conversation.id)
         manager.deleteConversationCommunications(courseId = 3, conversationId = 11)
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52))
         val new = dao.getCommunication(conversation.kind, conversation.id)
 
         manager.deleteCommunication(conversation, old.notificationId)
@@ -229,11 +237,12 @@ class ConversationNotificationTest {
     @Test
     fun `own replies are shown as messages of the user`() = runTest {
         manager.popNotification(
+            token,
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "oneToOneChat", channelName = "Other Person")
         )
         val stored = dao.getCommunication(conversation.kind, conversation.id)
 
-        manager.addSelfMessage(conversation, stored.notificationId, "5", "Markus Paulsen", null, "my answer", Clock.System.now())
+        manager.addSelfMessage(token, conversation, stored.notificationId, "5", "Markus Paulsen", null, "my answer", Clock.System.now())
 
         val style = messagingStyle(posted(stored))
         assertEquals("Markus Paulsen", style.user.name.toString())
@@ -247,27 +256,27 @@ class ConversationNotificationTest {
 
     @Test
     fun `own replies are not added to a notification that was cleared or replaced`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
         val old = dao.getCommunication(conversation.kind, conversation.id)
         manager.deleteConversationCommunications(courseId = 3, conversationId = 11)
 
-        manager.addSelfMessage(conversation, old.notificationId, "5", "Markus Paulsen", null, "too late", Clock.System.now())
+        manager.addSelfMessage(token, conversation, old.notificationId, "5", "Markus Paulsen", null, "too late", Clock.System.now())
         assertEquals(emptyList(), dao.getCommunications())
 
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52))
-        manager.addSelfMessage(conversation, old.notificationId, "5", "Markus Paulsen", null, "too late", Clock.System.now())
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52))
+        manager.addSelfMessage(token, conversation, old.notificationId, "5", "Markus Paulsen", null, "too late", Clock.System.now())
         assertEquals(1, dao.getCommunicationMessages(conversation.kind, conversation.id).size)
     }
 
     @Test
     fun `the user has a name when the account is unknown or has no name`() = runTest {
         cachedAccount = null
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
         val stored = dao.getCommunication(conversation.kind, conversation.id)
         assertEquals("You", messagingStyle(posted(stored)).user.name.toString())
 
         cachedAccount = Account(id = 5L, name = " ")
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52))
         assertEquals("You", messagingStyle(posted(stored)).user.name.toString())
     }
 
@@ -277,6 +286,7 @@ class ConversationNotificationTest {
             // Only the images for the last notification are checked.
             if (index == 30) clearMocks(artemisImageProvider, answers = false)
             manager.popNotification(
+                token,
                 notification(
                     StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION,
                     postId = 100L + index,
@@ -305,6 +315,7 @@ class ConversationNotificationTest {
 
         val pop = launch(Dispatchers.IO) {
             manager.popNotification(
+                token,
                 notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, authorImageUrl = "/images/slow.png")
             )
         }

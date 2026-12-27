@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.courseview.ui.course_overview
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -11,6 +12,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,8 +31,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.isSuccess
 import de.tum.informatics.www1.artemis.native_app.core.data.orNull
@@ -57,6 +64,7 @@ internal fun CourseScaffold(
     courseDataState: DataState<Course>,
     serverUrl: String,
     courseId: Long,
+    isRefreshing: Boolean = courseDataState is DataState.Loading,
     isCourseTabSelected: (CourseTab) -> Boolean,
     searchConfiguration: CourseSearchConfiguration,
     collapsingContentState: CollapsingContentState,
@@ -112,6 +120,7 @@ internal fun CourseScaffold(
             loadingText = stringResource(id = R.string.course_ui_loading_course_loading),
             failureText = stringResource(id = R.string.course_ui_loading_course_failed),
             retryButtonText = stringResource(id = R.string.course_ui_loading_course_try_again),
+            isRefreshing = isRefreshing,
             onClickRetry = onReloadCourse
         ) {
             content()
@@ -193,6 +202,9 @@ internal fun CourseShareButton(
 }
 
 
+/** The space which [NavigationBar] leaves between two tabs. */
+private val TabSpacing = 8.dp
+
 @Composable
 private fun BottomNavigationBar(
     courseDataState: DataState<Course>,
@@ -204,38 +216,56 @@ private fun BottomNavigationBar(
     Surface(
         shadowElevation = Spacings.AppBarElevation
     ){
-        NavigationBar {
-            navItems.forEach { navigationItem ->
-                val labelText = stringResource(id = navigationItem.labelStringId)
-                NavigationBarItem(
-                    selected = isSelected(navigationItem.route),
-                    label = {
-                        Text(
-                            text = labelText,
-                            maxLines = 1,
-                            // On small devices the "Communication Label would overflow onto two lines
-                            // when FAQ is enabled. Therefore trim the label to one line.
-                            overflow = TextOverflow.Ellipsis
+        BoxWithConstraints {
+            val labelFontSize = calculateTabLabelFontSize(
+                labels = navItems.map { stringResource(id = it.labelStringId) },
+                barWidth = maxWidth
+            )
+            NavigationBar {
+                navItems.forEach { navigationItem ->
+                    val labelText = stringResource(id = navigationItem.labelStringId)
+                    NavigationBarItem(
+                        selected = isSelected(navigationItem.route),
+                        label = {
+                            Text(
+                                text = labelText,
+                                fontSize = labelFontSize,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        icon = {
+                            Icon(
+                                navigationItem.icon,
+                                contentDescription = labelText
+                            )
+                        },
+                        onClick = {
+                            onUpdateSelectedTab(navigationItem.route)
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = Color.Transparent
                         )
-                    },
-                    icon = {
-                        Icon(
-                            navigationItem.icon,
-                            contentDescription = labelText
-                        )
-                    },
-                    onClick = {
-                        onUpdateSelectedTab(navigationItem.route)
-                    },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = Color.Transparent
                     )
-                )
+                }
             }
         }
     }
+}
+
+/**
+ * The tabs share the width of the bar, which does not grow with the font size of the device.
+ * @return the font size at which the longest label still fits into its tab, at most the default size
+ */
+@Composable
+private fun calculateTabLabelFontSize(labels: List<String>, barWidth: Dp): TextUnit {
+    val textMeasurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelMedium
+    val longestLabelWidth = labels.maxOf { textMeasurer.measure(it, style, maxLines = 1).size.width }
+    val tabWidth = with(LocalDensity.current) { (barWidth / labels.size - TabSpacing).toPx() }
+    return style.fontSize * (tabWidth / longestLabelWidth).coerceAtMost(1f)
 }
 
 
@@ -269,6 +299,12 @@ data class NavigationItem(
             route = CourseTab.Faq
         )
 
+        val iris = NavigationItem(
+            labelStringId = R.string.course_ui_tab_iris,
+            icon = Icons.Default.Visibility,
+            route = CourseTab.Iris
+        )
+
         val defaults = listOf(exercise, lecture, communication)
     }
 }
@@ -278,6 +314,9 @@ fun getNavigationItems(courseDataState: DataState<Course>): List<NavigationItem>
     val items = NavigationItem.defaults.toMutableList()
     if (courseDataState.isSuccess && (courseDataState as DataState.Success).data.faqEnabled) {
         items += NavigationItem.faq
+    }
+    if (courseDataState.isSuccess && (courseDataState as DataState.Success).data.irisEnabled) {
+        items += NavigationItem.iris
     }
     return items
 }

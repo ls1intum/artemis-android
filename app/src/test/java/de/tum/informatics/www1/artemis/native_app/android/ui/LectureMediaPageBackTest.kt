@@ -97,6 +97,16 @@ class LectureMediaPageBackTest {
     }
 
     @Test
+    fun completePdfIsNamedAfterTheLecture() {
+        val merged = "https://a.test/api/core/files/attachments/lectures/7/merge-pdf"
+        assertEquals("Loops 1-2.pdf", LectureMediaActivity.pdfFilename(merged, "Loops 1/2"))
+        assertEquals(
+            "slides.pdf",
+            LectureMediaActivity.pdfFilename("https://a.test/slides.pdf?signature=1", "Slides"),
+        )
+    }
+
+    @Test
     fun killedProcessSourceRequiresFreshOriginLookupInsteadOfReusingAnOldMappedPage() {
         loadKoinModules(module { single<ArtemisContextProvider> { provider } })
         val context =

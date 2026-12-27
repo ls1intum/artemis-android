@@ -3,7 +3,6 @@ package de.tum.informatics.www1.artemis.native_app.feature.faq.ui.overview
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,15 +15,12 @@ import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -39,7 +35,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.common.EmptyListHint
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.NoSearchResults
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.selectionBorder
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.CollapsingContentState
-import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.MarkdownText
+import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.LocalMarkwon
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.ProvideMarkwon
 import de.tum.informatics.www1.artemis.native_app.core.ui.share.LocalShareNotice
 import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
@@ -224,64 +220,46 @@ private fun FaqPreviewItem(
             .clickable(onClick = onClick)
             .selectionBorder(selected),
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .background(MaterialTheme.colorScheme.surfaceContainer)
                 .fillMaxWidth()
+                .padding(16.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .padding(16.dp)
-                    .fillMaxWidth()
-            ) {
-                Text(
-                    text = faq.questionTitle,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+            Text(
+                text = faq.questionTitle,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
 
-                FaqCategoryChipFlowRow(categories = faq.categories)
+            FaqCategoryChipFlowRow(categories = faq.categories)
 
-                MarkdownText(
-                    modifier = Modifier
-                        .padding(vertical = 8.dp),
-                    markdown = faq.questionAnswer + "\n\n\n.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 8,
-                    onClick = onClick
-                )
-            }
-
-            // Overlay fading background with read more button, inspired by the iOS app
-            val color = MaterialTheme.colorScheme.surfaceContainer
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
-                    .background(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                color.copy(alpha = 0.8f),
-                                color,
-                                color,
-                            )
-                        )
-                    )
-            ) {
-                TextButton(
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(16.dp)
-                        .padding(top = 8.dp),
-                    onClick = onClick
-                ) {
-                    Text(stringResource(R.string.faq_overview_read_more))
-                }
-            }
+            Text(
+                modifier = Modifier.padding(top = 8.dp),
+                text = rememberFaqAnswerPreview(faq.questionAnswer),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
         }
+    }
+}
+
+/**
+ * @return the text of the answer without markdown and blank lines, as the list only shows its first lines.
+ */
+@Composable
+private fun rememberFaqAnswerPreview(answer: String): String {
+    val markwon = checkNotNull(LocalMarkwon.current)
+    return remember(answer, markwon) {
+        markwon.toMarkdown(answer)
+            .lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString("\n")
     }
 }
 
@@ -306,10 +284,12 @@ private fun FaqListPreview() {
     )
 
     MaterialTheme {
-        FaqList(
-            modifier = Modifier.fillMaxSize(),
-            faqs = faqs,
-            onNavigateToFaq = {}
-        )
+        ProvideMarkwon {
+            FaqList(
+                modifier = Modifier.fillMaxSize(),
+                faqs = faqs,
+                onNavigateToFaq = {}
+            )
+        }
     }
 }

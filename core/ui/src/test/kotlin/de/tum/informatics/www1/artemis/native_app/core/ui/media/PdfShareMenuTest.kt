@@ -120,7 +120,7 @@ class PdfShareMenuTest {
             }
         }
         // The Share action needs the loaded document.
-        compose.waitUntil(10_000) { compose.onAllNodes(hasText("/ 2", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("of 2", substring = true)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun openMenu() {

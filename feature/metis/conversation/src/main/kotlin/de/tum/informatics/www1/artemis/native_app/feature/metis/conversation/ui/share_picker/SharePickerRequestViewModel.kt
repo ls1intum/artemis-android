@@ -2,8 +2,8 @@ package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
-import de.tum.informatics.www1.artemis.native_app.core.datastore.LoginSession
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,15 +21,15 @@ import kotlin.coroutines.EmptyCoroutineContext
  * [PendingConversationShares.addRequest]. Shared by both steps of the picker, so that both know the outcome.
  *
  * The picker only picks for the login that is signed in when it opens and for the request as long as it waits. A
- * logout, another login, another server or a clear of the queue leave the picker, even after the assignment. The
- * identity of the assignment is read from the services, never from the link of the picker.
+ * logout, another login, another server or a clear of the queue leave the picker, even after the assignment. Renewing
+ * the login keeps it. The session of the assignment is read from the gate, never from the link of the picker.
  *
  * @param requestId the id from the link of the picker, which any app can launch: an unknown id changes nothing.
  */
 class SharePickerRequestViewModel(
     private val requestId: String,
     private val pendingConversationShares: PendingConversationShares,
-    private val accountService: AccountService,
+    private val sessionGate: SessionGate,
     private val serverConfigurationService: ServerConfigurationService,
     private val coroutineContext: CoroutineContext = EmptyCoroutineContext
 ) : ViewModel() {
@@ -74,7 +74,7 @@ class SharePickerRequestViewModel(
     }
 
     private data class Snapshot(
-        val identity: PendingConversationShares.Identity?,
+        val token: SessionToken?,
         val generation: Long,
         val request: PendingConversationShares.PendingRequest?
     )
@@ -83,7 +83,7 @@ class SharePickerRequestViewModel(
      * The login and the generation that the request was checked against when the picker opened.
      */
     private data class Baseline(
-        val identity: PendingConversationShares.Identity,
+        val token: SessionToken,
         val generation: Long
     )
 
@@ -91,14 +91,10 @@ class SharePickerRequestViewModel(
     val state: StateFlow<State> = _state.asStateFlow()
 
     private val snapshots = combine(
-        accountService.authenticationData,
-        serverConfigurationService.serverUrl,
+        sessionGate.sessions,
         pendingConversationShares.state
-    ) { authentication, serverUrl, queue ->
-        val identity = (authentication as? AccountService.AuthenticationData.LoggedIn)?.let {
-            PendingConversationShares.Identity(serverUrl, it.username, LoginSession.of(it.authToken))
-        }
-        Snapshot(identity, queue.generation, queue.requests.firstOrNull { it.id == requestId })
+    ) { session, queue ->
+        Snapshot(session?.token, queue.generation, queue.requests.firstOrNull { it.id == requestId })
     }
 
     private var baseline: Baseline? = null
@@ -115,17 +111,17 @@ class SharePickerRequestViewModel(
             val entry = snapshot.request?.entry
             val isCurrent = entry != null &&
                 entry.generation == snapshot.generation &&
-                PendingConversationShares.Identity(entry.serverUrl, entry.username, entry.session) == snapshot.identity
-            if (!isCurrent || snapshot.identity == null) {
+                entry.token == snapshot.token
+            if (!isCurrent || snapshot.token == null) {
                 _state.value = State.Left
                 return
             }
-            baseline = Baseline(snapshot.identity, snapshot.generation)
+            baseline = Baseline(snapshot.token, snapshot.generation)
             _state.compareAndSet(State.Opening, State.Picking())
             return
         }
 
-        if (snapshot.identity != current.identity || snapshot.generation != current.generation) {
+        if (snapshot.token != current.token || snapshot.generation != current.generation) {
             // Overrides an assignment as well, the share of that login is dropped from the queue anyway.
             _state.value = State.Left
             return
@@ -144,16 +140,16 @@ class SharePickerRequestViewModel(
         if (current !is State.Picking || !_state.compareAndSet(current, State.Assigning)) return
 
         viewModelScope.launch(coroutineContext) {
-            val identity = currentIdentity()
             val host = serverConfigurationService.host.first()
+            val token = sessionGate.currentSnapshot()?.token
             if (_state.value != State.Assigning) return@launch
-            if (identity == null) {
+            if (token == null) {
                 _state.value = State.Left
                 return@launch
             }
 
             val key = PendingConversationShares.Key(host, courseId, conversationId)
-            val result = pendingConversationShares.assign(requestId, key, identity)
+            val result = pendingConversationShares.assign(requestId, key, token)
             when (result) {
                 PendingConversationShares.AssignResult.ASSIGNED ->
                     _state.compareAndSet(State.Assigning, State.Assigned(courseId, conversationId))
@@ -162,7 +158,7 @@ class SharePickerRequestViewModel(
                     _state.compareAndSet(State.Assigning, State.Picking(full = State.FullConversation(courseId, conversationId)))
 
                 PendingConversationShares.AssignResult.STALE -> {
-                    val isSameLogin = baseline?.identity == identity &&
+                    val isSameLogin = baseline?.token == token &&
                         baseline?.generation == pendingConversationShares.state.value.generation
                     _state.compareAndSet(State.Assigning, if (isSameLogin) State.Expired else State.Left)
                 }
@@ -183,12 +179,5 @@ class SharePickerRequestViewModel(
      */
     fun onNavigated() {
         _state.update { state -> if (state is State.Assigned) State.Navigated else state }
-    }
-
-    private suspend fun currentIdentity(): PendingConversationShares.Identity? {
-        val signedIn = accountService.authenticationData.first() as? AccountService.AuthenticationData.LoggedIn
-            ?: return null
-        val serverUrl = serverConfigurationService.serverUrl.first()
-        return PendingConversationShares.Identity(serverUrl, signedIn.username, LoginSession.of(signedIn.authToken))
     }
 }

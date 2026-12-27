@@ -20,6 +20,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.ScreenshotFrame
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.CourseSearchConfiguration
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.CollapsingContentState
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProviderStub
+import de.tum.informatics.www1.artemis.native_app.device.test.AppForegroundProviderStub
 import de.tum.informatics.www1.artemis.native_app.device.test.NetworkStatusProviderStub
 import de.tum.informatics.www1.artemis.native_app.feature.courseview.ui.course_overview.CourseScaffold
 import de.tum.informatics.www1.artemis.native_app.feature.courseview.ui.course_overview.CourseTab
@@ -40,6 +41,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversati
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.overview.model.ConversationsOverviewSection
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ConversationServiceStub
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisFilter
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.ConversationNotificationRemover
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
@@ -81,8 +83,12 @@ fun `Metis - Conversation Overview`() {
                 preferences: ConversationPreferenceService.Preferences
             ) = Unit
         },
+        conversationNotificationRemover = object : ConversationNotificationRemover {
+            override suspend fun removeConversationNotifications(courseId: Long, conversationId: Long) = Unit
+        },
         websocketProvider = WebsocketProviderStub(),
         networkStatusProvider = NetworkStatusProviderStub(),
+        appForegroundProvider = AppForegroundProviderStub(),
         accountDataService = AccountDataServiceStub(),
         courseService = CourseServiceFake(course)
     )

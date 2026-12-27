@@ -155,7 +155,7 @@ class SharePickerConversationsTest {
 
     private val accountService = object : AccountService {
         override val authenticationData: Flow<AccountService.AuthenticationData> = authentication
-        override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean) = Unit
+        override suspend fun storeAccessToken(jwt: String, rememberMe: Boolean) = true
         override suspend fun logout() = Unit
     }
 

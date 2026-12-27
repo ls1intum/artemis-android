@@ -3,8 +3,10 @@ package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
+import de.tum.informatics.www1.artemis.native_app.core.data.filterSuccess
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
+import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
 import de.tum.informatics.www1.artemis.native_app.core.model.Course
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.FileUploadExercise
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.ModelingExercise
@@ -26,21 +28,27 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.n
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.experimental.categories.Category
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /**
  * The markup that the composer's # picker inserts for course 1.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @Category(UnitTest::class)
+@RunWith(RobolectricTestRunner::class)
 class AutoCompletionUseCaseTest {
 
     private val course = Course(
@@ -132,5 +140,39 @@ class AutoCompletionUseCaseTest {
         // An in-app link with the type icon, not the URL that was shared.
         assertTrue(rendered[2].contains("  [Code](artemis://courses/1/exercises/13)"), rendered[2])
         assertTrue(rendered[2].contains("![](android.resource:"), rendered[2])
+    }
+
+    @Test
+    fun `lectures are suggested regardless of upper and lower case`() = runTest(UnconfinedTestDispatcher()) {
+        val course = Course(
+            id = 1,
+            lectures = listOf(Lecture(id = 3, title = "Sorting"), Lecture(id = 4, title = "Graphs"))
+        )
+        val useCase = AutoCompletionUseCase(
+            courseId = 1,
+            metisContext = MetisContext.Course(1),
+            viewModelScope = backgroundScope,
+            conversationService = mockk<ConversationService> {
+                coEvery { getConversations(any(), any(), any()) } returns NetworkResponse.Response(emptyList())
+            },
+            faqRepository = mockk<FaqRepository> {
+                every { getFaqs() } returns flowOf(DataState.Success(emptyList()))
+            },
+            accountService = mockk<AccountService> {
+                every { authenticationData } returns
+                    flowOf(AccountService.AuthenticationData.LoggedIn(authToken = "token", username = "student"))
+            },
+            serverConfigurationService = mockk<ServerConfigurationService> {
+                every { serverUrl } returns flowOf("https://artemis.example")
+            },
+            networkStatusProvider = mockk<NetworkStatusProvider> {
+                every { currentNetworkStatus } returns flowOf(NetworkStatusProvider.NetworkStatus.Internet)
+            },
+            course = MutableStateFlow(DataState.Success(course))
+        )
+
+        val hints = useCase.produceAutoCompleteHints('#', "sort").filterSuccess().first()
+
+        assertEquals(listOf("Lecture:3"), hints.flatMap { it.items }.map { (it as AutoCompleteHint.Data).id })
     }
 }
