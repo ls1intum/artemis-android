@@ -20,12 +20,14 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.collectArtemisContextA
 
 /**
  * The background of the app stays visible. The web view is as high as the whole text, so the feedback of a task has to
- * open below the task instead of in the middle of the web view, which can be far off the screen.
+ * open below the task instead of in the middle of the web view, which can be far off the screen. For the same reason, a
+ * long message in it is shown completely: it cannot be scrolled, since the screen around the web view takes the gesture.
  */
 private const val APP_STYLE = """
 <style>
     body.artemis-ssr-body { background: transparent; }
     .artemis-modal { position: absolute; max-height: none; transform: translateX(-50%); }
+    .artemis-feedback-item__message { max-height: none; }
 </style>
 <script>
     document.addEventListener('click', (event) => {

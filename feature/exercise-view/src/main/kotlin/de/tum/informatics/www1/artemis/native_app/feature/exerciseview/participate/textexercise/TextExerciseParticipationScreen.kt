@@ -46,10 +46,13 @@ internal fun TextExerciseParticipationScreen(
     var reviewConflict by rememberSaveable { mutableStateOf(false) }
     var assignmentSelected by rememberSaveable { mutableStateOf(false) }
     val assignment = @Composable { childModifier: Modifier ->
-        ProblemStatementView(
-            modifier = childModifier.verticalScroll(rememberScrollState()),
-            exercise = exercise
-        )
+        // Lets a short statement start at the top instead of in the middle.
+        Box(modifier = childModifier.verticalScroll(rememberScrollState())) {
+            ProblemStatementView(
+                modifier = Modifier,
+                exercise = exercise
+            )
+        }
     }
     val editor = @Composable { childModifier: Modifier ->
         TextExerciseParticipationUi(
