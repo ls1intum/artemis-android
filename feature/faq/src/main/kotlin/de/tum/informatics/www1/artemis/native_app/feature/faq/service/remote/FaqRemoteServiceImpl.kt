@@ -27,9 +27,9 @@ class FaqRemoteServiceImpl(
     }
 
     override suspend fun getFaq(
+        courseId: Long,
         faqId: Long,
     ): NetworkResponse<FaqDto> {
-        val courseId = courseId()
         return getRequest {
             url {
                 appendPathSegments(

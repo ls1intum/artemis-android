@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.quiz
 
+import kotlin.random.Random
 import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContext
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextProvider
@@ -179,15 +180,24 @@ internal abstract class BaseQuizViewModel<
         }
         .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly)
 
-    protected val quizQuestionsRandomOrder: Flow<List<QuizQuestion>> = quizExerciseDataState
-        .filterSuccess()
-        .map { quizExercise ->
-            if (quizExercise.randomizeQuestionOrder == true) {
-                quizExercise.quizQuestions.shuffled()
-            } else {
-                quizExercise.quizQuestions
+    /**
+     * Stays the same for this quiz, so that the questions do not move when the exercise is loaded again
+     */
+    private val orderSeed: Long = Random.nextLong()
+
+    /**
+     * The questions in the order they are displayed. Only quizzes that can be worked on are shuffled, a review uses the original order.
+     */
+    private val orderedQuizQuestions: Flow<DataState<List<QuizQuestion>>> = quizExerciseDataState
+        .map { quizExerciseDataState ->
+            quizExerciseDataState.bind { quizExercise ->
+                if (quizType is QuizType.WorkableQuizType) quizExercise.questionsInRandomOrder(orderSeed)
+                else quizExercise.quizQuestions
             }
         }
+
+    protected val quizQuestionsRandomOrder: Flow<List<QuizQuestion>> = orderedQuizQuestions
+        .filterSuccess()
         .shareIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, replay = 1)
 
     /**
@@ -210,7 +220,7 @@ internal abstract class BaseQuizViewModel<
         // Wrap in flow to avoid compiler warning as properties are abstract
         emitAll(
             combine(
-                quizExerciseDataState.map { quizExercise -> quizExercise.bind { it.quizQuestions } },
+                orderedQuizQuestions,
                 shortAnswerData,
                 dragAndDropData,
                 multipleChoiceData
