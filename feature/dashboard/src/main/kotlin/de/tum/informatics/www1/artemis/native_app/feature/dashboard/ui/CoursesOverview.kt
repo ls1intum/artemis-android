@@ -236,6 +236,9 @@ fun CoursesOverview(
     var isSearchFocused by remember { mutableStateOf(false) }
     // Like the iOS app: the global search shows while the search field has text or focus.
     val showGlobalSearch = isGlobalSearchAvailable && (query.isNotEmpty() || isSearchFocused)
+    // The list would keep its first course in place and the search above it out of view. With its own state it starts at
+    // the top, and the courses are where they were once the search closes.
+    val visibleListState = if (showGlobalSearch) rememberLazyGridState() else courseListState
 
     // Trigger the dialog if service sets value to true
     OnTrueLaunchedEffect(shouldDisplayBetaDialog) {
@@ -356,7 +359,7 @@ fun CoursesOverview(
                         .fillMaxSize()
                         .padding(horizontal = Spacings.ScreenHorizontalSpacing)
                         .testTag(TEST_TAG_COURSE_LIST),
-                    courseListState = courseListState,
+                    courseListState = visibleListState,
                     courses = dashboard.courses,
                     recentCourses = dashboard.recentCourses,
                     onClickOnCourse = { course ->
