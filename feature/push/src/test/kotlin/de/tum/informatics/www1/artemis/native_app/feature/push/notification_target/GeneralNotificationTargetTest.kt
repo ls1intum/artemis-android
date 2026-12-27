@@ -5,8 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
-import de.tum.informatics.www1.artemis.native_app.feature.push.generalNotificationManager
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationParameters
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.GeneralArtemisNotification
@@ -20,10 +21,15 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.CourseTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.ExerciseTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.LectureTarget
-import de.tum.informatics.www1.artemis.native_app.feature.push.popBlocking
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.GeneralNotificationManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import kotlin.test.assertEquals
 import kotlin.time.Clock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
@@ -42,6 +48,13 @@ class GeneralNotificationTargetTest {
 
     private val courseId = 3L
 
+    private val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+
+    /**
+     * The session the notifications are received for.
+     */
+    private val token: SessionToken = runBlocking { sessions.login() }.token
+
     private val tutorialGroupTypes = listOf(
         GeneralNotificationType.TUTORIAL_GROUP_ASSIGNED_NOTIFICATION,
         GeneralNotificationType.TUTORIAL_GROUP_UNASSIGNED_NOTIFICATION,
@@ -56,7 +69,10 @@ class GeneralNotificationTargetTest {
         GeneralNotificationType.NEW_CPC_PLAGIARISM_CASE_NOTIFICATION,
         GeneralNotificationType.PROGRAMMING_BUILD_RUN_UPDATE_NOTIFICATION,
         GeneralNotificationType.PROGRAMMING_TEST_CASES_CHANGED_NOTIFICATION,
-        GeneralNotificationType.DUPLICATE_TEST_CASE_NOTIFICATION
+        GeneralNotificationType.DUPLICATE_TEST_CASE_NOTIFICATION,
+        GeneralNotificationType.EXERCISE_ASSESSED_NOTIFICATION,
+        GeneralNotificationType.EXERCISE_UPDATED_NOTIFICATION,
+        GeneralNotificationType.NEW_MANUAL_FEEDBACK_REQUEST_NOTIFICATION
     )
 
     private fun notification(
@@ -77,7 +93,7 @@ class GeneralNotificationTargetTest {
     )
 
     private fun assertOpens(expectedDeeplink: String, notification: GeneralArtemisNotification) {
-        val intent = shadowOf(NotificationTargetManager.buildOnClickIntent(context, notification)).savedIntent
+        val intent = shadowOf(NotificationTargetManager.buildOnClickIntent(context, token, notification)).savedIntent
         assertEquals(Intent.ACTION_VIEW, intent.action)
         assertEquals(Uri.parse(expectedDeeplink), intent.data)
         assertEquals(context.packageName, intent.component?.packageName)
@@ -90,6 +106,23 @@ class GeneralNotificationTargetTest {
     private fun postedNotificationCount(): Int {
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         return shadowOf(notificationManager).allNotifications.size
+    }
+
+    @Test
+    fun `an answer of Iris opens its chat`() {
+        assertOpens(
+            "artemis://courses/3/iris?sessionId=12",
+            notification(GeneralNotificationType.IRIS_RESPONSE_NOTIFICATION, CourseNotificationParameters(sessionId = 12))
+        )
+    }
+
+    @Test
+    fun `an answer of Iris without a chat opens the course`() {
+        val target = NotificationTargetGenerator.generateTarget(
+            notification(GeneralNotificationType.IRIS_RESPONSE_NOTIFICATION).courseNotificationDTO
+        )
+
+        assertEquals(CourseTarget(courseId = courseId), target)
     }
 
     @Test
@@ -135,7 +168,7 @@ class GeneralNotificationTargetTest {
     }
 
     @Test
-    fun `plagiarism and programming exercise notifications target their exercise`() {
+    fun `notifications of a course exercise target the exercise`() {
         exerciseOrCourseTypes.forEach { type ->
             val target = NotificationTargetGenerator.generateTarget(
                 notification(type, CourseNotificationParameters(exerciseId = 7)).courseNotificationDTO
@@ -146,7 +179,7 @@ class GeneralNotificationTargetTest {
     }
 
     @Test
-    fun `plagiarism and programming exercise notifications of an exam or without exercise target the course`() {
+    fun `notifications of an exam exercise or without exercise target the course`() {
         exerciseOrCourseTypes.forEach { type ->
             listOf(
                 CourseNotificationParameters(exerciseId = 7, examId = 5),
@@ -164,6 +197,14 @@ class GeneralNotificationTargetTest {
         assertOpens(
             "artemis://courses/3/exercises/7",
             notification(GeneralNotificationType.PLAGIARISM_CASE_VERDICT_NOTIFICATION, CourseNotificationParameters(exerciseId = 7))
+        )
+    }
+
+    @Test
+    fun `tap on the assessment of an exam exercise opens the course in the app`() {
+        assertOpens(
+            "artemis://courses/3",
+            notification(GeneralNotificationType.EXERCISE_ASSESSED_NOTIFICATION, CourseNotificationParameters(exerciseId = 7, examId = 5))
         )
     }
 
@@ -212,8 +253,9 @@ class GeneralNotificationTargetTest {
     }
 
     @Test
-    fun `general notification of an unknown type shows the outdated app notification`() {
-        generalNotificationManager(context).popBlocking(
+    fun `general notification of an unknown type shows the outdated app notification`() = runBlocking {
+        GeneralNotificationManager(context, sessions.gate, NotificationImages { _, _ -> null }).popGeneralNotification(
+            token,
             notification(UnknownNotificationType)
         )
 
@@ -221,8 +263,9 @@ class GeneralNotificationTargetTest {
     }
 
     @Test
-    fun `general notification of a known type is shown`() {
-        generalNotificationManager(context).popBlocking(
+    fun `general notification of a known type is shown`() = runBlocking {
+        GeneralNotificationManager(context, sessions.gate, NotificationImages { _, _ -> null }).popGeneralNotification(
+            token,
             notification(GeneralNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION)
         )
 

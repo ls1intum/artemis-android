@@ -86,6 +86,9 @@ enum class CourseNotificationType {
     @SerialName("irisResponseNeedsReviewNotification")
     IRIS_RESPONSE_NEEDS_REVIEW_NOTIFICATION,
 
+    @SerialName("irisResponseNotification")
+    IRIS_RESPONSE_NOTIFICATION,
+
     @SerialName("tutorialGroupAssignedNotification")
     TUTORIAL_GROUP_ASSIGNED_NOTIFICATION,
 
@@ -163,6 +166,7 @@ fun CourseNotificationType.settingsTitle(): String = when (this) {
     CourseNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION -> stringResource(R.string.tutorial_deleted_settings_name)
     CourseNotificationType.TUTORIAL_GROUP_UNASSIGNED_NOTIFICATION -> stringResource(R.string.tutorial_unassigned_settings_name)
     CourseNotificationType.IRIS_RESPONSE_NEEDS_REVIEW_NOTIFICATION -> stringResource(R.string.iris_response_needs_review_settings_name)
+    CourseNotificationType.IRIS_RESPONSE_NOTIFICATION -> stringResource(R.string.iris_response_settings_name)
     CourseNotificationType.UNKNOWN -> ""
 }
 

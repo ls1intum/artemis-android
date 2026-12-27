@@ -1,10 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db
 
-import android.annotation.SuppressLint
-import androidx.paging.Pager
 import androidx.paging.PagingConfig
-import androidx.paging.PagingSource
-import androidx.paging.testing.asSnapshot
 import androidx.test.platform.app.InstrumentationRegistry
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.UserRole
@@ -104,11 +100,7 @@ class MetisDaoTest {
         insertStandalonePost()
 
         // WHEN: Querying the post
-        val storedPosts = metisDao.queryCoursePosts(
-            courseId = courseId,
-            conversationId = conversationId,
-            serverId = serverId,
-        ).loadAsList()
+        val storedPosts = loadStoredPosts()
 
         // THEN: Return post with correct userId and clientPostId
         assertEquals(1, storedPosts.size)
@@ -146,11 +138,7 @@ class MetisDaoTest {
         metisDao.insertReactions(listOf(reaction))
 
         // WHEN: Querying the post
-        val storedPost = metisDao.queryCoursePosts(
-            courseId = courseId,
-            conversationId = conversationId,
-            serverId = serverId,
-        ).loadAsList()[0]
+        val storedPost = loadStoredPosts()[0]
 
         // THEN: The reaction is stored
         assertEquals(1, storedPost.reactions.size)
@@ -184,12 +172,8 @@ class MetisDaoTest {
             insertStandalonePost(serverPostId, creationDate, "post$serverPostId")
         }
 
-        // WHEN: Loading the chat page by page
-        val storedPosts = metisDao.queryCoursePosts(
-            courseId = courseId,
-            conversationId = conversationId,
-            serverId = serverId,
-        ).loadAsListInSmallPages()
+        // WHEN: Loading the chat in pages of 3 posts, so that posts of the same second are spread across several pages
+        val storedPosts = loadStoredPosts(PagingConfig(pageSize = 3, initialLoadSize = 3, prefetchDistance = 1))
 
         // THEN: The messages are ordered from the newest to the oldest message
         assertEquals(serverPostIds.reversed(), storedPosts.map { it.serverPostId })
@@ -209,11 +193,7 @@ class MetisDaoTest {
         insertStandalonePost(90, creationDate.minus(1.seconds), "post90")
 
         // WHEN: Querying the posts
-        val storedPosts = metisDao.queryCoursePosts(
-            courseId = courseId,
-            conversationId = conversationId,
-            serverId = serverId,
-        ).loadAsList()
+        val storedPosts = loadStoredPosts()
 
         // THEN: The unsent posts are the newest ones, the others follow their server ids
         assertEquals(
@@ -268,11 +248,7 @@ class MetisDaoTest {
         insertAnswerPost(14, creationDate.minus(1.seconds), "answer14")
 
         // WHEN: Querying the post
-        val storedPost = metisDao.queryCoursePosts(
-            courseId = courseId,
-            conversationId = conversationId,
-            serverId = serverId,
-        ).loadAsList().single()
+        val storedPost = loadStoredPosts().single()
 
         // THEN: The answers are ordered from the oldest to the newest, the unsent answers are the newest ones
         assertEquals(
@@ -290,16 +266,14 @@ class MetisDaoTest {
         insertStandalonePost(85, creationDate, "post85")
     }
 
-    /**
-     * Loads the posts in pages of 3 posts, so that posts of the same second are spread across several pages.
-     */
-    @SuppressLint("VisibleForTests")
-    private suspend fun PagingSource<Int, PostPojo>.loadAsListInSmallPages(): List<PostPojo> =
-        Pager(PagingConfig(pageSize = 3, initialLoadSize = 3, prefetchDistance = 1), pagingSourceFactory = { this })
-            .flow
-            .asSnapshot {
-                scrollTo(50)
-            }
+    private suspend fun loadStoredPosts(config: PagingConfig = PagingConfig(pageSize = 10)): List<PostPojo> =
+        loadAsList(config) {
+            metisDao.queryCoursePosts(
+                courseId = courseId,
+                conversationId = conversationId,
+                serverId = serverId,
+            )
+        }
 
     private suspend fun insertStandalonePost(serverPostId: Long?, creationDate: Instant, postId: String) {
         metisDao.insertBasePost(basePost.copy(postId = postId, creationDate = creationDate, updatedDate = null))

@@ -38,6 +38,20 @@ Those have to be found by diffing the Kotlin models against the server DTOs by h
 
 Paths are relative to the server URL. `{…}` marks a path variable.
 
+### Iris
+
+| Method | Path | Called from |
+|---|---|---|
+| GET | `api/iris/chat/courses/{courseId}/sessions/overview` | `IrisServiceImpl` |
+| GET | `api/iris/chat/courses/{courseId}/sessions/{sessionId}` | `IrisServiceImpl` |
+| POST | `api/iris/chat/sessions?courseId=` | `IrisServiceImpl` |
+| POST | `api/iris/chat/sessions/current?mode=&entityId=` | `IrisServiceImpl` |
+| DELETE | `api/iris/chat/sessions/{sessionId}` | `IrisServiceImpl` |
+| POST | `api/iris/sessions/{sessionId}/messages` | `IrisServiceImpl` |
+| POST | `api/iris/sessions/{sessionId}/messages/{messageId}/resend` | `IrisServiceImpl` |
+| PUT | `api/iris/sessions/{sessionId}/messages/{messageId}/helpful` | `IrisServiceImpl` |
+| GET | `api/lecture/lecture-units/{lectureUnitId}/material-versions` | `IrisServiceImpl` |
+
 ### Account and authentication
 
 | Method | Path | Called from |
@@ -47,7 +61,9 @@ Paths are relative to the server URL. `{…}` marks a path variable.
 | GET | `api/core/public/login-options` | `LoginServiceImpl` |
 | POST | `api/core/public/exchange-code` | `LoginServiceImpl` |
 | POST | `api/core/public/register` | `RegisterServiceImpl` |
+| POST | `api/core/public/logout` | `LogoutServiceImpl` |
 | GET | `api/core/public/account` | `AccountDataServiceImpl` |
+| PUT | `api/account/users/select-llm-usage` | `AccountDataServiceImpl` |
 | PUT | `api/account/profile-picture` | `ChangeProfilePictureServiceImpl` |
 | DELETE | `api/account/profile-picture` | `ChangeProfilePictureServiceImpl` |
 | GET | `api/account/passkeys/user` | `PasskeySettingsServiceImpl` |
@@ -139,8 +155,9 @@ listed here.
 | POST | `api/communication/courses/{courseId}/conversations/{conversationId}/favorite` | `ConversationServiceImpl` |
 | POST | `api/communication/courses/{courseId}/conversations/{conversationId}/muted` | `ConversationServiceImpl` |
 | PATCH | `api/communication/courses/{courseId}/conversations/{conversationId}/mark-as-read` | `ConversationServiceImpl` |
+| PATCH | `api/communication/courses/{courseId}/conversations/{conversationId}/messages/{messageId}/mark-as-unread` | `ConversationServiceImpl` |
 | GET | `api/communication/courses/{courseId}/conversations/{conversationId}/members/search` | `ConversationServiceImpl` |
-| GET | `api/communication/courses/{courseId}/messages` | `MetisServiceImpl`, `ChannelServiceImpl` |
+| GET | `api/communication/courses/{courseId}/messages` | `MetisServiceImpl`, `ChannelServiceImpl`, `ConversationServiceImpl` |
 | POST | `api/communication/courses/{courseId}/messages` | `MetisModificationServiceImpl` |
 | PUT | `api/communication/courses/{courseId}/messages/{messageId}` | `MetisModificationServiceImpl` |
 | PUT | `api/communication/courses/{courseId}/messages/{messageId}/display-priority` | `MetisModificationServiceImpl` |

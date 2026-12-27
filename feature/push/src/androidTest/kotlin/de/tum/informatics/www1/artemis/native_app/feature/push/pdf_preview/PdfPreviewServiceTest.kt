@@ -19,6 +19,7 @@ import android.os.Messenger
 import android.os.Process
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.pdf_preview.IsolatedNotificationPdfPreviews
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.pdf_preview.PdfPreviewService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.pdf_preview.PdfPreviewWorkers
@@ -48,6 +49,8 @@ import java.util.concurrent.TimeUnit
 class PdfPreviewServiceTest {
 
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    private val token = SessionToken("https://artemis.example.com/", "alice", 1)
 
     private val root = File(context.cacheDir, "pdf-preview-test-${UUID.randomUUID()}")
 
@@ -88,7 +91,7 @@ class PdfPreviewServiceTest {
         pdfBytes = pdf(Page(200, 100) {})
         val output = output()
 
-        assertTrue(previews().render("scope", "a.pdf", output))
+        assertTrue(previews().render(token, "a.pdf", output))
 
         val (pid, uid, isIsolated) = output.readText().split(' ')
         assertNotEquals(Process.myPid(), pid.toInt())
@@ -105,7 +108,7 @@ class PdfPreviewServiceTest {
         )
         val output = output()
 
-        assertTrue(previews().render("scope", "a.pdf", output))
+        assertTrue(previews().render(token, "a.pdf", output))
 
         val preview: Bitmap? = BitmapFactory.decodeFile(output.path)
         assertNotNull(preview)
@@ -124,7 +127,7 @@ class PdfPreviewServiceTest {
             pdfBytes = pdf(page)
             val output = output()
 
-            assertTrue(previews.render("scope", "a.pdf", output))
+            assertTrue(previews.render(token, "a.pdf", output))
 
             val preview = BitmapFactory.decodeFile(output.path)
             assertEquals(size, preview.width to preview.height)
@@ -140,12 +143,12 @@ class PdfPreviewServiceTest {
                 "trailer<</Root 1 0 R>>\n%%EOF\n"
         // Warmed up, so that the threads of the app side are not counted as leaked descriptors.
         pdfBytes = pdf(Page(10, 10) {})
-        assertTrue(previews.render("scope", "a.pdf", output()))
+        assertTrue(previews.render(token, "a.pdf", output()))
         val openDescriptors = openDescriptorCount()
 
         listOf(encrypted, malformed, noPages.toByteArray()).forEach { bytes ->
             pdfBytes = bytes
-            assertFalse(previews.render("scope", "a.pdf", output()))
+            assertFalse(previews.render(token, "a.pdf", output()))
         }
 
         assertTrue(openDescriptorCount() <= openDescriptors)
@@ -158,10 +161,10 @@ class PdfPreviewServiceTest {
         pdfBytes = pdf(Page(200, 100) {})
         workers.service = CrashingPdfPreviewService::class.java
 
-        assertFalse(previews.render("scope", "a.pdf", output()))
+        assertFalse(previews.render(token, "a.pdf", output()))
 
         workers.service = PdfPreviewService::class.java
-        assertTrue(previews.render("scope", "a.pdf", output()))
+        assertTrue(previews.render(token, "a.pdf", output()))
     }
 
     @Test
@@ -171,13 +174,13 @@ class PdfPreviewServiceTest {
         workers.service = StallingPdfPreviewService::class.java
 
         val started = System.nanoTime()
-        assertFalse(previews.render("scope", "a.pdf", output()))
+        assertFalse(previews.render(token, "a.pdf", output()))
         // The watchdog of the worker ends it after 1.5 s, long before the app would give up.
         val elapsedMillis = (System.nanoTime() - started) / 1_000_000
         assertTrue("took $elapsedMillis ms", elapsedMillis < 5_000L)
 
         workers.service = PdfPreviewService::class.java
-        assertTrue(previews.render("scope", "a.pdf", output()))
+        assertTrue(previews.render(token, "a.pdf", output()))
     }
 
     @Test
@@ -189,14 +192,14 @@ class PdfPreviewServiceTest {
         workers.keepAlive = true
         val late = output()
 
-        assertFalse(previews.render("scope", "a.pdf", late))
+        assertFalse(previews.render(token, "a.pdf", late))
 
         workers.service = PdfPreviewService::class.java
         workers.keepAlive = false
         val output = output()
         val next = async(Dispatchers.Default) {
             pdfBytes = pdf(Page(200, 100) { canvas -> canvas.drawColor(Color.BLUE) })
-            previews.render("scope", "a.pdf", output)
+            previews.render(token, "a.pdf", output)
         }
         // The late worker writes its preview and then replies.
         val started = System.nanoTime()
@@ -225,7 +228,7 @@ class PdfPreviewServiceTest {
 
         listOf(pdf(Page(200, 100) {}) to true, malformed to false).forEach { (bytes, isRendered) ->
             pdfBytes = bytes
-            assertEquals(isRendered, previews.render("scope", "a.pdf", output()))
+            assertEquals(isRendered, previews.render(token, "a.pdf", output()))
 
             // Asked inside the worker, which the test keeps bound after the render.
             val (received, open, targets) = workers.queryDescriptors()

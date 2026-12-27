@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_channels_title">Kanäle durchsuchen</string>
+    <string name="browse_channels_search_hint">Nach Kanälen suchen</string>
+
+    <string name="browse_channel_list_loading">Kanäle werden geladen…</string>
+    <string name="browse_channel_list_failure">Die Kanäle konnten nicht geladen werden.</string>
+    <string name="browse_channel_list_try_again">Erneut versuchen</string>
+    <string name="browse_channel_list_no_search_results_title">Keine Kanäle gefunden</string>
+    <string name="browse_channel_list_no_search_results_body">Kein Kanal passt zu \"%s\".</string>
+    <string name="joined_channel">Beigetreten</string>
+    <string name="join_button_title">Beitreten</string>
+
+    <string name="browse_channel_list_empty">In diesem Kurs gibt es keine Kanäle, denen du noch nicht beigetreten bist.</string>
+
+    <plurals name="browse_channel_channel_item_member_count">
+        <item quantity="one">1 Mitglied</item>
+        <item quantity="other">%d Mitglieder</item>
+    </plurals>
+
+    <string name="browse_channel_registration_failed_dialog_title">Beitritt fehlgeschlagen</string>
+    <string name="browse_channel_registration_failed_dialog_message">Beim Beitreten zum Kanal ist etwas schiefgelaufen. Bitte versuche es später erneut.</string>
+    <string name="browse_channel_registration_failed_dialog_positive">@android:string/ok</string>
+</resources>

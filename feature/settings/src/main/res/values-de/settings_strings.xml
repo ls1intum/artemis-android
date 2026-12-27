@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_screen_title">Einstellungen</string>
+    <string name="settings_account_information_header">Konto</string>
+    <string name="settings_account_information_section">Kontoinformationen</string>
+    <string name="settings_account_information_section_subtext">Profil, Passkey</string>
+    <string name="settings_account_information_full_name">Vollständiger Name:</string>
+    <string name="settings_account_information_login">Login:</string>
+    <string name="settings_account_information_email">E-Mail:</string>
+    <string name="settings_account_logout">Abmelden</string>
+
+    <string name="settings_notification_header">Benachrichtigungen</string>
+    <string name="settings_notification_section">Benachrichtigungen</string>
+    <string name="settings_notification_settings">Benachrichtigungseinstellungen</string>
+
+    <string name="settings_about_section">Über</string>
+    <string name="settings_server_specifics_information">Impressum und Datenschutzerklärung hängen vom aktuell ausgewählten Server ab.</string>
+    <string name="settings_server_specifics_unavailable">Impressum und Datenschutzerklärung sind nicht verfügbar, da du noch keine Serverinstanz ausgewählt hast. Bitte wähle eine Serverinstanz aus, um deren Datenschutzerklärung und Impressum anzusehen.</string>
+    <string name="settings_server_specifics_unavailable_select_instance_button">Instanz auswählen</string>
+    <string name="settings_about_privacy_policy">Datenschutzerklärung</string>
+    <string name="settings_about_imprint">Impressum</string>
+    <string name="settings_about_third_party_licences">Lizenzen von Drittanbietern</string>
+
+    <string name="settings_build_section">Build-Informationen</string>
+    <string name="settings_build_version_code">Versionscode:</string>
+    <string name="settings_build_version_name">Versionsname:</string>
+    <string name="settings_report_bug">Fehler melden</string>
+</resources>

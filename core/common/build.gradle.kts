@@ -14,4 +14,5 @@ dependencies {
 
     api(libs.androidx.work.runtime.ktx)
     testImplementation(project(":core:common-test"))
+    testImplementation(libs.kotlinx.coroutines.test)
 }

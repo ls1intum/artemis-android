@@ -1,7 +1,9 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.ui
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,19 +27,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.PermissionState
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
+import com.google.accompanist.permissions.shouldShowRationale
 import de.tum.informatics.www1.artemis.native_app.core.ui.Scaling
 import de.tum.informatics.www1.artemis.native_app.core.ui.alert.TextAlertDialog
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.InfoMessageCard
 import de.tum.informatics.www1.artemis.native_app.core.ui.material.colors.linkTextColor
 import de.tum.informatics.www1.artemis.native_app.feature.push.R
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationUpdateResult
 import kotlinx.coroutines.Job
 import org.koin.androidx.compose.koinViewModel
 
@@ -49,7 +56,20 @@ fun PushNotificationSettingsUi(
     val arePushNotificationEnabled by viewModel.arePushNotificationsEnabled.collectAsState()
 
     var updatePushNotificationEnabledJob: Job? by remember { mutableStateOf(null) }
-    var displayUpdatePushNotificationsFailed: Boolean by rememberSaveable { mutableStateOf(false) }
+    var failedUpdateResult: PushNotificationUpdateResult? by rememberSaveable { mutableStateOf(null) }
+    var requestedIsEnabled: Boolean by rememberSaveable { mutableStateOf(false) }
+
+    val updatePushNotificationEnabled = { isEnabled: Boolean ->
+        requestedIsEnabled = isEnabled
+        updatePushNotificationEnabledJob = viewModel
+            .updatePushNotificationEnabled(isEnabled) { result ->
+                updatePushNotificationEnabledJob = null
+
+                if (result != PushNotificationUpdateResult.Successful) {
+                    failedUpdateResult = result
+                }
+            }
+    }
 
     Column(
         modifier = modifier,
@@ -63,16 +83,7 @@ fun PushNotificationSettingsUi(
         ReceivePushNotificationsSwitch(
             modifier = Modifier.fillMaxWidth(),
             isChecked = arePushNotificationEnabled,
-            onCheckedChange = { isEnabled ->
-                updatePushNotificationEnabledJob = viewModel
-                    .updatePushNotificationEnabled(isEnabled) { wasSuccessful ->
-                        updatePushNotificationEnabledJob = null
-
-                        if (!wasSuccessful) {
-                            displayUpdatePushNotificationsFailed = true
-                        }
-                    }
-            }
+            onCheckedChange = updatePushNotificationEnabled
         )
 
     }
@@ -84,10 +95,15 @@ fun PushNotificationSettingsUi(
         }
     }
 
-    if (displayUpdatePushNotificationsFailed) {
-        PushNotificationSyncFailedDialog {
-            displayUpdatePushNotificationsFailed = false
-        }
+    failedUpdateResult?.let { result ->
+        PushNotificationSyncFailedDialog(
+            result = result,
+            onRetry = {
+                failedUpdateResult = null
+                updatePushNotificationEnabled(requestedIsEnabled)
+            },
+            onDismissRequest = { failedUpdateResult = null }
+        )
     }
 }
 
@@ -98,18 +114,51 @@ private fun ReceivePushNotificationsSwitch(
     isChecked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    val notificationPermissionState: PermissionState? = if (Build.VERSION.SDK_INT >= 33) {
-        rememberPermissionState(permission = Manifest.permission.POST_NOTIFICATIONS)
-    } else null
-
     var enableOnPermissionGranted: Boolean by rememberSaveable { mutableStateOf(false) }
+    var couldRequestPermissionAgain: Boolean by rememberSaveable { mutableStateOf(false) }
+    var wasPermissionRefused: Boolean by rememberSaveable { mutableStateOf(false) }
+
+    val notificationPermissionState: PermissionState? = if (Build.VERSION.SDK_INT >= 33) {
+        rememberPermissionState(permission = Manifest.permission.POST_NOTIFICATIONS) { isGranted ->
+            wasPermissionRefused = !isGranted
+        }
+    } else null
+    val canShowNotifications = notificationPermissionState?.status?.isGranted ?: rememberAreNotificationsEnabled()
 
     // Effect that will automatically enable notifications once the permission has been granted
-    LaunchedEffect(enableOnPermissionGranted, notificationPermissionState?.status?.isGranted) {
-        if (enableOnPermissionGranted && notificationPermissionState?.status?.isGranted == true) {
+    LaunchedEffect(enableOnPermissionGranted, canShowNotifications) {
+        if (enableOnPermissionGranted && canShowNotifications) {
             enableOnPermissionGranted = false
             onCheckedChange(true)
         }
+    }
+
+    // Android refuses the request without asking the user once the permission is denied permanently. Before and after
+    // such a request it does not call for a rationale, which it does if the user has just denied the permission.
+    val isPermissionBlocked = wasPermissionRefused &&
+            !couldRequestPermissionAgain &&
+            !canShowNotifications &&
+            notificationPermissionState?.status?.shouldShowRationale != true
+
+    if (isPermissionBlocked) {
+        val context = LocalContext.current
+        TextAlertDialog(
+            title = stringResource(id = R.string.push_notification_settings_blocked_dialog_title),
+            text = stringResource(id = R.string.push_notification_settings_blocked_dialog_message),
+            confirmButtonText = stringResource(id = R.string.push_notification_settings_blocked_dialog_positive),
+            dismissButtonText = stringResource(id = R.string.push_notification_settings_blocked_dialog_dismiss),
+            onPressPositiveButton = {
+                wasPermissionRefused = false
+                context.startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                )
+            },
+            onDismissRequest = {
+                wasPermissionRefused = false
+                enableOnPermissionGranted = false
+            }
+        )
     }
 
     Card(
@@ -163,20 +212,27 @@ private fun ReceivePushNotificationsSwitch(
 
                 Switch(
                     modifier = Modifier.scale(Scaling.SWITCH),
-                    checked = isChecked,
+                    // Without the permission no notification is shown, even if they are enabled.
+                    checked = isChecked && canShowNotifications,
                     onCheckedChange = { isChecked ->
                         // Handle the cases where we need to ask thew user for permission
-                        val canShowPermissions =
-                            notificationPermissionState == null || notificationPermissionState.status.isGranted
                         if (isChecked) {
-                            if (canShowPermissions) {
+                            if (canShowNotifications) {
                                 onCheckedChange(true)
                             } else {
                                 // When the user grants the permission, automatically enable notifications
                                 enableOnPermissionGranted = true
 
-                                // Ask for the permission
-                                notificationPermissionState?.launchPermissionRequest()
+                                if (notificationPermissionState != null) {
+                                    couldRequestPermissionAgain =
+                                        notificationPermissionState.status.shouldShowRationale
+
+                                    // Ask for the permission
+                                    notificationPermissionState.launchPermissionRequest()
+                                } else {
+                                    // There is no permission to ask for, only the system settings can help
+                                    wasPermissionRefused = true
+                                }
                             }
                         } else onCheckedChange(false)
                     }
@@ -184,6 +240,24 @@ private fun ReceivePushNotificationsSwitch(
             }
         }
     }
+}
+
+/**
+ * For versions without a permission for notifications, where they can only be turned off in the system settings.
+ */
+@Composable
+private fun rememberAreNotificationsEnabled(): Boolean {
+    val context = LocalContext.current
+    val notificationManager = remember(context) { NotificationManagerCompat.from(context) }
+    var areNotificationsEnabled by remember { mutableStateOf(notificationManager.areNotificationsEnabled()) }
+
+    // The user may have changed the system settings in the meantime
+    LifecycleResumeEffect(notificationManager) {
+        areNotificationsEnabled = notificationManager.areNotificationsEnabled()
+        onPauseOrDispose { }
+    }
+
+    return areNotificationsEnabled
 }
 
 @Composable
@@ -199,13 +273,23 @@ fun PushNotificationSyncChangesDialog(onDismissRequest: () -> Unit) {
 }
 
 @Composable
-fun PushNotificationSyncFailedDialog(onDismissRequest: () -> Unit) {
+fun PushNotificationSyncFailedDialog(
+    result: PushNotificationUpdateResult,
+    onRetry: () -> Unit,
+    onDismissRequest: () -> Unit
+) {
     TextAlertDialog(
         title = stringResource(id = R.string.push_notification_settings_sync_failed_dialog_title),
-        text = stringResource(id = R.string.push_notification_settings_sync_failed_dialog_message),
-        confirmButtonText = stringResource(id = R.string.push_notification_settings_sync_failed_dialog_positive),
-        dismissButtonText = null,
-        onPressPositiveButton = onDismissRequest,
+        text = stringResource(
+            id = if (result == PushNotificationUpdateResult.DeviceNotRegistered) {
+                R.string.push_notification_settings_device_not_registered_dialog_message
+            } else {
+                R.string.push_notification_settings_sync_failed_dialog_message
+            }
+        ),
+        confirmButtonText = stringResource(id = R.string.push_notification_settings_try_again),
+        dismissButtonText = stringResource(id = R.string.push_notification_settings_sync_failed_dialog_dismiss),
+        onPressPositiveButton = onRetry,
         onDismissRequest = onDismissRequest
     )
 }

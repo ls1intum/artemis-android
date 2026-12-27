@@ -54,7 +54,10 @@ data class CourseNotificationParameters(
     val replyImageUrl: String? = null,
     val replyId: Long? = null,
     val channelModerator: String? = null,
-    val deletingUser: String? = null
+    val deletingUser: String? = null,
+    val sessionId: Long? = null,
+    val messagePreview: String? = null,
+    val chatTitle: String? = null
 )
 
 @Serializable

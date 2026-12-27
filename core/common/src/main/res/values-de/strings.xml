@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="push_notification_channel_group_communication_name">Kommunikation</string>
+    <string name="push_notification_channel_group_course_updates_name">Kursneuigkeiten</string>
+
+    <string name="push_notification_channel_misc_name">Sonstiges</string>
+    <string name="push_notification_channel_misc_description">Alle Benachrichtigungen, die nicht zur Kommunikation gehören.</string>
+
+    <string name="push_notification_channel_announcement_name">Ankündigungen</string>
+    <string name="push_notification_channel_announcement_description">Ankündigungen deiner Lehrenden.</string>
+
+    <string name="push_notification_channel_direct_message_name">Direktnachrichten</string>
+    <string name="push_notification_channel_direct_message_description">Neue Nachrichten in Gruppenchats und Direktnachrichten.</string>
+
+    <string name="push_notification_channel_mention_name">Erwähnungen</string>
+    <string name="push_notification_channel_mention_description">Nachrichten, in denen du erwähnt wirst.</string>
+
+    <string name="push_notification_channel_communication_name">Chats</string>
+    <string name="push_notification_channel_communication_description">Nachrichten und Antworten in den Kanälen deiner Kurse.</string>
+</resources>

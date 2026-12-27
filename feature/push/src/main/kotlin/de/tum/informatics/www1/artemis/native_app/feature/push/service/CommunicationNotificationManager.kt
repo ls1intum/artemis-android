@@ -1,36 +1,22 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.service
 
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKey
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
 import kotlin.time.Instant
 
+/**
+ * The stored communications and their notifications belong to a session. Methods that take a [SessionToken] only store
+ * and post in gated commits of that session, what takes long, e.g. loading images, happens outside of the gate. The
+ * methods that only delete do not check the session themselves: call them inside SessionGate.commitIfCurrent of the
+ * session the notification belongs to.
+ */
 interface CommunicationNotificationManager {
-    /**
-     * Stores the communication of the push and shows its notification. The push is dropped after a logout, or when
-     * nothing is persisted and nobody is signed in, or when the account changed since the push was received. A
-     * signed-in account other than the persisted one is adopted first, which removes everything of the persisted one.
-     * @param receivedScope the [receptionScope] when the push was received.
-     */
     suspend fun popNotification(
-        artemisNotification: ArtemisNotification<CommunicationNotificationType>,
-        receivedScope: String?
+        token: SessionToken,
+        artemisNotification: ArtemisNotification<CommunicationNotificationType>
     )
-
-    /**
-     * Posts a notification that is not stored, e.g. a general notification, only for the account that the push was
-     * received for. It runs serialised with the cleanup of an account, so that such a notification never appears after a
-     * logout or for another account. [post] must not suspend.
-     * @param receivedScope the [receptionScope] when the push was received.
-     * @return false if the push was dropped and [post] did not run.
-     */
-    suspend fun postUnderAdmittedScope(receivedScope: String?, post: () -> Unit): Boolean
-
-    /**
-     * The account that a push received now belongs to, taken before the push is processed, which can take a while.
-     * @return null if a push received now is dropped.
-     */
-    suspend fun receptionScope(): String?
 
     /**
      * @return true if the communication is stored and still shown as the notification with [notificationId].
@@ -42,6 +28,7 @@ interface CommunicationNotificationManager {
      * Nothing happens if the notification with [notificationId] was cleared in the meantime.
      */
     suspend fun addSelfMessage(
+        token: SessionToken,
         key: PushCommunicationKey,
         notificationId: Int,
         authorId: String,
@@ -54,7 +41,7 @@ interface CommunicationNotificationManager {
     /**
      * Reads the notification from the database and pops the notification
      */
-    suspend fun repopNotification(key: PushCommunicationKey)
+    suspend fun repopNotification(token: SessionToken, key: PushCommunicationKey)
 
     /**
      * Deletes a communication and clears the notification from the notification tray.
@@ -82,22 +69,9 @@ interface CommunicationNotificationManager {
     suspend fun deleteCourseCommunications(courseId: Long)
 
     /**
-     * Removes what the system removed from the tray when a notification was tapped. Returns immediately, the work is
-     * not bound to the caller, e.g. an activity that is destroyed in the meantime.
+     * Removes what the system removed from the tray when a notification of the session of [token] was tapped, only
+     * while that session is current. Returns immediately, the work is not bound to the caller, e.g. an activity that
+     * is destroyed in the meantime.
      */
-    fun onNotificationTapped(tap: CommunicationNotificationTap.Tap)
-
-    /**
-     * Removes the communications, notifications and shortcuts of the signed-in account before it logs out. Pushes of
-     * this login session are dropped from now on, also while it is still signed in for a moment.
-     */
-    suspend fun clearForLogout()
-
-    /**
-     * Removes the communications, notifications and shortcuts of another account once a different account or server
-     * is signed in. Not being signed in without a logout keeps them, e.g. after the process of a login without
-     * "remember me" ended. Reads the current account itself, so that a late call never clears the account that is
-     * signed in now.
-     */
-    suspend fun reconcileScope()
+    fun onNotificationTapped(token: SessionToken, tap: CommunicationNotificationTap.Tap)
 }

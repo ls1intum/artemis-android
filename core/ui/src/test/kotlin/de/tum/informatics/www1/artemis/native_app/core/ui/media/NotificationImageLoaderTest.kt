@@ -62,6 +62,18 @@ class NotificationImageLoaderTest {
     }
 
     @Test
+    fun `the icon of a course is a path below the files of the server`() {
+        assertEquals(
+            "https://artemis.example.org/api/core/files/courses/3/icons/icon.png",
+            NotificationImageLoader.resolve("courses/3/icons/icon.png", serverUrl)
+        )
+        assertEquals(
+            "https://artemis.example.org/api/core/files/courses/3/icons/icon.png",
+            NotificationImageLoader.resolve("api/core/files/courses/3/icons/icon.png", serverUrl)
+        )
+    }
+
+    @Test
     fun `images of other sites and other paths are not loaded`() {
         listOf(
             "https://example.com/api/core/files/a.png",
@@ -73,6 +85,10 @@ class NotificationImageLoaderTest {
             "javascript:alert(1)",
             "/api/core/courses/3",
             "/api/core/files/../courses/3",
+            "../courses/3/icons/icon.png",
+            "courses/3/../../../admin",
+            "courses%2F..%2F..%2Fcourses",
+            "?file=a.png",
             "/api/core/files/markdown/../../courses",
             "/api/core/files/markdown%2F..%2F..%2Fcourses",
             "/api/core/files/markdown%5Ca.png",

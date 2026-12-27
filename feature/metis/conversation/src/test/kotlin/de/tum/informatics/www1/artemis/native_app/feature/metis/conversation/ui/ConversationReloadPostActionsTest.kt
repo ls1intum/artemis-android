@@ -7,11 +7,14 @@ import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
+import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AiSelectionUpdateResult
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
+import de.tum.informatics.www1.artemis.native_app.core.model.account.AiSelectionDecision
 import de.tum.informatics.www1.artemis.native_app.core.model.account.CourseAccessRights
 import de.tum.informatics.www1.artemis.native_app.core.model.account.CourseRole
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.device.test.NetworkStatusProviderStub
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.MetisStorageService
@@ -39,6 +42,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
 
 /**
  * A reload (e.g. after saving a post, or on a websocket reconnect) must not make the post actions flicker:
@@ -48,6 +55,10 @@ import kotlin.test.assertIs
 @Category(UnitTest::class)
 @RunWith(RobolectricTestRunner::class)
 class ConversationReloadPostActionsTest {
+
+    private val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default)).also { sessions ->
+        runBlocking { sessions.login() }
+    }
 
     private val courseId = 1L
 
@@ -108,6 +119,9 @@ class ConversationReloadPostActionsTest {
         }
 
         override suspend fun getCachedAccountData(): Account = account
+
+        override suspend fun updateAiSelection(selection: AiSelectionDecision): AiSelectionUpdateResult =
+            AiSelectionUpdateResult.Rejected
     }
 
     private val viewModel = ConversationViewModel(
@@ -138,6 +152,7 @@ class ConversationReloadPostActionsTest {
         faqRepository = mockk(relaxed = true),
         accountDataService = accountDataService,
         metisService = mockk(relaxed = true),
+        sessionGate = sessions.gate,
         coroutineContext = testDispatcher
     )
 

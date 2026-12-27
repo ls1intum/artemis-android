@@ -16,13 +16,14 @@ sealed interface ReviewSessionState {
     /** The review is pinned to this session; it is used for every protected read. */
     data class Active(val session: ArtemisContext.LoggedIn) : ReviewSessionState
 
-    /** There is no login, or the account, server or token changed after the review was opened. */
+    /** There is no login, or the account or server changed after the review was opened. */
     data object Unavailable : ReviewSessionState
 }
 
+/** The token may differ: the server renews it from time to time, and the old one stays valid until it expires. */
 fun sameReviewSession(session: ArtemisContext.LoggedIn, current: ArtemisContext): Boolean =
     current is ArtemisContext.LoggedIn && session.serverUrl == current.serverUrl &&
-        session.authToken == current.authToken && session.loginName == current.loginName
+        session.loginName == current.loginName
 
 /**
  * Resolves the review session from the pinned (first logged-in) session and the current context. The context provider
@@ -40,8 +41,8 @@ private class PinnedReviewSession {
 }
 
 /**
- * Observes the login state and pins the first logged-in session. A different account/server/token must reopen from its
- * own exercise, so the pinned session is neither saved nor refreshed.
+ * Observes the login state and pins the first logged-in session. A different account/server must reopen from its own
+ * exercise, so the pinned session is neither saved nor refreshed.
  */
 @Composable
 fun rememberReviewSessionState(contextProvider: ArtemisContextProvider): ReviewSessionState {
