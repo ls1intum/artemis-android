@@ -71,6 +71,12 @@ class LectureMediaActivity : ComponentActivity() {
                 )
             }
 
+        /** The complete PDF of a lecture has no file name in its address, so it is named after the lecture. */
+        internal fun pdfFilename(url: String, title: String): String {
+            val name = mediaHttpUri(url)?.path?.substringAfterLast('/').orEmpty()
+            return if (name.endsWith(".pdf", ignoreCase = true)) name else "${title.replace('/', '-')}.pdf"
+        }
+
         private val processEpoch = UUID.randomUUID().toString()
 
         internal fun intent(context: Context, request: MediaPageRequest) =
@@ -154,7 +160,7 @@ class LectureMediaActivity : ComponentActivity() {
                                     PdfFile(
                                         url,
                                         token,
-                                        mediaHttpUri(url)?.path?.substringAfterLast('/').orEmpty(),
+                                        pdfFilename(url, title),
                                         session.serverUrl,
                                         progress,
                                     )

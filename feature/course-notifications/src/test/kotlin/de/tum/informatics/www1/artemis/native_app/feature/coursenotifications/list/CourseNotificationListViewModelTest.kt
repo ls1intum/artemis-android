@@ -13,6 +13,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.ui
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationFilter
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationUpdateResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +26,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.experimental.categories.Category
@@ -195,11 +197,11 @@ class CourseNotificationListViewModelTest {
         assertTrue(viewModel.isRegistering.value)
         assertEquals(listOf("https://artemis.example" to "token"), pushConfiguration.registrations)
 
-        pushConfiguration.registrationResult.complete(true)
+        pushConfiguration.registrationResult.complete(PushNotificationUpdateResult.Successful)
         advanceUntilIdle()
 
         assertFalse(viewModel.isRegistering.value)
-        assertFalse(viewModel.registrationFailed.value)
+        assertNull(viewModel.failedRegistration.value)
         assertFalse(viewModel.showPushNotificationSetup.value)
     }
 
@@ -209,15 +211,15 @@ class CourseNotificationListViewModelTest {
         advanceUntilIdle()
 
         viewModel.registerPushNotifications()
-        pushConfiguration.registrationResult.complete(false)
+        pushConfiguration.registrationResult.complete(PushNotificationUpdateResult.DeviceNotRegistered)
         advanceUntilIdle()
 
         assertFalse(viewModel.isRegistering.value)
-        assertTrue(viewModel.registrationFailed.value)
+        assertEquals(PushNotificationUpdateResult.DeviceNotRegistered, viewModel.failedRegistration.value)
         assertTrue(viewModel.showPushNotificationSetup.value)
 
         viewModel.dismissRegistrationFailed()
-        assertFalse(viewModel.registrationFailed.value)
+        assertNull(viewModel.failedRegistration.value)
     }
 
     @Test
@@ -230,7 +232,7 @@ class CourseNotificationListViewModelTest {
         advanceUntilIdle()
 
         assertEquals(1, pushConfiguration.registrations.size)
-        pushConfiguration.registrationResult.complete(true)
+        pushConfiguration.registrationResult.complete(PushNotificationUpdateResult.Successful)
         advanceUntilIdle()
     }
 
@@ -256,7 +258,7 @@ class CourseNotificationListViewModelTest {
         /**
          * Completes the pending registration with the given result.
          */
-        val registrationResult = CompletableDeferred<Boolean>()
+        val registrationResult = CompletableDeferred<PushNotificationUpdateResult>()
 
         override val firebaseToken: Flow<String?> = flowOf(null)
 
@@ -274,15 +276,15 @@ class CourseNotificationListViewModelTest {
             newIsEnabled: Boolean,
             serverUrl: String,
             authToken: String
-        ): Boolean {
+        ): PushNotificationUpdateResult {
             assertTrue(newIsEnabled)
             registrations += serverUrl to authToken
-            val successful = registrationResult.await()
-            if (successful) {
+            val result = registrationResult.await()
+            if (result == PushNotificationUpdateResult.Successful) {
                 enabledServers.value += serverUrl
                 storedSkips.value += (serverUrl to "ada") to false
             }
-            return successful
+            return result
         }
 
         override suspend fun getCurrentAESKey(): SecretKey? = null
