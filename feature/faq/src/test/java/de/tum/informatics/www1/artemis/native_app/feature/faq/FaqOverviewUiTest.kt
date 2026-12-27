@@ -3,6 +3,7 @@ package de.tum.informatics.www1.artemis.native_app.feature.faq
 import android.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.test.BaseComposeTest
@@ -115,7 +116,23 @@ class FaqOverviewUiTest : BaseComposeTest() {
         faq2.assertIsHidden()
     }
 
+    @Test
+    fun `test GIVEN faqs with categories WHEN searching for a category THEN only its faqs are visible`() {
+        val viewModel = setupUiAndViewModel(listOf(faq1, faq2))
 
+        viewModel.updateQuery("category2")
+
+        faq1.assertIsHidden()
+        faq2.assertIsVisible()
+    }
+
+    @Test
+    fun `test GIVEN an answer with markdown WHEN displaying the overview THEN its plain text is shown`() {
+        setupUiAndViewModel(listOf(faq1.copy(questionAnswer = "Use **bold** text.<br>See [the guide](https://a.test).\n\n- One")))
+
+        composeTestRule.onNodeWithText("Use bold text.\nSee the guide.\nOne", useUnmergedTree = true).assertExists()
+        composeTestRule.onNodeWithText("Read more", useUnmergedTree = true).assertDoesNotExist()
+    }
 
     private fun setupUiAndViewModel(
         faqs: List<Faq>

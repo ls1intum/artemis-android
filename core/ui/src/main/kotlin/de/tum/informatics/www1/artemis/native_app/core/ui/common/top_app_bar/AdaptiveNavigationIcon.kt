@@ -11,14 +11,17 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.compose.NavigationBack
 import de.tum.informatics.www1.artemis.native_app.core.ui.getArtemisAppLayout
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
 
+/**
+ * @param onSidebarToggle null if the screen is displayed without a sidebar, so that only navigating back makes sense
+ */
 @Composable
 fun AdaptiveNavigationIcon(
-    onSidebarToggle: () -> Unit,
+    onSidebarToggle: (() -> Unit)?,
     onNavigateBack: (() -> Unit)? = null
 ) {
     val layout = getArtemisAppLayout()
 
-    if (layout == ArtemisAppLayout.Tablet) {
+    if (layout == ArtemisAppLayout.Tablet && onSidebarToggle != null) {
         IconButton(onClick = onSidebarToggle) {
             Icon(
                 painter = painterResource(id = sidebar_icon),

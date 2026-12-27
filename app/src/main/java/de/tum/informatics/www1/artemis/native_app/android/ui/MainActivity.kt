@@ -55,6 +55,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.force_update.ui.naviga
 import de.tum.informatics.www1.artemis.native_app.feature.login.LoginScreenRoute
 import de.tum.informatics.www1.artemis.native_app.feature.login.PendingLoginDestination
 import de.tum.informatics.www1.artemis.native_app.feature.login.navigateToLogin
+import de.tum.informatics.www1.artemis.native_app.feature.login.service.ServerNotificationStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.oidc.OidcAuthService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.LocalVisibleMetisContextManager
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContext
@@ -80,6 +81,19 @@ import kotlinx.coroutines.flow.filterNotNull
 private const val IN_APP_SCHEME = "artemis"
 
 /**
+ * When the user is logged in, immediately display the course overview. If the app was closed before the user finished
+ * the notification setup after the login, it is shown again, like on iOS. The [link] is opened afterwards.
+ */
+internal fun startDestinationOf(isLoggedIn: Boolean, isNotificationSetupPending: Boolean, link: Uri?): Any = when {
+    !isLoggedIn -> LoginScreenRoute(null)
+    isNotificationSetupPending -> LoginScreenRoute(
+        nextDestination = link?.toString(),
+        isNotificationSetupPending = true
+    )
+    else -> DashboardScreenRoute
+}
+
+/**
  * Main and only activity used in the android app.
  * Navigation is handled by decompose and jetpack compose.
  */
@@ -91,6 +105,7 @@ class MainActivity : AppCompatActivity(),
     private val oidcAuthService: OidcAuthService = get()
     private val communicationNotificationManager: CommunicationNotificationManager = get()
     private val sessionGate: SessionGate = get()
+    private val serverNotificationStorageService: ServerNotificationStorageService = get()
 
     override val visibleMetisContexts: MutableStateFlow<List<VisibleMetisContext>> =
         MutableStateFlow(
@@ -116,15 +131,6 @@ class MainActivity : AppCompatActivity(),
 
         // Must happen before anything reads the intent, the navigation also handles the deep link of the intent itself.
         IncomingLinkNormalizer.normalizeIntent(intent)
-
-        // When the user is logged in, immediately display the course overview.
-        // Waiting for the login state also waits until the session was restored.
-        val startDestination = runBlocking {
-            when (accountService.authenticationData.first()) {
-                is AccountService.AuthenticationData.LoggedIn -> DashboardScreenRoute
-                AccountService.AuthenticationData.NotLoggedIn -> LoginScreenRoute(null)
-            }
-        }
 
         // A recreated activity already handled the tap of its notification.
         if (savedInstanceState == null) {
@@ -154,6 +160,7 @@ class MainActivity : AppCompatActivity(),
             }
         }
 
+        // Waiting for the login state also waits until the session was restored.
         val (currentHost, isLoggedIn) = runBlocking {
             serverConfigurationService.serverUrl.first()
                 .toUri().host to (accountService.authenticationData.first() is AccountService.AuthenticationData.LoggedIn)
@@ -175,7 +182,17 @@ class MainActivity : AppCompatActivity(),
             wrongServerRequest = WrongServerRequest(currentHost = currentHost.orEmpty(), link = data)
         }
 
-        if (hasServerMismatch || requiresLogin) {
+        val isNotificationSetupPending = isLoggedIn && runBlocking {
+            !serverNotificationStorageService.hasDisplayedForServer(serverConfigurationService.serverUrl.first())
+        }
+
+        val startDestination = startDestinationOf(
+            isLoggedIn = isLoggedIn,
+            isNotificationSetupPending = isNotificationSetupPending,
+            link = intent?.data?.takeIf { isInitialStart && !hasServerMismatch }
+        )
+
+        if (hasServerMismatch || requiresLogin || isNotificationSetupPending) {
             intent.data = null
         }
 

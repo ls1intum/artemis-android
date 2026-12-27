@@ -44,7 +44,7 @@ class CourseCommunicationDeeplinkTest {
                 onParticipateInQuiz = { _, _, _ -> },
                 onViewQuizResults = { _, _ -> },
                 onNavigateToLecture = { _, _ -> },
-                onNavigateToFaq = { },
+                onNavigateToFaq = { _, _ -> },
                 onNavigateBack = { },
                 notificationSheet = { _, _ -> }
             )

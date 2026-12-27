@@ -33,6 +33,7 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun SinglePageFaqBody(
     modifier: Modifier = Modifier,
+    courseId: Long,
     collapsingContentState: CollapsingContentState,
     onNavigateToFaq: (Long) -> Unit,
     scaffold: @Composable (searchConfiguration: CourseSearchConfiguration, content: @Composable () -> Unit) -> Unit,
@@ -106,6 +107,7 @@ fun SinglePageFaqBody(
 
                             is OpenedFaq -> key(conf.faqId) {
                                 FaqDetailContent(
+                                    courseId = courseId,
                                     faqId = conf.faqId,
                                     onSidebarToggle = onSidebarToggle
                                 )

@@ -16,6 +16,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
@@ -56,12 +57,20 @@ internal fun ExerciseScreen(
     onSidebarToggle: () -> Unit = {},
     showSideBarIcon: Boolean = true,
 ) {
-    val artemisContext by LocalArtemisContextProvider.current.collectArtemisContextAsState()
+    val artemisContextProvider = LocalArtemisContextProvider.current
+    val artemisContext by artemisContextProvider.collectArtemisContextAsState()
 
     val exerciseDataState by viewModel.exerciseDataState.collectAsState()
     val channelDataState by viewModel.channelDataState.collectAsState()
 
     val courseId: Long? = exerciseDataState.courseId
+
+    // The course is not selected yet if a link or the restored app opens this screen directly.
+    LaunchedEffect(courseId) {
+        if (courseId != null) {
+            artemisContextProvider.setCourseId(courseId)
+        }
+    }
 
     val exerciseId by remember(exerciseDataState) {
         derivedStateOf {

@@ -111,7 +111,7 @@ fun NavGraphBuilder.lecture(
 fun LectureDetailContent(
     lectureId: Long,
     onViewExercise: (exerciseId: Long) -> Unit,
-    onSidebarToggle: () -> Unit = {},
+    onSidebarToggle: (() -> Unit)? = null,
     initialUnitId: Long? = null,
     initialAttachmentId: Int? = null,
     initialPage: Int? = null,
@@ -165,7 +165,7 @@ internal fun LectureScreen(
     modifier: Modifier,
     viewModel: LectureViewModel,
     onViewExercise: (exerciseId: Long) -> Unit,
-    onSidebarToggle: () -> Unit = {},
+    onSidebarToggle: (() -> Unit)? = null,
     initialUnitId: Long? = null,
     initialAttachmentId: Int? = null,
     initialPage: Int? = null,
@@ -211,7 +211,7 @@ internal fun LectureScreen(
     onViewExercise: (exerciseId: Long) -> Unit,
     onReloadLecture: () -> Unit,
     onUpdateLectureUnitIsComplete: (lectureUnitId: Long, isCompleted: Boolean) -> Deferred<Boolean>,
-    onSidebarToggle: () -> Unit,
+    onSidebarToggle: (() -> Unit)?,
     initialUnitId: Long? = null,
     initialAttachmentId: Int? = null,
     initialPage: Int? = null,
@@ -347,7 +347,9 @@ internal fun LectureScreen(
                 overviewListState = overviewListState,
                 onRequestViewLink = { pendingOpenLink = it },
                 onRequestOpenAttachment = {
-                    if (it.link.isNullOrBlank() && it.studentVersion.isNullOrBlank())
+                    val externalLink = it.externalLink(serverUrl)
+                    if (externalLink != null) pendingOpenLink = externalLink
+                    else if (it.link.isNullOrBlank() && it.studentVersion.isNullOrBlank())
                         missingTarget = true
                     else attachmentDispatch.openTarget(it, null, null)
                 },

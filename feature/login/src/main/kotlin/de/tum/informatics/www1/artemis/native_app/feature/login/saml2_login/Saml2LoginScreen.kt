@@ -1,7 +1,9 @@
 package de.tum.informatics.www1.artemis.native_app.feature.login.saml2_login
 
 import android.annotation.SuppressLint
+import android.graphics.Bitmap
 import android.webkit.CookieManager
+import android.webkit.WebView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +16,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -30,8 +35,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.common.BasicDataStateU
 import de.tum.informatics.www1.artemis.native_app.feature.login.R
 import io.ktor.http.URLBuilder
 import io.ktor.http.appendPathSegments
-import kotlinx.coroutines.delay
-import kotlin.time.Duration.Companion.seconds
+import io.ktor.http.parseUrl
 
 @Composable
 internal fun Saml2LoginScreen(
@@ -65,27 +69,29 @@ internal fun Saml2LoginScreen(
                 )
             }
 
+            Saml2LoginViewModel.Saml2LoginResponse.SignInRequired -> {
+                // Display webview for the user to login
+                Saml2LoginWebView(
+                    modifier = Modifier.fillMaxSize(),
+                    serverUrl = serverUrl,
+                    onSignInFinished = viewModel::onSignInFinished
+                )
+            }
+
             is Saml2LoginViewModel.Saml2LoginResponse.Error -> {
                 when (loginResponse.statusCode) {
-                    401 -> {
-                        // Display webview for the user to login
-                        Saml2LoginWebView(
-                            modifier = Modifier.fillMaxSize(),
-                            serverUrl = serverUrl,
-                            onReceivedAccessToken = { jwt ->
-                                viewModel.saveAccessToken(jwt, onLoggedIn)
-                            }
-                        )
-                    }
-
                     403 -> {
                         // Display forbidden error.
                         ErrorInfo(
                             modifier = Modifier.align(Alignment.Center),
-                            errorText = stringResource(
-                                id = R.string.login_saml_screen_login_response_forbidden,
-                                loginResponse.errorHeader
-                            ),
+                            errorText = if (loginResponse.errorHeader == INTERNAL_ACCOUNT_ERROR_KEY) {
+                                stringResource(id = R.string.login_saml_screen_login_response_internal_account)
+                            } else {
+                                stringResource(
+                                    id = R.string.login_saml_screen_login_response_forbidden,
+                                    loginResponse.errorHeader
+                                )
+                            },
                             onRequestTryAgain = viewModel::onRequestReload
                         )
                     }
@@ -125,14 +131,36 @@ private fun ErrorInfo(modifier: Modifier, errorText: String, onRequestTryAgain: 
     }
 }
 
-private val cookieJwtRegex = "jwt=\"(.*)\"\\w*;".toRegex()
+/**
+ * The server sends this translation key instead of a text if the account has a password of its own.
+ */
+private const val INTERNAL_ACCOUNT_ERROR_KEY = "home.errors.internalAccount"
 
+/**
+ * After a successful sign-in, the server redirects to its start page.
+ */
+internal fun isSaml2SignInFinished(pageUrl: String, serverUrl: String): Boolean {
+    val page = parseUrl(pageUrl) ?: return false
+    val server = parseUrl(serverUrl) ?: return false
+
+    return page.protocol == server.protocol &&
+            // The web view reports the host in lower case, the entered address may contain capital letters.
+            page.host.equals(server.host, ignoreCase = true) &&
+            page.port == server.port &&
+            page.encodedPath.trimEnd('/') == server.encodedPath.trimEnd('/')
+}
+
+/**
+ * Lets the user sign in at the identity provider.
+ *
+ * @param onSignInFinished called with the cookies of the session the user signed in with
+ */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun Saml2LoginWebView(
     modifier: Modifier,
     serverUrl: String,
-    onReceivedAccessToken: (String) -> Unit
+    onSignInFinished: (sessionCookies: String) -> Unit
 ) {
     val url = remember(serverUrl) {
         URLBuilder(serverUrl)
@@ -140,10 +168,16 @@ private fun Saml2LoginWebView(
             .buildString()
     }
 
-    val cookieManager = remember {
-        CookieManager.getInstance().apply {
-            setAcceptCookie(true)
-            setCookie(serverUrl, "SAML2flow=true; max-age=120; SameSite=Lax;")
+    val client = remember(serverUrl, onSignInFinished) {
+        Saml2WebClient(serverUrl, onSignInFinished)
+    }
+
+    // A session left over from an earlier login would sign in the previous user, or no longer lead to the login page.
+    // Saved, so that a recreated activity does not end the sign-in the user is in the middle of.
+    var isPreviousSessionRemoved by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!isPreviousSessionRemoved) {
+            CookieManager.getInstance().removeAllCookies { isPreviousSessionRemoved = true }
         }
     }
 
@@ -151,36 +185,19 @@ private fun Saml2LoginWebView(
 
     val state = rememberWebViewState(url = url)
     Box(modifier = modifier) {
-        LaunchedEffect(Unit) {
-            while (true) {
-                val currentCookie = cookieManager.getCookie(serverUrl)
-                cookieJwtRegex.matchEntire(currentCookie)?.let { result ->
-                    if (result.groups.size >= 2) {
-                        val jwt = result.groups[1]?.value.orEmpty()
-                        if (jwt.isNotBlank()) {
-                            // Reset cookie
-                            cookieManager.setCookie(serverUrl, "")
-
-                            onReceivedAccessToken(jwt)
-                            return@LaunchedEffect
-                        }
-                    }
+        if (isPreviousSessionRemoved) {
+            WebView(
+                modifier = Modifier.fillMaxSize(),
+                state = state,
+                navigator = navigator,
+                client = client,
+                onCreated = {
+                    it.settings.javaScriptEnabled = true
+                    // Login pages of identity providers may depend on it
+                    it.settings.domStorageEnabled = true
                 }
-
-                delay(1.seconds)
-            }
+            )
         }
-
-        WebView(
-            modifier = Modifier.fillMaxSize(),
-            state = state,
-            client = Saml2WebClient(),
-            onCreated = {
-                it.settings.javaScriptEnabled = true
-                cookieManager.setAcceptCookie(true)
-                cookieManager.setCookie(serverUrl, "SAML2flow=true; max-age=120; SameSite=Lax;")
-            }
-        )
 
         if (state.isLoading) {
             Column(
@@ -203,4 +220,17 @@ private fun Saml2LoginWebView(
     }
 }
 
-private class Saml2WebClient : AccompanistWebViewClient()
+private class Saml2WebClient(
+    private val serverUrl: String,
+    private val onSignInFinished: (sessionCookies: String) -> Unit
+) : AccompanistWebViewClient() {
+
+    override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+        super.onPageStarted(view, url, favicon)
+
+        if (url != null && isSaml2SignInFinished(url, serverUrl)) {
+            view.stopLoading()
+            onSignInFinished(CookieManager.getInstance().getCookie(serverUrl).orEmpty())
+        }
+    }
+}
