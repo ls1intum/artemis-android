@@ -171,7 +171,8 @@ fun CoursesOverview(
 
 
     val courseListState = rememberLazyGridState()
-    var lastIndex by remember { mutableIntStateOf(0) }
+    // Null until the user searches or sorts, the list state itself restores the position when the user returns.
+    var lastIndex by remember { mutableStateOf<Int?>(null) }
     var lastOffset by remember { mutableIntStateOf(0) }
 
     // Trigger the dialog if service sets value to true
@@ -180,7 +181,7 @@ fun CoursesOverview(
     }
 
     LaunchedEffect(sorting, query) {
-        courseListState.scrollToItem(lastIndex, lastOffset)
+        lastIndex?.let { courseListState.scrollToItem(it, lastOffset) }
     }
 
     Scaffold(

@@ -71,6 +71,23 @@ class CourseListTest {
         compose.onNodeWithText("Course without title", useUnmergedTree = true).assertIsDisplayed()
     }
 
+    @Test
+    fun `the courses that were not accessed recently are listed as all courses`() {
+        compose.setContent {
+            MaterialTheme {
+                CourseList(
+                    modifier = Modifier,
+                    courses = listOf(courseWithScore(Course(id = 1L, title = "Algorithms"))),
+                    courseListState = rememberLazyGridState(),
+                    recentCourses = listOf(courseWithScore(Course(id = 2L, title = "Databases"))),
+                    onClickOnCourse = {}
+                )
+            }
+        }
+
+        compose.onNodeWithText("All courses").assertIsDisplayed()
+    }
+
     private fun showCourse(course: Course, points: Float, fontScale: Float) {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
