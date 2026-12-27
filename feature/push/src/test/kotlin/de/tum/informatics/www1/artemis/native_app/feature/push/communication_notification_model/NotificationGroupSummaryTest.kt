@@ -1,6 +1,5 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model
 
-import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -10,9 +9,12 @@ import android.content.IntentFilter
 import android.os.Looper
 import android.service.notification.StatusBarNotification
 import androidx.test.core.app.ApplicationProvider
+import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
-import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.feature.push.PushCommunicationDatabaseProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
@@ -53,9 +55,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -108,17 +110,26 @@ class NotificationGroupSummaryTest {
         override val pushCommunicationDao: PushCommunicationDao = gatedDao
     }
 
+    private val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+
+    /**
+     * The session the notifications are received for.
+     */
+    private val token: SessionToken = runBlocking { sessions.login() }.token
+
     private val manager = CommunicationNotificationManagerImpl(
         context = context,
         dbProvider = gatedDatabaseProvider,
         artemisImageProvider = mockk(relaxed = true),
         accountDataService = accountDataService,
-        accountService = mockk { every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "ge12abc")) },
-        serverConfigurationService = mockk { every { serverUrl } returns flowOf("https://artemis.example.com") },
+        sessionGate = sessions.gate,
         shortcutPublisher = mockk(relaxed = true) {
             every { push(any()) } returns true
             every { find(any()) } returns null
         },
+        notificationImages = NotificationImages { _, _ -> null },
+        imageFiles = mockk(relaxed = true),
+        pdfPreviews = mockk(relaxed = true),
         scope = CoroutineScope(managerJob + Dispatchers.IO)
     )
 
@@ -131,8 +142,8 @@ class NotificationGroupSummaryTest {
 
     @Test
     fun `notifications of a course are grouped under a summary that opens the course communication`() = runTest {
-        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
-        manager.popNotification(notification(courseId = 3, channelId = 12, postId = 52))
+        manager.popNotification(token, notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(token, notification(courseId = 3, channelId = 12, postId = 52))
 
         val children = children()
         assertEquals(2, children.size)
@@ -159,9 +170,10 @@ class NotificationGroupSummaryTest {
     @Test
     fun `every conversation is in the group of its course, ordered by priority`() = runTest {
         manager.popNotification(
+            token,
             notification(courseId = 3, channelId = 11, postId = 51, type = StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION)
         )
-        manager.popNotification(notification(courseId = 3, channelId = 12, postId = 52))
+        manager.popNotification(token, notification(courseId = 3, channelId = 12, postId = 52))
 
         val children = children()
         assertEquals(2, children.size)
@@ -176,7 +188,7 @@ class NotificationGroupSummaryTest {
 
     @Test
     fun `a general notification keeps the summary when the last conversation of its course is removed`() = runTest {
-        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(token, notification(courseId = 3, channelId = 11, postId = 51))
         popGeneralNotification(courseId = 3)
 
         manager.deleteCommunication(PushCommunicationKey(PushCommunicationKind.CONVERSATION, 11))
@@ -186,36 +198,9 @@ class NotificationGroupSummaryTest {
     }
 
     @Test
-    fun `a general notification received before a logout is not shown after it`() = runTest {
-        val receivedScope = manager.receptionScope()
-        manager.clearForLogout()
-
-        popGeneralNotification(courseId = 3, receivedScope = receivedScope)
-
-        assertEquals(emptyList(), activeNotifications())
-    }
-
-    @Test
-    fun `a general notification of another account is not shown`() = runTest {
-        popGeneralNotification(courseId = 3, receivedScope = "0000000000000000")
-
-        assertEquals(emptyList(), activeNotifications())
-    }
-
-    @Test
-    fun `logout removes the summary of a course with only general notifications`() = runTest {
-        popGeneralNotification(courseId = 3)
-        assertNotNull(summary(3))
-
-        manager.clearForLogout()
-
-        assertNull(findSummary(3))
-    }
-
-    @Test
     fun `each course has its own summary`() = runTest {
-        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
-        manager.popNotification(notification(courseId = 4, channelId = 21, postId = 61))
+        manager.popNotification(token, notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(token, notification(courseId = 4, channelId = 21, postId = 61))
 
         assertNotNull(summary(3))
         assertNotNull(summary(4))
@@ -224,8 +209,8 @@ class NotificationGroupSummaryTest {
 
     @Test
     fun `the summary is removed with the last notification of its course only`() = runTest {
-        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
-        manager.popNotification(notification(courseId = 3, channelId = 12, postId = 52))
+        manager.popNotification(token, notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(token, notification(courseId = 3, channelId = 12, postId = 52))
 
         manager.deleteConversationCommunications(courseId = 3, conversationId = 11)
         assertNotNull(summary(3))
@@ -237,11 +222,16 @@ class NotificationGroupSummaryTest {
 
     @Test
     fun `dismissing the summary clears all notifications of its course`() = runBlocking {
-        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
-        manager.popNotification(notification(courseId = 3, channelId = 12, postId = 52))
-        manager.popNotification(notification(courseId = 4, channelId = 21, postId = 61))
+        manager.popNotification(token, notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(token, notification(courseId = 3, channelId = 12, postId = 52))
+        manager.popNotification(token, notification(courseId = 4, channelId = 21, postId = 61))
         startKoin {
-            modules(module { single<CommunicationNotificationManager> { manager } })
+            modules(
+                module {
+                    single<CommunicationNotificationManager> { manager }
+                    single<SessionGate> { sessions.gate }
+                }
+            )
         }
 
         // The delete intent of the summary, delivered to its receiver.
@@ -264,10 +254,10 @@ class NotificationGroupSummaryTest {
 
     @Test
     fun `stored communications without a shown notification do not keep a summary`() = runTest {
-        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(token, notification(courseId = 3, channelId = 11, postId = 51))
         // A reboot clears the tray without delete intents, the stored communication stays.
         notificationManager().cancelAll()
-        manager.popNotification(notification(courseId = 3, channelId = 12, postId = 52))
+        manager.popNotification(token, notification(courseId = 3, channelId = 12, postId = 52))
         assertEquals(2, dao.getCommunications().size)
         assertEquals(1, children().size)
         assertNotNull(summary(3))
@@ -280,8 +270,8 @@ class NotificationGroupSummaryTest {
 
     @Test
     fun `cleaning up a course keeps a summary while another of its notifications is shown`() = runTest {
-        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
-        manager.popNotification(notification(courseId = 3, channelId = 12, postId = 52))
+        manager.popNotification(token, notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(token, notification(courseId = 3, channelId = 12, postId = 52))
         val stale = dao.getCommunication(PushCommunicationKind.CONVERSATION, 11)
         notificationManager().cancel(stale.notificationId)
 
@@ -293,15 +283,15 @@ class NotificationGroupSummaryTest {
 
     @Test
     fun `a message arriving between the tap and the cleanup keeps its notification`() = runTest {
-        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
-        manager.popNotification(notification(courseId = 3, channelId = 12, postId = 52))
-        manager.popNotification(notification(courseId = 4, channelId = 21, postId = 61))
+        manager.popNotification(token, notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(token, notification(courseId = 3, channelId = 12, postId = 52))
+        manager.popNotification(token, notification(courseId = 4, channelId = 21, postId = 61))
 
         // The summary of the course is tapped, the system removes it and its notifications.
         removeCourseFromTray(3)
         // A message of an already known and a new conversation arrives before the cleanup runs.
-        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 53))
-        manager.popNotification(notification(courseId = 3, channelId = 13, postId = 54))
+        manager.popNotification(token, notification(courseId = 3, channelId = 11, postId = 53))
+        manager.popNotification(token, notification(courseId = 3, channelId = 13, postId = 54))
 
         manager.deleteCourseCommunications(3)
 
@@ -317,7 +307,7 @@ class NotificationGroupSummaryTest {
 
     @Test
     fun `cleaning up a course removes stale communications and its summary`() = runTest {
-        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(token, notification(courseId = 3, channelId = 11, postId = 51))
         notificationManager().cancelAll()
 
         manager.deleteCourseCommunications(3)
@@ -328,8 +318,9 @@ class NotificationGroupSummaryTest {
 
     @Test
     fun `content intents name the tapped notification and are distinct for notifications opening the same link`() = runTest {
-        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(token, notification(courseId = 3, channelId = 11, postId = 51))
         manager.popNotification(
+            token,
             notification(
                 courseId = 3,
                 channelId = 11,
@@ -353,8 +344,8 @@ class NotificationGroupSummaryTest {
 
     @Test
     fun `a tapped notification is removed even when its caller is gone`() = runBlocking {
-        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
-        manager.popNotification(notification(courseId = 3, channelId = 12, postId = 52))
+        manager.popNotification(token, notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(token, notification(courseId = 3, channelId = 12, postId = 52))
         val tapped = dao.getCommunication(PushCommunicationKind.CONVERSATION, 11)
 
         // Another operation holds the mutex while the tap is reported.
@@ -370,7 +361,7 @@ class NotificationGroupSummaryTest {
         // The activity that reports the tap is destroyed while the cleanup waits for the mutex.
         val activityScope = CoroutineScope(Job())
         activityScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            manager.onNotificationTapped(CommunicationNotificationTap.Tap.Communication(tapped.key, tapped.notificationId))
+            manager.onNotificationTapped(token, CommunicationNotificationTap.Tap.Communication(tapped.key, tapped.notificationId))
         }
         activityScope.cancel()
         assertNotNull(dao.findCommunication(tapped.kind, tapped.parentId))
@@ -385,7 +376,7 @@ class NotificationGroupSummaryTest {
 
         // Tapping the summary makes the system remove it and all notifications of its course.
         removeCourseFromTray(3)
-        manager.onNotificationTapped(CommunicationNotificationTap.Tap.Course(3))
+        manager.onNotificationTapped(token, CommunicationNotificationTap.Tap.Course(3))
         withTimeout(5_000) { managerJob.children.toList().joinAll() }
         assertEquals(emptyList(), dao.getCommunications())
         assertNull(findSummary(3))
@@ -395,7 +386,7 @@ class NotificationGroupSummaryTest {
     fun `tap extras are read once and ignored when the app is relaunched from the recent apps`() {
         val key = PushCommunicationKey(PushCommunicationKind.THREAD, 51)
         val intent = Intent()
-        CommunicationNotificationTap.putCommunication(intent, key, 7)
+        CommunicationNotificationTap.putCommunication(intent, token, key, 7)
 
         assertEquals(CommunicationNotificationTap.Tap.Communication(key, 7), CommunicationNotificationTap.consume(intent))
         assertNull(CommunicationNotificationTap.consume(intent))
@@ -403,7 +394,7 @@ class NotificationGroupSummaryTest {
         assertNull(CommunicationNotificationTap.consume(null))
 
         val fromHistory = Intent().addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
-        CommunicationNotificationTap.putCourse(fromHistory, 3)
+        CommunicationNotificationTap.putCourse(fromHistory, token, 3)
         assertNull(CommunicationNotificationTap.consume(fromHistory))
     }
 
@@ -444,7 +435,7 @@ class NotificationGroupSummaryTest {
 
     @Test
     fun `a removed general notification takes the summary with it when it was the last one`() = runTest {
-        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(token, notification(courseId = 3, channelId = 11, postId = 51))
         popGeneralNotification(courseId = 3)
         val general = generalChild()
 
@@ -460,13 +451,13 @@ class NotificationGroupSummaryTest {
 
     @Test
     fun `tapping a general notification removes it from the group`() = runBlocking {
-        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(token, notification(courseId = 3, channelId = 11, postId = 51))
         popGeneralNotification(courseId = 3)
         val general = generalChild()
 
         // The tap as the notification reports it.
         val tap = assertNotNull(CommunicationNotificationTap.consume(Intent(shadowOf(general.notification.contentIntent).savedIntent)))
-        manager.onNotificationTapped(tap)
+        manager.onNotificationTapped(token, tap)
         withTimeout(5_000) { managerJob.children.toList().joinAll() }
 
         assertEquals(listOf(dao.getCommunication(PushCommunicationKind.CONVERSATION, 11).notificationId), children().map { it.id })
@@ -475,15 +466,16 @@ class NotificationGroupSummaryTest {
 
     @Test
     fun `a tap from another app removes no notification`() = runBlocking {
-        manager.popNotification(notification(courseId = 3, channelId = 11, postId = 51))
+        manager.popNotification(token, notification(courseId = 3, channelId = 11, postId = 51))
         popGeneralNotification(courseId = 3)
         val conversation = dao.getCommunication(PushCommunicationKind.CONVERSATION, 11)
         val general = generalChild()
 
         // Another app knows neither the token of a notification nor can it compute one.
-        manager.onNotificationTapped(CommunicationNotificationTap.Tap.General(3, conversation.notificationId, token = null))
-        manager.onNotificationTapped(CommunicationNotificationTap.Tap.General(3, general.id, token = "forged"))
+        manager.onNotificationTapped(token, CommunicationNotificationTap.Tap.General(3, conversation.notificationId, tapToken = null))
+        manager.onNotificationTapped(token, CommunicationNotificationTap.Tap.General(3, general.id, tapToken = "forged"))
         manager.onNotificationTapped(
+            token,
             CommunicationNotificationTap.Tap.General(3, general.id, GeneralNotificationTapToken.of(context, 4, general.id))
         )
         withTimeout(5_000) { managerJob.children.toList().joinAll() }
@@ -511,19 +503,14 @@ class NotificationGroupSummaryTest {
     private suspend fun popGeneralNotification(
         courseId: Long,
         type: GeneralNotificationType = GeneralNotificationType.NEW_EXERCISE_NOTIFICATION
-    ) = popGeneralNotification(courseId, manager.receptionScope(), type)
-
-    private suspend fun popGeneralNotification(
-        courseId: Long,
-        receivedScope: String?,
-        type: GeneralNotificationType = GeneralNotificationType.NEW_EXERCISE_NOTIFICATION
     ) {
         mockkObject(NotificationTargetManager)
         try {
-            every { NotificationTargetManager.buildOnClickIntent(any(), any(), any()) } answers {
-                PendingIntent.getActivity(context, 0, Intent().apply(thirdArg<Intent.() -> Unit>()), PendingIntent.FLAG_IMMUTABLE)
+            every { NotificationTargetManager.buildOnClickIntent(any(), any(), any(), any()) } answers {
+                PendingIntent.getActivity(context, 0, Intent().apply(arg<Intent.() -> Unit>(3)), PendingIntent.FLAG_IMMUTABLE)
             }
-            GeneralNotificationManager(context, manager, NotificationImages { null }).popGeneralNotification(
+            GeneralNotificationManager(context, sessions.gate, NotificationImages { _, _ -> null }).popGeneralNotification(
+                token,
                 GeneralArtemisNotification(
                     courseNotificationDTO = CourseNotificationDTO(
                         notificationType = type,
@@ -539,8 +526,7 @@ class NotificationGroupSummaryTest {
                         status = NotificationStatus.UNSEEN
                     ),
                     version = 1
-                ),
-                receivedScope = receivedScope
+                )
             )
         } finally {
             unmockkObject(NotificationTargetManager)

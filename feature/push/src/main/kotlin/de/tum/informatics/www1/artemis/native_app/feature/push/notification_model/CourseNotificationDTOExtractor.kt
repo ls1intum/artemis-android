@@ -40,11 +40,20 @@ object CourseNotificationDTOExtractor {
             GeneralNotificationType.REGISTERED_TO_TUTORIAL_GROUP_NOTIFICATION -> extractRegisteredToTutorialGroupPlaceholders(courseNotificationDTO.parameters)
             GeneralNotificationType.DEREGISTERED_FROM_TUTORIAL_GROUP_NOTIFICATION -> extractDeregisteredFromTutorialGroupPlaceholders(courseNotificationDTO.parameters)
             GeneralNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION -> extractTutorialGroupDeletedPlaceholders(courseNotificationDTO.parameters)
+            GeneralNotificationType.IRIS_RESPONSE_NOTIFICATION -> extractIrisResponsePlaceholders(courseNotificationDTO.parameters)
             // Unknown fallback
             else -> emptyList()
         }
     }
 
+
+    private fun extractIrisResponsePlaceholders(params: CourseNotificationParameters): List<String> {
+        return listOf(
+            // A new chat has no title yet.
+            listOfNotNull("Iris", params.chatTitle?.takeIf { it.isNotBlank() }).joinToString(" - "),
+            params.messagePreview.orEmpty()
+        )
+    }
 
     private fun extractNewPostPlaceholders(params: CourseNotificationParameters): List<String> {
         return listOf(

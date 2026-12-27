@@ -8,7 +8,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
@@ -48,6 +48,8 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.pagePadding
 import de.tum.informatics.www1.artemis.native_app.feature.metis.codeofconduct.R
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
+
+internal const val TEST_TAG_SCROLL_HINT = "TEST_TAG_SCROLL_HINT"
 
 @Composable
 fun AcceptCodeOfConductUi(
@@ -65,7 +67,7 @@ fun AcceptCodeOfConductUi(
         if (!successful) displayAcceptFailedDialog = true
     }
 
-    Box(modifier = modifier) {
+    Column(modifier = modifier) {
         var parentHeight by remember { mutableIntStateOf(0) }
         var buttonPositionInParent by remember { mutableFloatStateOf(0f) }
         var buttonHeightInParent by remember { mutableIntStateOf(0) }
@@ -77,7 +79,8 @@ fun AcceptCodeOfConductUi(
 
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxWidth()
                 .onGloballyPositioned {
                     parentHeight = it.size.height
                 }
@@ -121,7 +124,8 @@ fun AcceptCodeOfConductUi(
 
             Icon(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
+                    .testTag(TEST_TAG_SCROLL_HINT)
+                    .align(Alignment.CenterHorizontally)
                     .offset {
                         val offsetInDp = 4.dp.toPx()
                         IntOffset(0, (offsetInDp * additionalOffsetPercent).toInt())

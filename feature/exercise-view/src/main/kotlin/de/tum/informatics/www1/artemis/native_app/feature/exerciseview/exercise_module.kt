@@ -1,8 +1,11 @@
 package de.tum.informatics.www1.artemis.native_app.feature.exerciseview
 
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.participate.textexercise.TextExerciseParticipationViewModel
+import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.problemstatement.ProblemStatementViewModel
+import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.service.ProblemStatementService
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.service.TextEditorService
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.service.TextSubmissionService
+import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.service.impl.ProblemStatementServiceImpl
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.service.impl.TextEditorServiceImpl
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.service.impl.TextSubmissionServiceImpl
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.viewresult.NativeResultReviewViewModel
@@ -29,6 +32,9 @@ val exerciseModule = module {
     viewModel { params ->
         TextExerciseParticipationViewModel(params[0], params[1], get(), get(), get(), get())
     }
+
+    single<ProblemStatementService> { ProblemStatementServiceImpl(get(), get()) }
+    viewModel { ProblemStatementViewModel(get(), get()) }
 
     single { ResultReviewService(get()) }
     viewModel { NativeResultReviewViewModel(get()) }

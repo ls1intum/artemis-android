@@ -13,11 +13,11 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.test.core.app.ApplicationProvider
 import coil3.request.ErrorResult
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
-import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
-import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.profile_picture.ProfilePictureData
@@ -31,14 +31,18 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.InitialsIcon
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.notificationAccountScope
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.accountScope
+import de.tum.informatics.www1.artemis.native_app.feature.push.session.PushSessionEndCleanup
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -76,24 +80,44 @@ class ConversationShortcutTest {
         coEvery { getCachedAccountData() } answers { cachedAccount }
     }
 
-    private val serverConfigurationService: ServerConfigurationService = mockk {
-        every { serverUrl } returns flowOf("https://artemis.example.com/")
-    }
+    private val publisher = FakeShortcutPublisher()
+
+    private val sessions = TestSessionGate(
+        CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        serverUrl = "https://artemis.example.com/",
+        cleanups = listOf(
+            PushSessionEndCleanup(
+                context = context,
+                pushNotificationJobService = mockk(relaxed = true),
+                pushNotificationConfigurationService = mockk(relaxed = true) { every { firebaseToken } returns flowOf(null) },
+                pushTokenJournal = mockk(relaxed = true),
+                dbProvider = databaseProvider,
+                shortcutPublisher = publisher,
+                imageFiles = mockk(relaxed = true),
+                pdfPreviews = mockk(relaxed = true)
+            )
+        )
+    )
+
+    /**
+     * The session the notifications are received for.
+     */
+    private val token: SessionToken = runBlocking { sessions.login("ge12abc") }.token
 
     private val artemisImageProvider: ArtemisImageProvider = mockk {
         coEvery { loadArtemisImage(any(), any()) } returns mockk<ErrorResult>(relaxed = true)
     }
-
-    private val publisher = FakeShortcutPublisher()
 
     private val manager = CommunicationNotificationManagerImpl(
         context = context,
         dbProvider = databaseProvider,
         artemisImageProvider = artemisImageProvider,
         accountDataService = accountDataService,
-        accountService = mockk { every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "ge12abc")) },
-        serverConfigurationService = serverConfigurationService,
-        shortcutPublisher = publisher
+        sessionGate = sessions.gate,
+        shortcutPublisher = publisher,
+        notificationImages = NotificationImages { _, _ -> null },
+        imageFiles = mockk(relaxed = true),
+        pdfPreviews = mockk(relaxed = true)
     )
 
     private val conversation = PushCommunicationKey(PushCommunicationKind.CONVERSATION, 11)
@@ -107,15 +131,16 @@ class ConversationShortcutTest {
 
     @Test
     fun `the account scope hides the account and the server`() {
-        assertEquals("38a96fd467312ec9", notificationAccountScope("ge12abc", "https://artemis.example.com/"))
-        // Only the host identifies the server.
-        assertEquals("38a96fd467312ec9", notificationAccountScope("ge12abc", "https://artemis.example.com"))
-        assertEquals("cb7eedeb8ca72716", notificationAccountScope("ge12abc", "https://other.example.com/"))
+        assertEquals("38a96fd467312ec9", accountScope(SessionToken("https://artemis.example.com/", "ge12abc", 1)))
+        // Only the host identifies the server, and a later login of the same account has the same scope.
+        assertEquals("38a96fd467312ec9", accountScope(SessionToken("https://artemis.example.com", "ge12abc", 2)))
+        assertEquals("cb7eedeb8ca72716", accountScope(SessionToken("https://other.example.com/", "ge12abc", 1)))
     }
 
     @Test
     fun `a direct message is posted as a conversation`() = runTest {
         manager.popNotification(
+            token,
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "oneToOneChat", channelName = "Other Person")
         )
 
@@ -143,9 +168,11 @@ class ConversationShortcutTest {
     @Test
     fun `direct messages of a course are told apart by the other person`() = runTest {
         manager.popNotification(
+            token,
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "oneToOneChat", channelName = "Other Person")
         )
         manager.popNotification(
+            token,
             notification(
                 StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION,
                 postId = 61,
@@ -166,7 +193,7 @@ class ConversationShortcutTest {
 
     @Test
     fun `a group chat is labelled as a group chat instead of its members`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "groupChat"))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "groupChat"))
 
         val shortcut = publisher.pushed.single()
         assertEquals("Group chat", shortcut.shortLabel.toString())
@@ -177,7 +204,7 @@ class ConversationShortcutTest {
     fun `a failing shortcut does not drop the notification`() = runTest {
         listOf(IllegalArgumentException("rejected"), IllegalStateException("locked")).forEachIndexed { index, failure ->
             publisher.failure = failure
-            manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51L + index, channelId = 11L + index))
+            manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51L + index, channelId = 11L + index))
 
             val posted = posted(dao.getCommunication(PushCommunicationKind.CONVERSATION, 11L + index))
             assertNull(posted.shortcutId)
@@ -191,7 +218,7 @@ class ConversationShortcutTest {
     fun `a rejected shortcut does not drop the notification`() = runTest {
         publisher.accepts = false
 
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
 
         val posted = posted(dao.getCommunication(conversation.kind, conversation.id))
         assertNull(posted.shortcutId)
@@ -201,9 +228,10 @@ class ConversationShortcutTest {
     @Test
     fun `a thread reply keeps the labels of its direct message`() = runTest {
         manager.popNotification(
+            token,
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "oneToOneChat", channelName = "Other Person")
         )
-        manager.popNotification(threadReply())
+        manager.popNotification(token, threadReply())
 
         assertDirectMessageLabels(publisher.pushed.last())
     }
@@ -212,9 +240,11 @@ class ConversationShortcutTest {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `a thread reply in a direct message keeps the initials of the other person`() = runTest {
         manager.popNotification(
+            token,
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "oneToOneChat", channelName = "Other Person")
         )
         manager.popNotification(
+            token,
             notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17, channelType = null, channelName = null)
         )
 
@@ -225,11 +255,12 @@ class ConversationShortcutTest {
     @Test
     fun `a thread reply keeps the labels of the shortcut when its conversation is not stored anymore`() = runTest {
         manager.popNotification(
+            token,
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "oneToOneChat", channelName = "Other Person")
         )
         manager.deleteCommunication(conversation, dao.getCommunication(conversation.kind, conversation.id).notificationId)
 
-        manager.popNotification(threadReply())
+        manager.popNotification(token, threadReply())
 
         // The shortcut is kept as it is, rebuilt from the reply it would lose the name and the icon of the person.
         assertEquals(1, publisher.pushed.size)
@@ -242,7 +273,7 @@ class ConversationShortcutTest {
 
     @Test
     fun `a thread reply without conversation and shortcut is labelled as its conversation`() = runTest {
-        manager.popNotification(threadReply(channelName = "random"))
+        manager.popNotification(token, threadReply(channelName = "random"))
 
         val shortcut = publisher.pushed.single()
         assertEquals("random", shortcut.shortLabel.toString())
@@ -272,9 +303,11 @@ class ConversationShortcutTest {
     fun `group chats and course channels carry all known senders`() = runTest {
         listOf("groupChat" to 11L, "channel" to 12L).forEach { (channelType, channelId) ->
             manager.popNotification(
+                token,
                 notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = channelId * 10, channelId = channelId, channelType = channelType)
             )
             manager.popNotification(
+                token,
                 notification(
                     StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION,
                     postId = channelId * 10 + 1,
@@ -294,10 +327,10 @@ class ConversationShortcutTest {
 
     @Test
     fun `mentions and chats are conversations too`() = runTest {
-        manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION, postId = 51))
+        manager.popNotification(token, notification(ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION, postId = 51))
         assertConversation(posted(dao.getCommunication(conversation.kind, conversation.id)), conversationShortcutId)
 
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 60, channelId = 12))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 60, channelId = 12))
         assertConversation(
             posted(dao.getCommunication(PushCommunicationKind.CONVERSATION, 12)),
             "conversation-38a96fd467312ec9-3-12"
@@ -306,8 +339,8 @@ class ConversationShortcutTest {
 
     @Test
     fun `a thread notification uses the shortcut of its conversation`() = runTest {
-        manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52))
+        manager.popNotification(token, notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52))
 
         val thread = posted(dao.getCommunication(PushCommunicationKind.THREAD, 51))
         val post = posted(dao.getCommunication(conversation.kind, conversation.id))
@@ -319,7 +352,7 @@ class ConversationShortcutTest {
 
     @Test
     fun `an announcement is a conversation`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
 
         val posted = posted(dao.getCommunication(conversation.kind, conversation.id))
         assertConversation(posted, conversationShortcutId)
@@ -331,7 +364,7 @@ class ConversationShortcutTest {
 
     @Test
     fun `channel management is no conversation`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION, postId = null, notificationId = 90))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION, postId = null, notificationId = 90))
 
         val shown = activeNotifications()
         assertEquals(1, shown.size)
@@ -346,7 +379,7 @@ class ConversationShortcutTest {
             StandalonePostCommunicationNotificationType.REMOVED_FROM_CHANNEL_NOTIFICATION,
             StandalonePostCommunicationNotificationType.CHANNEL_DELETED_NOTIFICATION
         ).forEachIndexed { index, type ->
-            manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51L + index))
+            manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51L + index))
             val post = dao.getCommunication(conversation.kind, conversation.id)
             publisher.onRemove = {
                 // Whatever the conversation showed is gone before its shortcut is removed.
@@ -354,7 +387,7 @@ class ConversationShortcutTest {
                 assertTrue(activeNotifications().none { it.id == post.notificationId })
             }
 
-            manager.popNotification(notification(type, postId = null, notificationId = 90L + index))
+            manager.popNotification(token, notification(type, postId = null, notificationId = 90L + index))
 
             assertEquals(listOf(conversationShortcutId), publisher.removed.single())
             publisher.removed.clear()
@@ -373,6 +406,7 @@ class ConversationShortcutTest {
 
         val pop = launch(Dispatchers.IO) {
             manager.popNotification(
+                token,
                 notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, authorImageUrl = "/images/slow.png")
             )
         }
@@ -380,6 +414,7 @@ class ConversationShortcutTest {
             withTimeout(5_000) { loading.await() }
             withTimeout(5_000) {
                 manager.popNotification(
+                    token,
                     notification(StandalonePostCommunicationNotificationType.REMOVED_FROM_CHANNEL_NOTIFICATION, postId = null, notificationId = 90)
                 )
             }
@@ -401,7 +436,7 @@ class ConversationShortcutTest {
         // The scope comes with the login, the account is only known once it was loaded.
         cachedAccount = null
 
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
 
         val posted = posted(dao.getCommunication(conversation.kind, conversation.id))
         assertEquals(conversationShortcutId, posted.shortcutId)
@@ -410,19 +445,69 @@ class ConversationShortcutTest {
 
     @Test
     fun `dismissing a notification keeps the shortcut`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
         val stored = dao.getCommunication(conversation.kind, conversation.id)
 
         manager.deleteCommunication(conversation, stored.notificationId)
 
         assertEquals(emptyList(), activeNotifications())
         assertEquals(emptyList(), publisher.removed)
-        assertEquals(emptyList(), publisher.removedPrefixes)
+        assertEquals(setOf(conversationShortcutId), publisher.stored)
+    }
+
+    @Test
+    fun `the end of the session removes the shortcuts of all conversations`() = runTest {
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 61, channelId = 12))
+        assertEquals(setOf(conversationShortcutId, "conversation-38a96fd467312ec9-3-12"), publisher.stored)
+
+        sessions.logout()
+
+        assertEquals(emptySet(), publisher.stored)
+    }
+
+    @Test
+    fun `a removal of the shortcuts that failed is repeated before the next login`() = runTest {
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        publisher.removalFailures = 1
+
+        sessions.logout()
+        sessions.login("ab34cde")
+
+        assertEquals(emptySet(), publisher.stored)
+    }
+
+    @Test
+    fun `a notification that is built while the session ends publishes no shortcut`() = runBlocking {
+        val loading = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        coEvery { artemisImageProvider.loadArtemisImage(any(), "/images/slow.png") } coAnswers {
+            loading.complete(Unit)
+            release.await()
+            mockk<ErrorResult>(relaxed = true)
+        }
+
+        val pop = launch(Dispatchers.IO) {
+            manager.popNotification(
+                token,
+                notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, authorImageUrl = "/images/slow.png")
+            )
+        }
+        try {
+            withTimeout(5_000) { loading.await() }
+            withTimeout(5_000) { sessions.logout() }
+        } finally {
+            release.complete(Unit)
+            withTimeout(5_000) { pop.join() }
+        }
+
+        assertEquals(emptyList(), publisher.pushed)
+        assertEquals(emptyList(), activeNotifications())
     }
 
     @Test
     fun `the lock screen version names the sender and the conversation without the message`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
 
         val posted = posted(dao.getCommunication(conversation.kind, conversation.id))
         assertEquals(NotificationCompat.VISIBILITY_PRIVATE, posted.visibility)
@@ -432,6 +517,7 @@ class ConversationShortcutTest {
     @Test
     fun `the lock screen version of a direct message names it as such`() = runTest {
         manager.popNotification(
+            token,
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "oneToOneChat", channelName = "Other Person")
         )
 
@@ -440,28 +526,28 @@ class ConversationShortcutTest {
 
     @Test
     fun `the lock screen version of an announcement names its sender`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
 
         assertPublicVersion(posted(dao.getCommunication(conversation.kind, conversation.id)), "New announcement from Other Person")
     }
 
     @Test
     fun `the lock screen version of a thread names the thread`() = runTest {
-        manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
+        manager.popNotification(token, notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
 
         assertPublicVersion(posted(dao.getCommunication(PushCommunicationKind.THREAD, 51)), "New message from Other Person: Re: random")
     }
 
     @Test
     fun `the lock screen version of a hint names only the conversation`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION, postId = null, notificationId = 90))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION, postId = null, notificationId = 90))
 
         assertPublicVersion(activeNotifications().single().notification, "random")
     }
 
     @Test
     fun `the lock screen version of a channel without name does not name the course`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelName = null))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelName = null))
 
         val posted = posted(dao.getCommunication(conversation.kind, conversation.id))
         // The notification itself names the course instead.
@@ -472,6 +558,7 @@ class ConversationShortcutTest {
     @Test
     fun `the lock screen version of a group chat names it as such`() = runTest {
         manager.popNotification(
+            token,
             notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, channelType = "groupChat", channelName = null)
         )
 
@@ -480,7 +567,7 @@ class ConversationShortcutTest {
 
     @Test
     fun `the lock screen version of the summary does not name the course`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51))
 
         val summary = context.getSystemService(NotificationManager::class.java).activeNotifications
             .single { it.tag != null }.notification
@@ -544,14 +631,27 @@ class ConversationShortcutTest {
     private class FakeShortcutPublisher : ShortcutPublisher {
         val pushed: MutableList<ShortcutInfoCompat> = Collections.synchronizedList(mutableListOf())
         val removed: MutableList<List<String>> = Collections.synchronizedList(mutableListOf())
-        val removedPrefixes: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+        /**
+         * The ids of the shortcuts that the system keeps.
+         */
+        val stored: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
+
+        /**
+         * The number of the next removals of all shortcuts that the system rejects.
+         */
+        @Volatile
+        var removalFailures = 0
         var onRemove: () -> Unit = {}
         var failure: RuntimeException? = null
         var accepts = true
 
         override fun push(shortcut: ShortcutInfoCompat): Boolean {
             failure?.let { throw it }
-            if (accepts) pushed += shortcut
+            if (accepts) {
+                pushed += shortcut
+                stored += shortcut.id
+            }
             return accepts
         }
 
@@ -560,10 +660,15 @@ class ConversationShortcutTest {
         override fun remove(ids: List<String>) {
             onRemove()
             removed += ids
+            stored -= ids.toSet()
         }
 
         override fun removeWithPrefix(prefix: String) {
-            removedPrefixes += prefix
+            if (removalFailures > 0) {
+                removalFailures--
+                throw IllegalStateException("The user is locked")
+            }
+            synchronized(stored) { stored.removeAll { id -> id.startsWith(prefix) } }
         }
     }
 

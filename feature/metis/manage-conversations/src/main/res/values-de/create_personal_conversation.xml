@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="create_personal_conversation_title">Neue Konversation</string>
+
+    <plurals name="create_personal_conversation_members">
+        <item quantity="one">1 Nutzer:in hinzufügen</item>
+        <item quantity="other">%d Nutzer:innen hinzufügen</item>
+    </plurals>
+    <string name="create_personal_conversation_failed_title">Die Konversation konnte nicht erstellt werden.</string>
+    <string name="create_personal_conversation_failed_message">Beim Erstellen deiner Konversation ist etwas schiefgelaufen. Bitte versuche es erneut.</string>
+    <string name="create_personal_conversation_failed_positive">@android:string/ok</string>
+</resources>

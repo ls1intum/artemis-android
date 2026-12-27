@@ -31,9 +31,16 @@ object NotificationImageLoader {
 
     private const val FILES_PATH = "/api/core/files/"
 
+    /**
+     * A scheme, a path from the root of the server, a query or a fragment: the raw address is no name of a file.
+     */
+    private val NO_FILE_NAME = Regex("^([A-Za-z][A-Za-z0-9+.-]*:|[/?#])")
+
     private val PDF_MAGIC = "%PDF-".toByteArray(Charsets.US_ASCII)
 
     /**
+     * @param raw the address of the image, a path from the root of the server or, like the icon of a course, a path
+     * below the files of the server, e.g. "courses/3/icons/icon.png".
      * @return the address of the image on the server, null if [raw] does not name a file of the server, e.g. an image
      * of another site, another port or scheme, or a path that leaves the files of the server.
      */
@@ -41,7 +48,8 @@ object NotificationImageLoader {
         val trimmed = raw.trim()
         if (trimmed.isEmpty() || trimmed.startsWith("//") || trimmed.contains('\\')) return null
         val server = serverUrl.toHttpUrlOrNull() ?: return null
-        val url = server.resolve(trimmed) ?: return null
+        val isFileName = !NO_FILE_NAME.containsMatchIn(trimmed) && !trimmed.startsWith(FILES_PATH.removePrefix("/"))
+        val url = server.resolve(if (isFileName) FILES_PATH + trimmed else trimmed) ?: return null
         if (!sameMediaOrigin(serverUrl, url.toString())) return null
         // An encoded separator or a step up could leave the files once the server decodes the path.
         val rawPath = url.encodedPath

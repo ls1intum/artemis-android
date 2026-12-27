@@ -11,21 +11,20 @@ import android.os.Messenger
 import android.os.ParcelFileDescriptor
 import androidx.core.os.BundleCompat
 import androidx.test.core.app.ApplicationProvider
-import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.pdf_preview.IsolatedNotificationPdfPreviews
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.pdf_preview.PdfPreviewProtocol
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.pdf_preview.PdfPreviewWorkers
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImageFiles
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.notificationAccountScope
 import io.mockk.every
-import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -60,7 +59,7 @@ class IsolatedNotificationPdfPreviewsTest {
 
     private val workers = FakeWorkers()
 
-    private val downloads = CopyOnWriteArrayList<String>()
+    private val downloads = CopyOnWriteArrayList<SessionToken>()
 
     private var pdfBytes: ByteArray? = PDF
 
@@ -68,8 +67,8 @@ class IsolatedNotificationPdfPreviewsTest {
 
     private val previews = IsolatedNotificationPdfPreviews(
         pdfRoot = root,
-        download = { accountScope, _ ->
-            downloads += accountScope
+        download = { token, _ ->
+            downloads += token
             pdfBytes
         },
         workers = workers,
@@ -136,22 +135,20 @@ class IsolatedNotificationPdfPreviewsTest {
     }
 
     @Test
-    fun `a render of an account that is not signed in anymore does not use the login of another one`() = runBlocking {
+    fun `a render of a session that has ended does not use the login of another one`() = runBlocking {
         MockWebServer().use { server ->
             server.start()
-            repeat(2) { server.enqueue(MockResponse.Builder().code(404).build()) }
-            val serverUrl = server.url("/").toString()
-            val previews = IsolatedNotificationPdfPreviews.of(
-                context = ApplicationProvider.getApplicationContext(),
-                serverConfigurationService = mockk { every { this@mockk.serverUrl } returns flowOf(serverUrl) },
-                accountService = mockk { every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "bob")) }
-            )
+            server.enqueue(MockResponse.Builder().code(404).build())
+            val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default), serverUrl = server.url("/").toString())
+            val alice = sessions.login("alice").token
+            val bob = sessions.login("bob").token
+            val previews = IsolatedNotificationPdfPreviews.of(ApplicationProvider.getApplicationContext(), sessions.gate)
 
-            assertFalse(previews.render(notificationAccountScope("alice", serverUrl), "/api/core/files/a.pdf", File(outputs, "a.jpg.tmp")))
+            assertFalse(previews.render(alice, "/api/core/files/a.pdf", File(outputs, "a.jpg.tmp")))
             assertEquals(0, server.requestCount)
 
-            // The signed-in account itself downloads, here a file that is missing.
-            assertFalse(previews.render(notificationAccountScope("bob", serverUrl), "/api/core/files/a.pdf", File(outputs, "b.jpg.tmp")))
+            // The current session itself downloads, here a file that is missing.
+            assertFalse(previews.render(bob, "/api/core/files/a.pdf", File(outputs, "b.jpg.tmp")))
             assertEquals(1, server.requestCount)
         }
     }
@@ -266,27 +263,26 @@ class IsolatedNotificationPdfPreviewsTest {
     }
 
     @Test
-    fun `deleting an account ends its renders that wait for their turn, a new account renders`() = runBlocking {
-        val first = startRender(accountScope = "alice")
+    fun `the end of the session ends its renders that wait for their turn, a new session renders`() = runBlocking {
+        val first = startRender(token = ALICE)
         val firstRequest = workers.nextRequest()
-        val queued = listOf(startRender(accountScope = "alice"), startRender(accountScope = "alice"))
+        val queued = listOf(startRender(token = ALICE), startRender(token = ALICE))
         // The queued renders wait for the lock, none of them downloaded yet.
         assertNull(workers.requests.poll(DEADLINE_MILLIS / 4, TimeUnit.MILLISECONDS))
-        assertEquals(listOf("alice"), downloads.toList())
+        assertEquals(listOf(ALICE), downloads.toList())
 
-        previews.deleteAccount("alice")
-        val adopted = startRender(accountScope = "bob")
-        // The worker of the deleted account replies late and ends, only then the next worker starts.
+        previews.deleteAll()
+        val next = startRender(token = BOB)
+        // The worker of the ended session replies late and ends, only then the next worker starts.
         firstRequest.reply(ok = true)
         firstRequest.binder.die()
 
         assertFalse(first.await())
         queued.forEach { render -> assertFalse(render.await()) }
         workers.nextRequest().reply(ok = true)
-        assertTrue(adopted.await())
-        // Nothing was downloaded for the deleted account, and its folder was not created again.
-        assertEquals(listOf("alice", "bob"), downloads.toList())
-        assertFalse(File(root, NotificationImageFiles.folderName("alice")).exists())
+        assertTrue(next.await())
+        // Nothing more was downloaded for the ended session.
+        assertEquals(listOf(ALICE, BOB), downloads.toList())
         assertEquals(2, workers.binds.get())
     }
 
@@ -345,26 +341,25 @@ class IsolatedNotificationPdfPreviewsTest {
     }
 
     @Test
-    fun `deleting an account ends its render and deletes its pdfs, also recent ones`() = runBlocking {
-        val render = startRender(accountScope = "alice")
+    fun `the end of the session ends its render and deletes its pdfs, also recent ones`() = runBlocking {
+        val render = startRender(token = ALICE)
         val request = workers.nextRequest()
         val pdfs = root.walkBottomUp().filter { it.isFile }.toList()
         assertEquals(1, pdfs.size)
-        val otherAccount = File(root, "other/kept.pdf").apply { parentFile!!.mkdirs(); writeBytes(PDF) }
 
-        previews.deleteAccount("alice")
+        previews.deleteAll()
         request.reply(ok = true)
 
         assertFalse(render.await())
         assertFalse(pdfs.single().exists())
-        assertTrue(otherAccount.exists())
+        assertFalse(root.exists())
     }
 
     @Test
     fun `old pdfs are swept before a render, active and recent ones are kept`() = runBlocking {
-        val old = File(root, "folder/old.pdf").apply { parentFile!!.mkdirs(); writeBytes(PDF) }
+        val old = File(root, "old.pdf").apply { writeBytes(PDF) }
         old.setLastModified(System.currentTimeMillis() - TimeUnit.HOURS.toMillis(2))
-        val recent = File(root, "folder/recent.pdf").apply { writeBytes(PDF) }
+        val recent = File(root, "recent.pdf").apply { writeBytes(PDF) }
 
         val render = startRender()
         workers.nextRequest().reply(ok = true)
@@ -375,10 +370,10 @@ class IsolatedNotificationPdfPreviewsTest {
     }
 
     private fun startRender(
-        accountScope: String = "scope",
+        token: SessionToken = ALICE,
         output: File = File(outputs, "${System.nanoTime()}.jpg.tmp")
     ): Deferred<Boolean> = kotlinx.coroutines.GlobalScope.async(Dispatchers.Default, start = CoroutineStart.DEFAULT) {
-        previews.render(accountScope, "/api/core/files/a.pdf", output)
+        previews.render(token, "/api/core/files/a.pdf", output)
     }
 
     private fun ParcelFileDescriptor.isClosed(): Boolean = !fileDescriptor.valid()
@@ -475,6 +470,10 @@ class IsolatedNotificationPdfPreviewsTest {
 
     private companion object {
         const val DEADLINE_MILLIS = 1_000L
+
+        val ALICE = SessionToken("https://artemis.example.com/", "alice", 1)
+
+        val BOB = SessionToken("https://artemis.example.com/", "bob", 2)
 
         val NAME = ComponentName("test", "worker")
 

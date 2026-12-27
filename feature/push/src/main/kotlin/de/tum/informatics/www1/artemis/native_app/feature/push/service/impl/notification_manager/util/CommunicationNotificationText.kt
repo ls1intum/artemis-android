@@ -139,13 +139,6 @@ internal object CommunicationNotificationText {
     }
 
     /**
-     * The title of a notification names only its conversation, the course is in the header of the group of its course
-     * and Android shows the sender of each message itself: "Announcement", the other person of a one-to-one chat,
-     * "Group chat" instead of the list of its members, else the channel. A thread is titled as a reply to it.
-     * @param conversation the stored communication of the conversation of a thread, whose push carries no conversation
-     * type, null if there is none.
-     */
-    /**
      * The title on a lock screen that hides sensitive content: who wrote in which conversation, never the message or
      * the course. A direct message is named as such, so that the title does not name the sender twice. A channel without
      * name is a "Conversation", not the course as in the title of the notification. Without a sender, e.g. for a hint
@@ -180,6 +173,13 @@ internal object CommunicationNotificationText {
         }
     }
 
+    /**
+     * The title of a notification names only its conversation, the course is in the header of the group of its course
+     * and Android shows the sender of each message itself: "Announcement", the other person of a one-to-one chat,
+     * "Group chat" instead of the list of its members, else the channel. A thread is titled as a reply to it.
+     * @param conversation the stored communication of the conversation of a thread, whose push carries no conversation
+     * type, null if there is none.
+     */
     fun conversationTitle(
         context: Context,
         communication: PushCommunicationEntity,

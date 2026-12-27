@@ -2,11 +2,11 @@ package de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.not
 
 import android.app.Notification
 import android.content.Context
-import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.feature.push.R
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.DeleteCourseNotificationsReceiver
 
@@ -22,11 +22,9 @@ internal object CommunicationNotificationSummary {
     /** The tag keeps the id of the summary apart from the ids of all other notifications. */
     private const val SUMMARY_ID = 0
 
-    private const val SUMMARY_TAG_PREFIX = "communication_course_summary_"
-
     fun groupKey(courseId: Long): String = "communication_course_$courseId"
 
-    private fun summaryTag(courseId: Long): String = "$SUMMARY_TAG_PREFIX$courseId"
+    private fun summaryTag(courseId: Long): String = "communication_course_summary_$courseId"
 
     /**
      * Posting into a group and cancelling its summary because the group looks empty must not interleave: the system
@@ -34,14 +32,6 @@ internal object CommunicationNotificationSummary {
      * general notifications are posted by different managers, so both hold this lock for it.
      */
     inline fun <T> withGroupLock(block: () -> T): T = synchronized(this) { block() }
-
-    /**
-     * The courses whose summary is shown, also courses with only general notifications, which are not stored.
-     */
-    fun shownCourseIds(shown: List<StatusBarNotification>): Set<Long> = shown
-        .mapNotNull { notification -> notification.tag?.takeIf { tag -> tag.startsWith(SUMMARY_TAG_PREFIX) } }
-        .mapNotNull { tag -> tag.removePrefix(SUMMARY_TAG_PREFIX).toLongOrNull() }
-        .toSet()
 
     /**
      * Cancels the summary if no notification of the course is shown anymore, regardless of what is stored: stored
@@ -75,9 +65,10 @@ internal object CommunicationNotificationSummary {
         }
 
     /**
-     * Posts or updates the summary of the course. Tapping it opens the communication of the course.
+     * Posts or updates the summary of the course for the session of [token]. Tapping it opens the communication of the
+     * course.
      */
-    fun show(context: Context, courseId: Long, courseTitle: String) {
+    fun show(context: Context, token: SessionToken, courseId: Long, courseTitle: String) {
         val notification = NotificationCompat.Builder(context, ArtemisNotificationChannel.CommunicationNotificationChannel.id)
             .setSmallIcon(R.drawable.push_notification_icon)
             .setContentTitle(courseTitle)
@@ -89,7 +80,7 @@ internal object CommunicationNotificationSummary {
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             // The system removes an auto cancel summary together with the last notification of the group that is tapped.
             .setAutoCancel(true)
-            .setContentIntent(NotificationTargetManager.getCourseCommunicationContentIntent(context, courseId))
+            .setContentIntent(NotificationTargetManager.getCourseCommunicationContentIntent(context, token, courseId))
             // A lock screen that hides sensitive content does not name the course.
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(
@@ -98,7 +89,7 @@ internal object CommunicationNotificationSummary {
                     .setContentTitle(context.getString(R.string.public_title_general))
                     .build()
             )
-            .setDeleteIntent(DeleteCourseNotificationsReceiver.buildPendingIntent(context, courseId))
+            .setDeleteIntent(DeleteCourseNotificationsReceiver.buildPendingIntent(context, token, courseId))
             .build()
 
         try {

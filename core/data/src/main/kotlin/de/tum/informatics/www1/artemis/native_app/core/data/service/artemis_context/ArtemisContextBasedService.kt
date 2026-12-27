@@ -4,10 +4,12 @@ import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.Ar
 import de.tum.informatics.www1.artemis.native_app.core.common.flatMapLatest
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
+import de.tum.informatics.www1.artemis.native_app.core.data.ReloadingContent
 import de.tum.informatics.www1.artemis.native_app.core.data.retryOnInternet
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.onStart
 
 interface ArtemisContextBasedService<T: ArtemisContext> {
@@ -35,5 +37,22 @@ fun <T : Any, S, AC : ArtemisContext> S.performAutoReloadingNetworkCall(
 ) { _, _ ->
     retryOnInternet(networkStatusProvider.currentNetworkStatus) {
         this.serviceCall()
+    }
+}
+
+/**
+ * Like [performAutoReloadingNetworkCall], but the loaded data stays while it is loaded again. It is only dropped when
+ * the artemis context for this service changed.
+ */
+fun <T : Any, S, AC : ArtemisContext> S.performAutoReloadingNetworkCall(
+    networkStatusProvider: NetworkStatusProvider,
+    manualReloadFlow: Flow<Unit>,
+    reloadingContent: ReloadingContent<T>,
+    serviceCall: suspend S.() -> NetworkResponse<T>
+): Flow<DataState<T>> where S : ArtemisContextBasedService<AC> = onArtemisContextChanged.flatMapLatest {
+    reloadingContent.load(manualReloadFlow) {
+        retryOnInternet(networkStatusProvider.currentNetworkStatus) {
+            this.serviceCall()
+        }
     }
 }

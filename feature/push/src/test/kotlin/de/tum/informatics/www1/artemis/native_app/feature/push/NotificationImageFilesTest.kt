@@ -8,6 +8,7 @@ import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImageFiles
+import kotlin.test.assertNull
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
@@ -28,8 +29,8 @@ class NotificationImageFilesTest {
     @Test
     fun `an old file replaced after a restart is pruned, the shown one is kept`() {
         // After a restart the app does not know which file it posted, the notification is built again with a new one.
-        val replaced = assertNotNull(files.write("scope", 7, bitmap()))
-        val shownFile = assertNotNull(files.write("scope", 7, bitmap()))
+        val replaced = assertNotNull(files.write(7, bitmap()))
+        val shownFile = assertNotNull(files.write(7, bitmap()))
         val weekAgo = System.currentTimeMillis() - 8L * 24 * 60 * 60 * 1000
         replaced.setLastModified(weekAgo)
         shownFile.setLastModified(weekAgo)
@@ -42,11 +43,24 @@ class NotificationImageFilesTest {
 
     @Test
     fun `a recent file is kept`() {
-        val recent = assertNotNull(files.write("scope", 7, bitmap()))
+        val recent = assertNotNull(files.write(7, bitmap()))
 
         files.prune(now = System.currentTimeMillis(), inUse = emptyList(), shown = emptyList())
 
         assertTrue(recent.exists())
+    }
+
+    @Test
+    fun `the end of the session deletes all files, the next session writes again`() {
+        val file = assertNotNull(files.write(7, bitmap()))
+        val partial = assertNotNull(files.newPartial(8)).apply { writeText("half a preview") }
+
+        files.deleteAll()
+
+        assertFalse(file.exists())
+        assertFalse(partial.exists())
+        assertNull(files.publish(partial))
+        assertTrue(assertNotNull(files.write(9, bitmap())).isFile)
     }
 
     private fun notificationShowing(file: File) = NotificationCompat.Builder(context, "channel")
@@ -54,7 +68,7 @@ class NotificationImageFilesTest {
         .setStyle(
             NotificationCompat.MessagingStyle(Person.Builder().setName("Me").build()).addMessage(
                 NotificationCompat.MessagingStyle.Message("text", 0L, Person.Builder().setName("Other").build())
-                    .setData("image/jpeg", "content://provider/cache/notification_images/x/${file.name}".toUri())
+                    .setData("image/jpeg", "content://provider/cache/notification_images/${file.name}".toUri())
             )
         )
         .build()

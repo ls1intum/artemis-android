@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="exercise_list_exercise_count">
+        <item quantity="one">%1$d Aufgabe</item>
+        <item quantity="other">%1$d Aufgaben</item>
+    </plurals>
+
+    <string name="exercise_view_start_failed">Die Aufgabe konnte nicht gestartet werden. Bitte versuche es erneut.</string>
+
+    <string name="exercise_view_overview_problem_statement_loading">Aufgabenstellung wird geladen…</string>
+    <string name="exercise_view_overview_problem_statement_failure">Die Aufgabenstellung konnte nicht geladen werden.</string>
+    <string name="exercise_view_overview_problem_statement_try_again">Erneut versuchen</string>
+
+    <string name="exercise_view_refresh_failure">Die Aufgabe konnte nicht aktualisiert werden. Bitte versuche es erneut.</string>
+
+    <string name="exercise_view_loading">Aufgabe wird geladen…</string>
+    <string name="exercise_view_suspended">Deine Internetverbindung ist möglicherweise instabil. Die Aufgabe konnte nicht geladen werden.</string>
+    <string name="exercise_view_failure">Die Aufgabe konnte nicht geladen werden.</string>
+    <string name="exercise_view_try_again">Erneut versuchen</string>
+    <string name="exercise_view_tab_overview">Übersicht</string>
+    <string name="exercise_view_tab_qna">Kommunikation</string>
+    <string name="exercise_view_overview_title">Aufgabendetails</string>
+    <string name="exercise_view_overview_hint_submission_due_date">Einreichungsfrist:</string>
+    <string name="exercise_view_overview_no_submission_due_date">Keine Einreichungsfrist</string>
+    <string name="exercise_view_overview_hint_assessment_due_date">Bewertungsfrist:</string>
+    <string name="exercise_view_overview_hint_assessment_complaint_possible">Beschwerde möglich:</string>
+    <string name="exercise_view_overview_hint_assessment_release_date">Veröffentlichungsdatum:</string>
+    <string name="exercise_view_overview_hint_difficulty">Schwierigkeit:</string>
+    <string name="exercise_view_overview_hint_exercise_type">Aufgabentyp:</string>
+    <string name="exercise_view_overview_hint_exercise_categories">Kategorien:</string>
+    <string name="exercise_view_overview_hint_exercise_communication">Kommunikation:</string>
+    <string name="exercise_view_overview_hint_assessment_complaint_possible_yes">Ja</string>
+    <string name="exercise_view_overview_hint_assessment_complaint_possible_no">Nein</string>
+    <string name="exercise_view_overview_hint_difficulty_easy">Leicht</string>
+    <string name="exercise_view_overview_hint_difficulty_medium">Mittel</string>
+    <string name="exercise_view_overview_hint_difficulty_hard">Schwer</string>
+    <string name="exercise_view_overview_hint_exercise_type_optional">Optional</string>
+    <string name="exercise_view_overview_hint_exercise_type_bonus">Bonus</string>
+    <string name="exercise_participation_status_title">Dein Aufgabenstatus:</string>
+    <string name="exercise_view_overview_problem_statement">Aufgabenstellung</string>
+    <string name="exercise_view_overview_problem_statement_not_available">Keine Aufgabenstellung verfügbar.</string>
+    <string name="exercise_info_title">Aufgabeninfo</string>
+    <string name="exercise_info_exercise_type">Typ</string>
+    <string name="exercise_info_points">Punkte</string>
+    <string name="exercise_info_reached_points">Deine Punkte / Maximale Punkte</string>
+    <string name="exercise_info_reached_points_value">%1$.1f / %2$.1f</string>
+    <string name="exercise_info_assessment">Bewertung</string>
+    <string name="exercise_info_due_date">Einreichungsfrist</string>
+    <string name="exercise_type_file_upload">Datei-Upload</string>
+    <string name="exercise_type_modeling">Modellierung</string>
+    <string name="exercise_type_programming">Programmierung</string>
+    <string name="exercise_type_quiz">Quiz</string>
+    <string name="exercise_type_text">Text</string>
+    <string name="exercise_type_unknown">Unbekannt</string>
+    <string name="assessment_type_automatic">Sofortiges, automatisch erstelltes Feedback.</string>
+    <string name="assessment_type_semi_automatic">Manuelles Feedback mit Computerunterstützung.</string>
+    <string name="assessment_type_manual">Manuelles Feedback.</string>
+    <string name="result_view_title">Ergebnisse und Feedback</string>
+    <string name="result_view_automatic_feedback_missing">Auch nach der Einreichungsfrist wird nicht für alle Testfälle detailliertes Feedback angezeigt. Das kann der Fall sein, wenn andere Studierende noch an der Aufgabe arbeiten (z. B. als Ausgleich für Krankheitstage). Dieses Feedback wird nach %1$s automatisch sichtbar.</string>
+    <string name="result_view_preliminary_result_semi_automatic">Dein Ergebnis ist noch nicht endgültig, weil weitere Tests nach der Einreichungsfrist ausgeführt werden oder eine manuelle Bewertung aussteht.</string>
+    <string name="result_view_preliminary_result_automatic">Dein Ergebnis ist noch nicht endgültig, weil weitere Tests nach der Einreichungsfrist ausgeführt werden.</string>
+    <string name="result_view_score_section_title">Ergebnis</string>
+    <string name="result_view_score_result">Du hast %1$s/%2$s Punkte und damit %3$s erreicht.</string>
+    <string name="result_view_feedback_section_title">Feedback</string>
+    <string name="result_view_feedback_category_regular">Feedback</string>
+    <string name="result_view_feedback_category_submission_policy">Abgaberichtlinie</string>
+    <string name="result_view_feedback_category_submission_code_issue">Codeproblem</string>
+    <string name="result_view_feedback_category_submission_test">Unit-Test-Ergebnis</string>
+    <string name="result_view_feedback_category_submission_tutor">Feedback der Tutor:innen</string>
+    <string name="result_view_programming_exercise_chart_section_title">Ergebnisdiagramm</string>
+    <string name="result_view_feedback_test_title_no_info">%1$s: Keine Testinformationen verfügbar</string>
+    <string name="result_view_feedback_test_title_passed">%1$s: Test bestanden</string>
+    <string name="result_view_feedback_test_title_failed">%1$s: Test fehlgeschlagen</string>
+    <string name="result_view_feedback_overview_category_correct">Richtig</string>
+    <string name="result_view_feedback_overview_category_warning">Warnung</string>
+    <string name="result_view_feedback_overview_category_wrong">Falsch</string>
+    <string name="result_view_build_log_section_title">Buildprotokoll</string>
+    <string name="result_view_build_log_show_entire_log">Gesamtes Protokoll anzeigen</string>
+    <string name="exercise_list_loading_course_failed">Dein Kurs konnte nicht geladen werden.</string>
+    <string name="exercise_list_loading_course_suspended">Deine Internetverbindung ist möglicherweise instabil.</string>
+    <string name="exercise_list_loading_course_loading">Dein Kurs wird vom Server geladen…</string>
+    <string name="exercise_list_loading_course_try_again">Erneut versuchen</string>
+    <string name="exercise_list_exercises_search_hint">Nach einer Aufgabe suchen</string>
+    <string name="exercise_list_exercises_no_search_results_title">Keine Aufgaben gefunden</string>
+    <string name="exercise_list_exercises_no_search_results_body">Keine Aufgabe passt zu \"%s\".</string>
+    <string name="exercise_list_exercise_item_not_selected">Bitte wähle eine Aufgabe aus der Liste aus.</string>
+    <string name="exercise_view_overview_section_communication">Kommunikation</string>
+</resources>

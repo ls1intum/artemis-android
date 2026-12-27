@@ -62,6 +62,7 @@ internal enum class TrainingStage {
     EVALUATED,
     UNCERTAIN,
     PAGE_ERROR,
+    NO_QUESTIONS,
     UNRATED_CONFIRMATION,
     SUMMARY,
     RESTART_REQUIRED,

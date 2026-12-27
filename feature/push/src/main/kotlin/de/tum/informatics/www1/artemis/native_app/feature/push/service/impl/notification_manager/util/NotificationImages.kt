@@ -1,31 +1,31 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util
 
 import android.graphics.Bitmap
-import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
-import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.ui.media.NotificationImageLoader
-import kotlinx.coroutines.flow.first
 
 /**
- * Loads images of the server that is signed in for notifications, see [NotificationImageLoader].
+ * Loads images of the server for the notifications of a session, see [NotificationImageLoader].
  */
 internal fun interface NotificationImages {
 
     /**
+     * @param token the session the notification belongs to.
      * @param path a path or address of the image as the server sends it.
-     * @return null if it is no file of the server or could not be loaded.
+     * @return null if the session has ended, it is no file of the server or could not be loaded.
      */
-    suspend fun load(path: String): Bitmap?
+    suspend fun load(token: SessionToken, path: String): Bitmap?
 
     companion object {
-        fun of(serverConfigurationService: ServerConfigurationService, accountService: AccountService) = NotificationImages { path ->
-            val serverUrl = serverConfigurationService.serverUrl.first()
-            val authentication = accountService.authenticationData.first() as? AccountService.AuthenticationData.LoggedIn
-            val imageUrl = NotificationImageLoader.resolve(path, serverUrl)
-            if (authentication == null || imageUrl == null) {
+        fun of(sessionGate: SessionGate) = NotificationImages { token, path ->
+            // The login of another session is never used for this notification.
+            val session = sessionGate.currentSnapshot()?.takeIf { current -> current.token == token }
+            val imageUrl = NotificationImageLoader.resolve(path, token.serverUrl)
+            if (session == null || imageUrl == null) {
                 null
             } else {
-                NotificationImageLoader.load(imageUrl, serverUrl, authentication.authToken)
+                NotificationImageLoader.load(imageUrl, token.serverUrl, session.authToken)
             }
         }
     }

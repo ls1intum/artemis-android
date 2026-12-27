@@ -3,6 +3,7 @@ package de.tum.informatics.www1.artemis.native_app.feature.lectureview
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -40,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContext
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.orNull
 import de.tum.informatics.www1.artemis.native_app.core.model.lecture.Attachment
@@ -53,10 +55,12 @@ import de.tum.informatics.www1.artemis.native_app.core.model.lecture.lecture_uni
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalLinkOpener
 import de.tum.informatics.www1.artemis.native_app.core.ui.Spacings
 import de.tum.informatics.www1.artemis.native_app.core.ui.collectArtemisContextAsState
+import de.tum.informatics.www1.artemis.native_app.core.ui.common.ArtemisButton
 import de.tum.informatics.www1.artemis.native_app.core.ui.date.DateFormats
 import de.tum.informatics.www1.artemis.native_app.core.ui.date.format
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.MarkdownText
+import de.tum.informatics.www1.artemis.native_app.feature.iris.ask.AskIrisButton
 import de.tum.informatics.www1.artemis.native_app.feature.lectureview.lecture_units.LectureUnitHeader
 import de.tum.informatics.www1.artemis.native_app.feature.lectureview.lecture_units.LectureUnitOnlineUi
 import de.tum.informatics.www1.artemis.native_app.feature.lectureview.lecture_units.LectureUnitTextUi
@@ -78,7 +82,7 @@ internal fun LectureOverviewTab(
     modifier: Modifier,
     lecture: Lecture,
     lectureChannel: DataState<ChannelChat>,
-    lectureUnits: List<LectureUnitData>,
+    lectureUnits: List<LectureUnit>,
     attachments: List<Attachment>,
     onViewExercise: (exerciseId: Long) -> Unit,
     onMarkAsCompleted: (lectureUnitId: Long, isCompleted: Boolean) -> Unit,
@@ -92,7 +96,7 @@ internal fun LectureOverviewTab(
     val bottomSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     var selectedLectureUnitId: Long? by rememberSaveable { mutableStateOf(null) }
     val selectedLectureUnit =
-        lectureUnits.firstOrNull { it.lectureUnit.id == selectedLectureUnitId }?.lectureUnit
+        lectureUnits.firstOrNull { it.id == selectedLectureUnitId }
     val session by
         de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider.current
             .collectArtemisContextAsState()
@@ -109,7 +113,7 @@ internal fun LectureOverviewTab(
     LaunchedEffect(initialUnitId, lectureUnits) {
         if (!initialUnitHandled && initialUnitId != null) {
             val unit =
-                lectureUnits.firstOrNull { it.lectureUnit.id == initialUnitId }?.lectureUnit
+                lectureUnits.firstOrNull { it.id == initialUnitId }
                     ?: return@LaunchedEffect
             initialUnitHandled = true
             if (unit is LectureUnitAttachmentVideo && unit.isPageMedia) openMedia(unit)
@@ -137,7 +141,6 @@ internal fun LectureOverviewTab(
                 ),
             onPressPositiveButton = {
                 lectureUnits
-                    .map { it.lectureUnit }
                     .filterIsInstance<LectureUnitAttachmentVideo>()
                     .firstOrNull { it.id == id }
                     ?.let(::openMedia)
@@ -182,6 +185,8 @@ internal fun LectureOverviewTab(
         state = state,
         contentPadding = Spacings.calculateContentPaddingValues(),
     ) {
+        item { AskIrisButton(courseId = lecture.course?.id ?: (session as? ArtemisContext.Course)?.courseId, lecture = lecture) }
+
         overviewSection(
             modifier = Modifier,
             startDate = startDate,
@@ -198,6 +203,7 @@ internal fun LectureOverviewTab(
                 lectureUnits = lectureUnits,
                 onViewExercise = onViewExercise,
                 onMarkAsCompleted = onMarkAsCompleted,
+                onClickOpenCompletePdf = { openCompletePdf(lecture, session, opener) },
                 onHeaderClick = { lectureUnit ->
                     if (lectureUnit is LectureUnitAttachmentVideo && lectureUnit.isPageMedia)
                         openMedia(lectureUnit)
@@ -418,34 +424,47 @@ private fun LazyListScope.attachmentsSection(
 
 private fun LazyListScope.lectureUnitSection(
     modifier: Modifier,
-    lectureUnits: List<LectureUnitData>,
+    lectureUnits: List<LectureUnit>,
     onViewExercise: (exerciseId: Long) -> Unit,
     onMarkAsCompleted: (lectureUnitId: Long, isCompleted: Boolean) -> Unit,
+    onClickOpenCompletePdf: () -> Unit,
     onHeaderClick: (LectureUnit) -> Unit,
 ) {
     stickyHeader {
-        Text(
+        // The button moves below the title if there is not enough space next to it.
+        FlowRow(
             modifier =
                 modifier.padding(vertical = 16.dp).background(MaterialTheme.colorScheme.background),
-            text = stringResource(id = R.string.lecture_view_overview_section_lecture_units),
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-        )
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(id = R.string.lecture_view_overview_section_lecture_units),
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            )
+
+            if (lectureUnits.hasCompletePdf) {
+                ArtemisButton(
+                    text = stringResource(id = R.string.lecture_view_download_complete_pdf),
+                    onClick = onClickOpenCompletePdf,
+                )
+            }
+        }
     }
 
-    lectureUnits.forEachIndexed { _, lectureUnitWithData ->
-        item(lectureUnitWithData.lectureUnit.id) {
+    lectureUnits.forEachIndexed { _, lectureUnit ->
+        item(lectureUnit.id) {
             LectureUnitHeader(
                 modifier =
                     modifier
-                        .testTag(getLectureUnitTestTag(lectureUnitWithData.lectureUnit.id))
+                        .testTag(getLectureUnitTestTag(lectureUnit.id))
                         .animateItem(),
-                lectureUnit = lectureUnitWithData.lectureUnit,
+                lectureUnit = lectureUnit,
                 onClickExercise = onViewExercise,
                 onMarkAsCompleted = { isCompleted ->
-                    onMarkAsCompleted(lectureUnitWithData.lectureUnit.id, isCompleted)
+                    onMarkAsCompleted(lectureUnit.id, isCompleted)
                 },
-                isUploadingMarkedAsCompleted = lectureUnitWithData.isUploadingChanges,
-                onHeaderClick = { onHeaderClick(lectureUnitWithData.lectureUnit) },
+                onHeaderClick = { onHeaderClick(lectureUnit) },
             )
         }
     }

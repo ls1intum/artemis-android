@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <string name="basic_data_state_ui_loading">Wird geladen…</string>
+    <string name="basic_data_state_ui_failure">Etwas ist schiefgelaufen</string>
+    <string name="animated_data_state_ui_failure">Die Daten konnten nicht geladen werden</string>
+    <string name="basic_data_state_ui_retry">Erneut versuchen</string>
+</resources>

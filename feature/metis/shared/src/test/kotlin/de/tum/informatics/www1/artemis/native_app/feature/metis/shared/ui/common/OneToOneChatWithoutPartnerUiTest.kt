@@ -108,7 +108,7 @@ class OneToOneChatWithoutPartnerUiTest : BaseComposeTest() {
     fun `localized name uses the German unknown user fallback`() {
         setupName(chatWithoutMembers)
 
-        composeTestRule.onNodeWithTag(nameTag).assertTextEquals("Unbekannter Nutzer")
+        composeTestRule.onNodeWithTag(nameTag).assertTextEquals("Unbekannte:r Nutzer:in")
     }
 
     @Test
