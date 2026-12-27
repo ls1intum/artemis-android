@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.common.transformLatest
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
+import de.tum.informatics.www1.artemis.native_app.core.data.ReloadingContent
 import de.tum.informatics.www1.artemis.native_app.core.data.filterSuccess
 import de.tum.informatics.www1.artemis.native_app.core.data.onSuccess
 import de.tum.informatics.www1.artemis.native_app.core.data.retryOnInternet
@@ -32,22 +33,23 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlin.time.Clock
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal class LectureViewModel(
     private val lectureId: Long,
@@ -70,17 +72,44 @@ internal class LectureViewModel(
     private val lectureUnitCompletedMap: Flow<Map<Long, Boolean>> =
         savedStateHandle.getStateFlow(LECTURE_UNIT_COMPLETED_MAP_TAG, emptyMap())
 
+    private val reloadingLecture = ReloadingContent<Lecture>()
+
+    val isRefreshing: StateFlow<Boolean> = reloadingLecture.isRefreshing
+
+    val refreshFailed: Flow<Unit> = reloadingLecture.refreshFailed
+
+    private val completionRequests = Mutex()
+
+    /**
+     * What the server knows about the lecture units with changes that are not answered yet.
+     */
+    private val savedCompletion = mutableMapOf<Long, Boolean>()
+
+    private val pendingCompletionChanges = mutableMapOf<Long, Int>()
+
+    /**
+     * The server renews the token of a login in use. That is no reason to load the lecture again, another login is.
+     */
+    private val loginName: Flow<String?> = accountService.authenticationData
+        .map { (it as? AccountService.AuthenticationData.LoggedIn)?.username }
+        .distinctUntilChanged()
+
     val lectureDataState: StateFlow<DataState<Lecture>> =
         combine(
             serverConfigurationService.serverUrl,
-            accountService.authToken,
-            requestReload.onStart { emit(Unit) }
-        ) { a, b, _ -> a to b }
-            .flatMapLatest { (serverUrl, authToken) ->
-                retryOnInternet(networkStatusProvider.currentNetworkStatus) {
-                    lectureService.loadLecture(
-                        lectureId, serverUrl, authToken
-                    )
+            loginName
+        ) { serverUrl, _ -> serverUrl }
+            .flatMapLatest { serverUrl ->
+                reloadingLecture.load(requestReload) {
+                    retryOnInternet(networkStatusProvider.currentNetworkStatus) {
+                        // Not while a change of the completion is saved, because the answer could lack that change.
+                        completionRequests.withLock {
+                            lectureService.loadLecture(
+                                lectureId, serverUrl, accountService.authToken.first()
+                            )
+                                .onSuccess { showLoadedCompletion(it) }
+                        }
+                    }
                 }
             }
             .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, DataState.Loading())
@@ -122,9 +151,7 @@ internal class LectureViewModel(
                             ?: return@collect // Should not happen
 
                         val newLectureUnit = lectureUnit.copy(
-                            exercise = lectureUnitExercise.withUpdatedParticipation(
-                                newParticipationData.newParticipation
-                            )
+                            exercise = newParticipationData.update(lectureUnitExercise)
                         )
 
                         currentLectureUnits[lectureUnitIndex] = newLectureUnit
@@ -150,9 +177,9 @@ internal class LectureViewModel(
             latestLectureDataState.filterSuccess(),
             serverClock
         ) { lecture, serverClock ->
-            val now = serverClock.now()
-
             while (true) {
+                val now = serverClock.now()
+
                 // Find the release date that will happen next
                 val nextRelease = lecture
                     .lectureUnits
@@ -193,16 +220,6 @@ internal class LectureViewModel(
     }
         .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, emptyList())
 
-    init {
-        viewModelScope.launch(coroutineContext) {
-            // Fill the completed map with the values from the http request
-            lectureDataState.filterSuccess().collect { lecture ->
-                savedStateHandle[LECTURE_UNIT_COMPLETED_MAP_TAG] =
-                    lecture.lectureUnits.associate { it.id to it.completed }
-            }
-        }
-    }
-
     val channelDataState: StateFlow<DataState<ChannelChat>> = lectureDataState.flatMapLatest { lecture ->
             when (lecture) {
                 is DataState.Success -> {
@@ -215,28 +232,60 @@ internal class LectureViewModel(
         }
         .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, DataState.Loading())
 
+    /**
+     * Shows the change at once and takes it back if the server does not accept it.
+     */
     fun updateLectureUnitIsComplete(
         lectureUnitId: Long,
         isCompleted: Boolean
     ): Deferred<Boolean> {
         return viewModelScope.async(coroutineContext) {
-            lectureService.completeLectureUnit(
-                lectureUnitId = lectureUnitId,
-                lectureId = lectureId,
-                completed = isCompleted,
-                serverUrl = serverConfigurationService.serverUrl.first(),
-                authToken = accountService.authToken.first()
-            )
-                .onSuccess {
-                    val newIsCompletedMap = lectureUnitCompletedMap
-                        .first()
-                        .toMutableMap()
+            val pendingChanges = pendingCompletionChanges[lectureUnitId] ?: 0
+            if (pendingChanges == 0) {
+                savedCompletion[lectureUnitId] = lectureUnits.value.any { it.id == lectureUnitId && it.completed }
+            }
+            pendingCompletionChanges[lectureUnitId] = pendingChanges + 1
+            showLectureUnitIsComplete(lectureUnitId, isCompleted)
 
-                    newIsCompletedMap[lectureUnitId] = isCompleted
-                    savedStateHandle[LECTURE_UNIT_COMPLETED_MAP_TAG] = newIsCompletedMap
-                }
-                .bind { true }
-                .or(false)
+            // One after the other, so that the last change of the user is also the last one on the server.
+            val isSuccessful = completionRequests.withLock {
+                lectureService.completeLectureUnit(
+                    lectureUnitId = lectureUnitId,
+                    lectureId = lectureId,
+                    completed = isCompleted,
+                    serverUrl = serverConfigurationService.serverUrl.first(),
+                    authToken = accountService.authToken.first()
+                )
+                    .bind { true }
+                    .or(false)
+            }
+
+            if (isSuccessful) savedCompletion[lectureUnitId] = isCompleted
+
+            val remainingChanges = pendingCompletionChanges.getValue(lectureUnitId) - 1
+            pendingCompletionChanges[lectureUnitId] = remainingChanges
+            if (remainingChanges == 0) {
+                showLectureUnitIsComplete(lectureUnitId, savedCompletion.getValue(lectureUnitId))
+            }
+
+            isSuccessful
         }
+    }
+
+    /**
+     * Shows what the server knows, except for changes that are not answered yet.
+     */
+    private fun showLoadedCompletion(lecture: Lecture) {
+        val loaded = lecture.lectureUnits.associate { it.id to it.completed }
+        val pending = pendingCompletionChanges.filterValues { it > 0 }.keys
+        val shown = savedStateHandle.get<Map<Long, Boolean>>(LECTURE_UNIT_COMPLETED_MAP_TAG).orEmpty()
+
+        savedCompletion += loaded.filterKeys { it in pending }
+        savedStateHandle[LECTURE_UNIT_COMPLETED_MAP_TAG] = loaded + shown.filterKeys { it in pending }
+    }
+
+    private fun showLectureUnitIsComplete(lectureUnitId: Long, isCompleted: Boolean) {
+        val completedMap = savedStateHandle.get<Map<Long, Boolean>>(LECTURE_UNIT_COMPLETED_MAP_TAG).orEmpty()
+        savedStateHandle[LECTURE_UNIT_COMPLETED_MAP_TAG] = completedMap + (lectureUnitId to isCompleted)
     }
 }

@@ -20,10 +20,16 @@
     <!--  Screen reader information about the expand button to show weekly exercises  -->
     <string name="course_list_expand_button_more_content_info">Expand  list</string>
     <string name="course_list_expand_button_less_content_info">Collapse list</string>
+    <!--  The time frame and the number of its items, e.g. "Past (14 Exercises)"  -->
+    <string name="course_list_time_frame_title">%1$s (%2$s)</string>
     <string name="course_list_time_frame_past">Past</string>
     <string name="course_list_time_frame_current">Current</string>
     <string name="course_list_time_frame_future">Future</string>
-    <string name="course_list_time_frame_no_date">No date</string>
+    <string name="course_list_time_frame_no_date">No date associated</string>
     <string name="course_list_time_frame_due_soon">Due soon</string>
-    <string name="course_sub_title_no_date">No Date Associated</string>
+    <string name="course_sub_title_no_date">No date associated</string>
+    <string name="course_without_title">Course without title</string>
+    <string name="course_prerequisites_title">Prerequisites</string>
+    <string name="course_prerequisites_expanded">Expanded</string>
+    <string name="course_prerequisites_collapsed">Collapsed</string>
 </resources>

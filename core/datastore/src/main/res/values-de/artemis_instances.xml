@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--  Artemis instance names  -->
+    <string name="artemis_instance_tum_production">Technische Universität München</string>
+    <string name="artemis_instance_codeability_production">codeAbility</string>
+    <string name="artemis_instance_hm_production">Hochschule München</string>
+    <string name="artemis_instance_kiot_production">Karlsruher Institut für Technologie</string>
+    <string name="artemis_instance_tum_test_server_0">TUM-Testserver 0</string>
+    <string name="artemis_instance_tum_test_server_1">TUM-Testserver 1</string>
+    <string name="artemis_instance_tum_test_server_2">TUM-Testserver 2</string>
+    <string name="artemis_instance_tum_test_server_3">TUM-Testserver 3</string>
+    <string name="artemis_instance_tum_test_server_4">TUM-Testserver 4</string>
+    <string name="artemis_instance_tum_legacy">TUM Artemis (Legacy)</string>
+</resources>

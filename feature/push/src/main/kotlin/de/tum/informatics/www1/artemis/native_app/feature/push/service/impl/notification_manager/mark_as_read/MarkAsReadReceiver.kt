@@ -5,8 +5,11 @@ import android.content.Intent
 import androidx.work.Constraints
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.Data
 import androidx.work.WorkManager
-import androidx.work.workDataOf
+import androidx.work.await
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionWork.putSessionToken
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisContext
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationEntity
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKind
@@ -19,6 +22,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 class MarkAsReadReceiver : BaseCommunicationNotificationReceiver() {
 
     override suspend fun onReceive(
+        token: SessionToken,
         communicationEntity: PushCommunicationEntity,
         context: Context,
         intent: Intent
@@ -33,6 +37,7 @@ class MarkAsReadReceiver : BaseCommunicationNotificationReceiver() {
                 )
                 if (isCurrent) {
                     enqueueMarkConversationAsReadWorker(
+                        token = token,
                         metisContext = metisContext,
                         context = context
                     )
@@ -49,22 +54,24 @@ class MarkAsReadReceiver : BaseCommunicationNotificationReceiver() {
         }
     }
 
-    private fun enqueueMarkConversationAsReadWorker(
+    private suspend fun enqueueMarkConversationAsReadWorker(
+        token: SessionToken,
         metisContext: MetisContext.Conversation,
         context: Context
     ) {
         val markAsReadWorkRequest = OneTimeWorkRequestBuilder<MarkConversationAsReadWorker>()
             .setInputData(
-                workDataOf(
-                    MarkConversationAsReadWorker.KEY_COURSE_ID to metisContext.courseId,
-                    MarkConversationAsReadWorker.KEY_CONVERSATION_ID to metisContext.conversationId
-                )
+                Data.Builder()
+                    .putSessionToken(token)
+                    .putLong(MarkConversationAsReadWorker.KEY_COURSE_ID, metisContext.courseId)
+                    .putLong(MarkConversationAsReadWorker.KEY_CONVERSATION_ID, metisContext.conversationId)
+                    .build()
             )
             .setConstraints(
                 Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
             )
             .build()
 
-        WorkManager.getInstance(context).enqueue(markAsReadWorkRequest)
+        WorkManager.getInstance(context).enqueue(markAsReadWorkRequest).await()
     }
 }

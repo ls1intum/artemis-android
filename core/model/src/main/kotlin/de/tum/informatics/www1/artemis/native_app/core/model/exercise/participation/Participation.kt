@@ -70,3 +70,43 @@ fun Participation.isInitializationAfterDueDate(dueDate: Instant?): Boolean {
     val initDate = initializationDate
     return dueDate != null && initDate != null && initDate > dueDate
 }
+
+/**
+ * Create a copy of this participation that has the given result. A result with the same id is replaced.
+ */
+internal fun Participation.withResult(result: Result): Participation {
+    val newResults = results.orEmpty().filter { it.id != result.id } + result
+    return when (this) {
+        is ProgrammingExerciseStudentParticipation -> ProgrammingExerciseStudentParticipation(
+            id = id,
+            initializationState = initializationState,
+            initializationDate = initializationDate,
+            individualDueDate = individualDueDate,
+            results = newResults,
+            exercise = exercise,
+            student = student,
+            team = team,
+            participantIdentifier = participantIdentifier,
+            testRun = testRun,
+            submissions = submissions,
+            repositoryUrl = repositoryUrl,
+            buildPlanId = buildPlanId
+        )
+
+        is StudentParticipation -> StudentParticipation.StudentParticipationImpl(
+            id = id,
+            initializationState = initializationState,
+            initializationDate = initializationDate,
+            individualDueDate = individualDueDate,
+            results = newResults,
+            exercise = exercise,
+            student = student,
+            team = team,
+            participantIdentifier = participantIdentifier,
+            testRun = testRun,
+            submissions = submissions
+        )
+
+        else -> this
+    }
+}

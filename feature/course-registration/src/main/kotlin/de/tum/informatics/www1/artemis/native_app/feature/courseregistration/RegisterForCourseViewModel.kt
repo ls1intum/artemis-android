@@ -38,9 +38,7 @@ class RegisterForCourseViewModel(
         .distinctUntilChanged() //No need to perform expensive group operation if not changed.
         .map { dataState ->
             dataState.bind { courses ->
-                courses
-                    .groupBy { it.semester }
-                    .map { (semester, courses) -> SemesterCourses(semester, courses) }
+                SemesterCourses.group(courses)
             }
         }
         .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, initialValue = DataState.Loading())
@@ -62,6 +60,4 @@ class RegisterForCourseViewModel(
                 .orNull()
         }
     }
-
-    data class SemesterCourses(val semester: String, val courses: List<Course>)
 }

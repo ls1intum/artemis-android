@@ -103,6 +103,7 @@ internal class QuizTrainingSession(private val api: QuizTrainingApi) {
         if (
             state.value.stage != TrainingStage.HOME &&
                 state.value.stage != TrainingStage.RESTART_REQUIRED &&
+                state.value.stage != TrainingStage.NO_QUESTIONS &&
                 !(state.value.stage == TrainingStage.SUMMARY && state.value.exhausted)
         )
             return
@@ -193,7 +194,9 @@ internal class QuizTrainingSession(private val api: QuizTrainingApi) {
         if (q == null) {
             change {
                 it.copy(
-                    stage = TrainingStage.SUMMARY,
+                    stage =
+                        if (it.answered == 0) TrainingStage.NO_QUESTIONS
+                        else TrainingStage.SUMMARY,
                     current = null,
                     evaluation = null,
                     draft = TrainingDraft(),
@@ -385,11 +388,7 @@ internal class QuizTrainingSession(private val api: QuizTrainingApi) {
     }
 
     private suspend fun advance() {
-        if (queue.isNotEmpty()) presentNext()
-        else if (hasNext) fetchPage()
-        else {
-            change { it.copy(stage = TrainingStage.SUMMARY, exhausted = true) }
-        }
+        if (queue.isEmpty() && hasNext) fetchPage() else presentNext()
     }
 
     /**

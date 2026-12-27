@@ -12,6 +12,7 @@ import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.model.account.User
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.core.websocket.impl.WebsocketTopic
+import de.tum.informatics.www1.artemis.native_app.device.test.AppForegroundProviderStub
 import de.tum.informatics.www1.artemis.native_app.device.test.NetworkStatusProviderStub
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.service.network.impl.ChannelServiceStub
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.service.storage.ConversationPreferenceService
@@ -20,6 +21,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.M
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisPostDTO
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.StandalonePost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.OneToOneChat
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.ConversationNotificationRemover
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
 import androidx.lifecycle.viewModelScope
 import io.mockk.coEvery
@@ -178,8 +180,12 @@ class ConversationOverviewUnreadCountTest {
                 serverConfigurationService = serverConfigurationService,
                 accountService = accountService,
                 conversationPreferenceService = conversationPreferenceService,
+                conversationNotificationRemover = object : ConversationNotificationRemover {
+                    override suspend fun removeConversationNotifications(courseId: Long, conversationId: Long) = Unit
+                },
                 websocketProvider = websocketProvider,
                 networkStatusProvider = NetworkStatusProviderStub(),
+                appForegroundProvider = AppForegroundProviderStub(),
                 accountDataService = AccountDataServiceStub(Account(id = CLIENT_ID)),
                 courseService = courseService,
                 coroutineContext = dispatcher
