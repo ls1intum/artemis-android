@@ -16,6 +16,8 @@
     <string name="profile_picture_crop_apply">Apply</string>
     <string name="profile_picture_upload_error_could_not_be_compressed">Profile picture could not be compressed</string>
     <string name="profile_picture_upload_error_failed">Upload failed</string>
+    <string name="profile_picture_delete_error_failed">The photo could not be deleted</string>
+    <string name="profile_picture_unreadable_image">This image could not be read</string>
 
     <string name="passkey_settings_section_title">Passkeys</string>
     <string name="passkey_settings_section_desc">Passkeys are a safer and easier alternative to passwords.</string>

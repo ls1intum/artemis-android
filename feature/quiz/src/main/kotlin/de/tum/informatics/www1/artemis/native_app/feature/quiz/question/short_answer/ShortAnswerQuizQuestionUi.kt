@@ -42,6 +42,11 @@ import de.tum.informatics.www1.artemis.native_app.feature.quiz.participation.Qui
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.question.header.QuizQuestionHeader
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.question.header.toQuizQuestionHeaderType
 
+/**
+ * The server rejects the whole submission if a single answer is longer
+ */
+private const val MAX_ANSWER_LENGTH = 255
+
 private val spotRegExpo = "\\[-spot\\s*([0-9]+)]".toRegex()
 
 @Composable
@@ -112,7 +117,7 @@ internal fun ShortAnswerQuizQuestionUi(
                         enabled = areTextFieldsEnabled,
                         onValueChange = { newText ->
                             if (data is QuizQuestionData.ShortAnswerData.Editable) {
-                                data.onUpdateSolutionText(spotNr, newText)
+                                data.onUpdateSolutionText(spotNr, newText.take(MAX_ANSWER_LENGTH))
                             }
                         },
                         textStyle = LocalTextStyle.current.copy(color = textColor),

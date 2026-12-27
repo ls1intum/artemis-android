@@ -35,6 +35,7 @@ import androidx.navigation.toRoute
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.model.Course
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.Exercise
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.QuizExercise
 import de.tum.informatics.www1.artemis.native_app.core.model.lecture.Lecture
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.EmptyDataStateUi
@@ -117,7 +118,7 @@ fun NavGraphBuilder.course(
     onViewQuizResults: (courseId: Long, exerciseId: Long) -> Unit,
     onQuizTraining: (courseId: Long, scorePrecision: Int) -> Unit = { _, _ -> },
     onNavigateToLecture: (courseId: Long, lectureId: Long) -> Unit,
-    onNavigateToFaq: (faqId: Long) -> Unit,
+    onNavigateToFaq: (courseId: Long, faqId: Long) -> Unit,
     onNavigateBack: () -> Unit,
     notificationSheet: @Composable (courseId: Long, onDismissRequest: () -> Unit) -> Unit
 ) {
@@ -165,7 +166,7 @@ fun NavGraphBuilder.course(
             onClickViewQuizResults = onViewQuizResults,
             onQuizTraining = onQuizTraining,
             onNavigateToLecture = { lectureId -> onNavigateToLecture(courseId, lectureId) },
-            onNavigateToFaq = onNavigateToFaq,
+            onNavigateToFaq = { faqId -> onNavigateToFaq(courseId, faqId) },
             onNavigateBack = onNavigateBack,
             onNavigateNotificationSection = { showNotifications = true }
         )
@@ -366,15 +367,14 @@ internal fun CourseUiScreen(
             val sectionsState = rememberTimeFrameSectionsState()
             scaffold(exerciseSearchConfiguration) {
                 Column(Modifier.fillMaxSize()) {
-                    OutlinedButton(
-                        onClick = {
-                            val precision = (courseDataState as? DataState.Success)?.data?.accuracyOfScores?.toInt() ?: 1
-                            onQuizTraining(courseId, precision)
-                        },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                        enabled = courseDataState is DataState.Success
-                    ) {
-                        Text(stringResource(R.string.course_quiz_training))
+                    val course = (courseDataState as? DataState.Success)?.data
+                    if (course != null && course.exercises.any { it is QuizExercise }) {
+                        OutlinedButton(
+                            onClick = { onQuizTraining(courseId, course.accuracyOfScores.toInt()) },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            Text(stringResource(R.string.course_quiz_training))
+                        }
                     }
                     EmptyDataStateUi(dataState = exercisesTimeFrameDataState) { exercises ->
                         SinglePageExerciseBody(
@@ -473,6 +473,7 @@ internal fun CourseUiScreen(
         composable<CourseTab.Faq> {
             SinglePageFaqBody(
                 modifier = Modifier.fillMaxSize(),
+                courseId = courseId,
                 scaffold = scaffold,
                 collapsingContentState = collapsingContentState,
                 onNavigateToFaq = onNavigateToFaq,

@@ -17,8 +17,10 @@ import io.ktor.http.isSuccess
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -144,6 +146,10 @@ internal class RegisterViewModel(
     }
         .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, false)
 
+    // Kept here, so that the result is not lost if the activity is recreated.
+    private val _registerJob = MutableStateFlow<Deferred<RegistrationResponse>?>(null)
+    val registerJob: StateFlow<Deferred<RegistrationResponse>?> = _registerJob.asStateFlow()
+
     fun updateUsername(newUsername: String) {
         savedStateHandle[USERNAME_KEY] = newUsername
     }
@@ -181,14 +187,19 @@ internal class RegisterViewModel(
                     username = username.value,
                     email = email.value,
                     password = password.value,
-                    langKey = Locale.getDefault().toLanguageTag()
+                    // The server accepts at most 6 characters, which a tag with script or region can exceed.
+                    langKey = Locale.getDefault().toLanguageTag().substringBefore('-')
                 ),
                 serverUrl = serverConfigurationService.serverUrl.first()
             )
                 .bind { it.isSuccess() }
                 .or(false)
                 .let { if (it) RegistrationResponse.SUCCESS else RegistrationResponse.FAILURE }
-        }
+        }.also { _registerJob.value = it }
+    }
+
+    fun clearRegisterJob() {
+        _registerJob.value = null
     }
 
     interface Status {
@@ -197,6 +208,12 @@ internal class RegisterViewModel(
          * If no error text is provided, it is assumed that this is a success state
          */
         val errorText: Int?
+
+        /**
+         * The number of characters that [errorText] names, if it names one.
+         */
+        val characterLimit: Int?
+            get() = null
     }
 
     enum class FirstNameStatus(@StringRes override val errorText: Int?) : Status {
@@ -211,11 +228,14 @@ internal class RegisterViewModel(
         SHORT(R.string.register_error_text_last_name_short)
     }
 
-    enum class UsernameStatus(@StringRes override val errorText: Int?) : Status {
+    enum class UsernameStatus(
+        @StringRes override val errorText: Int?,
+        override val characterLimit: Int? = null
+    ) : Status {
         OK(null),
         NOT_PRESENT(R.string.register_error_text_username_not_present),
-        SHORT(R.string.register_error_text_username_short),
-        LONG(R.string.register_error_text_username_long),
+        SHORT(R.string.register_error_text_username_short, Constants.USERNAME_MIN_LENGTH),
+        LONG(R.string.register_error_text_username_long, Constants.USERNAME_MAX_LENGTH),
         INVALID(R.string.register_error_text_username_invalid_pattern)
     }
 
@@ -225,18 +245,24 @@ internal class RegisterViewModel(
         INVALID(R.string.register_error_text_email_invalid_pattern)
     }
 
-    enum class PasswordStatus(@StringRes override val errorText: Int?) : Status {
+    enum class PasswordStatus(
+        @StringRes override val errorText: Int?,
+        override val characterLimit: Int? = null
+    ) : Status {
         OK(null),
         NOT_PRESENT(R.string.register_error_text_password_not_present),
-        SHORT(R.string.register_error_text_password_short),
-        LONG(R.string.register_error_text_password_long),
+        SHORT(R.string.register_error_text_password_short, Constants.PASSWORD_MIN_LENGTH),
+        LONG(R.string.register_error_text_password_long, Constants.PASSWORD_MAX_LENGTH),
     }
 
-    enum class ConfirmationPasswordStatus(@StringRes override val errorText: Int?) : Status {
+    enum class ConfirmationPasswordStatus(
+        @StringRes override val errorText: Int?,
+        override val characterLimit: Int? = null
+    ) : Status {
         OK(null),
         NOT_PRESENT(R.string.register_error_text_confirmation_password_not_present),
-        SHORT(R.string.register_error_text_confirmation_password_short),
-        LONG(R.string.register_error_text_confirmation_password_long),
+        SHORT(R.string.register_error_text_confirmation_password_short, Constants.PASSWORD_MIN_LENGTH),
+        LONG(R.string.register_error_text_confirmation_password_long, Constants.PASSWORD_MAX_LENGTH),
     }
 
     enum class RegistrationResponse {

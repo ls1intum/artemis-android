@@ -5,5 +5,6 @@ data class Faq(
     val questionTitle: String,
     val questionAnswer: String,
     val categories: List<FaqCategory>,
-    val faqState: FaqState,
+    /** Null if the server sent no state or one that this version of the app does not know. */
+    val faqState: FaqState?,
 )

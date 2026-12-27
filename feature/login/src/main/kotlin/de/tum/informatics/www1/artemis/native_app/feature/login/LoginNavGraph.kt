@@ -30,8 +30,15 @@ import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
 
 
+/**
+ * @param isNotificationSetupPending true if the user is logged in, but has not finished the notification setup which
+ * follows the login. Only the setup is shown then.
+ */
 @Serializable
-data class LoginScreenRoute(val nextDestination: String?)
+data class LoginScreenRoute(
+    val nextDestination: String?,
+    val isNotificationSetupPending: Boolean = false
+)
 
 internal const val LOGIN_CONTINUATION_KEY = "login_continuation"
 
@@ -88,7 +95,15 @@ fun NavGraphBuilder.loginNavGraph(
         val pushNotificationConfigurationService: PushNotificationConfigurationService = koinInject()
         val accountService: AccountService = koinInject()
 
-        var currentContent by rememberSaveable { mutableStateOf(LoginScreenContent.LOGIN) }
+        var currentContent by rememberSaveable {
+            mutableStateOf(
+                if (screen.isNotificationSetupPending) {
+                    LoginScreenContent.NOTIFICATION_SETTINGS
+                } else {
+                    LoginScreenContent.LOGIN
+                }
+            )
+        }
 
         val onFinishedLoginFlowImpl = {
             // A deep link that arrived in the same moment has not been taken over yet.
