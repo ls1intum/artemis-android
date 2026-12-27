@@ -181,6 +181,12 @@ tasks.withType<Test>().configureEach {
             excludeCategories("de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest")
         }
     }
+    if (!System.getProperty("skip.e2e").toBoolean()) {
+        // The E2E tests depend on the Artemis server, which Gradle does not know. It would reuse an earlier result
+        // although the server has changed.
+        outputs.upToDateWhen { false }
+        outputs.doNotCacheIf("E2E tests depend on the Artemis server") { true }
+    }
     jvmArgs(
         "--add-opens=java.base/java.io=ALL-UNNAMED",
         "--add-opens=java.base/java.lang=ALL-UNNAMED",
