@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Modifier
@@ -63,21 +61,12 @@ internal fun LectureScreenBody(
             isRefreshing = isRefreshing,
             onClickRetry = onReloadLecture,
         ) { lecture ->
-            val lectureUnitsWithData by
-                remember(lectureUnits, markLectureUnitDeferredMap) {
-                    derivedStateOf {
-                        lectureUnits.map {
-                            LectureUnitData(it, markLectureUnitDeferredMap[it.id] != null)
-                        }
-                    }
-                }
-
             LectureOverviewTab(
                 modifier =
                     Modifier.fillMaxSize().padding(horizontal = Spacings.ScreenHorizontalSpacing),
                 lecture = lecture,
                 lectureChannel = lectureChannel,
-                lectureUnits = lectureUnitsWithData,
+                lectureUnits = lectureUnits,
                 attachments = lecture.attachments,
                 onViewExercise = onViewExercise,
                 onMarkAsCompleted = { lectureUnitId, isCompleted ->

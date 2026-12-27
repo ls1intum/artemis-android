@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <plurals name="exercise_list_exercise_count">
+        <item quantity="one">%1$d Übung</item>
+        <item quantity="other">%1$d Übungen</item>
+    </plurals>
+
     <string name="exercise_view_refresh_failure">Die Aufgabe konnte nicht aktualisiert werden. Bitte versuche es erneut.</string>
 </resources>

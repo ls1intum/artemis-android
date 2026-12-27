@@ -119,8 +119,13 @@ internal class ExerciseViewModel(
         .flatMapLatest { exerciseState ->
             when (exerciseState) {
                 is DataState.Success -> {
-                    channelService.performAutoReloadingNetworkCall(networkStatusProvider) {
-                        getExerciseChannel(exerciseId)
+                    val courseId = exerciseState.data.course?.id
+                    if (courseId == null) {
+                        flowOf(DataState.Loading())
+                    } else {
+                        channelService.performAutoReloadingNetworkCall(networkStatusProvider) {
+                            getExerciseChannel(courseId, exerciseId)
+                        }
                     }
                 }
                 else -> flowOf(DataState.Loading())

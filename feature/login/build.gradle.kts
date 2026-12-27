@@ -26,6 +26,7 @@ dependencies {
     implementation(project(":feature:push"))
     implementation(libs.browser)
     testImplementation(project(":feature:login-test"))
+    testImplementation("io.ktor:ktor-client-mock:${libs.versions.ktor.get()}")
     testImplementation(libs.mockk.android)
     testImplementation(libs.mockk.agent)
 

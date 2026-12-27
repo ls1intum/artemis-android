@@ -1,6 +1,5 @@
 package de.tum.informatics.www1.artemis.native_app.feature.settings.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,7 +27,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import de.tum.informatics.www1.artemis.native_app.core.common.app_version.AppVersion
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
@@ -263,19 +261,7 @@ private fun AboutSection(
         title = stringResource(id = R.string.settings_about_section),
         description = if (!BuildConfig.hasInstanceRestriction) stringResource(id = R.string.settings_server_specifics_information) else null
     ) {
-        val linkOpener = LocalLinkOpener.current
-
         if (serverUrl.isNotEmpty()) {
-            ServerURLEntry(
-                modifier = Modifier.fillMaxWidth(),
-                text = stringResource(R.string.settings_server_url),
-                valueText = serverUrl,
-                onClick = {
-                    val builder = URLBuilder(serverUrl).buildString()
-                    linkOpener.openLink(builder)
-                }
-            )
-
             ButtonEntry(
                 modifier = Modifier.fillMaxWidth(),
                 text = stringResource(id = R.string.settings_about_privacy_policy),
@@ -335,31 +321,6 @@ private fun BuildInformationSection(
             textColor = MaterialTheme.colorScheme.error,
             isFocused = true,
             onClick = onReportBug
-        )
-    }
-}
-
-@Composable
-private fun ServerURLEntry(
-    modifier: Modifier = Modifier,
-    text: String,
-    valueText: String,
-    onClick: () -> Unit,
-) {
-    Column(
-        modifier = modifier
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyLarge
-        )
-
-        Text(
-            text = valueText,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-            modifier = Modifier.fillMaxWidth()
         )
     }
 }

@@ -1,13 +1,17 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui
 
+import android.content.res.Resources
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalResources
 import de.tum.informatics.www1.artemis.native_app.core.model.account.BaseAccount
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ConversationUser
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.GroupChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.OneToOneChat
+
+private const val MAX_MEMBERS_IN_GROUP_CHAT_TITLE = 2
 
 val Conversation.humanReadableName: String
     get() = when(this) {
@@ -16,10 +20,14 @@ val Conversation.humanReadableName: String
         is OneToOneChat -> humanReadableTitle
     }
 
+/** The name of the chat, or the names of all other members if it has none. */
 val GroupChat.humanReadableTitle: String
     get() {
-        return name ?: members.joinToString { it.humanReadableName }
+        return name?.takeIf { it.isNotEmpty() } ?: otherMembers.joinToString { it.humanReadableName }
     }
+
+private val GroupChat.otherMembers: List<ConversationUser>
+    get() = members.filterNot { it.isRequestingUser }
 
 val OneToOneChat.humanReadableTitle: String
     get() {
@@ -37,10 +45,26 @@ fun Conversation.humanReadableNameOr(unknownUserName: String): String {
 
 /**
  * [humanReadableName] with the localized "unknown user" fallback of [humanReadableNameOr].
+ * A group chat without a name is shortened to the first two of its other members, as on iOS.
  */
+fun Conversation.localizedHumanReadableName(resources: Resources): String {
+    if (this is GroupChat && name.isNullOrEmpty()) {
+        val otherMembers = otherMembers
+        if (otherMembers.isEmpty()) return resources.getString(R.string.conversation_only_you)
+
+        val remaining = otherMembers.size - MAX_MEMBERS_IN_GROUP_CHAT_TITLE
+        if (remaining > 0) {
+            val shownMembers = otherMembers.take(MAX_MEMBERS_IN_GROUP_CHAT_TITLE).joinToString { it.humanReadableName }
+            return resources.getQuantityString(R.plurals.conversation_and_others, remaining, shownMembers, remaining)
+        }
+    }
+
+    return humanReadableNameOr(resources.getString(R.string.conversation_unknown_user))
+}
+
 @Composable
 fun Conversation.localizedHumanReadableName(): String =
-    humanReadableNameOr(stringResource(R.string.conversation_unknown_user))
+    localizedHumanReadableName(LocalResources.current)
 
 val BaseAccount.humanReadableName: String
     get() {

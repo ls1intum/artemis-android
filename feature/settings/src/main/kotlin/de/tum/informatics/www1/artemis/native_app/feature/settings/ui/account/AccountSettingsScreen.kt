@@ -93,7 +93,7 @@ internal fun AccountSettingsScreen(
     modifier: Modifier = Modifier,
     accountDataState: DataState<Account>,
     passkeys: DataState<List<PasskeyDTO>>?,
-    onDeleteProfilePicture: () -> Unit,
+    onDeleteProfilePicture: () -> Deferred<Boolean>,
     onUploadProfilePicture: (ImageBitmap) -> Deferred<ProfilePictureUploadResult>,
     onCreatePasskey: () -> Deferred<PasskeysUseCase.CreationResult>,
     onDeletePasskey: (String) -> Deferred<PasskeysUseCase.CreationResult>,
@@ -102,6 +102,7 @@ internal fun AccountSettingsScreen(
 ) {
     var showChangeActionsBottomSheet by remember { mutableStateOf(false) }
     var uploadJob: Deferred<ProfilePictureUploadResult>? by remember { mutableStateOf(null) }
+    var deletePictureJob: Deferred<Boolean>? by remember { mutableStateOf(null) }
     var createPasskeyJob: Deferred<PasskeysUseCase.CreationResult>? by remember { mutableStateOf(null) }
     var deletePasskeyJob: Deferred<PasskeysUseCase.CreationResult>? by remember { mutableStateOf(null) }
 
@@ -111,15 +112,22 @@ internal fun AccountSettingsScreen(
     var showDeletePasskeyDialog by remember { mutableStateOf(false) }
     var passkeyToDelete by remember { mutableStateOf<PasskeyDTO?>(null) }
 
+    val context = LocalContext.current
     val imageCropper = rememberImageCropper()
     val croppingImagePicker = rememberCroppingImagePicker(
         imageCropper = imageCropper,
         onCropSuccess = {
             uploadJob = onUploadProfilePicture(it)
+        },
+        onUnreadableImage = {
+            Toast.makeText(
+                context,
+                R.string.profile_picture_unreadable_image,
+                Toast.LENGTH_SHORT
+            ).show()
         }
     )
 
-    val context = LocalContext.current
     AwaitDeferredCompletion(job = uploadJob) {
         uploadJob = null
         showChangeActionsBottomSheet = false
@@ -128,6 +136,18 @@ internal fun AccountSettingsScreen(
             Toast.makeText(
                 context,
                 it.getMessage(context),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    AwaitDeferredCompletion(job = deletePictureJob) { wasSuccessful ->
+        deletePictureJob = null
+
+        if (!wasSuccessful) {
+            Toast.makeText(
+                context,
+                R.string.profile_picture_delete_error_failed,
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -200,7 +220,7 @@ internal fun AccountSettingsScreen(
                 onOpenFilePicker = {
                     launchImagePicker()
                 },
-                onDeleteProfilePicture = onDeleteProfilePicture,
+                onDeleteProfilePicture = { deletePictureJob = onDeleteProfilePicture() },
                 onDismiss = { showChangeActionsBottomSheet = false }
             )
         }
