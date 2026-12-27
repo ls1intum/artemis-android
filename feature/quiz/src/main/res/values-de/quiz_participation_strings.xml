@@ -69,7 +69,7 @@
     <string name="quiz_participation_leave_without_submit_dialog_positive">Verlassen</string>
     <string name="quiz_participation_leave_without_submit_dialog_negative">Bleiben</string>
     <string name="quiz_participation_quiz_ended_live_text">Du kannst dieses Quiz nicht mehr bearbeiten. Entweder ist die Bearbeitungszeit abgelaufen oder du hast bereits abgegeben. Sobald deine Ergebnisse verfügbar sind, findest du sie in der Aufgabenübersicht.</string>
-    <string name="quiz_participation_quiz_ended_practice_text">Das Ergebnis wird abgewartet. Falls nichts passiert, versuche es mit der Schaltfläche unten erneut.</string>
+    <string name="quiz_participation_quiz_ended_practice_text">Warte auf das Ergebnis. Falls nichts passiert, tippe unten auf \"Abgeben\", um es erneut zu versuchen.</string>
     <string name="quiz_participation_quiz_ended_leave_button">Jetzt verlassen</string>
     <string name="quiz_participation_quiz_ended_submit_button">Abgeben</string>
 </resources>

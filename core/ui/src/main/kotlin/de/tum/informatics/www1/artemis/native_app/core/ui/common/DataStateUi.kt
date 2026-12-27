@@ -187,7 +187,7 @@ fun <T>AnimatedDataStateUi(
         CircularProgressIndicator()
     },
     failureContent: @Composable () -> Unit = @Composable {
-        Text(text = "Failed to load data")
+        Text(text = stringResource(R.string.animated_data_state_ui_failure))
     },
     successContent: @Composable (T) -> Unit
 ) {

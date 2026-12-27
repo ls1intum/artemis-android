@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="metis_modification_failure_dialog_title">Fehler</string>
+    <string name="metis_modification_failure_dialog_confirm_button">@android:string/ok</string>
+    <string name="metis_modification_failure_dialog_message_create_reaction">Die Reaktion konnte nicht erstellt werden.</string>
+    <string name="metis_modification_failure_dialog_message_delete_reaction">Die Reaktion konnte nicht gelöscht werden.</string>
+    <string name="metis_modification_failure_dialog_message_create_post">Der Beitrag konnte nicht erstellt werden.</string>
+    <string name="metis_modification_failure_dialog_message_delete_post">Der Beitrag konnte nicht gelöscht werden.</string>
+    <string name="metis_modification_failure_dialog_message_update_post">Der Beitrag konnte nicht aktualisiert werden.</string>
+    <string name="metis_modification_failure_dialog_message_change_saved_post_status">Der Status des gespeicherten Beitrags konnte nicht geändert werden.</string>
+</resources>

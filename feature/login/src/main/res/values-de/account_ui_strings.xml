@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--  Account ui  -->
+    <string name="account_screen_title">Willkommen bei Artemis!</string>
+    <string name="account_screen_subtitle">Interaktives Lernen mit individuellem Feedback</string>
+
+    <string name="account_load_server_profile_failure">Die Daten konnten nicht vom Server geladen werden.</string>
+    <string name="account_load_server_profile_suspended">Die Daten konnten nicht geladen werden. Bitte prüfe deine Internetverbindung.</string>
+    <string name="account_load_server_profile_loading">Daten werden vom Server geladen…</string>
+    <string name="account_load_server_profile_button_try_again">Erneut versuchen</string>
+
+    <string name="account_login_register_selection_login_text">Hast du bereits ein Konto?</string>
+    <string name="account_login_register_selection_login_button">Anmelden</string>
+    <string name="account_login_register_selection_register_text">Oder registriere dich jetzt.</string>
+    <string name="account_login_register_selection_register_button">Konto erstellen</string>
+
+    <string name="account_change_artemis_instance_label">Universität auswählen</string>
+
+
+    <!--  Artemis instance selection ui  -->
+    <string name="account_select_artemis_instance_select_text">Bitte wähle deine Universität aus:</string>
+    <string name="account_select_artemis_instance_custom_instance">Eigene Instanz</string>
+
+    <string name="account_select_custom_instance_selection_title">Eigene Artemis-Instanz</string>
+    <string name="account_select_custom_instance_selection_instruction">Gib die URL deiner Artemis-Instanz ein. Zum Beispiel _https://artemis.ase.in.tum.de_. Wenn du deine Artemis-Instanz nicht kennst, frage deine Lehrenden.</string>
+    <string name="account_select_custom_instance_selection_text_field_label">URL deiner Instanz</string>
+    <string name="account_select_custom_instance_selection_text_field_placeholder">https://artemis.example.org</string>
+    <string name="account_select_custom_instance_selection_reach_success">Verbindung zur eingegebenen Instanz erfolgreich.</string>
+    <string name="account_select_custom_instance_selection_reach_failure">Es konnte keine Verbindung zu deiner Instanz hergestellt werden.</string>
+    <string name="account_select_custom_instance_selection_reach_unknown">Warten auf Verbindung</string>
+    <string name="account_select_custom_instance_selection_set_instance_button">Eigene Instanz festlegen</string>
+
+    <!--  Login/Register selection ui  -->
+    <string name="account_login_button">Anmelden</string>
+    <string name="account_register_button">Registrieren</string>
+
+    <!--  Registration ui  -->
+    <string name="register_title">Registrieren</string>
+    <string name="register_label_first_name">Vorname</string>
+    <string name="register_label_last_name">Nachname</string>
+    <string name="register_label_username">Login</string>
+    <string name="register_label_email">E-Mail</string>
+    <string name="register_label_password">Neues Passwort</string>
+    <string name="register_label_confirm_password">Neues Passwort bestätigen</string>
+
+    <string name="register_email_pattern">Bitte verwende eine E-Mail-Adresse mit folgendem Muster: %1$s</string>
+
+    <string name="register_error_text_first_name_not_present">Dein Vorname wird benötigt.</string>
+    <string name="register_error_text_first_name_short">Mindestens 2 Zeichen sind erforderlich.</string>
+    <string name="register_error_text_last_name_not_present">Dein Nachname wird benötigt.</string>
+    <string name="register_error_text_last_name_short">Mindestens 2 Zeichen sind erforderlich.</string>
+
+    <string name="register_error_text_username_not_present">Dein Login wird benötigt.</string>
+    <string name="register_error_text_username_short">Dein Login muss mindestens %d Zeichen lang sein.</string>
+    <string name="register_error_text_username_long">Dein Login darf höchstens %d Zeichen lang sein.</string>
+    <string name="register_error_text_username_invalid_pattern">Dein Login darf nur Buchstaben und Ziffern enthalten.</string>
+
+    <string name="register_error_text_email_not_present">Deine E-Mail-Adresse wird benötigt.</string>
+    <string name="register_error_text_email_short">Deine E-Mail-Adresse muss mindestens %d Zeichen lang sein.</string>
+    <string name="register_error_text_email_long">Deine E-Mail-Adresse darf höchstens %d Zeichen lang sein.</string>
+    <string name="register_error_text_email_invalid_pattern">Deine E-Mail-Adresse entspricht nicht dem erforderlichen Muster.</string>
+
+    <string name="register_error_text_password_not_present">Dein Passwort wird benötigt.</string>
+    <string name="register_error_text_password_short">Dein Passwort muss mindestens %d Zeichen lang sein.</string>
+    <string name="register_error_text_password_long">Dein Passwort darf höchstens %d Zeichen lang sein.</string>
+
+    <string name="register_error_text_confirmation_password_not_present">Du musst das Passwort bestätigen.</string>
+    <string name="register_error_text_confirmation_password_short">Die Passwortbestätigung muss mindestens %d Zeichen lang sein.</string>
+    <string name="register_error_text_confirmation_password_long">Die Passwortbestätigung darf höchstens %d Zeichen lang sein.</string>
+
+    <string name="register_button_register">Registrieren</string>
+    
+    <string name="register_password_mismatch_dialog_message">Das Passwort und die Bestätigung stimmen nicht überein!</string>
+    <string name="register_password_mismatch_dialog_positive">@android:string/ok</string>
+
+    <string name="register_failed_dialog_message">Bei der Registrierung ist etwas schiefgelaufen. Bitte versuche es erneut.</string>
+    <string name="register_failed_dialog_positive">@android:string/ok</string>
+
+    <!-- Login ui -->
+    <string name="login_title">Anmelden</string>
+    <string name="login_dialog_login_failed_title">Anmeldung fehlgeschlagen.</string>
+    <string name="login_dialog_login_failed_message">Bei der Anmeldung ist etwas schiefgelaufen. Bitte versuche es erneut.</string>
+    <string name="login_dialog_login_failed_confirm">@android:string/ok</string>
+    <string name="login_dialog_no_passkey_title">Kein Passkey gefunden.</string>
+    <string name="login_dialog_no_passkey_message">Auf deinem Gerät gibt es keinen Passkey für diesen Server. Bitte melde dich auf einem anderen Weg an. Danach kannst du in den Einstellungen einen Passkey hinzufügen.</string>
+
+    <string name="login_password_or_saml_divider_text">oder</string>
+
+    <string name="login_username_label">Login</string>
+    <string name="login_password_label">Passwort</string>
+    <string name="login_remember_me_label">Automatische Anmeldung</string>
+    <string name="login_passkey_button_label">Mit Passkey anmelden</string>
+    <string name="login_perform_login_button_text">Anmelden</string>
+    <string name="login_password_forgot">Hast du dein Passwort vergessen?</string>
+    <string name="login_continue_button_text">Weiter</string>
+    <string name="login_back_button_text">← Zurück</string>
+
+    <string name="login_saml_please_sign_in_provider">Bitte melde dich mit %1$s an</string>
+    <string name="login_saml_please_sign_in">Bitte melde dich via Single Sign-on an.</string>
+    <string name="login_saml_button_label">SAML2-Anmeldung</string>
+
+    <string name="login_error_accept_terms">Bitte akzeptiere die Nutzungsbedingungen.</string>
+
+    <string name="artemis_instance_custom">Andere</string>
+
+    <!--  SAML2 Login Screen -->
+    <string name="login_saml_screen_login_response_loading">Wird geladen…</string>
+    <string name="login_saml_screen_login_response_failure">Etwas ist schiefgelaufen. Bitte versuche es erneut.</string>
+    <string name="login_saml_screen_login_response_try_again">Erneut versuchen</string>
+    <string name="login_saml_screen_login_response_forbidden">Zugriff verweigert: %1$s</string>
+    <string name="login_saml_screen_login_response_unexpected_error">Ein unerwarteter Fehler ist aufgetreten. Bitte versuche es erneut oder verwende eine andere Anmeldemethode.</string>
+    <string name="login_saml_screen_login_webview_loading">Anmeldeseite wird geladen…</string>
+    <string name="login_saml_screen_login_webview_try_again">Jetzt neu laden</string>
+    <string name="login_accept_terms_label">Nutzungsbedingungen akzeptieren</string>
+    <string name="login_enter_username_to_continue">Gib deinen %1$s-Login ein, um fortzufahren</string>
+    <string name="login_oidc_button_label">Mit %1$s anmelden</string>
+    <string name="login_oidc_default_provider">SSO</string>
+    <string name="login_saml_screen_login_response_internal_account">Dieses Konto wird nicht vom Identitätsanbieter verwaltet. Bitte melde dich mit deinem Artemis-Passwort an.</string>
+    <string name="register_saved_dialog_title">Registrierung gespeichert!</string>
+    <string name="register_saved_dialog_message">Bitte überprüfe deine E-Mails auf eine Bestätigung.</string>
+    <string name="register_saved_dialog_positive">@android:string/ok</string>
+</resources>

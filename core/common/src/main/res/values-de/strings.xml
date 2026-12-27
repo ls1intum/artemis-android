@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="push_notification_channel_misc_name">Sonstiges</string>
+    <string name="push_notification_channel_misc_description">Alle Benachrichtigungen, die nicht zur Kommunikation gehören.</string>
+
+    <string name="push_notification_channel_communication_name">Kommunikation</string>
+    <string name="push_notification_channel_communication_description">Neue Nachrichten in Kanälen, Gruppenchats und Direktnachrichten.</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="push_notification_send_post_failed_title">Deine Nachricht wurde nicht gesendet</string>
+    <string name="push_notification_send_answer_post_failed_title">Deine Antwort wurde nicht gesendet</string>
+    <string name="push_notification_send_post_failed_message">Betroffene Nachricht: %1$s</string>
+    <string name="push_notification_send_answer_post_failed_message">Betroffene Antwort: %1$s</string>
+</resources>

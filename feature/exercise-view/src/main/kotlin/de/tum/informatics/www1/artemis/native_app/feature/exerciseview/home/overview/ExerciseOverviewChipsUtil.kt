@@ -139,7 +139,7 @@ object ExerciseOverviewChipUtil {
             if (remainder > 0) {
                 add(
                     SpecialBadgeData(
-                        text = "+$remainder more",
+                        text = stringResource(R.string.exercise_chips_more_categories, remainder),
                         background = Color.LightGray
                     )
                 )

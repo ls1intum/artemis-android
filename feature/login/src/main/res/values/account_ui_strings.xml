@@ -119,4 +119,7 @@
     <string name="login_saml_screen_login_response_unexpected_error">An unexpected error occurred. Please try again or use a different login method.</string>
     <string name="login_saml_screen_login_webview_loading">Loading authentication website…</string>
     <string name="login_saml_screen_login_webview_try_again">Reload now</string>
+
+    <string name="login_continue_button_text">Continue</string>
+    <string name="login_back_button_text">← Back</string>
 </resources>

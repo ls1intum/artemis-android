@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="course_registration_title">Kurseinschreibung</string>
+    <string name="course_registration_loading_courses_failed">Die Kurse konnten nicht geladen werden.</string>
+    <string name="course_registration_loading_courses_loading">Kurse werden vom Server geladen…</string>
+    <string name="course_registration_no_courses">Keine Kurse zur Einschreibung verfügbar</string>
+    <string name="course_registration_no_semester">Ohne Semester</string>
+    <string name="course_registration_loading_courses_try_again">Erneut versuchen</string>
+
+    <string name="course_registration_sign_up_dialog_message">Möchtest du dich wirklich einschreiben?</string>
+    <string name="course_registration_sign_up_dialog_positive_button">Bestätigen</string>
+
+    <string name="course_registration_sign_up_failed_dialog_title">Einschreibung fehlgeschlagen</string>
+    <string name="course_registration_sign_up_failed_dialog_message">Bei der Einschreibung ist etwas schiefgelaufen. Bitte versuche es später erneut.</string>
+    <string name="course_registration_sign_up_failed_dialog_positive">@android:string/ok</string>
+</resources>

@@ -280,7 +280,7 @@ fun ConversationFabWithDropdownMenu(
             ) {
                 Icon(
                     imageVector = Icons.Default.AddComment,
-                    contentDescription = "Add conversation"
+                    contentDescription = stringResource(id = R.string.conversation_overview_add_conversation)
                 )
             }
 

@@ -177,7 +177,7 @@ internal fun LoginUi(
                     enabled = isContinueButtonEnabled && fetchOptionsJob == null,
                     onClick = { fetchOptionsJob = viewModel.fetchLoginOptions() }
                 ) {
-                    Text(text = "Continue")
+                    Text(text = stringResource(id = R.string.login_continue_button_text))
                 }
 
                 if (isPasskeyLoginEnabled) {
@@ -187,7 +187,7 @@ internal fun LoginUi(
                             .padding(vertical = 8.dp),
                         text = { modifier ->
                             Text(
-                                text = "or",
+                                text = stringResource(id = R.string.login_password_or_saml_divider_text),
                                 modifier = modifier,
                                 style = MaterialTheme.typography.bodyMedium,
                             )
@@ -291,7 +291,7 @@ internal fun LoginUi(
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                         onClick = viewModel::resetToUsernamePhase
                     ) {
-                        Text(text = "← Back")
+                        Text(text = stringResource(id = R.string.login_back_button_text))
                     }
                 }
                 if (isPasskeyLoginEnabled) {
@@ -301,7 +301,7 @@ internal fun LoginUi(
                             .padding(vertical = 8.dp),
                         text = { modifier ->
                             Text(
-                                text = "or",
+                                text = stringResource(id = R.string.login_password_or_saml_divider_text),
                                 modifier = modifier,
                                 style = MaterialTheme.typography.bodyMedium,
                             )

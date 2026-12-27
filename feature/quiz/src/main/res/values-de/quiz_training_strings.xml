@@ -11,7 +11,7 @@
     <string name="training_privacy_detail">Diese Einstellung gilt für die Quiztraining-Ranglisten aller deiner Kurse.</string>
     <string name="training_public">Mich in Ranglisten anzeigen</string>
     <string name="training_keep_private">Mein Training privat halten</string>
-    <string name="training_overview_error">Fortschritt oder Privatsphäre konnten nicht geladen werden. Deine aktuelle Antwort bleibt für diese Sitzung erhalten.</string>
+    <string name="training_overview_error">Fortschritt oder Privatsphäreeinstellungen konnten nicht geladen werden. Deine aktuelle Antwort bleibt für diese Sitzung erhalten.</string>
     <string name="training_retry">Erneut versuchen</string>
     <string name="training_leaderboard">Rangliste und Liga</string>
     <string name="training_league">Liga: %1$s</string>
@@ -25,7 +25,7 @@
     <string name="training_restart_detail">Die verfügbaren Wiederholungsfragen haben sich geändert. Starte eine neue Sitzung mit den aktuellen Empfehlungen.</string>
     <string name="training_restart">Neue Sitzung starten</string>
     <string name="training_unrated_title">Zusätzliches Üben</string>
-    <string name="training_unrated_detail">Für diese Fragen gibt es keine Trainingspunkte. Deine Antworten werden weiterhin ausgewertet. Übe zusätzlich oder beende die Sitzung hier.</string>
+    <string name="training_unrated_detail">Für diese Fragen gibt es keine Trainingspunkte. Deine Antworten werden weiterhin ausgewertet. Übe weiter oder beende die Sitzung hier.</string>
     <string name="training_practice">Zusätzlich weiterüben</string>
     <string name="training_finish">Beenden</string>
     <string name="training_summary">Sitzung abgeschlossen</string>
