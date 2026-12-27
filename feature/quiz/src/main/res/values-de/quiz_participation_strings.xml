@@ -44,6 +44,7 @@
     <string name="quiz_participation_single_choice_instruction">Wähle die richtige Antwortmöglichkeit aus.</string>
     <string name="quiz_participation_multiple_choice_help_button_content_description">Hinweis zu dieser Antwortmöglichkeit anzeigen.</string>
     <string name="quiz_participation_drag_and_drop_instruction">Ziehe die passenden Elemente auf die richtigen Bereiche.</string>
+    <string name="quiz_participation_drop_location">Ablagefeld %1$d</string>
     <string name="quiz_participation_load_dnd_image_loading">Bild zur Zuordnungsfrage wird geladen…</string>
     <string name="quiz_participation_load_dnd_image_failure">Das Bild zur Zuordnungsfrage konnte nicht geladen werden.</string>
     <string name="quiz_participation_load_dnd_image_retry">Erneut versuchen</string>

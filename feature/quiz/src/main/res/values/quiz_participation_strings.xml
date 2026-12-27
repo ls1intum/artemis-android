@@ -62,6 +62,7 @@
 
     <!-- Drag and drop question  -->
     <string name="quiz_participation_drag_and_drop_instruction">Drag &amp; Drop: Place the suitable items on the correct areas.</string>
+    <string name="quiz_participation_drop_location">Drop location %1$d</string>
     <string name="quiz_participation_load_dnd_image_loading">Loading drag and drop image…</string>
     <string name="quiz_participation_load_dnd_image_failure">Something went wrong while loading the drag and drop image</string>
     <string name="quiz_participation_load_dnd_image_retry">Retry</string>
