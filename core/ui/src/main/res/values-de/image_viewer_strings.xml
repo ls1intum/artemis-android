@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_view_share_menu_item">Bild teilen</string>
+    <string name="image_view_download_menu_item">Bild herunterladen</string>
+
+    <string name="image_view_error_loading">Das Bild konnte nicht geladen werden</string>
+    <string name="image_view_share_title">Bild teilen über</string>
+    <string name="image_view_share_error">Das Bild konnte nicht geteilt werden</string>
+    <string name="image_view_close">Schließen</string>
+    <string name="image_view_zoom_in">Vergrößern</string>
+    <string name="image_view_zoom_out">Verkleinern</string>
+</resources>

@@ -20,7 +20,9 @@ object ExerciseResultUtil {
         context: Context,
         showPoints: Boolean
     ): String {
-        return if (exercise is ProgrammingExercise) {
+        val isAiFeedback = result.assessmentType == Exercise.AssessmentType.AUTOMATIC_ATHENA
+        // AI feedback does not come from a build, so the build information of a programming exercise does not apply.
+        val scoreString = if (exercise is ProgrammingExercise && !isAiFeedback) {
             ProgrammingExerciseResultUtil.resolveProgrammingExerciseMessage(
                 formattedPercentage,
                 result,
@@ -42,6 +44,12 @@ object ExerciseResultUtil {
                 )
             }
         }
+
+        return if (isAiFeedback) {
+            "$scoreString ${context.getString(R.string.exercise_result_is_preliminary)}"
+        } else {
+            scoreString
+        }
     }
 
     object ProgrammingExerciseResultUtil {
@@ -50,6 +58,9 @@ object ExerciseResultUtil {
 
         // To enable longer messages including details such as number of passed test cases, etc. set this to true
         private const val SHORT: Boolean = true
+
+        private val manualAssessmentTypes =
+            setOf(Exercise.AssessmentType.MANUAL, Exercise.AssessmentType.SEMI_AUTOMATIC)
 
         fun resolveProgrammingExerciseMessage(
             score: String,
@@ -63,7 +74,13 @@ object ExerciseResultUtil {
             val codeIssueCount = result.codeIssueCount ?: 0
             val passedTestCaseCount = result.passedTestCaseCount ?: 0
 
-            val buildInformation = resolveBuildInformation(context, submission, testCaseCount, passedTestCaseCount)
+            val buildInformation = resolveBuildInformation(
+                context,
+                submission,
+                result.assessmentType,
+                testCaseCount,
+                passedTestCaseCount
+            )
 
             val resultString = when {
                 SHORT -> context.getString(
@@ -88,11 +105,13 @@ object ExerciseResultUtil {
         private fun resolveBuildInformation(
             context: Context,
             submission: ProgrammingSubmission?,
+            assessmentType: Exercise.AssessmentType?,
             testCaseCount: Int,
             passedTestCaseCount: Int
         ): String {
             return when {
                 submission?.buildFailed == true -> context.getString(R.string.exercise_result_build_failed)
+                testCaseCount < 1 && assessmentType in manualAssessmentTypes -> context.getString(R.string.exercise_result_manual)
                 testCaseCount < 1 -> context.getString(R.string.exercise_result_build_successful_no_tests)
                 else -> {
                     val passedTestCaseCountString = coerceIntToString(passedTestCaseCount)

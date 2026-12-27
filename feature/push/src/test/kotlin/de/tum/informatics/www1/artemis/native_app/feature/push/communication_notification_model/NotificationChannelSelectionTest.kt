@@ -8,9 +8,11 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.test.core.app.ApplicationProvider
 import coil3.request.ErrorResult
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
@@ -26,8 +28,10 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -65,11 +69,19 @@ class NotificationChannelSelectionTest {
         coEvery { loadArtemisImage(any(), any()) } returns mockk<ErrorResult>(relaxed = true)
     }
 
+    private val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+
+    /**
+     * The session the notifications are received for.
+     */
+    private val token: SessionToken = runBlocking { sessions.login() }.token
+
     private val manager = CommunicationNotificationManagerImpl(
         context = context,
         dbProvider = databaseProvider,
         artemisImageProvider = artemisImageProvider,
-        accountDataService = accountDataService
+        accountDataService = accountDataService,
+        sessionGate = sessions.gate
     )
 
     private val conversation = PushCommunicationKey(PushCommunicationKind.CONVERSATION, 11)
@@ -87,42 +99,42 @@ class NotificationChannelSelectionTest {
 
     @Test
     fun `a post in a one-to-one chat uses the direct message channel`() = runTest {
-        manager.popNotification(post(postId = 51, channelType = "oneToOneChat"))
+        manager.popNotification(token, post(postId = 51, channelType = "oneToOneChat"))
 
         assertEquals(directMessage, postedChannel(conversation))
     }
 
     @Test
     fun `a post in a group chat uses the direct message channel`() = runTest {
-        manager.popNotification(post(postId = 51, channelType = "groupChat"))
+        manager.popNotification(token, post(postId = 51, channelType = "groupChat"))
 
         assertEquals(directMessage, postedChannel(conversation))
     }
 
     @Test
     fun `a post in a course channel uses the chat channel`() = runTest {
-        manager.popNotification(post(postId = 51))
+        manager.popNotification(token, post(postId = 51))
 
         assertEquals(chat, postedChannel(conversation))
     }
 
     @Test
     fun `an announcement uses the announcement channel`() = runTest {
-        manager.popNotification(notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
 
         assertEquals(announcement, postedChannel(conversation))
     }
 
     @Test
     fun `a mention uses the mention channel`() = runTest {
-        manager.popNotification(mention(postId = 51))
+        manager.popNotification(token, mention(postId = 51))
 
         assertEquals(mention, postedChannel(conversation))
     }
 
     @Test
     fun `an answer in a thread uses the chat channel`() = runTest {
-        manager.popNotification(notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
+        manager.popNotification(token, notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
 
         assertEquals(chat, postedChannel(PushCommunicationKey(PushCommunicationKind.THREAD, 51)))
     }
@@ -130,6 +142,7 @@ class NotificationChannelSelectionTest {
     @Test
     fun `channel management uses the misc channel`() = runTest {
         manager.popNotification(
+            token,
             notification(StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION, postId = null, notificationId = 90)
         )
 
@@ -138,63 +151,63 @@ class NotificationChannelSelectionTest {
 
     @Test
     fun `the channel follows the latest push`() = runTest {
-        manager.popNotification(post(postId = 51))
+        manager.popNotification(token, post(postId = 51))
         assertEquals(chat, postedChannel(conversation))
 
-        manager.popNotification(mention(postId = 52))
+        manager.popNotification(token, mention(postId = 52))
         assertEquals(mention, postedChannel(conversation))
 
-        manager.popNotification(post(postId = 53))
+        manager.popNotification(token, post(postId = 53))
         assertEquals(chat, postedChannel(conversation))
     }
 
     @Test
     fun `a silent update keeps the channel of the shown notification`() = runTest {
-        manager.popNotification(post(postId = 51))
-        manager.popNotification(mention(postId = 52))
+        manager.popNotification(token, post(postId = 51))
+        manager.popNotification(token, mention(postId = 52))
         assertEquals(mention, postedChannel(conversation))
 
-        manager.repopNotification(conversation)
+        manager.repopNotification(token, conversation)
         assertEquals(mention, postedChannel(conversation))
 
         val stored = dao.getCommunication(conversation.kind, conversation.id)
-        manager.addSelfMessage(conversation, stored.notificationId, "5", "Markus Paulsen", null, "my answer", Clock.System.now())
+        manager.addSelfMessage(token, conversation, stored.notificationId, "5", "Markus Paulsen", null, "my answer", Clock.System.now())
         assertEquals(mention, postedChannel(conversation))
         assertEquals(3, dao.getCommunicationMessages(conversation.kind, conversation.id).size)
     }
 
     @Test
     fun `a silent update of a notification that is no longer shown keeps the class of the latest push`() = runTest {
-        manager.popNotification(post(postId = 51))
-        manager.popNotification(mention(postId = 52))
+        manager.popNotification(token, post(postId = 51))
+        manager.popNotification(token, mention(postId = 52))
         val stored = dao.getCommunication(conversation.kind, conversation.id)
         NotificationManagerCompat.from(context).cancel(stored.notificationId)
         assertNull(activeNotifications().singleOrNull { it.id == stored.notificationId })
 
-        manager.repopNotification(conversation)
+        manager.repopNotification(token, conversation)
 
         assertEquals(mention, postedChannel(conversation))
     }
 
     @Test
     fun `after a restart a silent update keeps the channel of the shown notification`() = runTest {
-        manager.popNotification(post(postId = 51))
-        manager.popNotification(mention(postId = 52))
+        manager.popNotification(token, post(postId = 51))
+        manager.popNotification(token, mention(postId = 52))
 
-        restartedManager().repopNotification(conversation)
+        restartedManager().repopNotification(token, conversation)
 
         assertEquals(mention, postedChannel(conversation))
     }
 
     @Test
     fun `after a restart a silent update of a notification that is no longer shown falls back to the stored type`() = runTest {
-        manager.popNotification(post(postId = 51))
-        manager.popNotification(mention(postId = 52))
+        manager.popNotification(token, post(postId = 51))
+        manager.popNotification(token, mention(postId = 52))
         val stored = dao.getCommunication(conversation.kind, conversation.id)
         NotificationManagerCompat.from(context).cancel(stored.notificationId)
         assertNull(activeNotifications().singleOrNull { it.id == stored.notificationId })
 
-        restartedManager().repopNotification(conversation)
+        restartedManager().repopNotification(token, conversation)
 
         // The stored type is the one of the first push. The update is silent and the user had dismissed it.
         assertEquals(chat, postedChannel(conversation))
@@ -202,15 +215,15 @@ class NotificationChannelSelectionTest {
 
     @Test
     fun `a silent update that was prepared before a mention does not overwrite its channel`() = runBlocking {
-        manager.popNotification(post(postId = 51, authorImageUrl = "/images/author.png"))
+        manager.popNotification(token, post(postId = 51, authorImageUrl = "/images/author.png"))
         val loading = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         suspendFirstImageLoad(loading, release)
 
-        val repop = launch(Dispatchers.IO) { manager.repopNotification(conversation) }
+        val repop = launch(Dispatchers.IO) { manager.repopNotification(token, conversation) }
         try {
             withTimeout(5_000) { loading.await() }
-            withTimeout(5_000) { manager.popNotification(mention(postId = 52, authorImageUrl = "/images/author.png")) }
+            withTimeout(5_000) { manager.popNotification(token, mention(postId = 52, authorImageUrl = "/images/author.png")) }
             release.complete(Unit)
             withTimeout(5_000) { repop.join() }
 
@@ -222,17 +235,17 @@ class NotificationChannelSelectionTest {
 
     @Test
     fun `a silent update during the preparation of a mention does not overwrite its channel`() = runBlocking {
-        manager.popNotification(post(postId = 51, authorImageUrl = "/images/author.png"))
+        manager.popNotification(token, post(postId = 51, authorImageUrl = "/images/author.png"))
         val loading = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         suspendFirstImageLoad(loading, release)
 
         val pop = launch(Dispatchers.IO) {
-            manager.popNotification(mention(postId = 52, authorImageUrl = "/images/author.png"))
+            manager.popNotification(token, mention(postId = 52, authorImageUrl = "/images/author.png"))
         }
         try {
             withTimeout(5_000) { loading.await() }
-            withTimeout(5_000) { manager.repopNotification(conversation) }
+            withTimeout(5_000) { manager.repopNotification(token, conversation) }
             release.complete(Unit)
             withTimeout(5_000) { pop.join() }
 
@@ -244,7 +257,7 @@ class NotificationChannelSelectionTest {
 
     @Test
     fun `a silent update prepared after a mention was stored does not overwrite its channel once it is shown`() = runBlocking {
-        manager.popNotification(post(postId = 51, authorImageUrl = "/images/author.png"))
+        manager.popNotification(token, post(postId = 51, authorImageUrl = "/images/author.png"))
         val mentionLoading = CompletableDeferred<Unit>()
         val mentionRelease = CompletableDeferred<Unit>()
         val repopLoading = CompletableDeferred<Unit>()
@@ -252,13 +265,13 @@ class NotificationChannelSelectionTest {
         suspendImageLoads(mentionLoading to mentionRelease, repopLoading to repopRelease)
 
         val pop = launch(Dispatchers.IO) {
-            manager.popNotification(mention(postId = 52, authorImageUrl = "/images/author.png"))
+            manager.popNotification(token, mention(postId = 52, authorImageUrl = "/images/author.png"))
         }
         val launched = mutableListOf(pop)
         try {
             withTimeout(5_000) { mentionLoading.await() }
             // The silent update already sees the stored mention, but the mention is not shown yet.
-            val repop = launch(Dispatchers.IO) { manager.repopNotification(conversation) }
+            val repop = launch(Dispatchers.IO) { manager.repopNotification(token, conversation) }
             launched.add(repop)
             withTimeout(5_000) { repopLoading.await() }
             mentionRelease.complete(Unit)
@@ -275,21 +288,21 @@ class NotificationChannelSelectionTest {
 
     @Test
     fun `an own reply during the preparation of a mention keeps the mention channel`() = runBlocking {
-        manager.popNotification(post(postId = 51, authorImageUrl = "/images/author.png"))
+        manager.popNotification(token, post(postId = 51, authorImageUrl = "/images/author.png"))
         assertEquals(chat, postedChannel(conversation))
         val loading = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         suspendFirstImageLoad(loading, release)
 
         val pop = launch(Dispatchers.IO) {
-            manager.popNotification(mention(postId = 52, authorImageUrl = "/images/author.png"))
+            manager.popNotification(token, mention(postId = 52, authorImageUrl = "/images/author.png"))
         }
         try {
             withTimeout(5_000) { loading.await() }
             // The own reply already contains the mention, which is still shown in the chat channel.
             val stored = dao.getCommunication(conversation.kind, conversation.id)
             withTimeout(5_000) {
-                manager.addSelfMessage(conversation, stored.notificationId, "5", "Markus Paulsen", null, "my answer", Clock.System.now())
+                manager.addSelfMessage(token, conversation, stored.notificationId, "5", "Markus Paulsen", null, "my answer", Clock.System.now())
             }
             release.complete(Unit)
             // The mention is dropped, because the own reply is newer.
@@ -309,24 +322,25 @@ class NotificationChannelSelectionTest {
             dbProvider = databaseProvider,
             artemisImageProvider = artemisImageProvider,
             accountDataService = accountDataService,
+            sessionGate = sessions.gate,
             activeNotifications = ActiveNotificationsProvider {
                 staleNotifications ?: context.getSystemService(NotificationManager::class.java).activeNotifications.toList()
             }
         )
-        staleManager.popNotification(post(postId = 51))
+        staleManager.popNotification(token, post(postId = 51))
         // The system has not yet processed the mention that is posted next.
         staleNotifications = context.getSystemService(NotificationManager::class.java).activeNotifications.toList()
-        staleManager.popNotification(mention(postId = 52))
+        staleManager.popNotification(token, mention(postId = 52))
 
-        staleManager.repopNotification(conversation)
+        staleManager.repopNotification(token, conversation)
 
         assertEquals(mention, postedChannel(conversation))
     }
 
     @Test
     fun `the summary does not alert when its children sit in different channels`() = runTest {
-        manager.popNotification(post(postId = 51, channelId = 11, channelType = "oneToOneChat"))
-        manager.popNotification(post(postId = 61, channelId = 12))
+        manager.popNotification(token, post(postId = 51, channelId = 11, channelType = "oneToOneChat"))
+        manager.popNotification(token, post(postId = 61, channelId = 12))
 
         assertEquals(
             setOf(directMessage, chat),
@@ -346,7 +360,8 @@ class NotificationChannelSelectionTest {
         context = context,
         dbProvider = databaseProvider,
         artemisImageProvider = artemisImageProvider,
-        accountDataService = accountDataService
+        accountDataService = accountDataService,
+        sessionGate = sessions.gate
     )
 
     /**

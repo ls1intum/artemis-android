@@ -35,6 +35,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @Category(UnitTest::class)
@@ -96,6 +97,20 @@ class TextExerciseDraftRegressionTest {
         runCurrent()
         assertEquals("Draft", model.text.first())
         assertEquals(0, submissions)
+    }
+
+    @Test
+    fun `a renewed token keeps the editor usable and a sign-out ends it`() = runTest(dispatcher) {
+        val model = viewModel()
+        runCurrent()
+        provider.stateFlow.value = session.copy(authToken = "renewed")
+        runCurrent()
+        model.updateText("Draft")
+        assertTrue(model.state.value.canSubmit)
+
+        provider.stateFlow.value = ArtemisContextImpl.ServerSelected(session.serverUrl)
+        runCurrent()
+        assertTrue(model.state.value.sessionExpired)
     }
 
     @Test

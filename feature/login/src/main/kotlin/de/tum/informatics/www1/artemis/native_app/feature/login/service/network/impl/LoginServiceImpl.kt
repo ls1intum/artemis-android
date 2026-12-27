@@ -8,13 +8,17 @@ import de.tum.informatics.www1.artemis.native_app.core.data.service.KtorProvider
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.LoginOptionsDto
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.network.LoginService
 import io.ktor.client.call.body
+import io.ktor.client.plugins.expectSuccess
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.appendPathSegments
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -57,16 +61,25 @@ internal class LoginServiceImpl(
 
     override suspend fun loginSaml2(
         rememberMe: Boolean,
-        serverUrl: String
+        serverUrl: String,
+        sessionCookies: String?
     ): NetworkResponse<HttpResponse> {
         return performNetworkCall {
-            ktorProvider.ktorClient.post(serverUrl) {
+            val response = ktorProvider.ktorClient.post(serverUrl) {
+                // The status tells the caller what to do next, see LoginService.
+                expectSuccess = false
                 url {
                     appendPathSegments(*Api.Core.Public.path, "saml2")
                 }
+                sessionCookies?.let { header(HttpHeaders.Cookie, it) }
                 setBody(rememberMe)
                 contentType(ContentType.Application.Json)
             }
+
+            if (response.status.value >= HttpStatusCode.InternalServerError.value) {
+                throw RuntimeException("SAML2 login not successful: ${response.status}")
+            }
+            response
         }
     }
 

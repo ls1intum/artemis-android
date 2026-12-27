@@ -25,6 +25,14 @@ class ReviewImageProviderTest {
     @org.junit.After fun resetMain() { kotlinx.coroutines.Dispatchers.resetMain() }
 
     private val context: android.content.Context = ApplicationProvider.getApplicationContext()
+
+    // Coil 2 takes its default interceptor dispatcher from Dispatchers.Main only once per class loader. If an earlier test in
+    // the same Robolectric sandbox used Coil 2 before setMain, that default is the real main looper, which runBlocking
+    // here blocks, so the request would never finish. The test main dispatcher is therefore set on every request.
+    private fun coil2Request(data: String) = coil.request.ImageRequest.Builder(context)
+        .data(data)
+        .interceptorDispatcher(kotlinx.coroutines.Dispatchers.Main.immediate)
+        .build()
     private val image = javaClass.getResourceAsStream("/review/protected-background.png")!!.use { it.readBytes() }
 
     @Test(timeout = 30000) fun `same protected image is authorized anew after account and token change without shared cached pixels`() = runBlocking {
@@ -67,7 +75,7 @@ class ReviewImageProviderTest {
         val home = server { request -> request.responseHeaders.add("Location", foreignUrl); respond(request, 302, ByteArray(0)) }
         val provider = ReviewImageProvider(context, ArtemisContextImpl.LoggedIn("http://127.0.0.1:${home.address.port}", "private-token", "a")) {}
         try {
-            val external = provider.markdownImageLoader.execute(coil.request.ImageRequest.Builder(context).data(foreignUrl).build())
+            val external = provider.markdownImageLoader.execute(coil2Request(foreignUrl))
             assertTrue(external is coil.request.SuccessResult)
             assertEquals(listOf<String?>(null), foreignCookies)
             assertTrue(provider.loadArtemisImage(context, "redirect.png") is coil3.request.ErrorResult)
@@ -81,7 +89,7 @@ class ReviewImageProviderTest {
         val server = server { request -> cookies += request.requestHeaders.getFirst("Cookie"); assertEquals("/api/core/files/diagram.png", request.requestURI.path); respond(request, 200, image) }
         val provider = ReviewImageProvider(context, ArtemisContextImpl.LoggedIn("http://127.0.0.1:${server.address.port}", "markdown-account", "student")) {}
         try {
-            val result = provider.markdownImageLoader.execute(coil.request.ImageRequest.Builder(context).data("/api/core/files/diagram.png").build())
+            val result = provider.markdownImageLoader.execute(coil2Request("/api/core/files/diagram.png"))
             assertTrue(result is coil.request.SuccessResult)
             assertEquals(listOf("jwt=markdown-account"), cookies)
         } finally { provider.close(); server.stop(0) }

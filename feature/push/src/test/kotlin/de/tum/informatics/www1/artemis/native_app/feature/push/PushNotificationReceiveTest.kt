@@ -1,6 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push
 
 import androidx.test.platform.app.InstrumentationRegistry
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationParameters
@@ -30,6 +31,8 @@ internal class PushNotificationReceiveTest {
 
     private val supportedVersion = 2
 
+    private val token = SessionToken("https://artemis.example", "user", 1)
+
     private val notificationManagerMock: NotificationManager = mockk<NotificationManagerImpl>()
 
     private val pushNotificationHandler: PushNotificationHandler = PushNotificationHandlerImpl(
@@ -40,7 +43,7 @@ internal class PushNotificationReceiveTest {
 
     @Before
     fun setup() {
-        coEvery { notificationManagerMock.popNotification(any(), any()) } returns Unit
+        coEvery { notificationManagerMock.popNotification(any(), any(), any()) } returns Unit
     }
 
     @Test
@@ -61,8 +64,8 @@ internal class PushNotificationReceiveTest {
             version = supportedVersion
         )
 
-        pushNotificationHandler.handleServerPushNotification(Json.encodeToString(notification))
-        coVerify(exactly = 1) { notificationManagerMock.popNotification(any(), any()) }
+        pushNotificationHandler.handleServerPushNotification(token, Json.encodeToString(notification))
+        coVerify(exactly = 1) { notificationManagerMock.popNotification(any(), any(), any()) }
     }
 
     @Test
@@ -86,8 +89,8 @@ internal class PushNotificationReceiveTest {
         jsonObject.remove("version")
         val payload = Json.encodeToString(jsonObject)
 
-        pushNotificationHandler.handleServerPushNotification(payload)
-        coVerify(exactly = 0) { notificationManagerMock.popNotification(any(), any()) }
+        pushNotificationHandler.handleServerPushNotification(token, payload)
+        coVerify(exactly = 0) { notificationManagerMock.popNotification(any(), any(), any()) }
     }
 
     @Test
@@ -105,13 +108,13 @@ internal class PushNotificationReceiveTest {
             version = supportedVersion + 1
         )
 
-        pushNotificationHandler.handleServerPushNotification(Json.encodeToString(notification))
-        coVerify(exactly = 0) { notificationManagerMock.popNotification(any(), any()) }
+        pushNotificationHandler.handleServerPushNotification(token, Json.encodeToString(notification))
+        coVerify(exactly = 0) { notificationManagerMock.popNotification(any(), any(), any()) }
     }
 
     @Test
     fun `should discard gibberish notification`() {
-        pushNotificationHandler.handleServerPushNotification("{\"foo\": 143, \"version\": $supportedVersion}")
-        coVerify(exactly = 0) { notificationManagerMock.popNotification(any(), any()) }
+        pushNotificationHandler.handleServerPushNotification(token, "{\"foo\": 143, \"version\": $supportedVersion}")
+        coVerify(exactly = 0) { notificationManagerMock.popNotification(any(), any(), any()) }
     }
 }

@@ -50,6 +50,16 @@ object ConversationOverviewUtils {
         }
     }
 
+    /**
+     * Whether the conversation can be marked as unread: it has a message and nothing unread, and it is neither
+     * archived nor muted. Muted conversations never count as unread, so marking one would show nothing.
+     */
+    fun canMarkAsUnread(conversation: Conversation): Boolean =
+        conversation.lastMessageDate != null &&
+                (conversation.unreadMessagesCount ?: 0L) == 0L &&
+                !conversation.isHidden &&
+                !conversation.isMuted
+
     sealed class ConversationFilter(
         val titleId: Int,
         val icon: ImageVector,

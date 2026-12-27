@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="participate_text_exercise_title">Text-Editor</string>
+    <string name="participate_text_exercise_uploading_changes">Wird abgegeben…</string>
+    <string name="participate_text_exercise_synced_changes">Bei Artemis abgegeben</string>
+    <string name="participate_text_exercise_failed_sync">Die Abgabe konnte nicht bestätigt werden. Dein Entwurf bleibt auf diesem Gerät erhalten. Lade die Aufgabe neu, bevor du es erneut versuchst.</string>
+    <string name="participate_text_exercise_submit_button">Abgeben</string>
+    <string name="participate_text_exercise_tab_submission">Deine Antwort</string>
+    <string name="participate_text_exercise_tab_problem_statement">Aufgabenstellung</string>
+    <string name="participate_text_exercise_local_hint">Entwürfe bleiben auf diesem Gerät. Mit „Abgeben“ sendest du deine Antwort.</string>
+    <string name="participate_text_exercise_other_submission">Eine frühere Abgabe wird noch abgeschlossen…</string>
+    <string name="participate_text_exercise_loading">Antwort auf dem Server wird geprüft…</string>
+    <string name="participate_text_exercise_saving">Entwurf wird gespeichert…</string>
+    <string name="participate_text_exercise_saved_locally">Entwurf auf diesem Gerät gespeichert</string>
+    <string name="participate_text_exercise_recovered">Entwurf auf diesem Gerät wiederhergestellt</string>
+    <string name="participate_text_exercise_unsaved">Entwurf ist nicht gespeichert</string>
+    <string name="participate_text_exercise_local_failed">Dein Entwurf konnte nicht auf diesem Gerät gespeichert werden. Lass den Editor geöffnet oder kopiere deine Antwort.</string>
+    <string name="participate_text_exercise_read_failed">Dein gespeicherter Entwurf konnte auf diesem Gerät nicht gelesen werden. Versuche es erneut, damit er nicht überschrieben wird.</string>
+    <string name="participate_text_exercise_retry_read">Erneut lesen</string>
+    <string name="participate_text_exercise_unreadable">Der gespeicherte Entwurf konnte nicht gelesen werden</string>
+    <string name="participate_text_exercise_load_failed">Die Antwort auf dem Server konnte nicht geprüft werden. Du kannst an deinem lokalen Entwurf weiterschreiben.</string>
+    <string name="participate_text_exercise_retry">Erneut speichern</string>
+    <string name="participate_text_exercise_reload">Antwort vom Server neu laden</string>
+    <string name="participate_text_exercise_closed">Die Abgabe ist geschlossen. Deinen lokalen Entwurf kannst du weiterhin bearbeiten und kopieren.</string>
+    <string name="participate_text_exercise_answer">Deine Antwort</string>
+    <string name="participate_text_exercise_placeholder">Schreibe hier deine Antwort…</string>
+    <string name="participate_text_exercise_copy">Antwort kopieren</string>
+    <string name="participate_text_exercise_count">%1$d / %2$d Zeichen</string>
+    <string name="participate_text_exercise_too_long">Deine Antwort überschreitet das Limit von %1$,d Zeichen. Kürze sie, bevor du abgibst.</string>
+    <string name="participate_text_exercise_session_changed">Deine Bearbeitungssitzung hat sich geändert. Öffne diese Aufgabe erneut, um fortzufahren. Dein gespeicherter Entwurf gehört zum ursprünglichen Konto.</string>
+    <string name="participate_text_exercise_conflict">Die Antwort auf dem Server wurde auf einem anderen Gerät oder von einem Teammitglied geändert. Prüfe sie, bevor du abgibst.</string>
+    <string name="participate_text_exercise_review">Antwort vom Server prüfen</string>
+    <string name="participate_text_exercise_conflict_title">Antwort auf dem Server geändert</string>
+    <string name="participate_text_exercise_conflict_detail">Unten siehst du die neueste Antwort vom Server. Behalte deinen lokalen Entwurf, um ihn selbst abzugeben, oder ersetze ihn durch diese Antwort. Kopiere zuerst deine lokale Antwort, wenn du beide behalten möchtest.</string>
+    <string name="participate_text_exercise_keep_draft">Lokalen Entwurf behalten</string>
+    <string name="participate_text_exercise_use_server">Antwort vom Server verwenden</string>
+</resources>

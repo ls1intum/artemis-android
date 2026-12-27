@@ -27,6 +27,7 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLog
 
 @Serializable
 private enum class TestAction { CREATE }
@@ -100,6 +101,14 @@ class WebsocketSubscriptionDecodingTest {
         assertTrue(emitted[0] is WebsocketProvider.WebsocketData.Subscribe)
         val message = emitted[1] as WebsocketProvider.WebsocketData.Message
         assertEquals(TestPayload(TestAction.CREATE), message.message)
+    }
+
+    @Test
+    fun `the content of a message is not logged`() = runBlocking {
+        decodedSubscription(topic, flowOf(validFrame), json, TestPayload.serializer()).toList()
+
+        assertTrue(ShadowLog.getLogs().any { topic in it.msg })
+        assertTrue(ShadowLog.getLogs().none { TestAction.CREATE.name in it.msg })
     }
 
     @Test
