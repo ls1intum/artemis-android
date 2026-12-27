@@ -15,6 +15,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
@@ -25,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import de.tum.informatics.www1.artemis.native_app.core.ui.AwaitDeferredCompletion
+import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.ExerciseActions
 import de.tum.informatics.www1.artemis.native_app.core.ui.getWindowSizeClass
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.ExerciseViewModel
@@ -48,10 +50,19 @@ internal fun ExerciseScreen(
     onSidebarToggle: () -> Unit = {},
     showSideBarIcon: Boolean = true,
 ) {
+    val artemisContextProvider = LocalArtemisContextProvider.current
+
     val exerciseDataState by viewModel.exerciseDataState.collectAsState()
     val channelDataState by viewModel.channelDataState.collectAsState()
 
     val courseId: Long? = exerciseDataState.courseId
+
+    // The course is not selected yet if a link or the restored app opens this screen directly.
+    LaunchedEffect(courseId) {
+        if (courseId != null) {
+            artemisContextProvider.setCourseId(courseId)
+        }
+    }
 
     var startExerciseParticipationDeferred: Deferred<Long?>? by remember { mutableStateOf(null) }
     AwaitDeferredCompletion(startExerciseParticipationDeferred) { participationId ->

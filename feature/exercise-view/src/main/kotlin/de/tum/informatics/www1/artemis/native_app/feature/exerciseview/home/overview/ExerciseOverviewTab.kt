@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,11 +21,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.Exercise
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.ProgrammingExercise
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalLinkOpener
@@ -47,15 +55,27 @@ internal fun ExerciseOverviewTab(
     isLongToolbar: Boolean,
     actions: ExerciseActions
 ) {
+    val density = LocalDensity.current
+    var actionButtonsHeight by remember { mutableStateOf(0.dp) }
+
     Scaffold(
         modifier = modifier,
         floatingActionButton = {
             ProvideDefaultExerciseTemplateStatus(exercise = exercise) {
-                ExerciseActionButtons(
-                    modifier = Modifier,
-                    exercise = exercise,
-                    actions = actions
-                )
+                // The slot places its children on top of each other, so the buttons need a layout of their own.
+                FlowRow(
+                    modifier = Modifier
+                        .padding(start = 32.dp)
+                        .onSizeChanged { actionButtonsHeight = with(density) { it.height.toDp() } },
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ExerciseActionButtons(
+                        modifier = Modifier,
+                        exercise = exercise,
+                        actions = actions
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -64,7 +84,7 @@ internal fun ExerciseOverviewTab(
                 .verticalScroll(rememberScrollState())
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(bottom = 72.dp)
+                .padding(bottom = max(72.dp, actionButtonsHeight + 24.dp))
         ) {
             ParticipationStatusUi(
                 modifier = Modifier

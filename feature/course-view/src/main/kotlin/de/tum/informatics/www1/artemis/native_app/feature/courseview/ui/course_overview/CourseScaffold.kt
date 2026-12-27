@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.courseview.ui.course_overview
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -26,8 +27,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.isSuccess
 import de.tum.informatics.www1.artemis.native_app.core.model.Course
@@ -147,6 +153,9 @@ private fun CourseTopAppBar(
 }
 
 
+/** The space which [NavigationBar] leaves between two tabs. */
+private val TabSpacing = 8.dp
+
 @Composable
 private fun BottomNavigationBar(
     courseDataState: DataState<Course>,
@@ -158,38 +167,56 @@ private fun BottomNavigationBar(
     Surface(
         shadowElevation = Spacings.AppBarElevation
     ){
-        NavigationBar {
-            navItems.forEach { navigationItem ->
-                val labelText = stringResource(id = navigationItem.labelStringId)
-                NavigationBarItem(
-                    selected = isSelected(navigationItem.route),
-                    label = {
-                        Text(
-                            text = labelText,
-                            maxLines = 1,
-                            // On small devices the "Communication Label would overflow onto two lines
-                            // when FAQ is enabled. Therefore trim the label to one line.
-                            overflow = TextOverflow.Ellipsis
+        BoxWithConstraints {
+            val labelFontSize = calculateTabLabelFontSize(
+                labels = navItems.map { stringResource(id = it.labelStringId) },
+                barWidth = maxWidth
+            )
+            NavigationBar {
+                navItems.forEach { navigationItem ->
+                    val labelText = stringResource(id = navigationItem.labelStringId)
+                    NavigationBarItem(
+                        selected = isSelected(navigationItem.route),
+                        label = {
+                            Text(
+                                text = labelText,
+                                fontSize = labelFontSize,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        icon = {
+                            Icon(
+                                navigationItem.icon,
+                                contentDescription = labelText
+                            )
+                        },
+                        onClick = {
+                            onUpdateSelectedTab(navigationItem.route)
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = Color.Transparent
                         )
-                    },
-                    icon = {
-                        Icon(
-                            navigationItem.icon,
-                            contentDescription = labelText
-                        )
-                    },
-                    onClick = {
-                        onUpdateSelectedTab(navigationItem.route)
-                    },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = Color.Transparent
                     )
-                )
+                }
             }
         }
     }
+}
+
+/**
+ * The tabs share the width of the bar, which does not grow with the font size of the device.
+ * @return the font size at which the longest label still fits into its tab, at most the default size
+ */
+@Composable
+private fun calculateTabLabelFontSize(labels: List<String>, barWidth: Dp): TextUnit {
+    val textMeasurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelMedium
+    val longestLabelWidth = labels.maxOf { textMeasurer.measure(it, style, maxLines = 1).size.width }
+    val tabWidth = with(LocalDensity.current) { (barWidth / labels.size - TabSpacing).toPx() }
+    return style.fontSize * (tabWidth / longestLabelWidth).coerceAtMost(1f)
 }
 
 

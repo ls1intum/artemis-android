@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <plurals name="exercise_list_exercise_count">
+        <item quantity="one">%1$d Übung</item>
+        <item quantity="other">%1$d Übungen</item>
+    </plurals>
+
     <string name="exercise_view_overview_problem_statement_loading">Aufgabenstellung wird geladen…</string>
     <string name="exercise_view_overview_problem_statement_failure">Die Aufgabenstellung konnte nicht geladen werden.</string>
     <string name="exercise_view_overview_problem_statement_try_again">Erneut versuchen</string>

@@ -78,7 +78,7 @@ internal fun LectureOverviewTab(
     modifier: Modifier,
     lecture: Lecture,
     lectureChannel: DataState<ChannelChat>,
-    lectureUnits: List<LectureUnitData>,
+    lectureUnits: List<LectureUnit>,
     attachments: List<Attachment>,
     onViewExercise: (exerciseId: Long) -> Unit,
     onMarkAsCompleted: (lectureUnitId: Long, isCompleted: Boolean) -> Unit,
@@ -92,7 +92,7 @@ internal fun LectureOverviewTab(
     val bottomSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     var selectedLectureUnitId: Long? by rememberSaveable { mutableStateOf(null) }
     val selectedLectureUnit =
-        lectureUnits.firstOrNull { it.lectureUnit.id == selectedLectureUnitId }?.lectureUnit
+        lectureUnits.firstOrNull { it.id == selectedLectureUnitId }
     val session by
         de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider.current
             .collectArtemisContextAsState()
@@ -109,7 +109,7 @@ internal fun LectureOverviewTab(
     LaunchedEffect(initialUnitId, lectureUnits) {
         if (!initialUnitHandled && initialUnitId != null) {
             val unit =
-                lectureUnits.firstOrNull { it.lectureUnit.id == initialUnitId }?.lectureUnit
+                lectureUnits.firstOrNull { it.id == initialUnitId }
                     ?: return@LaunchedEffect
             initialUnitHandled = true
             if (unit is LectureUnitAttachmentVideo && unit.isPageMedia) openMedia(unit)
@@ -137,7 +137,6 @@ internal fun LectureOverviewTab(
                 ),
             onPressPositiveButton = {
                 lectureUnits
-                    .map { it.lectureUnit }
                     .filterIsInstance<LectureUnitAttachmentVideo>()
                     .firstOrNull { it.id == id }
                     ?.let(::openMedia)
@@ -418,7 +417,7 @@ private fun LazyListScope.attachmentsSection(
 
 private fun LazyListScope.lectureUnitSection(
     modifier: Modifier,
-    lectureUnits: List<LectureUnitData>,
+    lectureUnits: List<LectureUnit>,
     onViewExercise: (exerciseId: Long) -> Unit,
     onMarkAsCompleted: (lectureUnitId: Long, isCompleted: Boolean) -> Unit,
     onHeaderClick: (LectureUnit) -> Unit,
@@ -432,20 +431,19 @@ private fun LazyListScope.lectureUnitSection(
         )
     }
 
-    lectureUnits.forEachIndexed { _, lectureUnitWithData ->
-        item(lectureUnitWithData.lectureUnit.id) {
+    lectureUnits.forEachIndexed { _, lectureUnit ->
+        item(lectureUnit.id) {
             LectureUnitHeader(
                 modifier =
                     modifier
-                        .testTag(getLectureUnitTestTag(lectureUnitWithData.lectureUnit.id))
+                        .testTag(getLectureUnitTestTag(lectureUnit.id))
                         .animateItem(),
-                lectureUnit = lectureUnitWithData.lectureUnit,
+                lectureUnit = lectureUnit,
                 onClickExercise = onViewExercise,
                 onMarkAsCompleted = { isCompleted ->
-                    onMarkAsCompleted(lectureUnitWithData.lectureUnit.id, isCompleted)
+                    onMarkAsCompleted(lectureUnit.id, isCompleted)
                 },
-                isUploadingMarkedAsCompleted = lectureUnitWithData.isUploadingChanges,
-                onHeaderClick = { onHeaderClick(lectureUnitWithData.lectureUnit) },
+                onHeaderClick = { onHeaderClick(lectureUnit) },
             )
         }
     }
