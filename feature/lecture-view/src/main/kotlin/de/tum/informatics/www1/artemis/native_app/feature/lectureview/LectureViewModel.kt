@@ -144,9 +144,7 @@ internal class LectureViewModel(
                             ?: return@collect // Should not happen
 
                         val newLectureUnit = lectureUnit.copy(
-                            exercise = lectureUnitExercise.withUpdatedParticipation(
-                                newParticipationData.newParticipation
-                            )
+                            exercise = newParticipationData.update(lectureUnitExercise)
                         )
 
                         currentLectureUnits[lectureUnitIndex] = newLectureUnit

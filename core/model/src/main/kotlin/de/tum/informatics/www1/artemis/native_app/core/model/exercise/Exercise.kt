@@ -7,6 +7,8 @@ import de.tum.informatics.www1.artemis.native_app.core.model.R
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.participation.Participation
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.participation.Participation.InitializationState
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.participation.StudentParticipation
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.participation.withResult
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission.Result
 import de.tum.informatics.www1.artemis.native_app.core.model.lecture.Attachment
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -137,6 +139,16 @@ sealed class Exercise {
             listOf(participation)
 
         return copyWithUpdatedParticipations(updatedParticipations)
+    }
+
+    /**
+     * Adds a result which the server has sent over the websocket. The participation of such a result comes without its
+     * submissions and results, so it must not replace the participation this exercise already has.
+     */
+    fun withLiveResult(result: Result): Exercise {
+        val liveParticipation = result.participation ?: return this
+        val participation = studentParticipations?.find { it.id == liveParticipation.id } ?: liveParticipation
+        return withUpdatedParticipation(participation.withResult(result))
     }
 
     /**
