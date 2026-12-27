@@ -1,11 +1,9 @@
 package de.tum.informatics.www1.artemis.native_app.feature.exerciseview.home
 
-import android.webkit.WebView
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.google.accompanist.web.WebViewState
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.orNull
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.Exercise
@@ -22,9 +20,6 @@ internal fun ExerciseScreenBody(
     exerciseChannelDataState: DataState<ChannelChat>,
     isLongToolbar: Boolean,
     actions: ExerciseActions,
-    webViewState: WebViewState?,
-    setWebView: (WebView) -> Unit,
-    webView: WebView?,
     onClickRetry: () -> Unit
 ) {
     ExerciseDataStateUi(
@@ -42,9 +37,6 @@ internal fun ExerciseScreenBody(
                     exercise = exercise,
                     exerciseChannel = exerciseChannel,
                     isLongToolbar = isLongToolbar,
-                    webViewState = webViewState,
-                    setWebView = setWebView,
-                    webView = webView,
                     actions = actions,
                 )
 

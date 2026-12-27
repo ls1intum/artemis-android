@@ -1,6 +1,5 @@
 package de.tum.informatics.www1.artemis.native_app.feature.exerciseview.home
 
-import android.webkit.WebView
 import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -21,7 +20,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,18 +27,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import com.google.accompanist.web.WebViewState
-import de.tum.informatics.www1.artemis.native_app.core.data.orNull
-import de.tum.informatics.www1.artemis.native_app.core.model.exercise.ProgrammingExercise
-import de.tum.informatics.www1.artemis.native_app.core.ui.AwaitDeferredCompletion
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider
-import de.tum.informatics.www1.artemis.native_app.core.ui.collectArtemisContextAsState
+import de.tum.informatics.www1.artemis.native_app.core.ui.AwaitDeferredCompletion
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.ExerciseActions
 import de.tum.informatics.www1.artemis.native_app.core.ui.getWindowSizeClass
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.ExerciseViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.R
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.courseId
-import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.getProblemStatementWebViewState
 import kotlinx.coroutines.Deferred
 
 val LocalExerciseScreenFloatingActionButton =
@@ -61,7 +54,6 @@ internal fun ExerciseScreen(
     showSideBarIcon: Boolean = true,
 ) {
     val artemisContextProvider = LocalArtemisContextProvider.current
-    val artemisContext by artemisContextProvider.collectArtemisContextAsState()
 
     val exerciseDataState by viewModel.exerciseDataState.collectAsState()
     val channelDataState by viewModel.channelDataState.collectAsState()
@@ -73,35 +65,6 @@ internal fun ExerciseScreen(
         if (courseId != null) {
             artemisContextProvider.setCourseId(courseId)
         }
-    }
-
-    val exerciseId by remember(exerciseDataState) {
-        derivedStateOf {
-            exerciseDataState.bind { it.id }.orNull()
-        }
-    }
-
-    val latestParticipationId by remember(exerciseDataState) {
-        derivedStateOf {
-            exerciseDataState.bind { exercise ->
-                // Only relevant for programming exercises
-                if (exercise is ProgrammingExercise) {
-                    exercise.getSpecificStudentParticipation(false)?.id
-                } else null
-            }.orNull()
-        }
-    }
-
-    val webViewState: WebViewState? = getProblemStatementWebViewState(
-        serverUrl = artemisContext.serverUrl,
-        courseId = courseId,
-        exerciseId = exerciseId,
-        participationId = latestParticipationId
-    )
-
-    // Retain web view instance to avoid reloading when switching between tabs
-    var savedWebView: WebView? by remember(exerciseDataState) {
-        mutableStateOf(null)
     }
 
     var startExerciseParticipationDeferred: Deferred<Long?>? by remember { mutableStateOf(null) }
@@ -181,9 +144,6 @@ internal fun ExerciseScreen(
                     exerciseChannelDataState = channelDataState,
                     isLongToolbar = isLongToolbar,
                     actions = actions,
-                    webViewState = webViewState,
-                    setWebView = { savedWebView = it },
-                    webView = savedWebView,
                     onClickRetry = viewModel::onRequestReload
                 )
             }

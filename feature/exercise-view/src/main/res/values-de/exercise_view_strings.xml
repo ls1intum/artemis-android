@@ -6,4 +6,8 @@
     </plurals>
 
     <string name="exercise_view_start_failed">Die Aufgabe konnte nicht gestartet werden. Bitte versuche es erneut.</string>
+
+    <string name="exercise_view_overview_problem_statement_loading">Aufgabenstellung wird geladen…</string>
+    <string name="exercise_view_overview_problem_statement_failure">Die Aufgabenstellung konnte nicht geladen werden.</string>
+    <string name="exercise_view_overview_problem_statement_try_again">Erneut versuchen</string>
 </resources>
