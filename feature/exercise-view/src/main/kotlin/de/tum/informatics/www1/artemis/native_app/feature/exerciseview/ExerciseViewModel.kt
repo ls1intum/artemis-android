@@ -2,6 +2,7 @@ package de.tum.informatics.www1.artemis.native_app.feature.exerciseview
 
 import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
+import de.tum.informatics.www1.artemis.native_app.core.data.ReloadingContent
 import de.tum.informatics.www1.artemis.native_app.core.data.onSuccess
 import de.tum.informatics.www1.artemis.native_app.core.data.service.artemis_context.performAutoReloadingNetworkCall
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.CourseExerciseService
@@ -27,7 +28,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
@@ -45,10 +45,17 @@ internal class ExerciseViewModel(
     private val coroutineContext: CoroutineContext = EmptyCoroutineContext
 ) : ReloadableViewModel() {
 
+    private val reloadingExercise = ReloadingContent<Exercise>()
+
+    val isRefreshing: StateFlow<Boolean> = reloadingExercise.isRefreshing
+
+    val refreshFailed: Flow<Unit> = reloadingExercise.refreshFailed
+
     private val fetchedExercise: Flow<DataState<Exercise>> = exerciseService
         .performAutoReloadingNetworkCall(
             networkStatusProvider = networkStatusProvider,
-            manualReloadFlow = requestReload
+            manualReloadFlow = requestReload,
+            reloadingContent = reloadingExercise
         ) {
             getExerciseDetails(exerciseId)
         }
@@ -72,17 +79,17 @@ internal class ExerciseViewModel(
 
                         emit(exercise)
 
-                        val newParticipationsFlow =
+                        val updatesFlow: Flow<(Exercise) -> Exercise> =
                             merge(
                                 liveParticipationService
                                     .personalSubmissionUpdater.filter { result -> result.participation?.exercise?.id == exerciseId }
-                                    .mapNotNull { it.participation },
+                                    .map { result -> { it.withLiveResult(result) } },
                                 _gradedParticipation
+                                    .map { participation -> { it.withUpdatedParticipation(participation) } }
                             )
 
-                        newParticipationsFlow.collect { participation ->
-                            currentExercise =
-                                currentExercise.withUpdatedParticipation(participation)
+                        updatesFlow.collect { update ->
+                            currentExercise = update(currentExercise)
 
                             emit(DataState.Success(currentExercise))
                         }
@@ -111,8 +118,13 @@ internal class ExerciseViewModel(
         .flatMapLatest { exerciseState ->
             when (exerciseState) {
                 is DataState.Success -> {
-                    channelService.performAutoReloadingNetworkCall(networkStatusProvider) {
-                        getExerciseChannel(exerciseId)
+                    val courseId = exerciseState.data.course?.id
+                    if (courseId == null) {
+                        flowOf(DataState.Loading())
+                    } else {
+                        channelService.performAutoReloadingNetworkCall(networkStatusProvider) {
+                            getExerciseChannel(courseId, exerciseId)
+                        }
                     }
                 }
                 else -> flowOf(DataState.Loading())

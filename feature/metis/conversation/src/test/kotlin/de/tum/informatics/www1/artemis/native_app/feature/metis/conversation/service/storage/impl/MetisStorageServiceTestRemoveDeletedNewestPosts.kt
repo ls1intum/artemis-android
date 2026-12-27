@@ -35,7 +35,7 @@ class MetisStorageServiceTestRemoveDeletedNewestPosts : MetisStorageBaseTest() {
     private fun clientPost(epochSeconds: Long): StandalonePost = serverPost(id = 0, epochSeconds = epochSeconds).copy(id = null)
 
     private suspend fun storeServerPosts(vararg posts: StandalonePost) {
-        sut.insertOrUpdatePosts(host = host, metisContext = metisContext, posts = posts.toList())
+        sut.insertOrUpdatePosts(token = token, host = host, metisContext = metisContext, posts = posts.toList())
     }
 
     private suspend fun reconcile(
@@ -45,6 +45,7 @@ class MetisStorageServiceTestRemoveDeletedNewestPosts : MetisStorageBaseTest() {
         removeAllOlderPosts: Boolean = true
     ) {
         sut.insertOrUpdatePostsAndRemoveDeletedNewestPosts(
+            token = token,
             host = host,
             metisContext = metisContext,
             posts = posts,
@@ -70,7 +71,7 @@ class MetisStorageServiceTestRemoveDeletedNewestPosts : MetisStorageBaseTest() {
     @Test
     fun `test GIVEN the first page is empty WHEN reconciling THEN all candidates are removed and pending posts are kept`() = runTest {
         storeServerPosts(post1, post2)
-        sut.insertClientSidePost(host, metisContext, clientPost(epochSeconds = 50), "pending-client-id")
+        sut.insertClientSidePost(token, host, metisContext, clientPost(epochSeconds = 50), "pending-client-id")
         val candidates = sut.getServerSidePostSnapshots(host, metisContext)
 
         reconcile(posts = emptyList(), deletionCandidates = candidates)
@@ -97,7 +98,7 @@ class MetisStorageServiceTestRemoveDeletedNewestPosts : MetisStorageBaseTest() {
         storeServerPosts(post1, post2)
         val candidates = sut.getServerSidePostSnapshots(host, metisContext)
 
-        sut.insertLiveCreatedPost(host, metisContext, serverPost(id = 9, epochSeconds = 900))
+        sut.insertLiveCreatedPost(token, host, metisContext, serverPost(id = 9, epochSeconds = 900))
 
         reconcile(posts = listOf(post2, post1), deletionCandidates = candidates)
 
@@ -107,9 +108,10 @@ class MetisStorageServiceTestRemoveDeletedNewestPosts : MetisStorageBaseTest() {
     @Test
     fun `test GIVEN pending posts and a pending answer WHEN reconciling THEN they are kept`() = runTest {
         storeServerPosts(post1, post2, post3)
-        sut.insertClientSidePost(host, metisContext, clientPost(epochSeconds = 150), "pending-old")
-        sut.insertClientSidePost(host, metisContext, clientPost(epochSeconds = 900), "pending-new")
+        sut.insertClientSidePost(token, host, metisContext, clientPost(epochSeconds = 150), "pending-old")
+        sut.insertClientSidePost(token, host, metisContext, clientPost(epochSeconds = 900), "pending-new")
         sut.insertClientSidePost(
+            token,
             host,
             metisContext,
             AnswerPost(author = author, creationDate = Instant.fromEpochSeconds(950), content = "Answer", post = post2),
@@ -159,6 +161,7 @@ class MetisStorageServiceTestRemoveDeletedNewestPosts : MetisStorageBaseTest() {
         storeServerPosts(post1, post2, post3, post4)
 
         sut.insertOrUpdatePostsAndRemoveDeletedPosts(
+            token = token,
             host = host,
             metisContext = metisContext,
             posts = listOf(post3, post1),

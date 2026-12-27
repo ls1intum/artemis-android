@@ -1,0 +1,7 @@
+- Neu: Die Glocke im Kurs zeigt deine letzten Benachrichtigungen
+- Neu: Du kannst Kanäle verlassen
+- Weniger Abstürze und zuverlässigere Push-Benachrichtigungen
+- Nachrichten bleiben in der richtigen Reihenfolge und werden beim erneuten Senden nicht doppelt verschickt
+- Nachrichten und ungelesene Zähler werden nach einem Verbindungsabbruch aktualisiert
+- Benachrichtigungen zu Klausuraufgaben öffnen den Kurs statt eines Fehlers
+- Bilder und PDFs lassen sich besser teilen

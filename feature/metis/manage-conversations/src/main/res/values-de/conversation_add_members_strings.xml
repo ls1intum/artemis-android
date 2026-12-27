@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conversation_add_members_title">Mitglieder hinzufügen</string>
+
+    <string name="conversation_add_members_failed_dialog_title">Mitglieder konnten nicht hinzugefügt werden</string>
+    <string name="conversation_add_members_failed_dialog_message">Beim Hinzufügen der Mitglieder zu dieser Konversation ist etwas schiefgelaufen. Bitte versuche es später erneut.</string>
+    <string name="conversation_add_members_failed_dialog_positive">@android:string/ok</string>
+</resources>

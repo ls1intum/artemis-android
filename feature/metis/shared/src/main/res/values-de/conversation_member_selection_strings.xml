@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conversation_member_selection_address_label">Mitglieder:</string>
+    <string name="conversation_member_selection_address_hint">Nach Nutzer:innen suchen</string>
+    <string name="conversation_member_or_channel_selection_address_hint">Nach Nutzer:innen oder Kanälen suchen</string>
+    <string name="conversation_member_selection_channels">Kanäle</string>
+    <string name="conversation_member_selection_users">Nutzer:innen</string>
+
+    <string name="conversation_member_selection_include_students">Studierende</string>
+    <string name="conversation_member_selection_include_tutors">Tutor:innen</string>
+    <string name="conversation_member_selection_include_instructors">Lehrende</string>
+
+    <string name="conversation_member_selection_load_recipients_loading">Andere Nutzer:innen werden geladen…</string>
+    <string name="conversation_member_selection_load_recipients_failure">Die Nutzer:innen konnten nicht geladen werden.</string>
+    <string name="conversation_member_selection_load_recipients_try_again">Erneut versuchen</string>
+
+    <string name="conversation_member_selection_recipients_empty">Zu deiner Eingabe wurden keine Nutzer:innen gefunden.</string>
+    <string name="conversation_member_selection_query_too_short">Bitte gib mindestens %1$d Zeichen ein, um die Suche zu starten.</string>
+    <string name="conversation_member_selection_query_too_short_popup">Bitte gib mindestens %1$d Zeichen ein, um auch nach Nutzer:innen zu suchen.</string>
+
+    <string name="conversation_member_selection_channels_no_search_results_title">Keine Kanäle gefunden</string>
+    <string name="conversation_member_selection_channels_no_search_results_details">Kein Kanal passt zu \"%s\".</string>
+
+    <string name="conversation_member_selection_recipients_no_search_results_title">Keine Nutzer:innen gefunden</string>
+    <string name="conversation_member_selection_recipients_no_search_results_details">Keine Nutzer:innen passen zu \"%s\".</string>
+
+    <string name="conversation_member_selection_content_description_add_recipient">Empfänger:in oder Mitglied hinzufügen</string>
+</resources>

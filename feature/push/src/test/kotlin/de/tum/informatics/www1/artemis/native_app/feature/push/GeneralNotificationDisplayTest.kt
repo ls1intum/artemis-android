@@ -1,12 +1,15 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push
 
+import kotlinx.coroutines.test.runTest
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTOExtractor
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationParameters
@@ -25,6 +28,12 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
+import kotlin.test.assertEquals
+import kotlin.time.Clock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -35,9 +44,7 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.time.Clock
 
 /**
  * Every general notification type the server can push must lead to a visible notification: Hermes sends Android
@@ -52,11 +59,19 @@ class GeneralNotificationDisplayTest {
         const val EXERCISE_TITLE = "Sorting Algorithms"
         const val LECTURE_TITLE = "Lecture 3"
         const val GROUP_TITLE = "Group 7"
+        const val IRIS_ANSWER = "Lorem ipsum 100 % %1\$s"
     }
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private val generalNotificationManager = GeneralNotificationManager(context)
+    private val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+
+    /**
+     * The session the notifications are received for.
+     */
+    private val token: SessionToken = runBlocking { sessions.login() }.token
+
+    private val generalNotificationManager = GeneralNotificationManager(context, sessions.gate)
 
     private val parameters = CourseNotificationParameters(
         courseTitle = "Introduction to Informatics",
@@ -66,13 +81,15 @@ class GeneralNotificationDisplayTest {
         attachmentName = "slides.pdf",
         exerciseOrLectureName = LECTURE_TITLE,
         groupTitle = GROUP_TITLE,
-        moderatorName = "Jane Tutor"
+        moderatorName = "Jane Tutor",
+        messagePreview = IRIS_ANSWER,
+        chatTitle = "Lorem"
     )
 
     @Before
     fun setUp() {
         mockkObject(NotificationTargetManager)
-        every { NotificationTargetManager.buildOnClickIntent(any(), any()) } returns
+        every { NotificationTargetManager.buildOnClickIntent(any(), any(), any()) } returns
             PendingIntent.getActivity(context, 0, Intent(), PendingIntent.FLAG_IMMUTABLE)
     }
 
@@ -86,7 +103,7 @@ class GeneralNotificationDisplayTest {
         GeneralNotificationType.entries.forEach { type ->
             notificationManager().cancelAll()
 
-            generalNotificationManager.popGeneralNotification(notification(type))
+            runBlocking { generalNotificationManager.popGeneralNotification(token, notification(type)) }
 
             // The summary of the group of the course is posted with it.
             val shown = notificationManager().activeNotifications
@@ -95,6 +112,25 @@ class GeneralNotificationDisplayTest {
             val text = shown.single().notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
             assert(text.contains(expectedContent(type))) { "Text of $type does not contain ${expectedContent(type)}: $text" }
         }
+    }
+
+    @Test
+    fun `an answer of Iris is titled with its chat`() {
+        val parameters = CourseNotificationParameters(messagePreview = IRIS_ANSWER)
+
+        assertEquals("Iris - Lorem", shownTitle(parameters.copy(chatTitle = "Lorem")))
+        assertEquals("Iris", shownTitle(parameters))
+    }
+
+    private fun shownTitle(parameters: CourseNotificationParameters): String {
+        notificationManager().cancelAll()
+        val notification = GeneralArtemisNotification(
+            courseNotificationDTO = dto(GeneralNotificationType.IRIS_RESPONSE_NOTIFICATION).copy(parameters = parameters),
+            version = SUPPORTED_VERSION
+        )
+        runBlocking { generalNotificationManager.popGeneralNotification(token, notification) }
+        return notificationManager().activeNotifications.single()
+            .notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString()
     }
 
     @Test
@@ -109,11 +145,11 @@ class GeneralNotificationDisplayTest {
         )
         val handler = PushNotificationHandlerImpl(
             context,
-            NotificationManagerImpl(generalNotificationManager, mockk<CommunicationNotificationManager>()),
+            NotificationManagerImpl(generalNotificationManager, mockk<CommunicationNotificationManager>(), sessions.gate),
             SUPPORTED_VERSION
         )
 
-        handler.handleServerPushNotification(unknownPayload.toString(), receivedScope = null)
+        handler.handleServerPushNotification(token, unknownPayload.toString())
 
         val shown = notificationManager().activeNotifications.single().notification
         assertEquals(
@@ -145,6 +181,7 @@ class GeneralNotificationDisplayTest {
         GeneralNotificationType.REGISTERED_TO_TUTORIAL_GROUP_NOTIFICATION,
         GeneralNotificationType.DEREGISTERED_FROM_TUTORIAL_GROUP_NOTIFICATION,
         GeneralNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION -> GROUP_TITLE
+        GeneralNotificationType.IRIS_RESPONSE_NOTIFICATION -> IRIS_ANSWER
         else -> EXERCISE_TITLE
     }
 
@@ -166,10 +203,10 @@ class GeneralNotificationDisplayTest {
     )
 
     @Test
-    fun `a general notification is in the group of its course, below its conversations, with the whole text`() {
+    fun `a general notification is in the group of its course, below its conversations, with the whole text`() = runTest {
         notificationManager().cancelAll()
 
-        generalNotificationManager.popGeneralNotification(notification(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION))
+        generalNotificationManager.popGeneralNotification(token, notification(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION))
 
         val (summaries, children) = notificationManager().activeNotifications
             .partition { it.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 }
@@ -186,10 +223,11 @@ class GeneralNotificationDisplayTest {
     }
 
     @Test
-    fun `a general notification without course title stands on its own`() {
+    fun `a general notification without course title stands on its own`() = runTest {
         notificationManager().cancelAll()
 
         generalNotificationManager.popGeneralNotification(
+            token,
             GeneralArtemisNotification(
                 courseNotificationDTO = dto(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION)
                     .copy(parameters = parameters.copy(courseTitle = null)),

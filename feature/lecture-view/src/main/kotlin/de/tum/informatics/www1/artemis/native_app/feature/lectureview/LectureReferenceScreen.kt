@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.toRoute
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContext
@@ -30,6 +31,19 @@ private data class LectureReferenceRoute(
     val referenceType: String,
     val reference: String,
 )
+
+/**
+ * @param slideNumber counts all slides, also those that are hidden from the user.
+ */
+fun NavController.navigateToLectureSlide(courseId: Long, lectureUnitId: Long, slideNumber: Int) {
+    navigate(
+        LectureReferenceRoute(
+            courseId = courseId,
+            referenceType = "slide",
+            reference = "attachment-video-units/$lectureUnitId/slide/$slideNumber",
+        )
+    )
+}
 
 internal fun NavGraphBuilder.lectureMediaReferences(
     onViewExercise: (Long) -> Unit,

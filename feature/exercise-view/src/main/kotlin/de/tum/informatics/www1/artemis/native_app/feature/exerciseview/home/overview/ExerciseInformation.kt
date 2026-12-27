@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.Exercise
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.studentDueDate
 import de.tum.informatics.www1.artemis.native_app.core.ui.date.DateFormats
 import de.tum.informatics.www1.artemis.native_app.core.ui.date.format
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.ExerciseCategoryChipRow
@@ -127,7 +128,7 @@ private fun ExerciseLeftColumn(exercise: Exercise) {
         R.string.exercise_view_overview_hint_assessment_release_date,
     )
 
-    if (exercise.dueDate == null) {
+    if (exercise.studentDueDate == null) {
         TextAndValueRow(
             modifier = Modifier.fillMaxWidth(),
             exercise = exercise,
@@ -136,7 +137,7 @@ private fun ExerciseLeftColumn(exercise: Exercise) {
         )
     } else {
         nullableDateTextInfo(
-            exercise.dueDate,
+            exercise.studentDueDate,
             R.string.exercise_view_overview_hint_submission_due_date
         )
     }

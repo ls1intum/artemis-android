@@ -35,6 +35,7 @@ import de.tum.informatics.www1.artemis.native_app.android.ui.theme.AppTheme
 import de.tum.informatics.www1.artemis.native_app.core.common.app_version.AppVersion
 import de.tum.informatics.www1.artemis.native_app.core.common.app_version.AppVersionProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.app_version.AppVersionProviderImpl
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
 import de.tum.informatics.www1.artemis.native_app.core.common.withPrevious
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
@@ -48,12 +49,18 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.alert.TextAlertDialog
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.IncomingLinkNormalizer
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.link_resolving.LocalMarkdownLinkResolver
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.LocalArtemisImageProvider
+import de.tum.informatics.www1.artemis.native_app.feature.courseview.ui.course_overview.navigateToCourseIris
 import de.tum.informatics.www1.artemis.native_app.feature.dashboard.ui.DashboardScreenRoute
 import de.tum.informatics.www1.artemis.native_app.feature.force_update.repository.UpdateRepository
 import de.tum.informatics.www1.artemis.native_app.feature.force_update.ui.navigateToUpdateScreen
+import de.tum.informatics.www1.artemis.native_app.feature.iris.ask.IrisNavigation
+import de.tum.informatics.www1.artemis.native_app.feature.iris.ask.LocalIrisNavigation
+import de.tum.informatics.www1.artemis.native_app.feature.iris.chat.navigateToIrisChat
+import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisContext
 import de.tum.informatics.www1.artemis.native_app.feature.login.LoginScreenRoute
 import de.tum.informatics.www1.artemis.native_app.feature.login.PendingLoginDestination
 import de.tum.informatics.www1.artemis.native_app.feature.login.navigateToLogin
+import de.tum.informatics.www1.artemis.native_app.feature.login.service.ServerNotificationStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.oidc.OidcAuthService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.LocalVisibleMetisContextManager
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContext
@@ -65,19 +72,31 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.communication_not
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKind
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
-import de.tum.informatics.www1.artemis.native_app.feature.push.unsubscribeFromNotifications
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.koin.android.ext.android.get
 import org.koin.compose.koinInject
-import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.flow.filterNotNull
 
 private const val IN_APP_SCHEME = "artemis"
+
+/**
+ * When the user is logged in, immediately display the course overview. If the app was closed before the user finished
+ * the notification setup after the login, it is shown again, like on iOS. The [link] is opened afterwards.
+ */
+internal fun startDestinationOf(isLoggedIn: Boolean, isNotificationSetupPending: Boolean, link: Uri?): Any = when {
+    !isLoggedIn -> LoginScreenRoute(null)
+    isNotificationSetupPending -> LoginScreenRoute(
+        nextDestination = link?.toString(),
+        isNotificationSetupPending = true
+    )
+    else -> DashboardScreenRoute
+}
 
 /**
  * Main and only activity used in the android app.
@@ -90,6 +109,8 @@ class MainActivity : AppCompatActivity(),
     private val accountService: AccountService = get()
     private val oidcAuthService: OidcAuthService = get()
     private val communicationNotificationManager: CommunicationNotificationManager = get()
+    private val sessionGate: SessionGate = get()
+    private val serverNotificationStorageService: ServerNotificationStorageService = get()
 
     override val visibleMetisContexts: MutableStateFlow<List<VisibleMetisContext>> =
         MutableStateFlow(
@@ -118,15 +139,7 @@ class MainActivity : AppCompatActivity(),
 
         // A recreated activity already handled the tap of its notification.
         if (savedInstanceState == null) {
-            CommunicationNotificationTap.consume(intent)?.let(communicationNotificationManager::onNotificationTapped)
-        }
-
-        // When the user is logged in, immediately display the course overview.
-        val startDestination = runBlocking {
-            when (accountService.authenticationData.first()) {
-                is AccountService.AuthenticationData.LoggedIn -> DashboardScreenRoute
-                AccountService.AuthenticationData.NotLoggedIn -> LoginScreenRoute(null)
-            }
+            handleNotificationTap(intent)
         }
 
         val appVersionProvider = get<AppVersionProvider>() as AppVersionProviderImpl
@@ -152,6 +165,7 @@ class MainActivity : AppCompatActivity(),
             }
         }
 
+        // Waiting for the login state also waits until the session was restored.
         val (currentHost, isLoggedIn) = runBlocking {
             serverConfigurationService.serverUrl.first()
                 .toUri().host to (accountService.authenticationData.first() is AccountService.AuthenticationData.LoggedIn)
@@ -173,7 +187,17 @@ class MainActivity : AppCompatActivity(),
             wrongServerRequest = WrongServerRequest(currentHost = currentHost.orEmpty(), link = data)
         }
 
-        if (hasServerMismatch || requiresLogin) {
+        val isNotificationSetupPending = isLoggedIn && runBlocking {
+            !serverNotificationStorageService.hasDisplayedForServer(serverConfigurationService.serverUrl.first())
+        }
+
+        val startDestination = startDestinationOf(
+            isLoggedIn = isLoggedIn,
+            isNotificationSetupPending = isNotificationSetupPending,
+            link = intent?.data?.takeIf { isInitialStart && !hasServerMismatch }
+        )
+
+        if (hasServerMismatch || requiresLogin || isNotificationSetupPending) {
             intent.data = null
         }
 
@@ -216,6 +240,13 @@ class MainActivity : AppCompatActivity(),
                     LaunchedEffect(navController) {
                         // Deep links can only be handled once the navigation graph is set.
                         navController.currentBackStackEntryFlow.first()
+
+                        // The navigation handles the link that started the app and ignores it if it matches no destination.
+                        val initialLink = intent?.data
+                        if (isInitialStart && initialLink != null && !navController.graph.hasDeepLink(initialLink)) {
+                            showLinkCannotBeOpened(this@MainActivity)
+                        }
+
                         pendingDeepLink.filterNotNull().collect { request ->
                             handleDeepLinkWhileRunning(request.uri, navController)
                             // A newer request that arrived in the meantime is kept.
@@ -235,9 +266,7 @@ class MainActivity : AppCompatActivity(),
                             dismissButtonText = stringResource(id = R.string.deep_link_wrong_host_dialog_negative),
                             onPressPositiveButton = {
                                 lifecycleScope.launch {
-                                    unsubscribeFromNotifications(get(), get(), get())
-                                    accountService.logout()
-
+                                    // Changing the server ends the session of the current server.
                                     val newUrl = request.link.scheme + "://" + request.link.host.orEmpty()
                                     serverConfigurationService.updateServerUrl(newUrl)
 
@@ -263,7 +292,7 @@ class MainActivity : AppCompatActivity(),
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        CommunicationNotificationTap.consume(intent)?.let(communicationNotificationManager::onNotificationTapped)
+        handleNotificationTap(intent)
         if (oidcAuthService.handleRedirectUri(intent.data)) {
             intent.data = null
             return
@@ -306,6 +335,7 @@ class MainActivity : AppCompatActivity(),
                 navController.navigate(uri)
             } catch (_: IllegalArgumentException) {
                 // The link does not match any destination of the app.
+                showLinkCannotBeOpened(this)
             }
 
             else -> navController.navigateToLogin(nextDestination = uri.toString()) {
@@ -348,9 +378,19 @@ class MainActivity : AppCompatActivity(),
             AppLinkOpener(this@MainActivity, navController)
         }
 
+        val irisNavigation = remember {
+            object : IrisNavigation {
+                override fun openIrisTab(courseId: Long) = navController.navigateToCourseIris(courseId)
+
+                override fun openChat(courseId: Long, sessionId: Long, context: IrisContext) =
+                    navController.navigateToIrisChat(courseId, sessionId, context = context)
+            }
+        }
+
         CompositionLocalProvider(
             LocalWindowSizeClassProvider provides windowSizeClassProvider,
             LocalLinkOpener provides linkOpener,
+            LocalIrisNavigation provides irisNavigation,
             LocalArtemisImageProvider provides koinInject(),
             LocalMarkdownLinkResolver provides koinInject(),
             LocalArtemisContextProvider provides koinInject()
@@ -399,6 +439,13 @@ class MainActivity : AppCompatActivity(),
     }
 
 
+    /**
+     * A notification of an ended session only opens the app, without navigating to its target.
+     */
+    private fun handleNotificationTap(intent: Intent) {
+        CommunicationNotificationTap.handle(this, intent, sessionGate, communicationNotificationManager)
+    }
+
     override fun onResume() {
         super.onResume()
 
@@ -408,21 +455,33 @@ class MainActivity : AppCompatActivity(),
     private fun cancelCommunicationNotifications(visibleMetisContext: VisibleMetisContext) {
         when (visibleMetisContext) {
             is VisibleStandalonePostDetails -> lifecycleScope.launch {
-                communicationNotificationManager.deleteCommunication(
-                    PushCommunicationKey(PushCommunicationKind.THREAD, visibleMetisContext.postId)
-                )
+                commitForCurrentSession {
+                    communicationNotificationManager.deleteCommunication(
+                        PushCommunicationKey(PushCommunicationKind.THREAD, visibleMetisContext.postId)
+                    )
+                }
             }
 
             // The conversation is open, so all of its notifications are cleared, including those of its threads.
             is VisiblePostList -> lifecycleScope.launch {
-                communicationNotificationManager.deleteConversationCommunications(
-                    courseId = visibleMetisContext.metisContext.courseId,
-                    conversationId = visibleMetisContext.metisContext.conversationId
-                )
+                commitForCurrentSession {
+                    communicationNotificationManager.deleteConversationCommunications(
+                        courseId = visibleMetisContext.metisContext.courseId,
+                        conversationId = visibleMetisContext.metisContext.conversationId
+                    )
+                }
             }
 
             else -> Unit
         }
+    }
+
+    /**
+     * The stored notifications belong to the session, they are only changed while it is current.
+     */
+    private suspend fun commitForCurrentSession(block: suspend () -> Unit) {
+        val token = sessionGate.currentSnapshot()?.token ?: return
+        sessionGate.commitIfCurrent(token, block = block)
     }
 
     private fun openPlayStore() {

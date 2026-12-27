@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conversation_name_fallback">Konversation</string>
+
+    <plurals name="communication_standalone_post_view_replies_button">
+        <item quantity="one">1 Antwort</item>
+        <item quantity="other">%1$d Antworten</item>
+    </plurals>
+
+    <string name="thread_view_title">Thread</string>
+    <plurals name="conversation_name_member_count">
+        <item quantity="one">1 Mitglied</item>
+        <item quantity="other">%1$d Mitglieder</item>
+    </plurals>
+    <string name="conversation_details_title">Details</string>
+    <string name="conversation_go_to_exercise">Zur Aufgabe</string>
+    <string name="conversation_go_to_lecture">Zur Vorlesung</string>
+    <string name="conversation_filter_messages">Nachrichten filtern</string>
+    <string name="conversation_filter_messages_all">Alle</string>
+    <string name="conversation_filter_messages_own">Eigene</string>
+    <string name="conversation_filter_messages_unresolved">Ungeklärt</string>
+    <string name="conversation_filter_messages_reacted">Reagiert</string>
+    <string name="conversation_filter_messages_pinned">Angeheftet</string>
+
+    <string name="course_wide_context_organization">Organisation</string>
+    <string name="course_wide_context_tech_support">Technische Hilfe</string>
+    <string name="course_wide_context_random">Sonstiges</string>
+    <string name="course_wide_context_announcement">Ankündigung</string>
+
+    <string name="metis_post_list_empty">Keine Nachrichten gefunden</string>
+    <string name="metis_post_list_empty_secondary">Schreibe die erste Nachricht, um diese Konversation zu starten.</string>
+    <string name="metis_post_list_loading">Beiträge werden geladen…</string>
+    <string name="metis_post_list_error">Deine Beiträge konnten nicht geladen werden.</string>
+    <string name="metis_post_list_error_try_again">Erneut versuchen</string>
+    <string name="metis_post_search_hint">Nach einem Beitrag suchen</string>
+
+
+    <string name="standalone_post_loading">Beitrag wird geladen…</string>
+    <string name="standalone_post_failure">Der Beitrag konnte nicht geladen werden.</string>
+    <string name="standalone_post_unavailable">Diese Nachricht ist nicht mehr verfügbar.</string>
+    <string name="standalone_post_try_again">Erneut versuchen</string>
+    <string name="unread_post_indicator_text">Neu</string>
+    <string name="conversation_connection_loading">Verbindung: Nachrichten werden geladen</string>
+    <string name="conversation_connection_outdated">Verbindung: Nachrichten sind möglicherweise veraltet</string>
+    <string name="conversation_connection_up_to_date">Verbindung: Nachrichten sind aktuell</string>
+    <string name="conversation_more_options">Weitere Optionen</string>
+    <string name="conversation_search_messages">Nachrichten suchen</string>
+</resources>

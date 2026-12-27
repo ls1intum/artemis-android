@@ -22,6 +22,7 @@ val faqModule = module {
     viewModel { params ->
         FaqDetailViewModel(
             params[0],
+            params[1],
             get(),
             get()
         )
