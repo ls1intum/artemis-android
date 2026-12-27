@@ -3,17 +3,23 @@ package de.tum.informatics.www1.artemis.native_app.feature.push.communication_no
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
+import android.os.Bundle
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.RemoteInput
 import androidx.test.core.app.ApplicationProvider
 import coil3.request.ErrorResult
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.CreatePostService
+import de.tum.informatics.www1.artemis.native_app.feature.push.PushCommunicationDatabaseProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
@@ -23,9 +29,14 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ReplyPostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.BaseCommunicationNotificationReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.ReplyReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ActiveNotificationsProvider
+import de.tum.informatics.www1.artemis.native_app.feature.push.session.NotificationSession
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -41,11 +52,17 @@ import org.junit.After
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
+import org.koin.core.context.startKoin
+import org.koin.core.context.stopKoin
+import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Clock
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /**
  * Each push is posted in the notification channel of its priority class, silent updates keep the channel of the shown
@@ -338,6 +355,187 @@ class NotificationChannelSelectionTest {
     }
 
     @Test
+    fun `a silent update is posted without alerting the children of its group`() = runTest {
+        manager.popNotification(token, post(postId = 51))
+        assertEquals(Notification.GROUP_ALERT_ALL, posted(stored()).groupAlertBehavior)
+
+        manager.repopNotification(token, conversation)
+
+        // A silent child of a group only lets the summary alert, which never alerts itself.
+        assertEquals(Notification.GROUP_ALERT_SUMMARY, posted(stored()).groupAlertBehavior)
+    }
+
+    @Test
+    fun `a mention of an announcement that is already shown adds no message and does not post again`() = runTest {
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
+        val shown = posted(stored())
+
+        manager.popNotification(token, mention(postId = 51))
+
+        assertEquals(1, dao.getCommunicationMessages(conversation.kind, conversation.id).size)
+        assertEquals(announcement, postedChannel(conversation))
+        assertSame(shown, posted(stored()))
+        // The announcement is never downgraded, it still offers no reply.
+        assertFalse(stored().supportsReply)
+    }
+
+    @Test
+    fun `an announcement of a mention that is already shown moves it to the announcement channel silently`() = runTest {
+        manager.popNotification(token, mention(postId = 51))
+        assertEquals(Notification.GROUP_ALERT_ALL, posted(stored()).groupAlertBehavior)
+
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
+
+        assertEquals(1, dao.getCommunicationMessages(conversation.kind, conversation.id).size)
+        assertEquals(announcement, postedChannel(conversation))
+        assertEquals(Notification.GROUP_ALERT_SUMMARY, posted(stored()).groupAlertBehavior)
+        // An announcement cannot be answered with a new top-level message, it can still be marked as read and muted.
+        assertFalse(stored().supportsReply)
+        assertEquals(2, posted(stored()).actions.size)
+        assertTrue(posted(stored()).actions.none { action -> !action.remoteInputs.isNullOrEmpty() })
+
+        // A later silent update keeps the higher class.
+        manager.repopNotification(token, conversation)
+        assertEquals(announcement, postedChannel(conversation))
+    }
+
+    @Test
+    fun `an announcement of a mention that is still being prepared leaves one alerting post on the announcement channel`() = runBlocking {
+        val loading = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        suspendFirstImageLoad(loading, release)
+
+        val pop = launch(Dispatchers.IO) {
+            manager.popNotification(token, mention(postId = 51, authorImageUrl = "/images/author.png"))
+        }
+        try {
+            withTimeout(5_000) { loading.await() }
+            withTimeout(5_000) {
+                manager.popNotification(
+                    token,
+                    notification(
+                        StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION,
+                        postId = 51,
+                        authorImageUrl = "/images/author.png"
+                    )
+                )
+            }
+            release.complete(Unit)
+            withTimeout(5_000) { pop.join() }
+
+            assertEquals(1, dao.getCommunicationMessages(conversation.kind, conversation.id).size)
+            val shown = posted(stored())
+            assertEquals(announcement, shown.channelId)
+            // The mention is still the one post that alerts, now in the announcement channel and without a reply.
+            assertEquals(Notification.GROUP_ALERT_ALL, shown.groupAlertBehavior)
+            assertEquals(2, shown.actions.size)
+            assertTrue(shown.actions.none { action -> !action.remoteInputs.isNullOrEmpty() })
+        } finally {
+            releaseAndJoin(listOf(release), listOf(pop))
+        }
+    }
+
+    @Test
+    fun `a reply to a mention that turned out to be an announcement sends nothing`() = runTest {
+        val createPostService: CreatePostService = mockk(relaxed = true)
+        startKoin {
+            modules(
+                module {
+                    single<PushCommunicationDatabaseProvider> { databaseProvider }
+                    single<CommunicationNotificationManager> { manager }
+                    single { createPostService }
+                    single<SessionGate> { sessions.gate }
+                }
+            )
+        }
+        try {
+            manager.popNotification(token, mention(postId = 51))
+            ReplyReceiver().handle(context, replyIntent(stored().notificationId, "first"))
+            coVerify(exactly = 1) { createPostService.enqueueCreatePostInCommit(token, 3, 11, "first", any()) }
+
+            manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
+            ReplyReceiver().handle(context, replyIntent(stored().notificationId, "second"))
+
+            coVerify(exactly = 0) { createPostService.enqueueCreatePostInCommit(any(), any(), any(), "second", any()) }
+        } finally {
+            stopKoin()
+        }
+    }
+
+    @Test
+    fun `a mention of the same answer in a thread moves it to the mention channel silently`() = runTest {
+        val thread = PushCommunicationKey(PushCommunicationKind.THREAD, 51)
+        manager.popNotification(token, notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 17))
+        manager.popNotification(token, notification(ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION, postId = 51, replyId = 17))
+
+        assertEquals(1, dao.getCommunicationMessages(thread.kind, thread.id).size)
+        assertEquals(mention, postedChannel(thread))
+        assertEquals(Notification.GROUP_ALERT_SUMMARY, posted(dao.getCommunication(thread.kind, thread.id)).groupAlertBehavior)
+
+        // Another answer in the same thread is a new message.
+        manager.popNotification(token, notification(ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION, postId = 51, replyId = 18))
+        assertEquals(2, dao.getCommunicationMessages(thread.kind, thread.id).size)
+        assertEquals(chat, postedChannel(thread))
+    }
+
+    @Test
+    fun `a mention of another post after an announcement follows the latest push and alerts`() = runTest {
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
+
+        manager.popNotification(token, mention(postId = 52))
+
+        assertEquals(2, dao.getCommunicationMessages(conversation.kind, conversation.id).size)
+        assertEquals(mention, postedChannel(conversation))
+        assertEquals(Notification.GROUP_ALERT_ALL, posted(stored()).groupAlertBehavior)
+    }
+
+    @Test
+    fun `an announcement of another post after a mention makes the conversation an announcement channel`() = runTest {
+        manager.popNotification(token, mention(postId = 51))
+        assertTrue(stored().supportsReply)
+
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 52))
+
+        assertEquals(2, dao.getCommunicationMessages(conversation.kind, conversation.id).size)
+        assertEquals(announcement, postedChannel(conversation))
+        assertEquals(Notification.GROUP_ALERT_ALL, posted(stored()).groupAlertBehavior)
+        assertFalse(stored().supportsReply)
+        assertTrue(posted(stored()).actions.none { action -> !action.remoteInputs.isNullOrEmpty() })
+
+        // A later post follows the latest push, the conversation stays an announcement channel.
+        manager.popNotification(token, mention(postId = 53))
+        assertEquals(mention, postedChannel(conversation))
+        assertFalse(stored().supportsReply)
+    }
+
+    @Test
+    fun `a push for a post of a deleted communication is a new message`() = runTest {
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
+        manager.deleteConversationCommunications(courseId = 3, conversationId = 11)
+
+        manager.popNotification(token, mention(postId = 51))
+
+        assertEquals(1, dao.getCommunicationMessages(conversation.kind, conversation.id).size)
+        assertEquals(mention, postedChannel(conversation))
+        assertEquals(Notification.GROUP_ALERT_ALL, posted(stored()).groupAlertBehavior)
+    }
+
+    @Test
+    fun `a post that was shown before the session ended is shown again after the next login`() = runTest {
+        manager.popNotification(token, post(postId = 51))
+        // The end of a session removes the stored communications without the manager.
+        sessions.logout()
+        dao.deleteAll()
+        NotificationManagerCompat.from(context).cancelAll()
+
+        val nextToken = sessions.login().token
+        manager.popNotification(nextToken, post(postId = 51))
+
+        assertEquals(1, dao.getCommunicationMessages(conversation.kind, conversation.id).size)
+        assertEquals(chat, postedChannel(conversation))
+    }
+
+    @Test
     fun `the summary does not alert when its children sit in different channels`() = runTest {
         manager.popNotification(token, post(postId = 51, channelId = 11, channelType = "oneToOneChat"))
         manager.popNotification(token, post(postId = 61, channelId = 12))
@@ -398,6 +596,23 @@ class NotificationChannelSelectionTest {
 
     private fun posted(communication: PushCommunicationEntity): Notification =
         activeNotifications().single { it.id == communication.notificationId }.notification
+
+    private fun replyIntent(notificationId: Int, text: String): Intent {
+        val intent = Intent()
+            .putExtra(BaseCommunicationNotificationReceiver.KIND, conversation.kind.name)
+            .putExtra(BaseCommunicationNotificationReceiver.PARENT_ID, conversation.id)
+            .putExtra(BaseCommunicationNotificationReceiver.NOTIFICATION_ID, notificationId)
+        NotificationSession.put(intent, token)
+        val remoteInput = RemoteInput.Builder(ReplyReceiver.REPLY_INTENT_KEY).build()
+        RemoteInput.addResultsToIntent(
+            arrayOf(remoteInput),
+            intent,
+            Bundle().apply { putCharSequence(ReplyReceiver.REPLY_INTENT_KEY, text) }
+        )
+        return intent
+    }
+
+    private suspend fun stored(): PushCommunicationEntity = dao.getCommunication(conversation.kind, conversation.id)
 
     private suspend fun postedChannel(key: PushCommunicationKey): String =
         posted(dao.getCommunication(key.kind, key.id)).channelId
