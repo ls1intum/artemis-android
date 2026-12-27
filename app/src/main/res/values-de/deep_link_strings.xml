@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deep_link_wrong_host_dialog_title">Anderer Server</string>
+    <string name="deep_link_wrong_host_dialog_message">Du bist bei %1$s angemeldet, der Link führt aber zu %2$s. Möchtest du den Server wechseln? Du wirst dabei von deiner aktuellen Sitzung abgemeldet.</string>
+    <string name="deep_link_wrong_host_dialog_positive">Server wechseln</string>
+    <string name="deep_link_wrong_host_dialog_negative">Abbrechen</string>
+</resources>

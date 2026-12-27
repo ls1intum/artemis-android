@@ -27,8 +27,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import de.tum.informatics.www1.artemis.native_app.core.common.ActiveModuleFeature
-import de.tum.informatics.www1.artemis.native_app.core.common.FeatureAvailability
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.model.server_config.ProfileInfo
 import de.tum.informatics.www1.artemis.native_app.core.ui.AwaitDeferredCompletion
@@ -82,18 +80,22 @@ internal fun LoginUi(
     val authPhase by viewModel.authPhase.collectAsState()
     val loginOptions by viewModel.loginOptions.collectAsState()
     val singleSSOOption by viewModel.singleSSOOption.collectAsState()
+    val hasUserAcceptedTerms by viewModel.hasUserAcceptedTerms.collectAsState()
     val isLoginButtonEnabled by viewModel.loginButtonEnabled.collectAsState()
     val isContinueButtonEnabled by viewModel.continueButtonEnabled.collectAsState()
     val serverUrl: String by viewModel.serverUrl.collectAsState()
 
     var displayLoginFailedDialog by rememberSaveable { mutableStateOf(false) }
+    var displayNoPasskeyDialog by rememberSaveable { mutableStateOf(false) }
 
     val profileInfo = viewModel.serverProfileInfo.collectAsState().value
     val accountName = fromProfileInfo(profileInfo, "") { it.accountName.orEmpty() }
+    val needsToAcceptTerms = fromProfileInfo(profileInfo, false) { it.needsToAcceptTerms }
+    val isPasskeyLoginEnabled = fromProfileInfo(profileInfo, false) { it.isPasskeyLoginEnabled }
 
     var fetchOptionsJob: Deferred<Boolean>? by remember { mutableStateOf(null) }
-    var loginJob: Deferred<Boolean>? by remember { mutableStateOf(null) }
-    var loginWithPasskeyJob: Deferred<Boolean>? by remember { mutableStateOf(null) }
+    val loginJob by viewModel.loginJob.collectAsState()
+    val loginWithPasskeyJob by viewModel.passkeyLoginJob.collectAsState()
     val oidcLoginJob by viewModel.oidcLoginJob.collectAsState()
 
     AwaitDeferredCompletion(job = fetchOptionsJob) { wasSuccessful ->
@@ -104,7 +106,7 @@ internal fun LoginUi(
     }
 
     AwaitDeferredCompletion(job = loginJob) { wasSuccessful ->
-        loginJob = null
+        viewModel.clearLoginJob()
         if (wasSuccessful) {
             onLoggedIn()
         } else {
@@ -112,12 +114,13 @@ internal fun LoginUi(
         }
     }
 
-    AwaitDeferredCompletion(job = loginWithPasskeyJob) { wasSuccessful ->
-        loginWithPasskeyJob = null
-        if (wasSuccessful) {
-            onLoggedIn()
-        } else {
-            displayLoginFailedDialog = true
+    AwaitDeferredCompletion(job = loginWithPasskeyJob) { result ->
+        viewModel.clearPasskeyLoginJob()
+        when (result) {
+            PasskeyLoginResult.LOGGED_IN -> onLoggedIn()
+            PasskeyLoginResult.NO_PASSKEY -> displayNoPasskeyDialog = true
+            PasskeyLoginResult.CANCELLED -> {}
+            PasskeyLoginResult.FAILED -> displayLoginFailedDialog = true
         }
     }
 
@@ -133,14 +136,16 @@ internal fun LoginUi(
     Column(
         modifier = modifier.then(Modifier.verticalScroll(rememberScrollState()))
     ) {
-        Text(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp),
-            text = stringResource(id = R.string.login_please_sign_in_account, accountName),
-            style = MaterialTheme.typography.bodyLarge,
-            textAlign = TextAlign.Center
-        )
+        if (authPhase == AuthPhase.USERNAME) {
+            Text(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                text = stringResource(id = R.string.login_enter_username_to_continue, accountName),
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center
+            )
+        }
 
         val formModifier = Modifier
             .padding(vertical = 16.dp)
@@ -172,17 +177,17 @@ internal fun LoginUi(
                     enabled = isContinueButtonEnabled && fetchOptionsJob == null,
                     onClick = { fetchOptionsJob = viewModel.fetchLoginOptions() }
                 ) {
-                    Text(text = "Continue")
+                    Text(text = stringResource(id = R.string.login_continue_button_text))
                 }
 
-                if (FeatureAvailability.isEnabled(ActiveModuleFeature.Passkey)) {
+                if (isPasskeyLoginEnabled) {
                     DividerWithText(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 8.dp),
                         text = { modifier ->
                             Text(
-                                text = "or",
+                                text = stringResource(id = R.string.login_password_or_saml_divider_text),
                                 modifier = modifier,
                                 style = MaterialTheme.typography.bodyMedium,
                             )
@@ -190,7 +195,7 @@ internal fun LoginUi(
                     )
                     PasskeyBasedLogin(
                         modifier = Modifier.fillMaxWidth(),
-                        onPasskeyLogin = { loginWithPasskeyJob = viewModel.loginWithPasskey() },
+                        onPasskeyLogin = { viewModel.loginWithPasskey() },
                         isLoggingIn = loginWithPasskeyJob != null,
                         isEnabled = fetchOptionsJob == null
                     )
@@ -198,6 +203,17 @@ internal fun LoginUi(
             }
 
             if (authPhase == AuthPhase.CREDENTIALS) {
+                val termsCheckBox = @Composable {
+                    if (needsToAcceptTerms) {
+                        CheckboxWithText(
+                            modifier = Modifier.fillMaxWidth(),
+                            isChecked = hasUserAcceptedTerms,
+                            text = stringResource(id = R.string.login_accept_terms_label),
+                            onCheckedChanged = viewModel::updateUserAcceptedTerms
+                        )
+                    }
+                }
+
                 when (loginOptions?.loginMethod) {
                     LoginMethod.PASSWORD -> {
                         PasswordTextField(
@@ -213,10 +229,12 @@ internal fun LoginUi(
                             updateRememberMe = viewModel::updateRememberMe
                         )
 
+                        termsCheckBox()
+
                         ButtonWithLoadingAnimation(
                             modifier = Modifier.fillMaxWidth(),
                             isLoading = loginJob != null,
-                            onClick = { loginJob = viewModel.login() },
+                            onClick = { viewModel.login() },
                             enabled = isLoginButtonEnabled && loginJob == null
                         ) {
                             Text(text = stringResource(id = R.string.login_perform_login_button_text))
@@ -242,10 +260,11 @@ internal fun LoginUi(
                                 modifier = Modifier.fillMaxWidth(),
                                 saml2Config = saml2Config,
                                 passwordLoginDisabled = true,
-                                needsToAcceptTerms = false,
-                                hasUserAcceptedTerms = true,
+                                needsToAcceptTerms = needsToAcceptTerms,
+                                hasUserAcceptedTerms = hasUserAcceptedTerms,
                                 rememberMe = rememberMe,
                                 updateRememberMe = viewModel::updateRememberMe,
+                                termsCheckBox = termsCheckBox,
                                 onLoginButtonClicked = { onClickSaml2Login(rememberMe) }
                             )
                         }
@@ -257,6 +276,9 @@ internal fun LoginUi(
                             idpName = loginOptions?.idpName,
                             rememberMe = rememberMe,
                             updateRememberMe = viewModel::updateRememberMe,
+                            isLoginButtonEnabled = profileInfo !is DataState.Loading &&
+                                    (!needsToAcceptTerms || hasUserAcceptedTerms),
+                            termsCheckBox = termsCheckBox,
                             onLoginButtonClicked = viewModel::loginWithOidc
                         )
                     }
@@ -269,17 +291,17 @@ internal fun LoginUi(
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                         onClick = viewModel::resetToUsernamePhase
                     ) {
-                        Text(text = "← Back")
+                        Text(text = stringResource(id = R.string.login_back_button_text))
                     }
                 }
-                if (FeatureAvailability.isEnabled(ActiveModuleFeature.Passkey)) {
+                if (isPasskeyLoginEnabled) {
                     DividerWithText(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 8.dp),
                         text = { modifier ->
                             Text(
-                                text = "or",
+                                text = stringResource(id = R.string.login_password_or_saml_divider_text),
                                 modifier = modifier,
                                 style = MaterialTheme.typography.bodyMedium,
                             )
@@ -287,7 +309,7 @@ internal fun LoginUi(
                     )
                     PasskeyBasedLogin(
                         modifier = Modifier.fillMaxWidth(),
-                        onPasskeyLogin = { loginWithPasskeyJob = viewModel.loginWithPasskey() },
+                        onPasskeyLogin = { viewModel.loginWithPasskey() },
                         isLoggingIn = loginWithPasskeyJob != null,
                         isEnabled = fetchOptionsJob == null
                     )
@@ -303,6 +325,19 @@ internal fun LoginUi(
             text = { Text(text = stringResource(id = R.string.login_dialog_login_failed_message)) },
             confirmButton = {
                 TextButton(onClick = { displayLoginFailedDialog = false }) {
+                    Text(text = stringResource(id = R.string.login_dialog_login_failed_confirm))
+                }
+            }
+        )
+    }
+
+    if (displayNoPasskeyDialog) {
+        AlertDialog(
+            onDismissRequest = { displayNoPasskeyDialog = false },
+            title = { Text(text = stringResource(id = R.string.login_dialog_no_passkey_title)) },
+            text = { Text(text = stringResource(id = R.string.login_dialog_no_passkey_message)) },
+            confirmButton = {
+                TextButton(onClick = { displayNoPasskeyDialog = false }) {
                     Text(text = stringResource(id = R.string.login_dialog_login_failed_confirm))
                 }
             }

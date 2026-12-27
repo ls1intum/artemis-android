@@ -9,6 +9,7 @@ interface FaqRepository {
     fun getFaqs(): Flow<DataState<List<Faq>>>
 
     fun getFaq(
+        courseId: Long,
         faqId: Long,
     ): Flow<DataState<Faq>>
 }

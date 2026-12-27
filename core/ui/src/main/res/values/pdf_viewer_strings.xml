@@ -5,7 +5,7 @@
     <string name="pdf_view_download_menu_item">Download PDF</string>
     <string name="pdf_view_rotate_menu_item">Toggle View Mode</string>
 
-    <string name="pdf_view_page_count">Page %1d/%2d</string>
+    <string name="pdf_view_page_count">Page %1$d of %2$d</string>
 
     <string name="file_downloading_toast">Downloading to Downloads folder...</string>
     <string name="pdf_view_share_title">Share PDF using</string>

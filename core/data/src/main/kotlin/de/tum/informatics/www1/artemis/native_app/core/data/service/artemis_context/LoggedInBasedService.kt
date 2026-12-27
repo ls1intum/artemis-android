@@ -16,12 +16,10 @@ abstract class LoggedInBasedServiceImpl(
     artemisContextProvider,
     ArtemisContext.LoggedIn::class
 ) {
-    suspend fun authToken(): String = artemisContext().authToken
-
     override val onArtemisContextChanged: Flow<ArtemisContext.LoggedIn> = filteredArtemisContextFlow
         .distinctUntilChanged { old, new ->
-        // Consider contexts equal if they have the same data, regardless of type
-        // This prevents emissions when only the context type changes
-        old.serverUrl == new.serverUrl && old.authToken == new.authToken
+        // Consider contexts equal if they belong to the same login, regardless of type and token. The server renews
+        // the token of a login in use. Every request reads the current one, so there is no need to load anything again.
+        old.serverUrl == new.serverUrl && old.loginName == new.loginName
     }
 }

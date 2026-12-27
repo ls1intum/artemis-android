@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="create_channel_title">Kanal erstellen</string>
+    <string name="create_chat_title">Chat erstellen</string>
+
+    <string name="create_channel_description">Ein Kanal ist eine Möglichkeit, Menschen für ein Projekt, ein Thema oder einfach zum Spaß zusammenzubringen. Du kannst so viele Kanäle erstellen, wie du möchtest. Du übernimmst als erste Person die Moderation des Kanals. Du kannst den Kanal nicht verlassen.</string>
+    <string name="create_channel_text_field_name_label">Name</string>
+    <string name="create_channel_text_field_name_hint">z. B. technische-hilfe</string>
+    <string name="create_channel_text_field_name_required">erforderlich</string>
+    <string name="create_channel_settings_section_title">Kanaloptionen</string>
+
+    <string name="create_channel_text_field_description_label">Beschreibung (optional)</string>
+    <string name="create_channel_text_field_description_hint">Worum geht es in diesem Kanal?</string>
+
+    <string name="create_channel_channel_accessibility_type">Sichtbarkeit</string>
+    <string name="create_channel_channel_accessibility_type_hint">Alle Nutzer:innen außer Lehrenden brauchen eine Einladung, um einem privaten Kanal beizutreten. Einem öffentlichen Kanal können alle beitreten.</string>
+    <string name="create_channel_channel_accessibility_type_public">Öffentlich</string>
+    <string name="create_channel_channel_accessibility_type_private">Privat</string>
+
+    <string name="create_channel_channel_announcement_type">Ankündigungskanal?</string>
+    <string name="create_channel_channel_announcement_type_hint">Nur Lehrende und Kanalmoderator:innen können neue Nachrichten in einem Ankündigungskanal erstellen. Studierende können die Nachrichten nur lesen und darauf antworten.</string>
+    <string name="create_channel_channel_announcement_type_announcement">Ankündigungskanal</string>
+    <string name="create_channel_channel_announcement_type_unrestricted">Uneingeschränkter Kanal</string>
+
+    <string name="create_channel_channel_type">Kanalbereich</string>
+    <string name="create_channel_channel_course_wide_type_hint">In einem kursweiten Kanal werden alle Nutzer:innen des Kurses automatisch hinzugefügt. In einem ausgewählten Kanal kannst du die Nutzer:innen nach dem Erstellen manuell hinzufügen.</string>
+    <string name="create_channel_channel_course_wide_type_announcement">Kursweit</string>
+    <string name="create_channel_channel_course_wide_type_unrestricted">Ausgewählt</string>
+
+    <string name="create_channel_button">Kanal erstellen</string>
+    <string name="create_channel_failed_title">Der Kanal konnte nicht erstellt werden.</string>
+    <string name="create_channel_failed_message">Beim Erstellen deines Kanals ist etwas schiefgelaufen. Bitte versuche es erneut.</string>
+    <string name="create_channel_failed_positive">@android:string/ok</string>
+</resources>

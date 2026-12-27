@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="push_notification_settings_receive_label">Push-Benachrichtigungen auf diesem Gerät erhalten?</string>
+    <string name="push_notification_settings_receive_information">Wenn Push-Benachrichtigungen aktiviert sind, kommuniziert dein Gerät mit Diensten von Drittanbietern wie Google. Push-Benachrichtigungen sind Ende-zu-Ende-verschlüsselt. Drittanbieter können den Inhalt deiner Push-Benachrichtigungen daher nicht lesen. Push-Benachrichtigungen sind vollständig optional.</string>
+    <string name="push_notification_settings_receive_information_expand">Tippe, um mehr zu lesen…</string>
+    <string name="push_notification_settings_explanation"> Die Benachrichtigungseinstellungen für jeden Kurs kannst du auf der jeweiligen Kursseite in der App anpassen.</string>
+
+    <string name="push_notification_settings_loading">Einstellungen werden geladen…</string>
+    <string name="push_notification_settings_failure">Deine Einstellungen konnten nicht geladen werden</string>
+    <string name="push_notification_settings_try_again">Erneut versuchen</string>
+
+
+    <string name="push_notification_settings_sync_dialog_title">Synchronisierung</string>
+    <string name="push_notification_settings_sync_dialog_message">Einstellungen werden auf den Server hochgeladen…</string>
+    <string name="push_notification_settings_sync_dialog_dismiss">@android:string/cancel</string>
+
+    <string name="push_notification_settings_sync_failed_dialog_title">Synchronisierung fehlgeschlagen!</string>
+    <string name="push_notification_settings_sync_failed_dialog_message">Beim Synchronisieren deiner Einstellungen ist etwas schiefgelaufen.</string>
+
+    <string name="push_notification_settings_unsaved_changes_dialog_title">Du hast ungespeicherte Änderungen!</string>
+    <string name="push_notification_settings_unsaved_changes_dialog_message">Möchtest du deine Änderungen speichern, bevor du fortfährst?</string>
+    <string name="push_notification_settings_unsaved_changes_dialog_positive">Speichern</string>
+    <string name="push_notification_settings_unsaved_changes_dialog_negative">Verwerfen</string>
+
+    <string name="settings_push_notification_settings_screen_title">Benachrichtigungseinstellungen</string>
+
+    <string name="initial_push_notification_settings_title">Benachrichtigungen einrichten</string>
+    <string name="initial_push_notification_settings_fab_text_with_save">Speichern &amp; weiter</string>
+    <string name="initial_push_notification_settings_fab_text_without_save">Weiter</string>
+    <string name="push_notification_settings_blocked_dialog_title">Benachrichtigungen sind blockiert</string>
+    <string name="push_notification_settings_blocked_dialog_message">Android erlaubt dieser App nicht, Benachrichtigungen anzuzeigen. Du kannst sie in den Systemeinstellungen erlauben.</string>
+    <string name="push_notification_settings_blocked_dialog_positive">Einstellungen öffnen</string>
+    <string name="push_notification_settings_blocked_dialog_dismiss">@android:string/cancel</string>
+    <string name="push_notification_settings_device_not_registered_dialog_message">Dieses Gerät konnte nicht für Push-Benachrichtigungen registriert werden. Prüfe deine Internetverbindung und ob die Google Play-Dienste verfügbar sind. Du kannst es auch später in den Einstellungen erneut versuchen.</string>
+    <string name="push_notification_settings_sync_failed_dialog_dismiss">@android:string/cancel</string>
+</resources>
