@@ -3,6 +3,7 @@ package de.tum.informatics.www1.artemis.native_app.core.ui.common.course.timefra
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.Exercise
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.studentDueDate
 import de.tum.informatics.www1.artemis.native_app.core.model.lecture.Lecture
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
 import kotlin.time.Clock
@@ -80,21 +81,23 @@ object TimeFrameUtils {
         val map = mutableMapOf<WeekIndicator, MutableList<T>>()
 
         for (item in items) {
-            val end = when (item) {
-                is Exercise -> item.dueDate
-                is Lecture -> item.endDate ?: item.startDate
+            // Lectures belong to the week they start in, as in the web client.
+            val date = when (item) {
+                is Exercise -> item.studentDueDate
+                is Lecture -> item.startDate ?: item.endDate
                 else -> null
             }
-            if (end == null) {
+            if (date == null) {
                 map.getOrPut(WeekIndicator.NoDate) { mutableListOf() }.add(item)
             } else {
                 val cal = Calendar.getInstance()
-                cal.timeInMillis = end.toEpochMilliseconds()
+                cal.timeInMillis = date.toEpochMilliseconds()
                 cal.firstDayOfWeek = Calendar.MONDAY
                 cal.minimalDaysInFirstWeek = 4
 
+                // The first days of January can belong to the last week of the previous year and vice versa.
                 val indicator = WeekIndicator.Dated(
-                    cal.get(Calendar.YEAR),
+                    cal.weekYear,
                     cal.get(Calendar.WEEK_OF_YEAR)
                 )
 
@@ -180,7 +183,7 @@ object TimeFrameUtils {
 
         // Prio 3: Past
         expanded.add(TimeFrame.Past::class.java)
-        val pastCount = timeFrameGroup.filterIsInstance<TimeFrame.Future<*>>().sumOf { it.items.size }
+        val pastCount = timeFrameGroup.filterIsInstance<TimeFrame.Past<*>>().sumOf { it.items.size }
         expandedItemCount += pastCount
 
         if (expandedItemCount >= MIN_NUMBER_OF_VISIBLE_ITEMS) {
