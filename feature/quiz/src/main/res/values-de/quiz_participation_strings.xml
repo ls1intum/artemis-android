@@ -55,6 +55,7 @@
     <string name="quiz_participation_submit_dialog_positive">Abgeben</string>
     <string name="quiz_participation_submit_dialog_negative">@android:string/cancel</string>
     <string name="quiz_participation_submitting_dialog_message">Abgabe wird hochgeladen…</string>
+    <string name="quiz_participation_saving_dialog_message">Deine Antworten werden gespeichert…</string>
     <string name="quiz_participation_submit_failed_dialog_title">Abgabe fehlgeschlagen</string>
     <string name="quiz_participation_submit_failed_dialog_message">Deine Abgabe konnte nicht hochgeladen werden.</string>
     <string name="quiz_participation_submit_failed_dialog_positive">Erneut versuchen</string>
