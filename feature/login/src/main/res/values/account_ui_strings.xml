@@ -98,6 +98,7 @@
     <string name="login_saml_please_sign_in">Please sign in using Single Sign-on.</string>
     <string name="login_saml_button_label">SAML2 Login</string>
 
+    <string name="login_accept_terms_label">Accept terms</string>
     <string name="login_error_accept_terms">Please accept terms.</string>
 
     <string name="artemis_instance_custom">Other</string>
