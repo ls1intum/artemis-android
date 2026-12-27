@@ -38,6 +38,10 @@ internal object ConversationOverviewUpdateReducer {
         isConversationVisible: (Long) -> Boolean
     ): ConversationOverviewEffect {
         return when (update) {
+            // Handled by the view model, because they concern more than one conversation
+            is ConversationsLoaded, is SilentReloadStarted, is ServerSentConversationsRead ->
+                ConversationOverviewEffect.Ignore
+
             is MarkMessagesRead -> {
                 val affectedConversation = cachedConversations[update.conversationId]
                     ?: return ConversationOverviewEffect.Ignore

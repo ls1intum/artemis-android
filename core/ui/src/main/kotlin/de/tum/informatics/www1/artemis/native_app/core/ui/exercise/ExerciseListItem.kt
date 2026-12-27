@@ -27,7 +27,8 @@ import androidx.compose.ui.unit.dp
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.Exercise
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.selectionBorder
-import de.tum.informatics.www1.artemis.native_app.core.ui.date.getRelativeTime
+import de.tum.informatics.www1.artemis.native_app.core.ui.date.DateFormats
+import de.tum.informatics.www1.artemis.native_app.core.ui.date.format
 import de.tum.informatics.www1.artemis.native_app.core.ui.material.colors.ExerciseColors
 
 /**
@@ -132,10 +133,9 @@ private fun ExerciseDataText(
     modifier: Modifier,
     exercise: Exercise
 ) {
-    // Format a relative time if the distant is
     val dueDate = exercise.dueDate
     val formattedDueDate = if (dueDate != null) {
-        getRelativeTime(to = dueDate).toString()
+        dueDate.format(DateFormats.OnlyDate.format)
     } else stringResource(id = R.string.exercise_item_due_date_not_set)
 
     ProvideDefaultExerciseTemplateStatus(exercise) {
