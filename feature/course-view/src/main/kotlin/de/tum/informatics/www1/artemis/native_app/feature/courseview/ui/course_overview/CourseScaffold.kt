@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -252,6 +253,12 @@ data class NavigationItem(
             route = CourseTab.Faq
         )
 
+        val iris = NavigationItem(
+            labelStringId = R.string.course_ui_tab_iris,
+            icon = Icons.Default.Visibility,
+            route = CourseTab.Iris
+        )
+
         val defaults = listOf(exercise, lecture, communication)
     }
 }
@@ -261,6 +268,9 @@ fun getNavigationItems(courseDataState: DataState<Course>): List<NavigationItem>
     val items = NavigationItem.defaults.toMutableList()
     if (courseDataState.isSuccess && (courseDataState as DataState.Success).data.faqEnabled) {
         items += NavigationItem.faq
+    }
+    if (courseDataState.isSuccess && (courseDataState as DataState.Success).data.irisEnabled) {
+        items += NavigationItem.iris
     }
     return items
 }

@@ -3,11 +3,11 @@ package de.tum.informatics.www1.artemis.native_app.feature.courseview.ui.course_
 import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,12 +49,17 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.Col
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CourseDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.ExerciseDeeplinks
+import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.FaqDeeplinks
+import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.LectureDeeplinks
+import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.IrisDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.BoundExerciseActions
 import de.tum.informatics.www1.artemis.native_app.core.ui.navigation.animatedComposable
 import de.tum.informatics.www1.artemis.native_app.feature.courseview.R
 import de.tum.informatics.www1.artemis.native_app.feature.courseview.ui.CourseViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.SinglePageExerciseBody
 import de.tum.informatics.www1.artemis.native_app.feature.faq.ui.SinglePageFaqBody
+import de.tum.informatics.www1.artemis.native_app.feature.iris.IrisDestination
+import de.tum.informatics.www1.artemis.native_app.feature.iris.list.IrisTab
 import de.tum.informatics.www1.artemis.native_app.feature.lectureview.SinglePageLectureBody
 import de.tum.informatics.www1.artemis.native_app.feature.metis.ConversationConfiguration
 import de.tum.informatics.www1.artemis.native_app.feature.metis.IgnoreCustomBackHandling
@@ -94,6 +99,27 @@ private data class CourseCommunicationRoute(
     val conversationId: Long? = null
 )
 
+/**
+ * The course screen with its lecture tab opened, see [CourseCommunicationRoute] for why it needs its own route.
+ */
+@Serializable
+private data class CourseLecturesRoute(val courseId: Long)
+
+/**
+ * The course screen with its FAQ tab opened, see [CourseCommunicationRoute] for why it needs its own route.
+ */
+@Serializable
+private data class CourseFaqRoute(val courseId: Long)
+
+/**
+ * The course screen with its Iris tab opened.
+ */
+@Serializable
+private data class CourseIrisRoute(
+    val courseId: Long,
+    val sessionId: Long? = null
+)
+
 @Serializable
 sealed class CourseTab {
     @Serializable
@@ -107,10 +133,17 @@ sealed class CourseTab {
 
     @Serializable
     data object Faq : CourseTab()
+
+    @Serializable
+    data object Iris : CourseTab()
 }
 
 fun NavController.navigateToCourse(courseId: Long, builder: NavOptionsBuilder.() -> Unit) {
     navigate(CourseScreenRoute(courseId), builder)
+}
+
+fun NavController.navigateToCourseIris(courseId: Long) {
+    navigate(CourseIrisRoute(courseId))
 }
 
 fun NavGraphBuilder.course(
@@ -122,6 +155,9 @@ fun NavGraphBuilder.course(
     onQuizTraining: (courseId: Long, scorePrecision: Int) -> Unit = { _, _ -> },
     onNavigateToLecture: (courseId: Long, lectureId: Long) -> Unit,
     onNavigateToFaq: (courseId: Long, faqId: Long) -> Unit,
+    onNavigateToIrisChat: (courseId: Long, sessionId: Long, draft: String?) -> Unit,
+    onOpenIrisDestination: (IrisDestination) -> Unit,
+    onOpenAiExperience: () -> Unit,
     onNavigateBack: () -> Unit,
     notificationSheet: @Composable (courseId: Long, onDismissRequest: () -> Unit) -> Unit
 ) {
@@ -131,7 +167,7 @@ fun NavGraphBuilder.course(
             CommunicationDeeplinks.ToOneToOneChatByUsername.generateLinks() +
             CommunicationDeeplinks.ToOneToOneChatByUserId.generateLinks() +
             CommunicationDeeplinks.ToPostById.generateLinks()
-    val courseScreen: @Composable (CourseScreenRoute) -> Unit = { route ->
+    val courseScreen: @Composable (CourseScreenRoute, CourseTab, CourseIrisRoute?) -> Unit = { route, defaultTab, irisRoute ->
         val courseId = route.courseId
 
         val artemisContextProvider = LocalArtemisContextProvider.current
@@ -156,6 +192,9 @@ fun NavGraphBuilder.course(
             username = username,
             userId = userId,
             openCommunication = route.openCommunication,
+            defaultTab = defaultTab,
+            openIris = irisRoute != null,
+            irisSessionId = irisRoute?.sessionId,
             onNavigateToExercise = onNavigateToExercise,
             onNavigateToTextExerciseParticipation = onNavigateToTextExerciseParticipation,
             onNavigateToExerciseResultView = onNavigateToExerciseResultView,
@@ -170,6 +209,9 @@ fun NavGraphBuilder.course(
             onQuizTraining = onQuizTraining,
             onNavigateToLecture = { lectureId -> onNavigateToLecture(courseId, lectureId) },
             onNavigateToFaq = { faqId -> onNavigateToFaq(courseId, faqId) },
+            onNavigateToIrisChat = { sessionId, draft -> onNavigateToIrisChat(courseId, sessionId, draft) },
+            onOpenIrisDestination = onOpenIrisDestination,
+            onOpenAiExperience = onOpenAiExperience,
             onNavigateBack = onNavigateBack,
             onNavigateNotificationSection = { showNotifications = true }
         )
@@ -182,7 +224,7 @@ fun NavGraphBuilder.course(
     animatedComposable<CourseScreenRoute>(
         deepLinks = deepLinks
     ) { backStackEntry ->
-        courseScreen(backStackEntry.toRoute())
+        courseScreen(backStackEntry.toRoute(), CourseTab.Exercises, null)
     }
 
     animatedComposable<CourseCommunicationRoute>(
@@ -194,8 +236,31 @@ fun NavGraphBuilder.course(
                 courseId = route.courseId,
                 conversationId = route.conversationId,
                 openCommunication = true
-            )
+            ),
+            CourseTab.Exercises,
+            null
         )
+    }
+
+    animatedComposable<CourseLecturesRoute>(
+        deepLinks = LectureDeeplinks.ToLectureOverview.generateLinks()
+    ) { backStackEntry ->
+        val route: CourseLecturesRoute = backStackEntry.toRoute()
+        courseScreen(CourseScreenRoute(route.courseId), CourseTab.Lectures, null)
+    }
+
+    animatedComposable<CourseFaqRoute>(
+        deepLinks = FaqDeeplinks.ToFaqOverview.generateLinks()
+    ) { backStackEntry ->
+        val route: CourseFaqRoute = backStackEntry.toRoute()
+        courseScreen(CourseScreenRoute(route.courseId), CourseTab.Faq, null)
+    }
+
+    animatedComposable<CourseIrisRoute>(
+        deepLinks = IrisDeeplinks.ToIris.generateLinks()
+    ) { backStackEntry ->
+        val route: CourseIrisRoute = backStackEntry.toRoute()
+        courseScreen(CourseScreenRoute(courseId = route.courseId), CourseTab.Exercises, route)
     }
 }
 
@@ -209,6 +274,9 @@ fun CourseUiScreen(
     username: String? = null,
     userId: Long? = null,
     openCommunication: Boolean = false,
+    defaultTab: CourseTab = CourseTab.Exercises,
+    openIris: Boolean = false,
+    irisSessionId: Long? = null,
     onNavigateToExercise: (exerciseId: Long) -> Unit,
     onNavigateToTextExerciseParticipation: (exerciseId: Long, participationId: Long) -> Unit,
     onNavigateToExerciseResultView: (exerciseId: Long) -> Unit,
@@ -217,6 +285,9 @@ fun CourseUiScreen(
     onQuizTraining: (courseId: Long, scorePrecision: Int) -> Unit = { _, _ -> },
     onNavigateToLecture: (lectureId: Long) -> Unit,
     onNavigateToFaq: (faqId: Long) -> Unit,
+    onNavigateToIrisChat: (sessionId: Long, draft: String?) -> Unit,
+    onOpenIrisDestination: (IrisDestination) -> Unit,
+    onOpenAiExperience: () -> Unit,
     onNavigateBack: () -> Unit,
     onNavigateNotificationSection: (courseId: Long) -> Unit
 ) {
@@ -262,6 +333,9 @@ fun CourseUiScreen(
         username = username,
         userId = userId,
         openCommunication = openCommunication,
+        defaultTab = defaultTab,
+        openIris = openIris,
+        irisSessionId = irisSessionId,
         lectureSearchConfiguration = lectureSearchConfiguration,
         exerciseSearchConfiguration = exerciseSearchConfiguration,
         collapsingContentState = collapsingContentState,
@@ -277,6 +351,9 @@ fun CourseUiScreen(
         lecturesTimeFrameDataState = lecturesTimeFrameDataState,
         onNavigateToLecture = onNavigateToLecture,
         onNavigateToFaq = onNavigateToFaq,
+        onNavigateToIrisChat = onNavigateToIrisChat,
+        onOpenIrisDestination = onOpenIrisDestination,
+        onOpenAiExperience = onOpenAiExperience,
         postId = postId,
         onReloadCourse = viewModel::onRequestReload,
         onClickStartTextExercise = { exerciseId: Long ->
@@ -300,6 +377,9 @@ internal fun CourseUiScreen(
     username: String? = null,
     userId: Long? = null,
     openCommunication: Boolean = false,
+    defaultTab: CourseTab = CourseTab.Exercises,
+    openIris: Boolean = false,
+    irisSessionId: Long? = null,
     lectureSearchConfiguration: CourseSearchConfiguration,
     collapsingContentState: CollapsingContentState,
     exerciseSearchConfiguration: CourseSearchConfiguration,
@@ -316,6 +396,9 @@ internal fun CourseUiScreen(
     onNavigateToLecture: (lectureId: Long) -> Unit,
     onClickStartTextExercise: (exerciseId: Long) -> Unit,
     onNavigateToFaq: (faqId: Long) -> Unit,
+    onNavigateToIrisChat: (sessionId: Long, draft: String?) -> Unit,
+    onOpenIrisDestination: (IrisDestination) -> Unit,
+    onOpenAiExperience: () -> Unit,
     onNavigateBack: () -> Unit,
     onReloadCourse: () -> Unit,
     onNavigateNotificationSection: () -> Unit
@@ -371,7 +454,8 @@ internal fun CourseUiScreen(
         conversationId != null || postId != null -> CourseTab.Communication
         username != null || userId != null -> CourseTab.Communication
         openCommunication -> CourseTab.Communication
-        else -> CourseTab.Exercises
+        openIris -> CourseTab.Iris
+        else -> defaultTab
     }
 
     NavHost(
@@ -504,6 +588,19 @@ internal fun CourseUiScreen(
             )
         }
 
+        composable<CourseTab.Iris> {
+            IrisTab(
+                modifier = Modifier.fillMaxSize(),
+                courseId = courseId,
+                scaffold = scaffold,
+                collapsingContentState = collapsingContentState,
+                initialSessionId = irisSessionId,
+                onOpenChat = onNavigateToIrisChat,
+                onOpenDestination = onOpenIrisDestination,
+                onOpenAiExperience = onOpenAiExperience,
+                title = courseName
+            )
+        }
     }
 }
 

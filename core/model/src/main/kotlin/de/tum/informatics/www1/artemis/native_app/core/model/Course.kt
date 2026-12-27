@@ -36,6 +36,7 @@ data class Course(
      * accepted FAQs, so the two agree on what is worth showing.
      */
     val faqEnabled: Boolean = false,
+    val irisEnabled: Boolean = false,
     /**
      * Not sent by the server. The parts of the course that could not be loaded, so that an empty list is not mistaken
      * for a course without exercises or lectures.
@@ -58,6 +59,7 @@ data class Course(
             exercises = if (Content.EXERCISES in recovered) previous.exercises else exercises,
             lectures = if (Content.LECTURES in recovered) previous.lectures else lectures,
             faqEnabled = if (Content.AVAILABLE_TABS in recovered) previous.faqEnabled else faqEnabled,
+            irisEnabled = if (Content.AVAILABLE_TABS in recovered) previous.irisEnabled else irisEnabled,
             failedContent = failedContent - recovered
         )
     }

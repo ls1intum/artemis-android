@@ -16,6 +16,7 @@ dependencies {
 
     testImplementation(project(":app"))
     testImplementation(project(":core:core-test"))
+    testImplementation(project(":feature:iris"))
     testImplementation(project(":feature:login"))
     testImplementation(project(":feature:login-test"))
     testImplementation(project(":feature:metis:shared"))

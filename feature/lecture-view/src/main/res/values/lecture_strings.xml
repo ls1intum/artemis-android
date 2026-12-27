@@ -17,6 +17,7 @@
     <string name="lecture_view_overview_section_description">Description</string>
     <string name="lecture_view_overview_section_communication">Communication</string>
     <string name="lecture_view_overview_section_lecture_units">Lecture Units</string>
+    <string name="lecture_view_download_complete_pdf">Download Complete PDF</string>
     <string name="lecture_view_lecture_unit_type_attachment">Attachment</string>
     <string name="lecture_view_lecture_unit_type_exercise">Exercise</string>
     <string name="lecture_view_lecture_unit_type_online">Link</string>
@@ -42,6 +43,7 @@
     <string name="lecture_view_open_link_dialog_positive">Open</string>
     <string name="lecture_view_open_link_dialog_negative">@android:string/cancel</string>
 
+    <string name="lecture_view_lecture_unit_completed">Lecture unit completed</string>
     <string name="lecture_view_lecture_unit_set_completed_failed_dialog_title">Error!</string>
     <string name="lecture_view_lecture_unit_set_completed_failed_dialog_message">Something went wrong while setting the lecture unit as completed.</string>
     <string name="lecture_view_lecture_unit_set_completed_failed_dialog_positive">@android:string/ok</string>

@@ -5,6 +5,7 @@
     <string name="exercise_view_failure">Something went wrong while loading the exercise.</string>
     <string name="exercise_view_refresh_failure">The exercise could not be refreshed. Please try again.</string>
     <string name="exercise_view_try_again">Try again</string>
+    <string name="exercise_view_start_failed">The exercise could not be started. Please try again.</string>
 
     <string name="exercise_view_tab_overview">Overview</string>
     <string name="exercise_view_tab_qna">Communication</string>
@@ -34,6 +35,9 @@
     <string name="exercise_participation_status_title">Your exercise status:</string>
 
     <string name="exercise_view_overview_problem_statement">Problem Statement</string>
+    <string name="exercise_view_overview_problem_statement_loading">Loading the problem statement…</string>
+    <string name="exercise_view_overview_problem_statement_failure">The problem statement could not be loaded.</string>
+    <string name="exercise_view_overview_problem_statement_try_again">Try again</string>
     <string name="exercise_view_overview_problem_statement_not_available">No problem statement available.</string>
 
     <string name="exercise_info_title">Exercise info</string>

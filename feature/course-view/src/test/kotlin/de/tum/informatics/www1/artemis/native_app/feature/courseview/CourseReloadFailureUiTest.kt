@@ -16,6 +16,7 @@ import de.tum.informatics.www1.artemis.native_app.core.data.service.network.Cour
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.CourseService
 import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvider
 import de.tum.informatics.www1.artemis.native_app.core.model.Course
+import de.tum.informatics.www1.artemis.native_app.core.model.CourseAvailableTabs
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.TextExercise
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.participation.Participation
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.participation.StudentParticipation
@@ -125,6 +126,9 @@ class CourseReloadFailureUiTest : BaseComposeTest() {
             courseService = object : CourseService {
                 override val onArtemisContextChanged = flowOf(loggedIn)
 
+                override suspend fun getAvailableTabs(courseId: Long): NetworkResponse<CourseAvailableTabs> =
+                    error("Not used")
+
                 override suspend fun getCourse(courseId: Long) = response
 
                 override suspend fun getCourseWithContent(courseId: Long) = response
@@ -154,6 +158,9 @@ class CourseReloadFailureUiTest : BaseComposeTest() {
                     onClickViewQuizResults = { _, _ -> },
                     onNavigateToLecture = {},
                     onNavigateToFaq = {},
+                    onOpenIrisDestination = {},
+                    onNavigateToIrisChat = { _, _ -> },
+                    onOpenAiExperience = {},
                     onNavigateBack = {},
                     onNavigateNotificationSection = {}
                 )

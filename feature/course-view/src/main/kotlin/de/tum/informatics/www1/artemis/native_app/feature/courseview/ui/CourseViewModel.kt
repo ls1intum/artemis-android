@@ -94,15 +94,12 @@ class CourseViewModel(
                             startedExerciseFlow
                         ).collect { newParticipationData ->
                             //Find the associated exercise, so that the submissions can be updated.
-                            val participation = newParticipationData.newParticipation
-
                             val associatedExerciseId = newParticipationData.exerciseId
                             val associatedExercise =
                                 exercisesById[associatedExerciseId] ?: return@collect
 
                             //Replace the exercise
-                            val newExercise =
-                                associatedExercise.withUpdatedParticipation(participation)
+                            val newExercise = newParticipationData.update(associatedExercise)
                             exercisesById[associatedExerciseId] = newExercise
 
                             participationStatusMap[associatedExerciseId] = newExercise
@@ -118,7 +115,7 @@ class CourseViewModel(
         combine(exerciseWithParticipationStatusFlow, exerciseQuery) { exercisesDataState, query ->
             exercisesDataState.bind { exercises ->
                 exercises
-                    .filter { exercise -> query.isBlank() || exercise.title?.contains(query, ignoreCase = true) ?: false }
+                    .filter { exercise -> query.isBlank() || exercise.title?.contains(query.trim(), ignoreCase = true) ?: false }
                     .groupByTimeFrame(
                         getStartDate = { it.releaseDate },
                         getEndDate = { it.studentDueDate },
@@ -140,7 +137,7 @@ class CourseViewModel(
         combine(course, _lectureQuery) { courseDataState, query ->
             courseDataState.content(Course.Content.LECTURES) { it.lectures }.bind { lectures ->
                 lectures
-                    .filter { lecture -> query.isBlank() || lecture.title.contains(query, ignoreCase = true) }
+                    .filter { lecture -> query.isBlank() || lecture.title.contains(query.trim(), ignoreCase = true) }
                     .groupByTimeFrame(
                         getStartDate = { it.startDate },
                         getEndDate = { it.endDateOrOneWeekAfterStart(TimeZone.currentSystemDefault()) },

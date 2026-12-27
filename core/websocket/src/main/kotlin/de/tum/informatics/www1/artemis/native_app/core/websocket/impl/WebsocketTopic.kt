@@ -31,4 +31,11 @@ object WebsocketTopic {
     fun getConversationReadTopic(courseId: Long, userId: Long): String {
         return "/user/topic/communication/courses/$courseId/conversations/user/$userId/read"
     }
+
+    /**
+     * Returns the topic for everything that happens in a chat of the user with Iris.
+     */
+    fun getIrisSessionTopic(sessionId: Long): String {
+        return "/user/topic/iris/$sessionId"
+    }
 }

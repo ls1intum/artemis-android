@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="exercise_result_manual">Manuelles Ergebnis</string>
+    <string name="exercise_result_ai_feedback_in_progress">KI-Feedback wird erstellt…</string>
+    <string name="exercise_result_ai_feedback_failed">KI-Feedback konnte nicht erstellt werden</string>
+    <string name="exercise_result_ai_feedback_timed_out">Zeitüberschreitung beim KI-Feedback</string>
+</resources>

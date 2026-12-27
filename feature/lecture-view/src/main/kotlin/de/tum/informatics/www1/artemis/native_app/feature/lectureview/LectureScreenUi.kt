@@ -77,6 +77,18 @@ fun NavController.navigateToLecture(
     navigate(LectureScreenRoute(lectureId, courseId = courseId?.takeIf { it > 0 }), builder)
 }
 
+/**
+ * @param page in the slides the user can see, null to open the unit.
+ */
+fun NavController.navigateToLectureUnit(
+    courseId: Long,
+    lectureId: Long,
+    lectureUnitId: Long,
+    page: Int?,
+) {
+    navigate(LectureScreenRoute(lectureId, lectureUnitId = lectureUnitId, page = page, courseId = courseId))
+}
+
 /** Ignore a late launch callback after its lookup destination has already been left. */
 fun NavController.completeLectureMediaReference(entryId: String): Boolean =
     currentBackStackEntry?.id == entryId && popBackStack()
@@ -90,6 +102,8 @@ fun NavGraphBuilder.lecture(
         deepLinks =
             LectureDeeplinks.ToLecture.generateLinks() +
                 LectureDeeplinks.ToLectureCourseAgnostic.generateLinks() +
+                LectureDeeplinks.ToLectureWithUnit.generateLinks() +
+                LectureDeeplinks.ToLectureWithUnitCourseAgnostic.generateLinks() +
                 LectureDeeplinks.ToLectureUnit.generateLinks()
     ) { backStackEntry ->
         val route: LectureScreenRoute = backStackEntry.toRoute()

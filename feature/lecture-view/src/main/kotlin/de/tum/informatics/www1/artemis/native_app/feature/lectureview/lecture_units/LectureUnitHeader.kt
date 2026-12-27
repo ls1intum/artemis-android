@@ -106,7 +106,8 @@ internal fun LectureUnitHeader(
                     checked = lectureUnit.completed,
                     onCheckedChange = { isChecked ->
                         onMarkAsCompleted(isChecked)
-                    }
+                    },
+                    description = stringResource(R.string.lecture_view_lecture_unit_completed)
                 )
             }
         }
