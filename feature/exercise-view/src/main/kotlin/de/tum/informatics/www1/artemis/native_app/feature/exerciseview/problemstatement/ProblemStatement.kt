@@ -4,11 +4,13 @@ import de.tum.informatics.www1.artemis.native_app.core.model.exercise.Exercise
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.ProgrammingExercise
 
 /**
+ * @param language the language of the texts that the server adds, such as the number of passed tests of a task
  * @param result the result whose tests decide which tasks are solved
  */
 data class ProblemStatement(
     val markdown: String,
     val darkMode: Boolean,
+    val language: String,
     val result: Result?
 ) {
     data class Result(
@@ -19,10 +21,10 @@ data class ProblemStatement(
 }
 
 /** @return null if the exercise has no problem statement to show */
-internal fun Exercise.toProblemStatement(darkMode: Boolean): ProblemStatement? {
+internal fun Exercise.toProblemStatement(darkMode: Boolean, language: String): ProblemStatement? {
     val markdown = problemStatement
     if (markdown.isNullOrBlank()) return null
-    return ProblemStatement(markdown, darkMode, latestTestResult())
+    return ProblemStatement(markdown, darkMode, language, latestTestResult())
 }
 
 private fun Exercise.latestTestResult(): ProblemStatement.Result? {
