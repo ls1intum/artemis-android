@@ -81,8 +81,26 @@ enum class GeneralNotificationType(@StringRes val title: Int, @StringRes val bod
     @SerialName("deregisteredFromTutorialGroupNotification")
     DEREGISTERED_FROM_TUTORIAL_GROUP_NOTIFICATION(R.string.push_notification_title_tutorialGroupDeregistrationStudent, R.string.push_notification_text_tutorialGroupDeregistrationStudent),
     @SerialName("tutorialGroupDeletedNotification")
-    TUTORIAL_GROUP_DELETED_NOTIFICATION(R.string.push_notification_title_tutorialGroupDeleted, R.string.push_notification_text_tutorialGroupDeleted)
+    TUTORIAL_GROUP_DELETED_NOTIFICATION(R.string.push_notification_title_tutorialGroupDeleted, R.string.push_notification_text_tutorialGroupDeleted),
+    @SerialName("irisResponseNotification")
+    IRIS_RESPONSE_NOTIFICATION(R.string.push_notification_title_irisResponse, R.string.push_notification_text_irisResponse)
 }
+
+/**
+ * The title on a lock screen that hides sensitive content: only the kind of the notification, never the name of an
+ * exercise or a chat, which the title of some types contains. A plagiarism case is not mentioned at all.
+ */
+@get:StringRes
+val GeneralNotificationType.publicTitle: Int
+    get() = when (this) {
+        GeneralNotificationType.NEW_CPC_PLAGIARISM_CASE_NOTIFICATION,
+        GeneralNotificationType.NEW_PLAGIARISM_CASE_NOTIFICATION,
+        GeneralNotificationType.PLAGIARISM_CASE_VERDICT_NOTIFICATION -> R.string.public_title_general
+
+        GeneralNotificationType.QUIZ_EXERCISE_STARTED_NOTIFICATION -> R.string.push_notification_title_quizStarted
+        GeneralNotificationType.IRIS_RESPONSE_NOTIFICATION -> R.string.public_title_iris
+        else -> title
+    }
 
 @Serializable
 data object UnknownNotificationType : NotificationType

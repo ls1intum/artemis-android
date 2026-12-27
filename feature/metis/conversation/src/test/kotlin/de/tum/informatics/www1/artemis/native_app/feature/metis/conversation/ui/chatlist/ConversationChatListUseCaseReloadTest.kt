@@ -3,7 +3,6 @@ package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
-import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.User
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.impl.MetisStorageBaseTest
@@ -69,7 +68,7 @@ class ConversationChatListUseCaseReloadTest : MetisStorageBaseTest() {
     )
 
     private suspend fun storeServerPosts(vararg posts: StandalonePost) {
-        sut.insertOrUpdatePosts(host = host, metisContext = metisContext, posts = posts.toList())
+        sut.insertOrUpdatePosts(token = token, host = host, metisContext = metisContext, posts = posts.toList())
     }
 
     private suspend fun TestScope.performSoftReload() {
@@ -84,9 +83,7 @@ class ConversationChatListUseCaseReloadTest : MetisStorageBaseTest() {
                 every { serverUrl } returns flowOf("https://artemis.example/")
                 every { host } returns flowOf(testHost)
             },
-            accountService = mockk<AccountService> {
-                every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("token", "user"))
-            },
+            sessionGate = sessions.gate,
             conversation = MutableStateFlow<DataState<Conversation>>(DataState.Success(conversation)),
             courseId = metisContext.courseId
         )

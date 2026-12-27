@@ -45,6 +45,7 @@ jobs:
       # exists: will not restore from cache"), and ~/.gradle of the runner does, so the cache was saved and never
       # restored. The workspace is empty at the start of every run.
       GRADLE_USER_HOME: ${{ github.workspace }}/.gradle-home
+      GRADLE_JVM_ARGS: -Xmx3g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8
 
     steps:
       - uses: actions/checkout@v7
@@ -120,15 +121,24 @@ jobs:
             exit 1
           fi
 
+      - name: Compile the tests
+        # Compiled in a separate step, so that the Gradle and Kotlin daemons can be stopped before the tests start. The
+        # runner has 15 GB. After compiling, the daemons hold about 7 GB, which together with the test processes,
+        # Artemis and PostgreSQL ran it out of memory. The kernel then killed the Gradle daemon, which also stopped the
+        # runner service and took the runner offline.
+        run: |
+          ./gradlew compileProductionTumReleaseUnitTestSources compileProductionReleaseUnitTestSources --max-workers=4 \
+            "-Dorg.gradle.jvmargs=$GRADLE_JVM_ARGS" -Pkotlin.daemon.jvmargs=-Xmx3g \
+            -Dskip.unit-tests=true -Dskip.e2e=false -Dskip.debugVariants=true \
+            -Dskip.flavor.unrestricted=true -Dskip.flavor.beta=true
+          ./gradlew --stop
+          pkill -f KotlinCompileDaemon || true
+
       - name: Run tests
         id: run-tests
-        # The runner has 15 GB for the Gradle daemon, the Kotlin daemon, the test processes, Artemis and PostgreSQL.
-        # With the 6 GB per daemon of gradle.properties the kernel ran out of memory and killed the Gradle daemon,
-        # which also stopped the runner service and took the runner offline.
         run: >-
           ./gradlew test --max-workers=4
-          "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
-          -Pkotlin.daemon.jvmargs=-Xmx3g
+          "-Dorg.gradle.jvmargs=$GRADLE_JVM_ARGS" -Pkotlin.daemon.jvmargs=-Xmx3g
           -Dskip.unit-tests=true -Dskip.e2e=false -Dskip.debugVariants=true
           -Dskip.flavor.unrestricted=true -Dskip.flavor.beta=true
         continue-on-error: true

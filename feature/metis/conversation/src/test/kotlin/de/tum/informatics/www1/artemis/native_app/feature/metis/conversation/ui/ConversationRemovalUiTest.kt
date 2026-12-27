@@ -13,6 +13,7 @@ import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.test.BaseComposeTest
+import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.core.websocket.impl.WebsocketTopic
 import de.tum.informatics.www1.artemis.native_app.device.test.NetworkStatusProviderStub
@@ -46,10 +47,18 @@ import org.koin.dsl.module
 import org.koin.test.KoinTestRule
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.assertEquals
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
 
 @Category(UnitTest::class)
 @RunWith(RobolectricTestRunner::class)
 class ConversationRemovalUiTest : BaseComposeTest() {
+
+    private val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default)).also { sessions ->
+        runBlocking { sessions.login() }
+    }
 
     private val conversationUpdates = MutableSharedFlow<ConversationWebsocketDto>()
 
@@ -92,6 +101,7 @@ class ConversationRemovalUiTest : BaseComposeTest() {
         metisService = mockk(relaxed = true) {
             coEvery { getPosts(any(), any(), any(), any(), any()) } returns NetworkResponse.Response(emptyList())
         },
+        sessionGate = sessions.gate,
         coroutineContext = testDispatcher
     )
 

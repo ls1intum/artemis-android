@@ -13,6 +13,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 import de.tum.informatics.www1.artemis.native_app.core.common.app_version.AppVersionProvider
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationUpdateResult
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.storePushNotificationRegistrationSucceeded
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.network.NotificationSettingsService
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -83,7 +84,7 @@ class PushNotificationConfigurationServiceImpl internal constructor(
         newIsEnabled: Boolean,
         serverUrl: String,
         authToken: String
-    ): Boolean {
+    ): PushNotificationUpdateResult {
         val firebaseMessaging = FirebaseMessaging.getInstance()
 
         val prevIsAutoInitEnabled = firebaseMessaging.isAutoInitEnabled
@@ -99,7 +100,7 @@ class PushNotificationConfigurationServiceImpl internal constructor(
             } catch (e: Exception) {
                 Log.e(TAG, "Something went wrong while getting/generating firebase token", e)
                 firebaseMessaging.isAutoInitEnabled = prevIsAutoInitEnabled
-                return false
+                return PushNotificationUpdateResult.DeviceNotRegistered
             }
 
             // Set the token.
@@ -153,10 +154,10 @@ class PushNotificationConfigurationServiceImpl internal constructor(
             if (newIsEnabled) {
                 storePushNotificationRegistrationSucceeded(serverUrl, authToken)
             }
-            true
+            PushNotificationUpdateResult.Successful
         } else {
             firebaseMessaging.isAutoInitEnabled = prevIsAutoInitEnabled
-            false
+            PushNotificationUpdateResult.Failed
         }
     }
 
@@ -194,6 +195,12 @@ class PushNotificationConfigurationServiceImpl internal constructor(
                         .setRandomizedEncryptionRequired(true)
                         .build()
                 )
+        }
+    }
+
+    override suspend fun deleteAESKey() {
+        withContext(Dispatchers.IO) {
+            getAndroidKeystore().deleteEntry(KEY_ALIAS)
         }
     }
 

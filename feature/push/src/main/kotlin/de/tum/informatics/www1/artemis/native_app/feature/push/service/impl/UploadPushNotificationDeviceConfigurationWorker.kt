@@ -30,6 +30,9 @@ internal class UploadPushNotificationDeviceConfigurationWorker(
     }
 
     override suspend fun doWork(): Result {
+        // The user may have turned push notifications off since this job was scheduled.
+        if (!arePushNotificationsEnabled(serverConfigurationService.serverUrl.first())) return Result.success()
+
         val token = try {
             FirebaseMessaging
                 .getInstance()
@@ -37,7 +40,7 @@ internal class UploadPushNotificationDeviceConfigurationWorker(
                 .await()
         } catch (e: Exception) {
             Log.e(TAG, "Could not get firebase token", e)
-            return Result.failure()
+            return Result.retry()
         }
 
         val authToken = when (val authData = accountService.authenticationData.first()) {
@@ -48,7 +51,10 @@ internal class UploadPushNotificationDeviceConfigurationWorker(
             }
         }
 
+        // Read again, the user may have signed in to another server while waiting for the firebase token.
         val serverUrl = serverConfigurationService.serverUrl.first()
+        if (!arePushNotificationsEnabled(serverUrl)) return Result.success()
+
         val secretKeyResponse = notificationSettingsService
             .uploadPushNotificationDeviceConfigurationsToServer(
                 serverUrl = serverUrl,
@@ -61,10 +67,15 @@ internal class UploadPushNotificationDeviceConfigurationWorker(
             // Network request failed, try again!
             is NetworkResponse.Failure -> Result.retry()
             is NetworkResponse.Response -> {
+                // Needed to unsubscribe this device later
+                notificationConfigurationService.storeFirebaseToken(token)
                 notificationConfigurationService.storeAESKey(secretKeyResponse.data)
                 notificationConfigurationService.storePushNotificationRegistrationSucceeded(serverUrl, authToken)
                 Result.success()
             }
         }
     }
+
+    private suspend fun arePushNotificationsEnabled(serverUrl: String): Boolean =
+        notificationConfigurationService.getArePushNotificationsEnabledFlow(serverUrl).first()
 }

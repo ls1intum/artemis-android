@@ -1,11 +1,10 @@
 package de.tum.informatics.www1.artemis.native_app.feature.exerciseview.home.overview
 
-import android.annotation.SuppressLint
-import android.webkit.WebView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,48 +21,62 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.google.accompanist.web.WebViewState
+import androidx.compose.ui.unit.max
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.Exercise
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.ProgrammingExercise
-import de.tum.informatics.www1.artemis.native_app.core.model.exercise.QuizExercise
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalLinkOpener
 import de.tum.informatics.www1.artemis.native_app.core.ui.Spacings
-import de.tum.informatics.www1.artemis.native_app.core.ui.compose.ArtemisWebView
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.ExerciseActionButtons
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.ExerciseActions
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.ProvideDefaultExerciseTemplateStatus
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.R
+import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.problemstatement.ProblemStatementView
+import de.tum.informatics.www1.artemis.native_app.feature.iris.ask.AskIrisButton
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.common.getChannelIconImageVector
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.humanReadableName
 
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun ExerciseOverviewTab(
     modifier: Modifier = Modifier,
     exercise: Exercise,
     exerciseChannel: ChannelChat?,
     isLongToolbar: Boolean,
-    webViewState: WebViewState?,
-    setWebView: (WebView) -> Unit,
-    webView: WebView?,
     actions: ExerciseActions
 ) {
+    val density = LocalDensity.current
+    var actionButtonsHeight by remember { mutableStateOf(0.dp) }
+
     Scaffold(
         modifier = modifier,
         floatingActionButton = {
             ProvideDefaultExerciseTemplateStatus(exercise = exercise) {
-                ExerciseActionButtons(
-                    modifier = Modifier,
-                    exercise = exercise,
-                    actions = actions
-                )
+                // The slot places its children on top of each other, so the buttons need a layout of their own.
+                FlowRow(
+                    modifier = Modifier
+                        .padding(start = 32.dp)
+                        .onSizeChanged { actionButtonsHeight = with(density) { it.height.toDp() } },
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ExerciseActionButtons(
+                        modifier = Modifier,
+                        exercise = exercise,
+                        actions = actions
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -72,7 +85,7 @@ internal fun ExerciseOverviewTab(
                 .verticalScroll(rememberScrollState())
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(bottom = 72.dp)
+                .padding(bottom = max(72.dp, actionButtonsHeight + 24.dp))
         ) {
             ParticipationStatusUi(
                 modifier = Modifier
@@ -85,6 +98,13 @@ internal fun ExerciseOverviewTab(
             Spacer(modifier = Modifier.height(8.dp))
 
             ExerciseOverviewChips(exercise = exercise)
+
+            AskIrisButton(
+                modifier = Modifier
+                    .padding(horizontal = Spacings.ScreenHorizontalSpacing)
+                    .padding(top = 8.dp),
+                exercise = exercise
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -110,27 +130,12 @@ internal fun ExerciseOverviewTab(
                 )
             }
 
-            if (exercise !is QuizExercise && webViewState != null) {
-                Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-                ArtemisWebView(
-                    modifier = Modifier
-                        .fillMaxWidth(),
-                    webViewState = webViewState,
-                    webView = webView,
-                    adjustHeightForContent = true,
-                    setWebView = setWebView
-                )
-            } else {
-                Text(
-                    text = stringResource(id = R.string.exercise_view_overview_problem_statement_not_available),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacings.ScreenHorizontalSpacing),
-                    color = MaterialTheme.colorScheme.secondary,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
+            ProblemStatementView(
+                modifier = Modifier.fillMaxWidth(),
+                exercise = exercise
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
 

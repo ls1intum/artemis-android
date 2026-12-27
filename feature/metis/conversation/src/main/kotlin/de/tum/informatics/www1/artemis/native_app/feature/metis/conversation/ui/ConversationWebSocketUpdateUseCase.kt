@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui
 
+import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.MetisStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisContext
@@ -16,9 +17,11 @@ class ConversationWebSocketUpdateUseCase(
 ) {
 
     /**
-     * Collect updates from the STOMP service and update the database accordingly.
+     * Collect updates from the STOMP service and update the database accordingly, only while the session of [token]
+     * is current.
      */
     suspend fun updatePosts(
+        token: SessionToken,
         host: String,
         context: MetisContext,
         clientId: Long
@@ -28,6 +31,7 @@ class ConversationWebSocketUpdateUseCase(
             clientId = clientId
         ).collect { postDto ->
             updateDatabaseWithDto(
+                token = token,
                 dto = postDto,
                 context = context,
                 host = host
@@ -36,21 +40,23 @@ class ConversationWebSocketUpdateUseCase(
     }
 
     private suspend fun updateDatabaseWithDto(
+        token: SessionToken,
         dto: MetisPostDTO,
         context: MetisContext,
         host: String
     ) {
         when (dto.action) {
             MetisCrudAction.CREATE -> {
-                metisStorageService.insertLiveCreatedPost(host, context, dto.post)
+                metisStorageService.insertLiveCreatedPost(token, host, context, dto.post)
             }
 
             MetisCrudAction.UPDATE -> {
-                metisStorageService.updatePost(host, context, dto.post)
+                metisStorageService.updatePost(token, host, context, dto.post)
             }
 
             MetisCrudAction.DELETE -> {
                 metisStorageService.deletePosts(
+                    token,
                     host,
                     listOf(dto.post.id ?: return)
                 )

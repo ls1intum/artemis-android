@@ -14,6 +14,7 @@ import de.tum.informatics.www1.artemis.native_app.core.model.exercise.participat
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.ArtemisButton
 import de.tum.informatics.www1.artemis.native_app.core.ui.date.hasPassed
+import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.util.isAiFeedbackMissing
 
 /**
  * This composable composes up to two buttons. The modifier parameter is applied to every button
@@ -50,7 +51,7 @@ fun ExerciseActionButtons(
     }
 
     if (templateStatus != null) {
-        if (templateStatus is ResultTemplateStatus.WithResult) {
+        if (templateStatus is ResultTemplateStatus.WithResult && !templateStatus.result.isAiFeedbackMissing) {
             ArtemisButton(
                 modifier = modifier,
                 onClick = if (exercise is QuizExercise) actions.onClickViewQuizResults else actions.onClickViewResult,

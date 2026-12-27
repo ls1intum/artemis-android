@@ -11,6 +11,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.navigation.animatedCom
 import de.tum.informatics.www1.artemis.native_app.feature.login.LoginScreenRoute
 import de.tum.informatics.www1.artemis.native_app.feature.push.ui.PushNotificationSettingsScreen
 import de.tum.informatics.www1.artemis.native_app.feature.settings.ui.account.AccountSettingsScreen
+import de.tum.informatics.www1.artemis.native_app.feature.settings.ui.ai_experience.AiExperienceScreen
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -23,10 +24,17 @@ private object SettingsSceenRoute {
 
     @Serializable
     data object PushNotification
+
+    @Serializable
+    data object AiExperience
 }
 
 fun NavController.navigateToSettings(builder: NavOptionsBuilder.() -> Unit) {
     navigate(SettingsSceenRoute, builder)
+}
+
+fun NavController.navigateToAiExperience() {
+    navigate(SettingsSceenRoute.AiExperience)
 }
 
 fun NavGraphBuilder.settingsNavGraph(
@@ -53,7 +61,8 @@ fun NavGraphBuilder.settingsNavGraph(
                 },
                 onRequestOpenNotificationSettings = {
                     navController.navigate(SettingsSceenRoute.PushNotification)
-                }
+                },
+                onRequestOpenAiExperience = navController::navigateToAiExperience
             )
         }
 
@@ -62,6 +71,10 @@ fun NavGraphBuilder.settingsNavGraph(
                 modifier = Modifier.fillMaxSize(),
                 onDone = navController::navigateUp
             )
+        }
+
+        animatedComposable<SettingsSceenRoute.AiExperience> {
+            AiExperienceScreen(modifier = Modifier.fillMaxSize())
         }
 
         animatedComposable<SettingsSceenRoute.AccountDetails> {
