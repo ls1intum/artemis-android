@@ -22,6 +22,7 @@ interface AndroidCredentialService {
     sealed class SignInResult {
         data class WithPasskey(val responseJson: String) : SignInResult()
         data object NoCredential : SignInResult()
+        data object Cancelled : SignInResult()
         data class Failure(val error: Exception) : SignInResult()
     }
 }

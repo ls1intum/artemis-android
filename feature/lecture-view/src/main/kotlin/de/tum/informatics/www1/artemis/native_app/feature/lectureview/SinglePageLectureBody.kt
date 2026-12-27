@@ -19,6 +19,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.ArtemisAppLayout
 import de.tum.informatics.www1.artemis.native_app.core.ui.R.drawable.sidebar_icon
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.CourseSearchConfiguration
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.timeframe.TimeFrame
+import de.tum.informatics.www1.artemis.native_app.core.ui.common.course.timeframe.TimeFrameSectionsState
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.tablet.LayoutAwareTwoColumnLayout
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.CollapsingContentState
 import de.tum.informatics.www1.artemis.native_app.core.ui.getArtemisAppLayout
@@ -29,6 +30,7 @@ fun SinglePageLectureBody(
     modifier: Modifier,
     lectures: List<TimeFrame<Lecture>>,
     query: String,
+    sectionsState: TimeFrameSectionsState,
     collapsingContentState: CollapsingContentState,
     onViewExercise: (Long) -> Unit,
     onNavigateToLectureScreen: (Long) -> Unit,
@@ -54,6 +56,7 @@ fun SinglePageLectureBody(
                 lectures = lectures,
                 collapsingContentState = collapsingContentState,
                 query = query,
+                sectionsState = sectionsState,
                 onSelectLecture = onNavigateToLectureScreen,
                 selectedLectureId = null // No selection in phone mode
             )
@@ -70,6 +73,7 @@ fun SinglePageLectureBody(
                         lectures = lectures,
                         collapsingContentState = collapsingContentState,
                         query = query,
+                        sectionsState = sectionsState,
                         onSelectLecture = openLecture,
                         selectedLectureId = (config as? OpenedLecture)?.lectureId
                     )
