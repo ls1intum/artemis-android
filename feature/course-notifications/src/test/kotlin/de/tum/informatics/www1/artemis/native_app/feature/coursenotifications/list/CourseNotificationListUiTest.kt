@@ -30,6 +30,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.ui
 import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.ui.list.testTagForNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationFilter
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationUpdateResult
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.experimental.categories.Category
@@ -59,7 +60,7 @@ class CourseNotificationListUiTest : BaseComposeTest() {
         filter: NotificationFilter = NotificationFilter.COMMUNICATION,
         showPushNotificationSetup: Boolean = false,
         isRegistering: Boolean = false,
-        registrationFailed: Boolean = false
+        failedRegistration: PushNotificationUpdateResult? = null
     ) {
         composeTestRule.setContent {
             CourseNotificationListUi(
@@ -67,7 +68,7 @@ class CourseNotificationListUiTest : BaseComposeTest() {
                 filter = filter,
                 showPushNotificationSetup = showPushNotificationSetup,
                 isRegistering = isRegistering,
-                registrationFailed = registrationFailed,
+                failedRegistration = failedRegistration,
                 onSelectFilter = { selectedFilters += it },
                 onRetry = {},
                 onClose = { closed++ },
@@ -161,12 +162,34 @@ class CourseNotificationListUiTest : BaseComposeTest() {
 
     @Test
     fun `a failed registration is shown until it is dismissed`() {
-        setUi(listOf(post), showPushNotificationSetup = true, registrationFailed = true)
+        setUi(
+            listOf(post),
+            showPushNotificationSetup = true,
+            failedRegistration = PushNotificationUpdateResult.Failed
+        )
 
         composeTestRule.onNodeWithText("Syncing failed!").assertIsDisplayed()
-        composeTestRule.onNodeWithText("OK", ignoreCase = true).performClick()
+        composeTestRule.onNodeWithText("Cancel", ignoreCase = true).performClick()
 
         assertEquals(1, dismissedRegistrationFailure)
+        assertEquals(0, registeredPushNotifications)
+    }
+
+    @Test
+    fun `a device that could not be registered can be registered again`() {
+        setUi(
+            listOf(post),
+            showPushNotificationSetup = true,
+            failedRegistration = PushNotificationUpdateResult.DeviceNotRegistered
+        )
+
+        composeTestRule
+            .onNodeWithText("This device could not be registered for push notifications.", substring = true)
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText("Try again").performClick()
+
+        assertEquals(1, dismissedRegistrationFailure)
+        assertEquals(1, registeredPushNotifications)
     }
 
     @Test

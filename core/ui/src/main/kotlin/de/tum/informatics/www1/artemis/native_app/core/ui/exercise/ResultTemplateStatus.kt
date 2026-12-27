@@ -14,6 +14,7 @@ import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission.Result
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission.TestSubmission
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.util.ExerciseParticipationLastRatedUtil
+import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.util.isAiFeedback
 import de.tum.informatics.www1.artemis.native_app.core.websocket.LiveParticipationService
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -131,7 +132,7 @@ fun computeTemplateStatus(
             }
             .onStart { emit(false) }
 
-    val chosenResult: Result? = result ?: ExerciseParticipationLastRatedUtil.findLatestRatedResult(participation)
+    val chosenResult: Result? = result ?: ExerciseParticipationLastRatedUtil.findLatestResultToShow(participation)
 
     return isBuildingFlow.flatMapLatest { isBuilding ->
         evaluateTemplateStatus(participation, exercise, chosenResult, isBuilding)
@@ -154,6 +155,9 @@ private fun evaluateTemplateStatus(
         return flowOf(ResultTemplateStatus.Missing)
     }
 
+    // AI feedback has a state to show even without a score, for example while it is generated.
+    val isAiFeedback = result?.isAiFeedback == true
+
     // Evaluate status for modeling, text and file-upload exercises
     if (exercise is ModelingExercise || exercise is TextExercise || exercise is FileUploadExercise) {
         val inDueTime = participation.isInDueTime(exercise)
@@ -164,9 +168,9 @@ private fun evaluateTemplateStatus(
         val isAssessmentDueDateInFuture = (assessmentDueDate?.isInFutureFlow() ?: flowOf(false))
 
         return isAssessmentDueDateInPast.flatMapLatest { isAssessmentDueDateInPastValue ->
-            if (inDueTime && result?.score != null) {
+            if (inDueTime && result != null && (result.score != null || isAiFeedback)) {
                 // Submission is in due time of exercise and has a result with score
-                if (assessmentDueDate == null || isAssessmentDueDateInPastValue) {
+                if (assessmentDueDate == null || isAssessmentDueDateInPastValue || isAiFeedback) {
                     flowOf(ResultTemplateStatus.HasResult(result))
                 } else {
                     // the assessment period is still active
@@ -188,7 +192,7 @@ private fun evaluateTemplateStatus(
                         ResultTemplateStatus.NoResult
                     }
                 }
-            } else if (result?.score != null && (assessmentDueDate == null || isAssessmentDueDateInPastValue)) {
+            } else if (isAiFeedback || (result?.score != null && (assessmentDueDate == null || isAssessmentDueDateInPastValue))) {
                 // Submission is not in due time of exercise, has a result with score and there is no assessmentDueDate for the exercise or it lies in the past.
                 // TODO handle external submissions with new status "External"
                 flowOf(ResultTemplateStatus.Late(result))
@@ -204,7 +208,7 @@ private fun evaluateTemplateStatus(
         return flowOf(
             if (isBuilding) {
                 ResultTemplateStatus.IsBuilding
-            } else if (result?.score != null) {
+            } else if (result != null && (result.score != null || isAiFeedback)) {
                 ResultTemplateStatus.HasResult(result)
             } else {
                 ResultTemplateStatus.NoResult

@@ -3,6 +3,7 @@ package de.tum.informatics.www1.artemis.native_app.core.model.account
 import de.tum.informatics.www1.artemis.native_app.core.model.Course
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlin.time.Instant
 
 @Serializable
 open class Account(
@@ -22,7 +23,12 @@ open class Account(
      * The roles this account holds per course. Artemis 10 replaced the course group names the client
      * used to match against the account's groups with this list.
      */
-    val courseRoles: List<CourseAccessRights> = emptyList()
+    val courseRoles: List<CourseAccessRights> = emptyList(),
+    /**
+     * Null until the user has decided, and for a decision this version of the app does not know.
+     */
+    val selectedLLMUsage: AiSelectionDecision? = null,
+    val selectedLLMUsageTimestamp: Instant? = null
 ) : BaseAccount {
 
     val hasCustomProfilePicture: Boolean

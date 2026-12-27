@@ -136,14 +136,16 @@ internal fun LoginUi(
     Column(
         modifier = modifier.then(Modifier.verticalScroll(rememberScrollState()))
     ) {
-        Text(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp),
-            text = stringResource(id = R.string.login_please_sign_in_account, accountName),
-            style = MaterialTheme.typography.bodyLarge,
-            textAlign = TextAlign.Center
-        )
+        if (authPhase == AuthPhase.USERNAME) {
+            Text(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                text = stringResource(id = R.string.login_enter_username_to_continue, accountName),
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center
+            )
+        }
 
         val formModifier = Modifier
             .padding(vertical = 16.dp)

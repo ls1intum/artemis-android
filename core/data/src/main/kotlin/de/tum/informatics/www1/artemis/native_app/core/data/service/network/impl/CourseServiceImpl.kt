@@ -50,12 +50,13 @@ internal class CourseServiceImpl(
                         exercises = exercises.await().or(CourseExercisesForOverview()).exercises,
                         lectures = lectures,
                         faqEnabled = tabs.faq,
+                        irisEnabled = tabs.iris,
                     )
                 )
             }
         }
 
-    private suspend fun getAvailableTabs(courseId: Long): NetworkResponse<CourseAvailableTabs> {
+    override suspend fun getAvailableTabs(courseId: Long): NetworkResponse<CourseAvailableTabs> {
         return getRequest {
             url {
                 appendPathSegments(*Api.Course.Courses.path, courseId.toString(), "available-tabs")

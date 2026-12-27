@@ -43,6 +43,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.ExerciseActio
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.ProvideDefaultExerciseTemplateStatus
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.R
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.problemstatement.ProblemStatementView
+import de.tum.informatics.www1.artemis.native_app.feature.iris.ask.AskIrisButton
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ChannelChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.common.getChannelIconImageVector
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.humanReadableName
@@ -97,6 +98,13 @@ internal fun ExerciseOverviewTab(
             Spacer(modifier = Modifier.height(8.dp))
 
             ExerciseOverviewChips(exercise = exercise)
+
+            AskIrisButton(
+                modifier = Modifier
+                    .padding(horizontal = Spacings.ScreenHorizontalSpacing)
+                    .padding(top = 8.dp),
+                exercise = exercise
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
 

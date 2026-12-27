@@ -4,6 +4,7 @@
     <string name="course_ui_tab_lectures">Lectures</string>
     <string name="course_ui_tab_communication">Messages</string>
     <string name="course_ui_tab_faq">FAQ</string>
+    <string name="course_ui_tab_iris" translatable="false">Iris</string>
 
     <!--  Exercise list  -->
     <string name="course_ui_loading_course_failed">Something went wrong while loading your course.</string>

@@ -6,6 +6,7 @@ import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigura
 import de.tum.informatics.www1.artemis.native_app.core.datastore.authToken
 import de.tum.informatics.www1.artemis.native_app.core.ui.ReloadableViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationUpdateResult
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -38,7 +39,7 @@ class PushNotificationSettingsViewModel internal constructor(
 
     internal fun updatePushNotificationEnabled(
         areEnabled: Boolean,
-        onDone: (successful: Boolean) -> Unit
+        onDone: (PushNotificationUpdateResult) -> Unit
     ): Job {
         return viewModelScope.launch(coroutineContext) {
             val serverUrl = serverConfigurationService.serverUrl.first()

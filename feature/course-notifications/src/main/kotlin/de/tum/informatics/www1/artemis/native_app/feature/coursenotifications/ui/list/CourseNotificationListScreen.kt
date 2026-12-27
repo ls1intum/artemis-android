@@ -86,6 +86,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.profil
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationFilter
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationPlainTextRenderer
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationUpdateResult
 import de.tum.informatics.www1.artemis.native_app.feature.push.ui.PushNotificationSyncFailedDialog
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -246,7 +247,7 @@ private fun CourseNotificationList(
     val filter by viewModel.filter.collectAsState()
     val showPushNotificationSetup by viewModel.showPushNotificationSetup.collectAsState()
     val isRegistering by viewModel.isRegistering.collectAsState()
-    val registrationFailed by viewModel.registrationFailed.collectAsState()
+    val failedRegistration by viewModel.failedRegistration.collectAsState()
 
     val registerPushNotifications = rememberRegisterWithPermission(viewModel::registerPushNotifications)
 
@@ -255,7 +256,7 @@ private fun CourseNotificationList(
         filter = filter,
         showPushNotificationSetup = showPushNotificationSetup,
         isRegistering = isRegistering,
-        registrationFailed = registrationFailed,
+        failedRegistration = failedRegistration,
         onSelectFilter = viewModel::selectFilter,
         onRetry = viewModel::onRequestReload,
         onClose = onClose,
@@ -323,7 +324,7 @@ internal fun CourseNotificationListUi(
     filter: NotificationFilter,
     showPushNotificationSetup: Boolean,
     isRegistering: Boolean,
-    registrationFailed: Boolean,
+    failedRegistration: PushNotificationUpdateResult?,
     onSelectFilter: (NotificationFilter) -> Unit,
     onRetry: () -> Unit,
     onClose: () -> Unit,
@@ -334,8 +335,15 @@ internal fun CourseNotificationListUi(
     onOpenDeeplink: (String) -> Unit,
     authorIcon: @Composable (CourseNotificationContent.Author) -> Unit
 ) {
-    if (registrationFailed) {
-        PushNotificationSyncFailedDialog(onDismissRequest = onDismissRegistrationFailed)
+    if (failedRegistration != null) {
+        PushNotificationSyncFailedDialog(
+            result = failedRegistration,
+            onRetry = {
+                onDismissRegistrationFailed()
+                onRegisterPushNotifications()
+            },
+            onDismissRequest = onDismissRegistrationFailed
+        )
     }
 
     Scaffold(

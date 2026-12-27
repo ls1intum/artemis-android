@@ -39,6 +39,8 @@ class SettingsAboutSectionTest {
                 onRequestLogout = {},
                 onRequestOpenAccountSettings = {},
                 onRequestOpenNotificationSettings = {},
+                isAiExperienceAvailable = false,
+                onRequestOpenAiExperience = {},
                 onDisplayThirdPartyLicenses = {}
             )
         }
