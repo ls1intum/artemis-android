@@ -15,7 +15,6 @@ import androidx.room.withTransaction
 import coil3.request.ErrorResult
 import coil3.request.SuccessResult
 import coil3.toBitmap
-import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
@@ -31,7 +30,9 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.communication_not
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ArtemisNotification
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ChannelManagementNotificationKey
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CommunicationNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationPriorityClass
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.priorityClass
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.DeleteNotificationReceiver
@@ -42,6 +43,8 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationText
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.notificationChannel
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.priorityClassOfChannel
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.toCircleShape
 import de.tum.informatics.www1.artemis.native_app.feature.push.session.NotificationSession
 import kotlinx.coroutines.CoroutineScope
@@ -94,6 +97,13 @@ internal class CommunicationNotificationManagerImpl(
      */
     private val mutex = Mutex()
 
+    /**
+     * The priority class of the latest push of each stored communication, guarded by [mutex]. Silent updates use it,
+     * because the stored type is the one of the first push and the shown notification can lag behind: a newer push may
+     * not be shown yet, and the system applies a posted notification asynchronously. It is lost when the process ends.
+     */
+    private val latestPriorityClasses = mutableMapOf<PushCommunicationKey, NotificationPriorityClass>()
+
     val mutableFlags: Int
         get() = if (Build.VERSION.SDK_INT >= 31) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
@@ -123,6 +133,12 @@ internal class CommunicationNotificationManagerImpl(
                     val messages = dbProvider.pushCommunicationDao.getCommunicationMessages(key.kind, key.id)
 
                     communication to messages
+                }?.let { (communication, messages) ->
+                    // The coalesced conversation type is the same for all posts of a conversation, the type is the one of this push.
+                    val priorityClass = artemisNotification.courseNotificationDTO.notificationType
+                        .priorityClass(communication.conversationType)
+                    latestPriorityClasses[communication.key] = priorityClass
+                    Triple(communication, messages, priorityClass)
                 }
             }
         }
@@ -130,10 +146,10 @@ internal class CommunicationNotificationManagerImpl(
         // The notification was skipped, e.g. because it could not be parsed or was created by the app user, or the
         // session ended. Skipping it also keeps an earlier notification from being popped again by the app user's own post.
         if (stored == null) return
-        val (communication, messages) = stored
+        val (communication, messages, priorityClass) = stored
 
         if (messages.isEmpty()) return
-        popCommunicationNotification(token, communication, messages)
+        popCommunicationNotification(token, communication, messages) { priorityClass }
     }
 
     private suspend fun getClientId(): Long? {
@@ -172,13 +188,32 @@ internal class CommunicationNotificationManagerImpl(
         }
 
         if (stored != null) {
-            popCommunicationNotification(token, stored.first, stored.second, silent = true)
+            popCommunicationNotification(token, stored.first, stored.second, silent = true) {
+                silentUpdatePriorityClass(stored.first)
+            }
         }
     }
 
     override suspend fun repopNotification(token: SessionToken, key: PushCommunicationKey) {
         val stored = mutex.withLock { readCommunication(key) } ?: return
-        popCommunicationNotification(token, stored.first, stored.second, silent = true)
+        popCommunicationNotification(token, stored.first, stored.second, silent = true) {
+            silentUpdatePriorityClass(stored.first)
+        }
+    }
+
+    /**
+     * A silent update keeps the class of the latest push. After a restart of the process it is not known anymore, then
+     * the channel of the shown notification is kept, and if it is not shown anymore, the channel follows the stored
+     * type, which is the type of the first push. Must be called while holding [mutex].
+     */
+    private fun silentUpdatePriorityClass(communication: PushCommunicationEntity): NotificationPriorityClass {
+        latestPriorityClasses[communication.key]?.let { latest -> return latest }
+
+        val shown = activeNotifications.activeNotifications().firstOrNull { shown ->
+            shown.tag == null && shown.id == communication.notificationId
+        }
+        return priorityClassOfChannel(shown?.notification?.channelId)
+            ?: communication.notificationType.priorityClass(communication.conversationType)
     }
 
     private suspend fun readCommunication(key: PushCommunicationKey): Pair<PushCommunicationEntity, List<CommunicationMessageEntity>>? =
@@ -192,18 +227,21 @@ internal class CommunicationNotificationManagerImpl(
         }
 
     /**
-     * The notification is built without holding the mutex, because loading the profile images can take long and
-     * actions of other notifications must not wait for it. It is only posted if the communication still has exactly
-     * these messages: a deleted communication must not reappear, a newer message posts its own notification. It is
-     * only posted while the session of [token] is current.
+     * The messaging style is prepared without holding the mutex, because loading the profile images can take long and
+     * actions of other notifications must not wait for it. The final build and the resolution of the channel by
+     * [resolvePriorityClass] happen while holding the mutex, so that a silent update reads the channel of the
+     * notification that is shown right before it replaces it. The notification is only posted if the communication
+     * still has exactly these messages: a deleted communication must not reappear, a newer message posts its own
+     * notification. Nothing is posted once the session of [token] has ended.
      */
     private suspend fun popCommunicationNotification(
         token: SessionToken,
         communication: PushCommunicationEntity,
         messages: List<CommunicationMessageEntity>,
-        silent: Boolean = false
+        silent: Boolean = false,
+        resolvePriorityClass: () -> NotificationPriorityClass
     ) {
-        val notification = buildCommunicationNotification(token, communication, messages, silent)
+        val style = buildMessagingStyle(communication, messages)
 
         sessionGate.commitIfCurrent(token) {
             mutex.withLock {
@@ -212,6 +250,8 @@ internal class CommunicationNotificationManagerImpl(
                         current.first.notificationId == communication.notificationId &&
                         current.second.lastOrNull()?.id == messages.lastOrNull()?.id
                 if (isUnchanged) {
+                    val notification =
+                        buildCommunicationNotification(token, communication, style, silent, resolvePriorityClass())
                     popNotification(context, notification, communication.notificationId)
                     val courseId = communication.target.courseId
                     if (courseId > 0L) {
@@ -225,14 +265,12 @@ internal class CommunicationNotificationManagerImpl(
     private fun buildCommunicationNotification(
         token: SessionToken,
         communication: PushCommunicationEntity,
-        messages: List<CommunicationMessageEntity>,
-        silent: Boolean
+        style: NotificationCompat.MessagingStyle,
+        silent: Boolean,
+        priorityClass: NotificationPriorityClass
     ): Notification {
-        val notificationChannel: ArtemisNotificationChannel =
-            ArtemisNotificationChannel.CommunicationNotificationChannel
-
-        return NotificationCompat.Builder(context, notificationChannel.id)
-            .setStyle(buildMessagingStyle(communication, messages))
+        return NotificationCompat.Builder(context, priorityClass.notificationChannel.id)
+            .setStyle(style)
             .setSmallIcon(R.drawable.push_notification_icon)
             .setAutoCancel(true)
             .setSilent(silent)
@@ -359,6 +397,7 @@ internal class CommunicationNotificationManagerImpl(
                 dbProvider.pushCommunicationDao.deleteCommunication(communication.kind, communication.parentId)
             }
         }
+        communications.forEach { communication -> latestPriorityClasses.remove(communication.key) }
 
         val notificationManager = NotificationManagerCompat.from(context)
         communications.forEach { communication ->

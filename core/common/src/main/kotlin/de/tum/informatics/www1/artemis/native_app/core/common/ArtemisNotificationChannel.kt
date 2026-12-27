@@ -14,6 +14,24 @@ enum class ArtemisNotificationChannel(
         R.string.push_notification_channel_misc_description,
         NotificationManager.IMPORTANCE_DEFAULT
     ),
+    AnnouncementNotificationChannel(
+        "announcement-notification-channel",
+        R.string.push_notification_channel_announcement_name,
+        R.string.push_notification_channel_announcement_description,
+        NotificationManager.IMPORTANCE_HIGH
+    ),
+    DirectMessageNotificationChannel(
+        "direct-message-notification-channel",
+        R.string.push_notification_channel_direct_message_name,
+        R.string.push_notification_channel_direct_message_description,
+        NotificationManager.IMPORTANCE_HIGH
+    ),
+    MentionNotificationChannel(
+        "mention-notification-channel",
+        R.string.push_notification_channel_mention_name,
+        R.string.push_notification_channel_mention_description,
+        NotificationManager.IMPORTANCE_HIGH
+    ),
     CommunicationNotificationChannel(
         "communication-notification-channel",
         R.string.push_notification_channel_communication_name,
