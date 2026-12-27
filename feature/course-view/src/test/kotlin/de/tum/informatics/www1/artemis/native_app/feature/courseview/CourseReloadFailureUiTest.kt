@@ -162,7 +162,8 @@ class CourseReloadFailureUiTest : BaseComposeTest() {
                     onNavigateToIrisChat = { _, _ -> },
                     onOpenAiExperience = {},
                     onNavigateBack = {},
-                    onNavigateNotificationSection = {}
+                    onNavigateNotificationSection = {},
+                    onNavigateToSearchResult = {}
                 )
             }
         }

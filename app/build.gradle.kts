@@ -130,6 +130,7 @@ dependencies {
     implementation(project(":feature:faq"))
     implementation(project(":feature:iris"))
     implementation(project(":feature:force-update"))
+    implementation(project(":feature:search"))
 
     kover(project(":core:common"))
     kover(project(":core:data"))
@@ -149,6 +150,7 @@ dependencies {
     kover(project(":feature:quiz"))
     kover(project(":feature:push"))
     kover(project(":feature:metis"))
+    kover(project(":feature:search"))
     kover(project(":feature:core-modules-test"))
 
     implementation(libs.play.services.oss.licences)
