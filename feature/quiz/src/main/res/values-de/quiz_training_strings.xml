@@ -1,21 +1,21 @@
 <resources>
-    <string name="training_title">Quiztraining</string>
+    <string name="training_title">Quiz-Training</string>
     <string name="training_heading">Wissen langfristig festigen</string>
     <string name="training_intro">Übe eine Frage nach der anderen. Deine Antworten helfen Artemis bei der Auswahl der nächsten Wiederholung. Nach zehn Antworten kannst du pausieren oder weiterüben.</string>
     <string name="training_progress">Dein Fortschritt</string>
     <string name="training_points">%1$s Trainingspunkte</string>
     <string name="training_start">Training starten</string>
     <string name="training_continue">Training fortsetzen</string>
-    <string name="training_privacy">Privatsphäre der Rangliste</string>
-    <string name="training_private_first">Dein Training beginnt privat. Wähle, ob dein Name und deine Trainingspunkte in den Ranglisten deiner Kurse erscheinen.</string>
-    <string name="training_privacy_detail">Diese Einstellung gilt für die Quiztraining-Ranglisten aller deiner Kurse.</string>
-    <string name="training_public">Mich in Ranglisten anzeigen</string>
+    <string name="training_privacy">Privatsphäre der Bestenliste</string>
+    <string name="training_private_first">Dein Training beginnt privat. Wähle, ob dein Name und deine Trainingspunkte in den Bestenlisten deiner Kurse erscheinen.</string>
+    <string name="training_privacy_detail">Diese Einstellung gilt für die Bestenlisten im Quiz-Training aller deiner Kurse.</string>
+    <string name="training_public">Mich in Bestenlisten anzeigen</string>
     <string name="training_keep_private">Mein Training privat halten</string>
     <string name="training_overview_error">Fortschritt oder Privatsphäreeinstellungen konnten nicht geladen werden. Deine aktuelle Antwort bleibt für diese Sitzung erhalten.</string>
     <string name="training_retry">Erneut versuchen</string>
-    <string name="training_leaderboard">Rangliste und Liga</string>
+    <string name="training_leaderboard">Bestenliste und Liga</string>
     <string name="training_league">Liga: %1$s</string>
-    <string name="training_no_ranking">Noch keine Einträge in der Rangliste.</string>
+    <string name="training_no_ranking">Noch keine Einträge in der Bestenliste.</string>
     <string name="training_loading">Nächste Frage wird gesucht…</string>
     <string name="training_page_error">Die nächsten Fragen konnten nicht geladen werden. Versuche es erneut, um an derselben Stelle fortzufahren.</string>
     <string name="training_no_questions_title">Keine Fragen verfügbar</string>
@@ -30,7 +30,7 @@
     <string name="training_finish">Beenden</string>
     <string name="training_summary">Sitzung abgeschlossen</string>
     <string name="training_access">Das Training ist für dieses Konto nicht verfügbar. Kehre zum Kurs zurück und melde dich erneut an.</string>
-    <string name="training_rated">Wiederholung · mit Trainingspunkten</string>
+    <string name="training_rated">Gewertetes Training · mit Trainingspunkten</string>
     <string name="training_submit">Antwort abgeben</string>
     <string name="training_submitting">Auswertung wird abgewartet…</string>
     <string name="training_uncertain">Die Bestätigung ist nicht angekommen. Deine Antwort wurde möglicherweise bereits angenommen. Du kannst dieselbe Antwort ausdrücklich erneut senden; sie könnte doppelt zählen.</string>

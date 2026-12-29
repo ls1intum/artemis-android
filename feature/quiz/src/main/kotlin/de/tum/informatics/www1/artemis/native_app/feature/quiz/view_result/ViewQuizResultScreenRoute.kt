@@ -185,7 +185,7 @@ private fun QuizReviewAttemptControls(data: ResultData, quizType: QuizType.Viewa
     val selected = attempts.firstOrNull { it.submissionId == data.submission.id }
     val practice = quizType is QuizType.PracticeResults || selected?.practice == true
     val state = stringResource(if (practice) R.string.quiz_review_practice else if (data.result.rated == true) R.string.quiz_review_graded else R.string.quiz_review_unrated)
-    val submitted = data.submission.submissionDate?.let { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(it.toEpochMilliseconds())) }
+    val submitted = data.submission.submissionDate?.let { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(it.toEpochMilliseconds())) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
         Text(listOfNotNull(state, submitted).joinToString(" · "), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
         if (attempts.size > 1) {
@@ -196,7 +196,7 @@ private fun QuizReviewAttemptControls(data: ResultData, quizType: QuizType.Viewa
                     attempts.forEach { attempt ->
                         DropdownMenuItem(text = {
                             val label = stringResource(if (attempt.practice) R.string.quiz_review_practice else if (attempt.rated == true) R.string.quiz_review_graded else R.string.quiz_review_unrated)
-                            val date = attempt.submissionDate?.let { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(it.toEpochMilliseconds())) }
+                            val date = attempt.submissionDate?.let { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(it.toEpochMilliseconds())) }
                             Text(listOfNotNull(label, date ?: "#${attempt.submissionId}").joinToString(" · "))
                         }, onClick = { expanded = false; onSelect(attempt) })
                     }

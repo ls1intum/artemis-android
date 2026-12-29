@@ -30,7 +30,7 @@
     <string name="training_finish">Finish</string>
     <string name="training_summary">Session complete</string>
     <string name="training_access">Training is unavailable for this account. Return to your course and sign in again.</string>
-    <string name="training_rated">Revision · earns training points</string>
+    <string name="training_rated">Rated revision · earns training points</string>
     <string name="training_submit">Submit answer</string>
     <string name="training_submitting">Waiting for evaluation…</string>
     <string name="training_uncertain">Confirmation was not received. Your answer may already have been accepted. You can explicitly send the same answer again; it may count twice.</string>

@@ -9,7 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -71,6 +73,21 @@ class WorkOnQuizQuestionsScreenTest : BaseComposeTest() {
         assertEquals(mapOf(second.id to beta.id), placed)
 
         choose(target = "Target 2: Beta", option = "Leave empty")
+        assertEquals(emptyMap(), placed)
+    }
+
+    @Test
+    fun `the hint names both ways and a tap on an item leads to the list`() {
+        setupUi { listOf(dragAndDropData()) }
+
+        composeTestRule
+            .onNodeWithText("Drag the suitable items to the correct areas, or choose them in the list below the image.")
+            .assertExists()
+        composeTestRule.onNodeWithText("Assign items without dragging").assertIsNotDisplayed()
+
+        composeTestRule.onNode(hasText("Alpha") and hasClickAction()).performScrollTo().performClick()
+
+        composeTestRule.onNodeWithText("Assign items without dragging").assertIsDisplayed()
         assertEquals(emptyMap(), placed)
     }
 

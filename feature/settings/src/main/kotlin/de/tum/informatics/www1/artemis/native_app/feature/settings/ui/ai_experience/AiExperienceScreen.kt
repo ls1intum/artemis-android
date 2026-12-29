@@ -70,6 +70,7 @@ private enum class AiOption(
         badge = R.string.ai_experience_badge_recommended,
         description = R.string.ai_experience_cloud_description,
         features = listOf(
+            R.string.ai_experience_cloud_feature_models,
             R.string.ai_experience_cloud_feature_quality,
             R.string.ai_experience_cloud_feature_speed,
             R.string.ai_experience_cloud_feature_processing,
@@ -83,6 +84,7 @@ private enum class AiOption(
         badge = R.string.ai_experience_badge_experimental,
         description = R.string.ai_experience_local_description,
         features = listOf(
+            R.string.ai_experience_local_feature_models,
             R.string.ai_experience_local_feature_quality,
             R.string.ai_experience_local_feature_speed,
             R.string.ai_experience_local_feature_processing,
