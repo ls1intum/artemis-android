@@ -7,6 +7,13 @@ import de.tum.informatics.www1.artemis.native_app.core.model.exercise.quiz.Short
 
 sealed class QuizQuestionData<T : QuizQuestion>(val question: T) {
 
+    val hasAnswer: Boolean
+        get() = when (this) {
+            is ShortAnswerData -> solutionTexts.values.any { it.isNotBlank() }
+            is MultipleChoiceData -> optionSelectionMapping.values.any { it }
+            is DragAndDropData -> dropLocationMapping.isNotEmpty()
+        }
+
     sealed interface EditableData
 
     sealed interface ResultData {
@@ -57,13 +64,17 @@ sealed class QuizQuestionData<T : QuizQuestion>(val question: T) {
         val availableDragItems: List<DragAndDropQuizQuestion.DragItem>,
         val dropLocationMapping: Map<DragAndDropQuizQuestion.DropLocation, DragAndDropQuizQuestion.DragItem>
     ) : QuizQuestionData<DragAndDropQuizQuestion>(question) {
+        /**
+         * @property offersChoices whether the items can also be placed without dragging at the moment
+         */
         class Editable(
             question: DragAndDropQuizQuestion,
             availableDragItems: List<DragAndDropQuizQuestion.DragItem>,
             dropLocationMapping: Map<DragAndDropQuizQuestion.DropLocation, DragAndDropQuizQuestion.DragItem>,
             val onDragItemIntoDropLocation: (itemId: Long, dropId: Long) -> Unit,
             val onSwapDropLocations: (oldDropLocationId: Long, newDropLocationId: Long) -> Unit,
-            val onClearDropLocation: (dropId: Long) -> Unit
+            val onClearDropLocation: (dropId: Long) -> Unit,
+            val offersChoices: Boolean = true
         ) : DragAndDropData(
             question, availableDragItems, dropLocationMapping
         ), EditableData
