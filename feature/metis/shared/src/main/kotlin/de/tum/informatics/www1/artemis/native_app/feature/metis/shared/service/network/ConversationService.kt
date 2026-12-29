@@ -216,6 +216,9 @@ interface ConversationService {
     ): NetworkResponse<Boolean>
 }
 
+/** The server answered, but the conversation is not among those of the user. */
+class ConversationNotFoundException : RuntimeException("Conversation not found")
+
 suspend fun ConversationService.getConversation(
     courseId: Long,
     conversationId: Long,
@@ -230,7 +233,7 @@ suspend fun ConversationService.getConversation(
             if (conversation != null) {
                 NetworkResponse.Response(conversation)
             } else {
-                NetworkResponse.Failure(RuntimeException("Conversation not found"))
+                NetworkResponse.Failure(ConversationNotFoundException())
             }
         }
 }
