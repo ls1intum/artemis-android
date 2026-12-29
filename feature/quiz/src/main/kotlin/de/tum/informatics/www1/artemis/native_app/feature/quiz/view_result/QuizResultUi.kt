@@ -36,12 +36,10 @@ import java.text.DecimalFormat
 @Composable
 internal fun QuizResultUi(
     modifier: Modifier,
-    quizTitle: String,
-    achievedPoints: Double?,
-    maxPoints: Double,
     quizQuestions: List<QuizQuestion>,
     quizQuestionsWithData: List<QuizQuestionData<*>>,
     precision: Int = 2,
+    header: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val lazyListState = rememberLazyListState()
@@ -79,14 +77,7 @@ internal fun QuizResultUi(
             verticalArrangement = Arrangement.spacedBy(24.dp),
             contentPadding = PaddingValues(vertical = 24.dp)
         ) {
-            item {
-                QuizQuestionListHeader(
-                    modifier = Modifier.fillMaxWidth(),
-                    quizTitle = quizTitle,
-                    achievedPoints = achievedPoints,
-                    maxPoints = maxPoints
-                )
-            }
+            item { header() }
             itemsIndexed(quizQuestionsWithData) { index, questionWithData ->
                 if (questionWithData is QuizQuestionData.ResultData) {
                     val isCorrect =
@@ -132,7 +123,7 @@ private fun QuizResultHeader(
 }
 
 @Composable
-private fun QuizQuestionListHeader(
+internal fun QuizQuestionListHeader(
     modifier: Modifier,
     quizTitle: String,
     achievedPoints: Double?,

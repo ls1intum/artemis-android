@@ -69,7 +69,10 @@
     <string name="quiz_participation_leave_without_submit_dialog_message_unsaved_changes">**Deine ungespeicherten Änderungen gehen beim Verlassen verloren. Du hast noch nicht abgegeben.** Möchtest du das Quiz trotzdem verlassen?</string>
     <string name="quiz_participation_leave_without_submit_dialog_positive">Verlassen</string>
     <string name="quiz_participation_leave_without_submit_dialog_negative">Bleiben</string>
-    <string name="quiz_participation_quiz_ended_live_text">Du kannst dieses Quiz nicht mehr bearbeiten. Entweder ist die Bearbeitungszeit abgelaufen oder du hast bereits abgegeben. Sobald deine Ergebnisse verfügbar sind, findest du sie in der Aufgabenübersicht.</string>
+    <string name="quiz_participation_quiz_ended_submitted_title">Du hast dieses Quiz abgegeben.</string>
+    <string name="quiz_participation_quiz_ended_time_over_title">Die Bearbeitungszeit ist abgelaufen.</string>
+    <string name="quiz_participation_quiz_ended_live_text">Deine Antworten können nicht mehr geändert werden. Sobald deine Ergebnisse verfügbar sind, findest du sie in der Aufgabenübersicht.</string>
+    <string name="quiz_participation_quiz_ended_not_saved">Deine letzten Änderungen konnten nicht gespeichert werden. Deshalb zählen hier angezeigte Antworten möglicherweise nicht.</string>
     <string name="quiz_participation_quiz_ended_practice_text">Warte auf das Ergebnis. Falls nichts passiert, tippe unten auf \"Abgeben\", um es erneut zu versuchen.</string>
     <string name="quiz_participation_quiz_ended_leave_button">Jetzt verlassen</string>
     <string name="quiz_participation_quiz_ended_submit_button">Abgeben</string>

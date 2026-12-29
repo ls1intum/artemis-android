@@ -198,25 +198,22 @@ internal class QuizParticipationViewModel(
         .map { latestParticipation -> latestParticipation.quizSubmission ?: QuizSubmission() }
 
     /**
+     * The answers of the submission that is on its way or that the server has accepted. They replace the draft, so
+     * that the student always sees what was submitted.
+     */
+    private val submittedAnswers: MutableStateFlow<Answers?> = MutableStateFlow(null)
+
+    /**
      * Map the question id to the data
      */
     override val shortAnswerData: Flow<Map<Long, DirectShortAnswerStorageData>> =
-        savedStateHandle.getStateFlow(
-            TAG_SHORT_ANSWER_DATA,
-            emptyMap()
-        )
+        draftOrSubmitted(TAG_SHORT_ANSWER_DATA) { it.shortAnswer }
 
     override val dragAndDropData: Flow<Map<Long, DirectDragAndDropStorageData>> =
-        savedStateHandle.getStateFlow(
-            TAG_DRAG_AND_DROP_DATA,
-            emptyMap()
-        )
+        draftOrSubmitted(TAG_DRAG_AND_DROP_DATA) { it.dragAndDrop }
 
     override val multipleChoiceData: Flow<Map<Long, DirectMultipleChoiceStorageData>> =
-        savedStateHandle.getStateFlow(
-            TAG_MULTIPLE_CHOICE_DATA,
-            emptyMap()
-        )
+        draftOrSubmitted(TAG_MULTIPLE_CHOICE_DATA) { it.multipleChoice }
 
     private val answeredQuestionCount: Flow<Int> = combine(
         quizQuestionsRandomOrder,
@@ -369,6 +366,21 @@ internal class QuizParticipationViewModel(
      */
     private val uploadedSubmission: MutableStateFlow<QuizSubmission?> = MutableStateFlow(null)
 
+    private var submission: Deferred<Boolean>? = null
+
+    private val _submissionProgress = MutableStateFlow(SubmissionProgress.Idle)
+
+    /**
+     * Kept here and not in the UI, because the upload continues when the UI is created again, e.g. after a rotation
+     */
+    val submissionProgress: StateFlow<SubmissionProgress> = _submissionProgress
+
+    /**
+     * A change that is made while the answers are submitted would neither be part of the submission nor be saved
+     */
+    private val canEdit: Boolean
+        get() = _submissionProgress.value != SubmissionProgress.Submitting && uploadedSubmission.value == null
+
     /**
      * The uploads of the answers of a live quiz go out one after the other. Artemis creates the answers twice when
      * a save and the submit reach it at the same time, and then scores whichever it finds: with the old answer of an
@@ -442,24 +454,38 @@ internal class QuizParticipationViewModel(
     }
         .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, QuizSubmission())
 
+    /**
+     * Whether the student has submitted the quiz. Otherwise, a quiz that has ended is over because of the time.
+     */
+    val hasSubmitted: Flow<Boolean> =
+        when (quizType) {
+            QuizType.Live -> combine(
+                latestParticipation,
+                latestSubmission
+            ) { latestParticipation, latestSubmission ->
+                latestParticipation.initializationState == Participation.InitializationState.FINISHED
+                        || latestSubmission.submitted == true
+            }
+
+            QuizType.Practice -> uploadedSubmission.map { it != null }
+        }
+
     val quizEndedStatus: Flow<Boolean> =
         when (quizType) {
             QuizType.Live -> combine(
                 dueDateHasPassed,
                 quizBatch,
                 endDateHasPassed,
-                latestParticipation,
-                latestSubmission
-            ) { quizEnded, batch, endDateHasPassed, latestParticipation, latestSubmission ->
+                hasSubmitted
+            ) { quizEnded, batch, endDateHasPassed, hasSubmitted ->
                 ((quizEnded) || (batch != null && batch.ended == true))
                         || endDateHasPassed
-                        || latestParticipation.initializationState == Participation.InitializationState.FINISHED
-                        || latestSubmission.submitted == true
+                        || hasSubmitted
             }
 
             QuizType.Practice ->
                 merge(
-                    uploadedSubmission.map { it != null },
+                    hasSubmitted,
                     endDateHasPassed
                 )
         }
@@ -576,9 +602,42 @@ internal class QuizParticipationViewModel(
         }
     }
 
+    /**
+     * @return the submission that is already on its way, if there is one
+     */
     fun submit(): Deferred<Boolean> {
+        submission?.let { return it }
+
+        _submissionProgress.value = SubmissionProgress.Submitting
+
         // Waits for a save that is on its way, and builds the submission after it, from the answers as they are then
-        return viewModelScope.async(coroutineContext) { uploadMutex.withLock { submitImpl() } }
+        val newSubmission = viewModelScope.async(coroutineContext) { uploadMutex.withLock { submitImpl() } }
+        submission = newSubmission
+        newSubmission.invokeOnCompletion { cause ->
+            // Otherwise, the submission was cancelled, and there may already be a new one
+            if (submission === newSubmission) {
+                onSubmissionDone(
+                    if (cause == null && !newSubmission.getCompleted()) SubmissionProgress.Failed else SubmissionProgress.Idle
+                )
+            }
+        }
+
+        return newSubmission
+    }
+
+    fun cancelSubmission() {
+        submission?.cancel()
+        onSubmissionDone(SubmissionProgress.Idle)
+    }
+
+    fun onSubmissionFailureShown() {
+        if (_submissionProgress.value == SubmissionProgress.Failed) _submissionProgress.value = SubmissionProgress.Idle
+    }
+
+    private fun onSubmissionDone(progress: SubmissionProgress) {
+        submission = null
+        if (uploadedSubmission.value == null) submittedAnswers.value = null
+        _submissionProgress.value = progress
     }
 
     private suspend fun submitImpl(): Boolean {
@@ -587,12 +646,15 @@ internal class QuizParticipationViewModel(
         // Submit can be available before the independently scheduled answer restoration completes.
         if (quizType is QuizType.Live) hasStoredInitialSubmission.first { it }
 
+        val answers = Answers(dragAndDropData.first(), multipleChoiceData.first(), shortAnswerData.first())
+        submittedAnswers.value = answers
+
         val submission = buildSubmission(
             questions = quizQuestionsRandomOrder.first(),
             isFinalSubmission = true,
-            shortAnswerData = shortAnswerData.first(),
-            dragAndDropData = dragAndDropData.first(),
-            multipleChoiceData = multipleChoiceData.first(),
+            shortAnswerData = answers.shortAnswer,
+            dragAndDropData = answers.dragAndDrop,
+            multipleChoiceData = answers.multipleChoice,
             serverClock = serverClock.first()
         )
 
@@ -813,6 +875,13 @@ internal class QuizParticipationViewModel(
         )
     }
 
+    private fun <T> draftOrSubmitted(tag: String, submitted: (Answers) -> Map<Long, T>): Flow<Map<Long, T>> =
+        combine(savedStateHandle.getStateFlow(tag, emptyMap<Long, T>()), submittedAnswers) { draft, answers ->
+            answers?.let(submitted) ?: draft
+        }
+            // Submitting and failing to do so do not change the answers, so they must not trigger another save
+            .distinctUntilChanged()
+
     fun reconnectWebsocket() {
         viewModelScope.launch(coroutineContext) {
             websocketProvider.requestTryReconnect()
@@ -891,7 +960,9 @@ internal class QuizParticipationViewModel(
         return QuizQuestionData.MultipleChoiceData.Editable(
             question = question,
             optionSelectionMapping = optionSelectionMapping,
-            onRequestChangeAnswerOptionSelectionState = { optionId, isSelected ->
+            onRequestChangeAnswerOptionSelectionState = change@{ optionId, isSelected ->
+                if (!canEdit) return@change
+
                 // if the mode is single choice, only one option can be selected at a time
                 val newOptionSelectionMapping =
                     if (question.singleChoice) mutableMapOf()
@@ -918,7 +989,9 @@ internal class QuizParticipationViewModel(
         return QuizQuestionData.ShortAnswerData.Editable(
             question = question,
             solutionTexts = solutionTexts,
-            onUpdateSolutionText = { spotId, newSolutionText ->
+            onUpdateSolutionText = update@{ spotId, newSolutionText ->
+                if (!canEdit) return@update
+
                 val newSolutionTexts = solutionTexts.toMutableMap()
                 newSolutionTexts[spotId] = newSolutionText
 
@@ -938,6 +1011,8 @@ internal class QuizParticipationViewModel(
         questionId: Long,
         action: DragAndDropAction
     ) {
+        if (!canEdit) return
+
         val dragAndDropAnswerData: Map<Long, DragAndDropStorageData> =
             savedStateHandle.get<Map<Long, DragAndDropStorageData>>(TAG_DRAG_AND_DROP_DATA)
                 .orEmpty()
@@ -1002,6 +1077,12 @@ internal class QuizParticipationViewModel(
                     .isNotEmpty()
             }
         }
+    }
+
+    enum class SubmissionProgress {
+        Idle,
+        Submitting,
+        Failed
     }
 
     private sealed interface DragAndDropAction {
