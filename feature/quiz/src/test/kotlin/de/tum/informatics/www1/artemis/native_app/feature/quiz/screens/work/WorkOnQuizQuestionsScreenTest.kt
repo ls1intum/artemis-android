@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.quiz.DragAndDropQuizQuestion
@@ -78,7 +79,9 @@ class WorkOnQuizQuestionsScreenTest : BaseComposeTest() {
 
     @Test
     fun `the hint names both ways and a tap on an item leads to the list`() {
-        setupUi { listOf(dragAndDropData()) }
+        ArtemisImageProviderStub.setup(context)
+        // Low enough that the list starts below the visible part when the image is loaded.
+        setupUi(height = 420.dp) { listOf(dragAndDropData()) }
 
         composeTestRule
             .onNodeWithText("Drag the suitable items to the correct areas, or choose them in the list below the image.")
@@ -150,14 +153,14 @@ class WorkOnQuizQuestionsScreenTest : BaseComposeTest() {
         onClearDropLocation = { dropId -> placed -= dropId }
     )
 
-    private fun setupUi(fontScale: Float = 1f, questions: () -> List<QuizQuestionData<*>>) {
+    private fun setupUi(fontScale: Float = 1f, height: Dp = 470.dp, questions: () -> List<QuizQuestionData<*>>) {
         composeTestRule.setContent {
             CompositionLocalProvider(
                 LocalArtemisImageProvider provides ArtemisImageProviderStub(),
                 LocalDensity provides Density(LocalDensity.current.density, fontScale)
             ) {
                 WorkOnQuizQuestionsScreen(
-                    modifier = Modifier.size(width = 320.dp, height = 470.dp),
+                    modifier = Modifier.size(width = 320.dp, height = height),
                     quizType = QuizType.Practice,
                     questionsWithData = questions(),
                     lastSubmissionTime = null,
