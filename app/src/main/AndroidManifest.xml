@@ -51,6 +51,18 @@
             </intent-filter>
         </activity>
 
+        <!-- In a task of its own, so that closing it returns to the home screen. -->
+        <activity
+            android:name=".ui.CalendarWidgetConfigurationActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/AppTheme">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".ui.LectureMediaActivity"
             android:exported="false"
@@ -101,6 +113,18 @@
         <meta-data
             android:name="asset_statements"
             android:resource="@string/asset_statements" />
+
+        <receiver
+            android:name="de.tum.informatics.www1.artemis.native_app.feature.calendar.widget.CalendarWidgetReceiver"
+            android:exported="false"
+            android:label="@string/calendar_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/calendar_widget_info" />
+        </receiver>
 
         <receiver android:name="de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.ReplyReceiver" />
         <receiver android:name="de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mark_as_read.MarkAsReadReceiver" />
