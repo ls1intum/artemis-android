@@ -2,6 +2,7 @@ package de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversat
 
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
@@ -66,6 +67,14 @@ class ConversationListUiTest : BaseComposeTest() {
         composeTestRule.onNodeWithTag(tagForConversationMarkAsUnread(itemTag)).assertIsDisplayed().performClick()
 
         assertEquals(listOf(markableChannel.id), markedAsUnread)
+    }
+
+    @Test
+    fun `test GIVEN a conversation WHEN reading its menu button aloud THEN it names the conversation`() {
+        setupUi(withChannel(markableChannel))
+
+        composeTestRule.onNodeWithTag(tagForConversationOptions(itemTag))
+            .assertContentDescriptionEquals("Actions for general")
     }
 
     @Test

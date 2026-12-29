@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -57,6 +58,31 @@ class QuizQuestionInputTest {
         composeRule.onNode(hasSetTextAction()).performTextInput("a".repeat(300))
 
         assertEquals("a".repeat(255), answer)
+    }
+
+    @Test
+    fun `every blank of a short answer question is named and can be seen while it is empty`() {
+        composeRule.setContent {
+            ShortAnswerQuizQuestionUi(
+                modifier = Modifier,
+                questionIndex = 0,
+                data = QuizQuestionData.ShortAnswerData.Editable(
+                    question = ShortAnswerQuizQuestion(
+                        text = "[-spot 1] [-spot 2]",
+                        spots = listOf(
+                            ShortAnswerQuizQuestion.ShortAnswerSpot(id = 1, spotNr = 1),
+                            ShortAnswerQuizQuestion.ShortAnswerSpot(id = 2, spotNr = 2)
+                        )
+                    ),
+                    solutionTexts = mapOf(2 to "Answer"),
+                    onUpdateSolutionText = { _, _ -> }
+                ),
+                onRequestDisplayHint = {}
+            )
+        }
+
+        composeRule.onNodeWithContentDescription("Blank 1").assert(hasSetTextAction())
+        composeRule.onNodeWithContentDescription("Blank 2").assert(hasSetTextAction()).assert(hasText("Answer"))
     }
 
     @Test

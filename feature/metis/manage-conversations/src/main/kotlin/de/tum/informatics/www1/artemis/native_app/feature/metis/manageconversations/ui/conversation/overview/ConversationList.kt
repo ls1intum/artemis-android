@@ -414,6 +414,7 @@ private fun ConversationListItem(
                     modifier = Modifier.testTag(tagForConversationOptions(itemBaseTag)),
                     itemBaseTag = itemBaseTag,
                     conversation = conversation,
+                    displayName = displayName,
                     isMenuShown = isMenuShown,
                     onShowMenu = { isMenuShown = true },
                     onDismissMenu = { isMenuShown = false },
@@ -499,6 +500,7 @@ private fun ConversationOptions(
     modifier: Modifier,
     itemBaseTag: String,
     conversation: Conversation,
+    displayName: String,
     isMenuShown: Boolean,
     onShowMenu: () -> Unit,
     onDismissMenu: () -> Unit,
@@ -515,7 +517,7 @@ private fun ConversationOptions(
         ) {
             Icon(
                 imageVector = Icons.Default.MoreHoriz,
-                contentDescription = stringResource(R.string.conversation_overview_conversation_item_show_actions)
+                contentDescription = stringResource(R.string.conversation_actions_for, displayName)
             )
         }
 

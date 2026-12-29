@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.quiz.question
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
@@ -20,9 +21,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.view_result.shortAnswerReviewOutcome
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.view_result.label
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.view_result.color
@@ -54,8 +57,7 @@ internal fun ShortAnswerQuizQuestionUi(
     modifier: Modifier,
     questionIndex: Int,
     data: QuizQuestionData.ShortAnswerData,
-    onRequestDisplayHint: () -> Unit,
-    blankLabel: ((Int) -> String)? = null,
+    onRequestDisplayHint: () -> Unit
 ) {
     var isSampleSolutionDisplayed by remember { mutableStateOf(false) }
 
@@ -82,12 +84,11 @@ internal fun ShortAnswerQuizQuestionUi(
         }
     } else data.solutionTexts
 
-    val inlineContentMap = remember(question, solutionTexts, data, isSampleSolutionDisplayed, blankLabel) {
+    val inlineContentMap = remember(question, solutionTexts, data, isSampleSolutionDisplayed) {
         val maxSpotNr = question.spots.maxOfOrNull { it.spotNr ?: 0 } ?: 0
         question.spots.associate { spot ->
             val spotNr = spot.spotNr ?: 0
             val key = spotNr.toString()
-            val accessibleBlankLabel = blankLabel?.invoke(spotNr)
             val value = InlineTextContent(
                 placeholder = Placeholder(
                     width = (spot.width ?: 10).em,
@@ -95,6 +96,7 @@ internal fun ShortAnswerQuizQuestionUi(
                     PlaceholderVerticalAlign.Center
                 ),
                 children = {
+                    val blankLabel = stringResource(R.string.training_blank_label, spotNr)
                     val textColor = if (isSystemInDarkTheme()) Color.White else Color.Black
                     val reviewOutcome = (data as? QuizQuestionData.ShortAnswerData.Result)?.let { shortAnswerReviewOutcome(question, spot, it.correctness[spotNr]) }
                     val outcomeLabel = if (isSampleSolutionDisplayed) stringResource(R.string.quiz_review_sample) else reviewOutcome?.label()
@@ -106,8 +108,9 @@ internal fun ShortAnswerQuizQuestionUi(
                             .fillMaxSize()
                             .semantics {
                                 outcomeLabel?.let { stateDescription = it }
-                                accessibleBlankLabel?.let { contentDescription = it }
+                                contentDescription = blankLabel
                             }
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                             .border(
                                 width = 1.dp,
                                 color = outline
@@ -123,7 +126,20 @@ internal fun ShortAnswerQuizQuestionUi(
                         textStyle = LocalTextStyle.current.copy(color = textColor),
                         cursorBrush = SolidColor(textColor),
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions.Default.copy(imeAction = imeAction)
+                        keyboardOptions = KeyboardOptions.Default.copy(imeAction = imeAction),
+                        decorationBox = { textField ->
+                            if (areTextFieldsEnabled && solutionTexts[spotNr].isNullOrEmpty()) {
+                                Text(
+                                    // The field itself is already announced with this label
+                                    modifier = Modifier.clearAndSetSemantics {},
+                                    text = blankLabel,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            textField()
+                        }
                     )
                 }
             )

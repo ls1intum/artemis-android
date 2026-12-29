@@ -10,6 +10,9 @@
     <string name="course_overview_no_search_results_details">\"%s\" did not match any courses.</string>
 
     <string name="course_overview_action_register">Enroll</string>
+    <string name="course_overview_action_settings">Settings</string>
+    <string name="course_overview_action_sort_ascending">Sort courses, currently from A to Z</string>
+    <string name="course_overview_action_sort_descending">Sort courses, currently from Z to A</string>
     <string name="courses_loading_loading">Loading dashboard…</string>
     <string name="courses_loading_suspended">Your internet connection may be unstable. Could not load dashboard.</string>
     <string name="courses_loading_failure">Something went wrong while loading your dashboard.</string>

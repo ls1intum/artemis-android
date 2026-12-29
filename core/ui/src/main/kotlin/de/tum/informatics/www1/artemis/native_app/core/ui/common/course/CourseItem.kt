@@ -321,20 +321,22 @@ private fun CourseItemContent(
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-        Column {
+        Column(
+            // Clickable as a whole, so that a screen reader reads the label together with the exercise
+            modifier = Modifier.let {
+                if (nextExercise != null) it.clickable {
+                    val url = ExerciseDeeplinks.ToExercise.inAppLink(courseId, nextExercise.id ?: 0L)
+                    localLinkOpener.openLink(url)
+                }
+                else it
+            }
+        ) {
             Text(
                 text = stringResource(R.string.course_overview_course_next_exercise),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             Text(
-                modifier = Modifier.let {
-                    if (nextExercise != null) it.clickable {
-                        val url = ExerciseDeeplinks.ToExercise.inAppLink(courseId, nextExercise.id ?: 0L)
-                        localLinkOpener.openLink(url)
-                    }
-                    else it
-                },
                 text = nextExercise?.title ?: stringResource(R.string.course_overview_course_no_exercise_planned),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,

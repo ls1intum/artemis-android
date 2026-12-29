@@ -300,7 +300,7 @@ fun CoursesOverview(
                         Icon(
                             modifier = Modifier.size(23.dp),
                             painter = painterResource(id = R.drawable.settings),
-                            contentDescription = null,
+                            contentDescription = stringResource(id = R.string.course_overview_action_settings),
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -437,7 +437,7 @@ private fun SearchAndOrderRow(
 
         IconButton(
             modifier = Modifier
-                .size(24.dp),
+                .size(48.dp),
             onClick = {
                 val newSorting = if (sorting == CourseSorting.ALPHABETICAL_ASCENDING) {
                     CourseSorting.ALPHABETICAL_DESCENDING
@@ -451,7 +451,13 @@ private fun SearchAndOrderRow(
             Icon(
                 modifier = Modifier.size(24.dp),
                 painter = if (sorting == CourseSorting.ALPHABETICAL_ASCENDING) painterResource(id = R.drawable.alphabetical_sorting_descending) else painterResource(id = R.drawable.alphabetical_sorting_ascending),
-                contentDescription = null,
+                contentDescription = stringResource(
+                    id = if (sorting == CourseSorting.ALPHABETICAL_ASCENDING) {
+                        R.string.course_overview_action_sort_ascending
+                    } else {
+                        R.string.course_overview_action_sort_descending
+                    }
+                ),
                 tint = MaterialTheme.colorScheme.primary,
             )
         }

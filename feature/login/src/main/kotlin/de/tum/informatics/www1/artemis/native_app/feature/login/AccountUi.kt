@@ -125,7 +125,10 @@ internal fun LoginUiScreen(
                 navigationIcon = {
                     if (supportsBackNavigation) {
                         IconButton(onClick = nestedNavController::navigateUp) {
-                            Icon(imageVector = Icons.Default.Close, contentDescription = null)
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(id = R.string.account_close_button)
+                            )
                         }
                     }
                 },
@@ -151,7 +154,10 @@ internal fun LoginUiScreen(
                 },
                 actions = {
                     IconButton(onClick = onRequestOpenSettings) {
-                        Icon(imageVector = Icons.Default.Settings, contentDescription = null)
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = stringResource(id = R.string.account_settings_button)
+                        )
                     }
                 }
             )
