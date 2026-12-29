@@ -29,6 +29,8 @@
     <string name="training_practice">Zusätzlich weiterüben</string>
     <string name="training_finish">Beenden</string>
     <string name="training_summary">Sitzung abgeschlossen</string>
+    <string name="training_summary_rated">Gewertete Antworten: %1$d</string>
+    <string name="training_summary_practice">Übungsantworten: %1$d</string>
     <string name="training_access">Das Training ist für dieses Konto nicht verfügbar. Kehre zum Kurs zurück und melde dich erneut an.</string>
     <string name="training_rated">Wiederholung · mit Trainingspunkten</string>
     <string name="training_submit">Antwort abgeben</string>

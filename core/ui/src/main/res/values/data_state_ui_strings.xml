@@ -3,6 +3,10 @@
 
     <string name="basic_data_state_ui_loading">Loading ...</string>
     <string name="basic_data_state_ui_failure">Something went wrong</string>
+    <string name="basic_data_state_ui_cause_no_connection">There is no connection to the server. Check your internet connection.</string>
+    <string name="basic_data_state_ui_cause_no_access">You do not have access to this content.</string>
+    <string name="basic_data_state_ui_cause_not_found">This content does not exist or is no longer available.</string>
+    <string name="basic_data_state_ui_cause_server">An error occurred on the server. Please try again later.</string>
     <string name="animated_data_state_ui_failure">Failed to load data</string>
     <string name="basic_data_state_ui_retry">Retry</string>
 </resources>

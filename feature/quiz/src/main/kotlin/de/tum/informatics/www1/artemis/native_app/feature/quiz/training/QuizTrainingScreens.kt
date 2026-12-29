@@ -302,6 +302,7 @@ private fun TrainingSessionPage(
                         state.answered,
                     )
                 )
+                TrainingSummaryCounts(state)
                 if (!state.exhausted)
                     Button(onClick = { vm.act { continueTraining() } }) {
                         Text(stringResource(R.string.training_continue))
@@ -388,6 +389,12 @@ private fun TrainingSessionPage(
 }
 
 /** Part of a column, like the other stages of the session. */
+@Composable
+internal fun TrainingSummaryCounts(state: TrainingState) {
+    Text(stringResource(R.string.training_summary_rated, state.answeredRated))
+    Text(stringResource(R.string.training_summary_practice, state.answered - state.answeredRated))
+}
+
 @Composable
 internal fun NoTrainingQuestions(onRetry: () -> Unit, onFinish: () -> Unit) {
     Text(

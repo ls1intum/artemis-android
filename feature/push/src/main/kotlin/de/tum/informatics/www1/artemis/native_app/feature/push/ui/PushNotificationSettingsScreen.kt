@@ -100,7 +100,8 @@ fun PushNotificationSettingsScreen(
                         .asPaddingValues()
                         .calculateBottomPadding()
                 ),
-            viewModel = viewModel
+            viewModel = viewModel,
+            showIllustration = isInitialNotificationSettingsScreen
         )
     }
 }

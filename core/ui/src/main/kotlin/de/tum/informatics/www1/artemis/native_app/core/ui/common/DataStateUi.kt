@@ -26,8 +26,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
+import de.tum.informatics.www1.artemis.native_app.core.data.service.StudentReviewHttpException
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
 import de.tum.informatics.www1.artemis.native_app.core.ui.Spacings
+import io.ktor.client.plugins.ResponseException
+import io.ktor.http.HttpStatusCode
 import java.io.IOException
 
 /**
@@ -39,6 +42,37 @@ fun defaultFailureImageVector(dataState: DataState<*>?): ImageVector =
         Icons.Outlined.ErrorOutline
     } else {
         Icons.Outlined.SignalWifiOff
+    }
+
+/**
+ * Names the cause of a failure, or null if it is not known.
+ */
+@Composable
+fun failureCause(dataState: DataState<*>?): String? {
+    val throwable = (dataState as? DataState.Failure)?.throwable ?: return null
+    val status = throwable.httpStatus
+    val text = when {
+        status == HttpStatusCode.Forbidden.value -> R.string.basic_data_state_ui_cause_no_access
+        status == HttpStatusCode.NotFound.value -> R.string.basic_data_state_ui_cause_not_found
+        status != null && status >= HttpStatusCode.InternalServerError.value -> R.string.basic_data_state_ui_cause_server
+        throwable is IOException -> R.string.basic_data_state_ui_cause_no_connection
+        else -> return null
+    }
+    return stringResource(text)
+}
+
+/**
+ * The server gives the same answer again if the user has no access or if the content does not exist.
+ */
+fun canRetryHelp(dataState: DataState<*>?): Boolean =
+    (dataState as? DataState.Failure)?.throwable?.httpStatus !in
+            listOf(HttpStatusCode.Forbidden.value, HttpStatusCode.NotFound.value)
+
+private val Throwable.httpStatus: Int?
+    get() = when (this) {
+        is ResponseException -> response.status.value
+        is StudentReviewHttpException -> status
+        else -> null
     }
 
 /**
@@ -54,7 +88,7 @@ inline fun <T> BasicDataStateUi(
     failureText: String = stringResource(R.string.basic_data_state_ui_failure),
     retryButtonText: String = stringResource(R.string.basic_data_state_ui_retry),
     failureImageVector: ImageVector = defaultFailureImageVector(dataState),
-    showRetryButton: Boolean = true,
+    showRetryButton: Boolean = canRetryHelp(dataState),
     enablePullToRefresh: Boolean = true,
     isRefreshing: Boolean = dataState is DataState.Loading,
     noinline onClickRetry: () -> Unit,
@@ -116,7 +150,7 @@ inline fun <T> Content(
     failureText: String,
     retryButtonText: String,
     failureImageVector: ImageVector = defaultFailureImageVector(dataState),
-    showRetryButton: Boolean = true,
+    showRetryButton: Boolean = canRetryHelp(dataState),
     enablePullToRefresh: Boolean = true,
     noinline onClickRetry: () -> Unit,
     crossinline successUi: @Composable (BoxScope.(data: T) -> Unit)
@@ -133,6 +167,7 @@ inline fun <T> Content(
                         .padding(horizontal = Spacings.ScreenHorizontalSpacing)
                         .align(Alignment.CenterHorizontally),
                     hint = failureText,
+                    secondaryHint = failureCause(dataState),
                     imageVector = failureImageVector
                 )
 

@@ -6,6 +6,11 @@
     <string name="exercise_chips_status_title">Status</string>
     <string name="exercise_chips_difficulty_title">Schwierigkeit</string>
     <string name="exercise_chips_category_title">Kategorie</string>
+    <string name="exercise_chips_quiz_duration_title">Dauer</string>
+    <string name="exercise_chips_quiz_mode_title">Quizmodus</string>
+    <string name="exercise_chips_quiz_mode_synchronized">Alle gleichzeitig</string>
+    <string name="exercise_chips_quiz_mode_batched">In Gruppen</string>
+    <string name="exercise_chips_quiz_mode_individual">Einzeln</string>
     <string name="exercise_chips_not_released">Nicht veröffentlicht</string>
     <string name="exercise_chips_more_categories">+%1$d weitere</string>
     <string name="exercise_chips_exercise_points">%1$s / %2$s</string>
