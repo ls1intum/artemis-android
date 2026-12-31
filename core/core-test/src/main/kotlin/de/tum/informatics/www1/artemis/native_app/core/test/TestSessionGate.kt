@@ -11,11 +11,14 @@ import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionJou
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionRestoreHook
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionSnapshot
 import de.tum.informatics.www1.artemis.native_app.core.common.session.StoredCredentials
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 
 /**
- * A real [SessionGate] over in-memory stores for tests. The credentials are the login name itself and never expire.
+ * A real [SessionGate] over in-memory stores for tests. The credentials are the login name itself and never expire,
+ * unless they are renewable, see [renew].
  * Pass a [scope] that runs on the test dispatcher, so that the gate's own coroutines are controlled by the test.
  * If [recovery] is given, the startup recovery, and with it the readiness of the gate, waits for it.
  */
@@ -41,6 +44,10 @@ class TestSessionGate private constructor(
      */
     fun restart(scope: CoroutineScope, recovery: CompletableDeferred<Unit>? = null): TestSessionGate =
         TestSessionGate(scope, serverUrl, cleanups, recovery, journalStore, credentialStore)
+
+    private companion object {
+        const val RENEWALS_SEPARATOR = ":"
+    }
 
     private class JournalStore : SessionJournalStore {
         private var stored = SessionJournal()
@@ -71,7 +78,14 @@ class TestSessionGate private constructor(
         }
 
         override fun decode(jwt: String): DecodedCredentials? =
-            jwt.takeIf { it.isNotEmpty() }?.let { DecodedCredentials(loginName = it, expiresAt = null) }
+            jwt.takeIf { it.isNotEmpty() }?.let {
+                val renewals = it.substringAfter(RENEWALS_SEPARATOR, "").toIntOrNull()
+                DecodedCredentials(
+                    loginName = it.substringBefore(RENEWALS_SEPARATOR),
+                    // A renewal is only accepted if it expires later.
+                    expiresAt = renewals?.let { count -> Instant.parse("2100-01-01T00:00:00Z") + count.days }
+                )
+            }
     }
 
     init {
@@ -93,6 +107,21 @@ class TestSessionGate private constructor(
      */
     suspend fun login(loginName: String = "user"): SessionSnapshot =
         gate.begin(serverUrl = serverUrl, jwt = loginName, persistent = true)
+
+    /**
+     * Like [login], but with credentials that [renew] can replace. The auth token names the number of renewals as well.
+     */
+    suspend fun loginRenewable(loginName: String = "user"): SessionSnapshot = login("$loginName${RENEWALS_SEPARATOR}0")
+
+    /**
+     * Continues the session of [loginRenewable] with new credentials, like a response of the server that renews them.
+     */
+    suspend fun renew(): SessionSnapshot {
+        val current = checkNotNull(gate.currentSnapshot())
+        val renewals = current.authToken.substringAfter(RENEWALS_SEPARATOR).toInt()
+        gate.renew(current, "${current.token.loginName}$RENEWALS_SEPARATOR${renewals + 1}")
+        return checkNotNull(gate.currentSnapshot()).also { check(it.authToken != current.authToken) }
+    }
 
     /**
      * Ends the admitted session, if any.

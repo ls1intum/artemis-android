@@ -36,31 +36,35 @@ internal fun ProgrammingSource(content: ReviewContent, target: ReviewTarget, ser
     if (commit == null || !commit.matches(Regex("[a-fA-F0-9]{40}"))) { Text(stringResource(R.string.review_commit_unavailable)); return }
     SelectionContainer { Text(stringResource(R.string.review_assessed_commit, commit), style = MaterialTheme.typography.bodySmall) }
     var files by remember(commit) { mutableStateOf<List<String>?>(null) }
-    var failed by remember(commit) { mutableStateOf(false) }
+    var filesFailed by remember(commit) { mutableStateOf(false) }
+    var sourceFailed by remember(commit) { mutableStateOf(false) }
     var retry by remember(commit) { mutableIntStateOf(0) }
     var filename by remember(commit) { mutableStateOf<String?>(null) }
     var source by remember(commit) { mutableStateOf<String?>(null) }
     var loading by remember(commit) { mutableStateOf(false) }
     val location = selected?.let { content.feedback.getOrNull(it)?.codeLocation() }
     LaunchedEffect(commit, retry) {
-        failed = false
+        filesFailed = false
         try { files = service.commitFiles(session, target, commit); if (filename == null) filename = files?.firstOrNull() }
         catch (cancelled: CancellationException) { throw cancelled }
-        catch (error: Exception) { failed = true; if (isReviewAccessDenied(error)) onDenied() }
+        catch (error: Exception) { filesFailed = true; if (isReviewAccessDenied(error)) onDenied() }
     }
-    LaunchedEffect(location, files) { location?.file?.takeIf { it in files.orEmpty() }?.let { filename = it } }
+    // Without the list, the location of the feedback is the only thing that names a file
+    LaunchedEffect(location, files, filesFailed) { location?.file?.takeIf { it in files.orEmpty() || filesFailed }?.let { filename = it } }
     LaunchedEffect(filename, retry) {
         source = null
+        sourceFailed = false
         filename?.let { name ->
             loading = true
             try { source = service.commitFile(session, target, commit, name) }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) { failed = true; if (isReviewAccessDenied(error)) onDenied() }
+            catch (error: Exception) { sourceFailed = true; if (isReviewAccessDenied(error)) onDenied() }
             finally { loading = false }
         }
     }
-    if (failed) {
-        Text(stringResource(R.string.review_source_unavailable))
+    if (filesFailed) Text(stringResource(R.string.review_files_unavailable))
+    if (sourceFailed) Text(stringResource(R.string.review_source_unavailable))
+    if (filesFailed || sourceFailed) {
         TextButton(onClick = { retry++ }) { Text(stringResource(R.string.review_retry)) }
     }
     var expanded by remember { mutableStateOf(false) }
@@ -72,7 +76,8 @@ internal fun ProgrammingSource(content: ReviewContent, target: ReviewTarget, ser
             }
         }
     }
-    if (loading || files == null && !failed) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (loading || files == null && !filesFailed) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (files.isNullOrEmpty()) filename?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
     source?.let { code ->
         SelectionContainer {
             Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {

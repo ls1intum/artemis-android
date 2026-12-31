@@ -15,7 +15,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.settings.ui.ai_experie
 import kotlinx.serialization.Serializable
 
 @Serializable
-private object SettingsSceenRoute {
+internal object SettingsSceenRoute {
     @Serializable
     data object Main
 

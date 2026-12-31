@@ -50,6 +50,8 @@
     <string name="quiz_participation_single_choice_instruction">Wähle die richtige Antwortmöglichkeit aus.</string>
     <string name="quiz_participation_multiple_choice_help_button_content_description">Hinweis zu dieser Antwortmöglichkeit anzeigen.</string>
     <string name="quiz_participation_drag_and_drop_instruction">Ziehe die passenden Elemente auf die richtigen Bereiche.</string>
+    <string name="quiz_participation_drag_and_drop_instruction_with_choices">Ziehe die passenden Elemente auf die richtigen Bereiche oder wähle sie in der Liste unter dem Bild aus.</string>
+    <string name="quiz_participation_drag_and_drop_go_to_choices">Zur Liste unter dem Bild</string>
     <string name="quiz_participation_drop_location">Ablagefeld %1$d</string>
     <string name="quiz_participation_load_dnd_image_loading">Bild zur Zuordnungsfrage wird geladen…</string>
     <string name="quiz_participation_load_dnd_image_failure">Das Bild zur Zuordnungsfrage konnte nicht geladen werden.</string>
@@ -74,7 +76,10 @@
     <string name="quiz_participation_leave_without_submit_dialog_message_unsaved_changes">**Deine ungespeicherten Änderungen gehen beim Verlassen verloren. Du hast noch nicht abgegeben.** Möchtest du das Quiz trotzdem verlassen?</string>
     <string name="quiz_participation_leave_without_submit_dialog_positive">Verlassen</string>
     <string name="quiz_participation_leave_without_submit_dialog_negative">Bleiben</string>
-    <string name="quiz_participation_quiz_ended_live_text">Du kannst dieses Quiz nicht mehr bearbeiten. Entweder ist die Bearbeitungszeit abgelaufen oder du hast bereits abgegeben. Sobald deine Ergebnisse verfügbar sind, findest du sie in der Aufgabenübersicht.</string>
+    <string name="quiz_participation_quiz_ended_submitted_title">Du hast dieses Quiz abgegeben.</string>
+    <string name="quiz_participation_quiz_ended_time_over_title">Die Bearbeitungszeit ist abgelaufen.</string>
+    <string name="quiz_participation_quiz_ended_live_text">Deine Antworten können nicht mehr geändert werden. Sobald deine Ergebnisse verfügbar sind, findest du sie in der Aufgabenübersicht.</string>
+    <string name="quiz_participation_quiz_ended_not_saved">Deine letzten Änderungen konnten nicht gespeichert werden. Deshalb zählen hier angezeigte Antworten möglicherweise nicht.</string>
     <string name="quiz_participation_quiz_ended_practice_text">Warte auf das Ergebnis. Falls nichts passiert, tippe unten auf \"Abgeben\", um es erneut zu versuchen.</string>
     <string name="quiz_participation_quiz_ended_leave_button">Jetzt verlassen</string>
     <string name="quiz_participation_quiz_ended_submit_button">Abgeben</string>

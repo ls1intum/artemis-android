@@ -32,4 +32,12 @@ class NoTrainingQuestionsTest : BaseComposeTest() {
         composeTestRule.onNodeWithText("Finish training").performClick()
         assertEquals(listOf("retry", "finish"), clicks)
     }
+
+    @Test
+    fun `the summary tells rated and practice answers apart`() {
+        composeTestRule.setContent { TrainingSummaryCounts(TrainingState(answered = 10, answeredRated = 7)) }
+
+        composeTestRule.onNodeWithText("Rated answers: 7").assertExists()
+        composeTestRule.onNodeWithText("Practice answers: 3").assertExists()
+    }
 }

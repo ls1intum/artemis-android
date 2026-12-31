@@ -7,6 +7,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ser
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.impl.CreatePostServiceImpl
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.network.MetisModificationService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.network.impl.MetisModificationServiceImpl
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.MetisStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.ReplyTextStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.impl.MetisStorageServiceImpl
@@ -15,6 +16,8 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ses
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.service.network.MetisService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.service.network.MetisServiceImpl
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.ConversationViewModel
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.share_picker.SharePickerConversationsViewModel
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.share_picker.SharePickerRequestViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work.CreateClientSidePostWorker
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.work.SendConversationPostWorker
 import org.koin.android.ext.koin.androidContext
@@ -35,11 +38,16 @@ val conversationModule = module {
 
     single<CreatePostService> { CreatePostServiceImpl(androidContext(), get()) }
 
+    single { PendingConversationShares() }
+
+    viewModel { params -> SharePickerRequestViewModel(params[0], get(), get(), get()) }
+    viewModel { params -> SharePickerConversationsViewModel(params[0], get(), get(), get(), get()) }
+
     workerOf(::SendConversationPostWorker)
     workerOf(::CreateClientSidePostWorker)
 
     single(named("metisSessionEndCleanup")) {
-        MetisSessionEndCleanup(androidContext(), get())
+        MetisSessionEndCleanup(androidContext(), get(), get())
     } bind SessionEndCleanup::class
 
     viewModel { params ->
@@ -61,7 +69,9 @@ val conversationModule = module {
             get(),
             get(),
             get(),
-            get()
+            get(),
+            get(),
+            androidContext()
         )
     }
 }

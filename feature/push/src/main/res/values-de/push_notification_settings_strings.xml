@@ -2,7 +2,6 @@
 <resources>
     <string name="push_notification_settings_receive_label">Push-Benachrichtigungen auf diesem Gerät erhalten?</string>
     <string name="push_notification_settings_receive_information">Wenn Push-Benachrichtigungen aktiviert sind, kommuniziert dein Gerät mit Diensten von Drittanbietern wie Google. Push-Benachrichtigungen sind Ende-zu-Ende-verschlüsselt. Drittanbieter können den Inhalt deiner Push-Benachrichtigungen daher nicht lesen. Push-Benachrichtigungen sind vollständig optional.</string>
-    <string name="push_notification_settings_receive_information_expand">Tippe, um mehr zu lesen…</string>
     <string name="push_notification_settings_explanation"> Die Benachrichtigungseinstellungen für jeden Kurs kannst du auf der jeweiligen Kursseite in der App anpassen.</string>
 
     <string name="push_notification_settings_loading">Einstellungen werden geladen…</string>

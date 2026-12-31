@@ -79,6 +79,8 @@ internal data class TrainingState(
     val draft: TrainingDraft = TrainingDraft(),
     val evaluation: SubmittedAnswer? = null,
     val answered: Int = 0,
+    /** How many of the [answered] questions earn training points. */
+    val answeredRated: Int = 0,
     val exhausted: Boolean = false,
     /** The server definitively refused the last answer; it was not accepted and may be edited or skipped. */
     val submitRejected: Boolean = false,

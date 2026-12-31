@@ -1,6 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.core.common
 
 import android.app.NotificationChannel
+import android.app.NotificationChannelGroup
 import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationManagerCompat
@@ -20,6 +21,14 @@ object ArtemisNotificationChannels {
      */
     fun createAll(context: Context) {
         val notificationManager = NotificationManagerCompat.from(context)
+
+        // The groups exist before their channels. An existing channel without group gets its group once, the system
+        // keeps the settings of the user for it.
+        ArtemisNotificationChannelGroup.entries.forEach { group ->
+            notificationManager.createNotificationChannelGroup(
+                NotificationChannelGroup(group.id, context.getString(group.title))
+            )
+        }
 
         val inheritedImportance = notificationManager
             .getNotificationChannel(ArtemisNotificationChannel.CommunicationNotificationChannel.id)
@@ -42,6 +51,7 @@ object ArtemisNotificationChannels {
                 importance
             )
             channel.description = context.getString(artemisChannel.description)
+            channel.group = artemisChannel.group.id
 
             notificationManager.createNotificationChannel(channel)
         }

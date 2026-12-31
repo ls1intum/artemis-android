@@ -17,6 +17,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.R
 import de.tum.informatics.www1.artemis.native_app.core.ui.media.mediaHttpClient
 import de.tum.informatics.www1.artemis.native_app.core.ui.media.withMediaResponse
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.BaseFile
+import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.createFileShareChooser
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.render.PdfRendering
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.render.state.PdfReaderState
 import java.io.File
@@ -254,7 +255,8 @@ class PdfFile(
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         context.startActivity(
-            Intent.createChooser(
+            createFileShareChooser(
+                context,
                 shareIntent,
                 getString(context, R.string.pdf_view_share_title),
             )

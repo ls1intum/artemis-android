@@ -9,7 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.quiz.DragAndDropQuizQuestion
@@ -78,6 +81,23 @@ class WorkOnQuizQuestionsScreenTest : BaseComposeTest() {
         assertEquals(mapOf(second.id to beta.id), placed)
 
         choose(target = "Target 2: Beta", option = "Leave empty")
+        assertEquals(emptyMap(), placed)
+    }
+
+    @Test
+    fun `the hint names both ways and a tap on an item leads to the list`() {
+        ArtemisImageProviderStub.setup(context)
+        // Low enough that the list starts below the visible part when the image is loaded.
+        setupUi(height = 420.dp) { listOf(dragAndDropData()) }
+
+        composeTestRule
+            .onNodeWithText("Drag the suitable items to the correct areas, or choose them in the list below the image.")
+            .assertExists()
+        composeTestRule.onNodeWithText("Assign items without dragging").assertIsNotDisplayed()
+
+        composeTestRule.onNode(hasText("Alpha") and hasClickAction()).performScrollTo().performClick()
+
+        composeTestRule.onNodeWithText("Assign items without dragging").assertIsDisplayed()
         assertEquals(emptyMap(), placed)
     }
 
@@ -151,14 +171,14 @@ class WorkOnQuizQuestionsScreenTest : BaseComposeTest() {
         onClearDropLocation = { dropId -> place(placed - dropId) }
     )
 
-    private fun setupUi(fontScale: Float = 1f, questions: () -> List<QuizQuestionData<*>>) {
+    private fun setupUi(fontScale: Float = 1f, height: Dp = 470.dp, questions: () -> List<QuizQuestionData<*>>) {
         composeTestRule.setContent {
             CompositionLocalProvider(
                 LocalArtemisImageProvider provides ArtemisImageProviderStub(),
                 LocalDensity provides Density(LocalDensity.current.density, fontScale)
             ) {
                 WorkOnQuizQuestionsScreen(
-                    modifier = Modifier.size(width = 320.dp, height = 470.dp),
+                    modifier = Modifier.size(width = 320.dp, height = height),
                     quizType = QuizType.Practice,
                     questionsWithData = questions(),
                     lastSubmissionTime = null,
