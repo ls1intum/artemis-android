@@ -143,4 +143,15 @@ class ArtemisMarkdownTransformerTest {
         val text = "[".repeat(2_500) + "[a]".repeat(800)
         assertEquals(text, transformer.transformMarkdown(text))
     }
+
+    @Test(timeout = 5_000)
+    fun longFileLabelsFinishQuickly() {
+        val files = object : ArtemisMarkdownTransformer() {
+            override fun transformFileUploadMessageMarkdown(isImage: Boolean, fileName: String, filePath: String) = fileName
+        }
+        listOf("\\_".repeat(10_000), "[a]".repeat(10_000), "a".repeat(20_000)).forEach { label ->
+            assertEquals(label, files.transformMarkdown("[$label](/api/files/x.pdf)"))
+            assertEquals("[$label", files.transformMarkdown("[$label"))
+        }
+    }
 }

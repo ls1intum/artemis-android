@@ -14,9 +14,9 @@ abstract class ArtemisMarkdownTransformer {
     // both may contain parentheses and a regex cannot match balanced parentheses.
     private val lectureContentMarkdownPattern = "\\[(attachment|lecture-unit|slide)](.*?)\\[/\\1]".toRegex()
     // The label may contain escaped characters and pairs of brackets, but no other bracket. So it never starts at an
-    // earlier link or bracket of the line.
+    // earlier link or bracket of the line. Possessive, so that a long label does not overflow the stack.
     private val fileUploadMessagePattern =
-        "(\\!?)\\[([^\\[\\]\\\\\\n]*(?:(?:\\\\.|\\[[^\\[\\]\\n]*])[^\\[\\]\\\\\\n]*)*)]\\((/api(/core)?/files/[\\w\\d/\\-_.\\s]+)\\)".toRegex()
+        "(\\!?)\\[((?:[^\\[\\]\\\\\\n]|\\\\.|\\[[^\\[\\]\\n]*+])*+)]\\((/api(/core)?/files/[\\w\\d/\\-_.\\s]+)\\)".toRegex()
     private val faqMarkdownPattern = "\\[faq]([^\\n]*?)\\(([^()\\n]*)\\)\\[/faq]".toRegex()
 
     fun transformMarkdown(markdown: String): String {

@@ -197,6 +197,42 @@ class ShareTextArtemisMarkdownTransformerTest {
         assertEquals(openLink, share(openLink))
     }
 
+    @Test(timeout = 5_000)
+    fun `many escaped characters in an unclosed url finish quickly`() {
+        assertEquals("[a](" + "_".repeat(2_500), share("[a](" + "\\_".repeat(2_500)))
+    }
+
+    @Test(timeout = 5_000)
+    fun `many escaped characters in unclosed parentheses of a url finish quickly`() {
+        assertEquals("[a]((" + "_".repeat(2_500), share("[a]((" + "\\_".repeat(2_500)))
+    }
+
+    @Test(timeout = 5_000)
+    fun `many escaped characters in labels finish quickly`() {
+        val escaped = "\\_".repeat(2_500)
+        val resolved = "_".repeat(2_500)
+        assertEquals("[$resolved](", share("[$escaped]("))
+        assertEquals("[a [$resolved", share("[a [$escaped"))
+        assertEquals("$resolved (https://a.com)", share("[$escaped](https://a.com)"))
+        assertEquals("$resolved (https://artemis.tum.de/api/core/files/x.pdf)", share("[$escaped](/api/core/files/x.pdf)"))
+    }
+
+    @Test(timeout = 5_000)
+    fun `long links and unclosed code finish quickly`() {
+        val long = "a".repeat(20_000)
+        assertEquals("$long (https://a.com/$long)", share("[$long](https://a.com/$long)"))
+        assertEquals("x (https://a.com/$long($long))", share("[x](https://a.com/$long($long))"))
+        assertEquals("`$long", share("`$long"))
+        assertEquals("```\n$long", share("```\n$long"))
+        val backticks = "`".repeat(5_000)
+        assertEquals(backticks, share(backticks))
+    }
+
+    @Test
+    fun `a backslash before another character stays in the url`() {
+        assertEquals("x (https://a.com/a\\b(c\\d))", share("[x](https://a.com/a\\b(c\\d))"))
+    }
+
     @Test
     fun `markdown link after an unclosed code span is still rewritten`() {
         assertEquals("``a b (https://example.org/b)`", share("``a [b](https://example.org/b)`"))

@@ -21,12 +21,14 @@ class ShareTextArtemisMarkdownTransformer(
     // escaped character (group 5) is matched before links, so that an escaped bracket or backtick starts neither.
     // Markdown links (groups 6 and 7) allow one level of nested parentheses in the url, as in
     // https://en.wikipedia.org/wiki/Foo_(bar)
+    // The text comes from other users: the alternatives of a repeated group never match the same character, and the
+    // groups are repeated possessively, so that long texts neither take exponential time nor overflow the stack.
     private val codeOrMarkdownLinkPattern = Regex(
         "(^ {0,3}(`{3,}|~{3,})[^\\n]*\\n[\\s\\S]*?(?:^ {0,3}\\2[`~]*[ \\t]*$|\\z))" +
             "|((?<!`)(`+)(?!`)[\\s\\S]*?(?<!`)\\4(?!`))" +
-            "|(\\\\\\p{Punct})" +
-            "|!?\\[([^\\]\\\\\\n]*(?:\\\\.[^\\]\\\\\\n]*)*)]" +
-            "\\(((?:\\\\\\p{Punct}|[^()\\s]|\\((?:\\\\\\p{Punct}|[^()\\s])*\\))+)\\)",
+            "|(\\\\$ESCAPABLE)" +
+            "|!?\\[((?:[^\\]\\\\\\n]|\\\\.)*+)]" +
+            "\\(((?:$URL_CHARACTER|\\((?:$URL_CHARACTER)*+\\))++)\\)",
         RegexOption.MULTILINE
     )
 
@@ -92,5 +94,13 @@ class ShareTextArtemisMarkdownTransformer(
         if (serverUrl.isBlank()) return label
         emittedReferenceWebUrls += webUrl
         return "$label ($webUrl)"
+    }
+
+    private companion object {
+        // The ASCII punctuation, which \p{Punct} does not fully contain on Android
+        const val ESCAPABLE = "[!-/:-@\\[-`{-~]"
+
+        // An escaped character, a single backslash or any other character except parentheses
+        const val URL_CHARACTER = "[^()\\s\\\\]|\\\\$ESCAPABLE?+"
     }
 }
