@@ -14,6 +14,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextImpl
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
@@ -52,6 +53,7 @@ import org.robolectric.shadows.ShadowLooper
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @Category(UnitTest::class)
@@ -79,10 +81,16 @@ class ConversationSettingsRecreationTest : BaseComposeTest() {
         }
     }
 
-    private val viewModel by lazy {
+    private val viewModel by lazy { createViewModel(SavedStateHandle()) }
+
+    private fun createViewModel(
+        savedStateHandle: SavedStateHandle,
+        courseId: Long = 1,
+        conversationId: Long = 2
+    ): ConversationSettingsViewModel =
         ConversationSettingsViewModel(
-            initialCourseId = 1,
-            initialConversationId = 2,
+            initialCourseId = courseId,
+            initialConversationId = conversationId,
             conversationService = conversationService,
             accountService = mockk<AccountService> {
                 every { authenticationData } returns flowOf(AccountService.AuthenticationData.LoggedIn("", "user"))
@@ -103,9 +111,8 @@ class ConversationSettingsRecreationTest : BaseComposeTest() {
                     subscribeMessage(any(), any<DeserializationStrategy<ConversationWebsocketDto>>())
                 } returns emptyFlow()
             },
-            savedStateHandle = SavedStateHandle()
+            savedStateHandle = savedStateHandle
         )
-    }
 
     @After
     fun tearDown() = viewModel.viewModelScope.cancel()
@@ -187,10 +194,55 @@ class ConversationSettingsRecreationTest : BaseComposeTest() {
         composeTestRule.onNodeWithText("My description").assertExists()
     }
 
+    @Test
+    fun `the unsaved changes stay when the process ended and the same conversation is shown`() {
+        val restored = createViewModel(savedStateWithUnsavedTopic())
+
+        restored.updateConversation(1, 2)
+        restored.refreshConversationData()
+        waitUntil { restored.conversation.value is DataState.Success }
+
+        assertEquals("Unsaved topic", restored.topic.value)
+        assertTrue(restored.isDirty.value)
+        restored.viewModelScope.cancel()
+    }
+
+    @Test
+    fun `the unsaved changes are not taken over by another conversation after the process ended`() =
+        assertUnsavedTopicIsDiscarded(courseId = 1, conversationId = 3)
+
+    @Test
+    fun `the unsaved changes are not taken over by a conversation of another course after the process ended`() =
+        assertUnsavedTopicIsDiscarded(courseId = 4, conversationId = 2)
+
+    private fun assertUnsavedTopicIsDiscarded(courseId: Long, conversationId: Long) {
+        val savedState = savedStateWithUnsavedTopic()
+        conversations = NetworkResponse.Response(listOf(channel("Topic of the other channel", id = conversationId)))
+        val other = createViewModel(savedState, courseId, conversationId)
+
+        // Called by the screen when it is shown
+        other.updateConversation(courseId, conversationId)
+        other.refreshConversationData()
+        waitUntil { other.conversation.value is DataState.Success }
+
+        assertEquals("Topic of the other channel", other.topic.value)
+        assertFalse(other.isDirty.value)
+        other.viewModelScope.cancel()
+    }
+
+    /** What the system restores after the process ended while conversation 2 of course 1 had an unsaved topic. */
+    private fun savedStateWithUnsavedTopic(): SavedStateHandle {
+        val savedState = SavedStateHandle()
+        val ended = createViewModel(savedState)
+        ended.updateTopic("Unsaved topic")
+        ended.viewModelScope.cancel()
+        return SavedStateHandle(savedState.keys().associateWith { key -> savedState.get<Any?>(key) })
+    }
+
     private val moreInfo get() = context.getString(R.string.conversation_settings_section_more_info)
 
-    private fun channel(topic: String) = ChannelChat(
-        id = 2,
+    private fun channel(topic: String, id: Long = 2) = ChannelChat(
+        id = id,
         name = "general",
         topic = topic,
         description = "Old description",

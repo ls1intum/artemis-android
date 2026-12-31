@@ -67,7 +67,16 @@ internal class ConversationSettingsViewModel(
         private const val KEY_DESCRIPTION = "description"
         private const val KEY_TOPIC = "topic"
 
+        /** The conversation that the unsaved values belong to. */
+        private const val KEY_EDITED_COURSE_ID = "edited_course_id"
+        private const val KEY_EDITED_CONVERSATION_ID = "edited_conversation_id"
+
         private const val TAG = "ConversationSettingsViewModel"
+    }
+
+    init {
+        // The restored values are those of the conversation that was shown last, not necessarily of this one
+        discardUnsavedValuesOfOtherConversation(ConversationSettings(initialCourseId, initialConversationId))
     }
 
     private val _name: StateFlow<String?> = savedStateHandle.getStateFlow(KEY_NAME, null)
@@ -341,13 +350,23 @@ internal class ConversationSettingsViewModel(
 
         super.updateConversation(courseId, conversationId)
 
-        savedStateHandle[KEY_NAME] = null
-        savedStateHandle[KEY_DESCRIPTION] = null
-        savedStateHandle[KEY_TOPIC] = null
+        discardUnsavedValuesOfOtherConversation(ConversationSettings(courseId, conversationId))
 
         savedName.value = null
         savedDescription.value = null
         savedTopic.value = null
+    }
+
+    private fun discardUnsavedValuesOfOtherConversation(shown: ConversationSettings) {
+        if (savedStateHandle.get<Long>(KEY_EDITED_COURSE_ID) == shown.courseId &&
+            savedStateHandle.get<Long>(KEY_EDITED_CONVERSATION_ID) == shown.conversationId
+        ) return
+
+        savedStateHandle[KEY_NAME] = null
+        savedStateHandle[KEY_DESCRIPTION] = null
+        savedStateHandle[KEY_TOPIC] = null
+        savedStateHandle[KEY_EDITED_COURSE_ID] = shown.courseId
+        savedStateHandle[KEY_EDITED_CONVERSATION_ID] = shown.conversationId
     }
 
     private fun <T> isDirtyFlow(

@@ -21,6 +21,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisRunStat
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisSender
 import de.tum.informatics.www1.artemis.native_app.feature.iris.model.IrisSession
 import io.ktor.http.HttpStatusCode
+import java.io.IOException
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -267,6 +268,8 @@ class IrisChatViewModelTest {
         val viewModel = openChat()
         assertFalse(viewModel.state.value.conversation.isLoaded)
         assertFalse(viewModel.state.value.canSend)
+        // The screen tells a missing connection from an answer of the server by the exception
+        assertIs<IOException>(viewModel.state.value.loadFailure)
 
         service.onGetSession = { history(question(1), answer(2)) }
         viewModel.reload()
