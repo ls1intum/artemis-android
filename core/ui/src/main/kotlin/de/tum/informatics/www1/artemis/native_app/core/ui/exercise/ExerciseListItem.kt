@@ -1,7 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.core.ui.exercise
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +21,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.Exercise
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.studentDueDate
@@ -35,6 +35,8 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.material.colors.Exerci
 /**
  * Display a single exercise.
  * The exercise is displayed in a card with an icon specific to the exercise type.
+ *
+ * Nothing in the card may scroll: a screen reader stops at every child of a scrollable row instead of reading the card as one.
  */
 @Composable
 fun ExerciseListItem(
@@ -92,9 +94,7 @@ fun ExerciseListItem(
 
                 //Display a row of chips
                 ExerciseCategoryChipRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth(),
                     exercise = exercise
                 )
             }
@@ -107,8 +107,20 @@ fun ExerciseListItem(
  */
 @Composable
 private fun DifficultyRectangle(modifier: Modifier, difficulty: Exercise.Difficulty) {
+    val description = stringResource(
+        id = R.string.exercise_item_difficulty_description,
+        stringResource(
+            id = when (difficulty) {
+                Exercise.Difficulty.EASY -> R.string.exercise_difficulty_easy
+                Exercise.Difficulty.MEDIUM -> R.string.exercise_difficulty_medium
+                Exercise.Difficulty.HARD -> R.string.exercise_difficulty_hard
+            }
+        )
+    )
+
     Box(
         modifier = modifier
+            .semantics { contentDescription = description }
             .fillMaxHeight()
             .width(10.dp)
             .background(
@@ -141,9 +153,7 @@ private fun ExerciseDataText(
 
     ProvideDefaultExerciseTemplateStatus(exercise) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
