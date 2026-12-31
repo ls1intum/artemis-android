@@ -45,6 +45,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.R
 import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.course_notification_model.CourseNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.course_notification_model.NotificationChannel
 import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.course_notification_model.NotificationSettingsPresetIdentifier
+import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.course_notification_model.settingsDescription
 import de.tum.informatics.www1.artemis.native_app.feature.coursenotifications.course_notification_model.settingsTitle
 
 @Composable
@@ -107,7 +108,7 @@ internal fun CourseNotificationSettingsScreen(
 
 
 @Composable
-private fun NotificationSettingToggle(
+internal fun NotificationSettingToggle(
     type: CourseNotificationType,
     enabled: Boolean,
     onToggle: (Boolean) -> Unit
@@ -125,13 +126,19 @@ private fun NotificationSettingToggle(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(
-                text = type.settingsTitle(),
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("${type.name}_LABEL")
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = type.settingsTitle(),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.testTag("${type.name}_LABEL")
+                )
+
+                Text(
+                    text = type.settingsDescription(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             Switch(
                 modifier = Modifier

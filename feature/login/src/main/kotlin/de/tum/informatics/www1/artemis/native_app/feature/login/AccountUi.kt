@@ -242,7 +242,10 @@ internal fun LoginUiScreen(
         }
 
         if (showInstanceSelectionBottomSheet) {
+            val selectedServerUrl by serverConfigurationService.serverUrl.collectAsState(initial = null)
+
             InstanceSelectionBottomSheet(
+                selectedServerUrl = selectedServerUrl,
                 onDismiss = {
                     showInstanceSelectionBottomSheet = false
                 },

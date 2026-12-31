@@ -29,6 +29,8 @@
     <string name="training_practice">Continue with extra practice</string>
     <string name="training_finish">Finish</string>
     <string name="training_summary">Session complete</string>
+    <string name="training_summary_rated">Rated answers: %1$d</string>
+    <string name="training_summary_practice">Practice answers: %1$d</string>
     <string name="training_access">Training is unavailable for this account. Return to your course and sign in again.</string>
     <string name="training_rated">Revision · earns training points</string>
     <string name="training_submit">Submit answer</string>
