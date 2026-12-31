@@ -180,7 +180,8 @@ class CourseListSectionsTest : BaseComposeTest() {
                 onOpenAiExperience = {},
                 onNavigateBack = {},
                 onReloadCourse = {},
-                onNavigateNotificationSection = {}
+                onNavigateNotificationSection = {},
+                onNavigateToSearchResult = {}
             )
         }
     }

@@ -75,7 +75,8 @@ class QuizTrainingButtonTest : BaseComposeTest() {
                 onOpenAiExperience = {},
                 onNavigateBack = {},
                 onReloadCourse = {},
-                onNavigateNotificationSection = {}
+                onNavigateNotificationSection = {},
+                onNavigateToSearchResult = {}
             )
         }
     }
