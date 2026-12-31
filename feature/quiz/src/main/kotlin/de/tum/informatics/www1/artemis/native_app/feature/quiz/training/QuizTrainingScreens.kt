@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -118,7 +119,7 @@ private fun QuizTrainingScreens(vm: QuizTrainingViewModel, scorePrecision: Int) 
 }
 
 @Composable
-private fun TrainingOverviewPage(
+internal fun TrainingOverviewPage(
     state: TrainingState,
     vm: QuizTrainingViewModel,
     onStart: () -> Unit,
@@ -207,7 +208,7 @@ private fun TrainingOverviewPage(
             }
         }
         state.overview?.let { overview ->
-            var expanded by remember { mutableStateOf(false) }
+            var expanded by rememberSaveable { mutableStateOf(false) }
             TextButton(onClick = { expanded = !expanded }) {
                 Text(stringResource(R.string.training_leaderboard))
             }

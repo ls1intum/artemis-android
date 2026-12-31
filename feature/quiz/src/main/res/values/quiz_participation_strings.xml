@@ -32,6 +32,7 @@
     <string name="quiz_participation_multiple_choice_short">MC</string>
     <string name="quiz_participation_short_answer_short">SA</string>
     <string name="quiz_participation_drag_and_drop_short">DD</string>
+    <string name="quiz_participation_question_answered">Answered</string>
     <string name="quiz_participation_overall_score_points">Overall: %1$sP</string>
 
     <!-- Participation footer -->
