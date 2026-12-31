@@ -10,6 +10,9 @@
     <string name="course_overview_no_search_results_details">Kein Kurs passt zu \"%s\".</string>
 
     <string name="course_overview_action_register">Einschreiben</string>
+    <string name="course_overview_action_settings">Einstellungen</string>
+    <string name="course_overview_action_sort_ascending">Kurse sortieren, aktuell von A bis Z</string>
+    <string name="course_overview_action_sort_descending">Kurse sortieren, aktuell von Z bis A</string>
     <string name="courses_loading_loading">Dashboard wird geladen…</string>
     <string name="courses_loading_suspended">Deine Internetverbindung ist möglicherweise instabil. Das Dashboard konnte nicht geladen werden.</string>
     <string name="courses_loading_failure">Dein Dashboard konnte nicht geladen werden.</string>

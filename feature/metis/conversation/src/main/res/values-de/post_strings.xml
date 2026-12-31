@@ -11,6 +11,15 @@
     <string name="post_forward">Beitrag weiterleiten</string>
     <string name="post_save">Beitrag speichern</string>
     <string name="post_unsave">Beitrag nicht mehr speichern</string>
+    <string name="post_share">Teilen</string>
+    <string name="post_copy_link">Link kopieren</string>
+    <string name="post_links_title">Links in dieser Nachricht</string>
+    <string name="post_link_share">Link teilen</string>
+
+    <string name="post_files_title">Dateien in dieser Nachricht</string>
+    <string name="post_file_share">Datei teilen</string>
+    <string name="post_file_share_preparing">Datei wird vorbereitet…</string>
+    <string name="post_file_share_error">Die Datei konnte nicht geteilt werden</string>
     <string name="post_is_resolved">Geklärt</string>
     <string name="post_is_pinned">Angeheftet</string>
     <string name="post_is_saved">Für später gespeichert</string>

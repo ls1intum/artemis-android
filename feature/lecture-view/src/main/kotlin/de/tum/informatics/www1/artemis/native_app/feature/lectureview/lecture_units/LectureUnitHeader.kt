@@ -71,6 +71,8 @@ internal fun LectureUnitHeader(
         is LectureUnitUnknown -> Icons.Default.QuestionMark to R.string.lecture_view_lecture_unit_type_unknown
     }
 
+    val name = lectureUnit.name ?: stringResource(id = text)
+
     Card(
         modifier = modifier,
         onClick = {
@@ -92,7 +94,7 @@ internal fun LectureUnitHeader(
             )
 
             Text(
-                text = lectureUnit.name ?: stringResource(id = text),
+                text = name,
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.weight(1f)
             )
@@ -107,7 +109,7 @@ internal fun LectureUnitHeader(
                     onCheckedChange = { isChecked ->
                         onMarkAsCompleted(isChecked)
                     },
-                    description = stringResource(R.string.lecture_view_lecture_unit_completed)
+                    description = stringResource(R.string.lecture_view_lecture_unit_completed, name)
                 )
             }
         }

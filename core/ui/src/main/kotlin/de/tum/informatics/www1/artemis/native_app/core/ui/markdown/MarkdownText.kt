@@ -36,6 +36,7 @@ import androidx.core.content.res.ResourcesCompat
 import coil.ImageLoader
 import de.tum.informatics.www1.artemis.native_app.core.common.markdown.ArtemisMarkdownTransformer
 import de.tum.informatics.www1.artemis.native_app.core.ui.compose.ImageViewerDialog
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.shareNoticeOfLinkedFile
 import io.noties.markwon.LinkResolver
 import io.noties.markwon.Markwon
 
@@ -164,6 +165,7 @@ fun MarkdownText(
             url = image.url,
             // Without an alt text, the image span covers a placeholder character.
             description = image.description.replace("\uFFFC", "").ifBlank { null },
+            shareNotice = shareNoticeOfLinkedFile(image.url),
             onDismissRequest = { previewedImage = null }
         )
     }

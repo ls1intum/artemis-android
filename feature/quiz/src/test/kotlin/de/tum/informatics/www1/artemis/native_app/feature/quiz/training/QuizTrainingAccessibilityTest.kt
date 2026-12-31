@@ -1,6 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.feature.quiz.training
 
 import androidx.compose.runtime.*
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContext
@@ -61,7 +62,9 @@ class QuizTrainingAccessibilityTest : BaseComposeTest() {
             val state by s.state.collectAsState()
             TrainingQuestionContent(state, s, 3)
         }
-        composeTestRule.onNodeWithContentDescription("Blank 1").performTextInput("binary search")
+        composeTestRule
+            .onNode(SemanticsMatcher.expectValue(SemanticsProperties.HintText, "Blank 1"))
+            .performTextInput("binary search")
         assertEquals("binary search", s.state.value.draft.texts[1])
     }
 

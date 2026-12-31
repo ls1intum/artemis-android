@@ -35,6 +35,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.assertTrue
 
+// The sheet opens partially expanded, and the default test screen is too small for all actions of a post
+@Config(qualifiers = "w411dp-h1200dp")
 @Category(UnitTest::class)
 @RunWith(RobolectricTestRunner::class)
 class ConversationBottomSheetUiTest : BaseChatUITest() {
@@ -269,8 +271,6 @@ class ConversationBottomSheetUiTest : BaseChatUITest() {
         composeTestRule.assertPostActionVisibility(R.string.post_forward, isVisible = true)
     }
 
-    // The sheet does not scroll, and the default test screen is too small for all actions of this post
-    @Config(qualifiers = "w411dp-h1200dp")
     @Test
     fun `test GIVEN a post that has no content but forwarded messages WHEN long pressing the post THEN forward option is shown`() {
         val post = posts[1].copy(content = "")

@@ -1,6 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.core.ui.media
 
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContext
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
 import java.security.MessageDigest
 
 enum class MediaPageKind {
@@ -18,6 +19,8 @@ data class MediaPageRequest(
     val identity: String,
     val scope: String,
     val kind: MediaPageKind,
+    /** What the user has to confirm before the page shares its file. */
+    val shareNotice: ShareNotice,
     val initialPage: Int? = null,
     val description: String? = null,
     val relatedPdf: MediaPageRequest? = null,

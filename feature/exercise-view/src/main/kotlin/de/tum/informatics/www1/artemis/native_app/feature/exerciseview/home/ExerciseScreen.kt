@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.AwaitDeferredCompletion
+import de.tum.informatics.www1.artemis.native_app.core.ui.collectArtemisContextAsState
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.ExerciseActions
 import de.tum.informatics.www1.artemis.native_app.core.ui.getWindowSizeClass
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.ExerciseViewModel
@@ -54,6 +55,7 @@ internal fun ExerciseScreen(
     showSideBarIcon: Boolean = true,
 ) {
     val artemisContextProvider = LocalArtemisContextProvider.current
+    val artemisContext by artemisContextProvider.collectArtemisContextAsState()
 
     val exerciseDataState by viewModel.exerciseDataState.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
@@ -106,6 +108,7 @@ internal fun ExerciseScreen(
                     ExerciseScreenTopAppBar(
                         modifier = Modifier.fillMaxWidth(),
                         exerciseDataState = exerciseDataState,
+                        serverUrl = artemisContext.serverUrl,
                         onSidebarToggle = onSidebarToggle,
                         showSideBarIcon = showSideBarIcon,
                     )

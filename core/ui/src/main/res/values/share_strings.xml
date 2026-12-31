@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_text_chooser_title">Share using</string>
+    <string name="share_course">Share course</string>
+    <string name="share_exercise">Share exercise</string>
+    <string name="share_lecture">Share lecture</string>
+    <string name="copy_link">Copy link</string>
+</resources>
