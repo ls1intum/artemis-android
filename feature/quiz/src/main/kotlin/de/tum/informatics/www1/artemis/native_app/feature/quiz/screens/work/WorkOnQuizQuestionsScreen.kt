@@ -44,6 +44,7 @@ internal fun WorkOnQuizQuestionsScreen(
         WorkOnQuizHeader(
             modifier = Modifier.fillMaxWidth(),
             questions = questionsWithData.map { it.question },
+            answeredQuestionIds = questionsWithData.filter { it.hasAnswer }.map { it.question.id }.toSet(),
             selectedQuestionIndex = selectedQuestionIndex,
             overallPoints = overallPoints
         ) { selectedQuestionIndex = it }
