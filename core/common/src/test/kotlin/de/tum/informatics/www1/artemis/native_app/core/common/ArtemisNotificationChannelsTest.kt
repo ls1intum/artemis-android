@@ -101,6 +101,30 @@ class ArtemisNotificationChannelsTest {
         assertEquals(NotificationManager.IMPORTANCE_LOW, channel.importance)
     }
 
+    @Test
+    fun `every channel is in its group`() {
+        ArtemisNotificationChannels.createAll(context)
+
+        assertEquals(
+            listOf("communication-notification-channel-group", "course-updates-notification-channel-group"),
+            manager.notificationChannelGroups.map { it.id }.sorted()
+        )
+        assertEquals("course-updates-notification-channel-group", manager.getNotificationChannel(miscId).group)
+        (newChannelIds + communicationId).forEach { id ->
+            assertEquals(id, "communication-notification-channel-group", manager.getNotificationChannel(id).group)
+        }
+    }
+
+    @Test
+    fun `an existing channel keeps the importance chosen by the user when it gets its group`() {
+        createCommunication(NotificationManager.IMPORTANCE_LOW)
+
+        ArtemisNotificationChannels.createAll(context)
+
+        assertEquals(NotificationManager.IMPORTANCE_LOW, importanceOf(communicationId))
+        assertEquals("communication-notification-channel-group", manager.getNotificationChannel(communicationId).group)
+    }
+
     private fun importanceOf(id: String): Int = manager.getNotificationChannel(id).importance
 
     private fun createCommunication(importance: Int) {

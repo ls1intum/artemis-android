@@ -6,13 +6,15 @@ enum class ArtemisNotificationChannel(
     val id: String,
     val title: Int,
     val description: Int,
-    val importance: Int = NotificationManager.IMPORTANCE_DEFAULT
+    val importance: Int = NotificationManager.IMPORTANCE_DEFAULT,
+    val group: ArtemisNotificationChannelGroup = ArtemisNotificationChannelGroup.Communication
 ) {
     MiscNotificationChannel(
         "misc-notification-channel",
         R.string.push_notification_channel_misc_name,
         R.string.push_notification_channel_misc_description,
-        NotificationManager.IMPORTANCE_DEFAULT
+        NotificationManager.IMPORTANCE_DEFAULT,
+        ArtemisNotificationChannelGroup.CourseUpdates
     ),
     AnnouncementNotificationChannel(
         "announcement-notification-channel",
