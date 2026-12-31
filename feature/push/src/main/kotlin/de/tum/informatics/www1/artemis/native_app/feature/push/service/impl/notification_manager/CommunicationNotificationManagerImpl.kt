@@ -53,7 +53,11 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationPdfPreviews
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.PICTURE_WAIT
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.awaitShown
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.isShown
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.joinAtMost
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.notificationChannel
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.priorityClassOfChannel
 import de.tum.informatics.www1.artemis.native_app.feature.push.session.NotificationSession
@@ -61,10 +65,13 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlin.time.Duration
 import kotlin.time.Instant
 
 private const val TAG = "CommunicationNotificationManagerImpl"
@@ -97,9 +104,10 @@ internal class CommunicationNotificationManagerImpl(
      */
     private val activeNotifications: ActiveNotificationsProvider = ActiveNotificationsProvider.system(context),
     /**
-     * Runs work that must not be bound to its caller, see [onNotificationTapped].
+     * Runs work that must not be bound to its caller, see [onNotificationTapped] and [loadImage].
      */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val imageWait: Duration = PICTURE_WAIT,
 ) : CommunicationNotificationManager, BaseNotificationManager {
 
     private val markwon by lazy { CommunicationNotificationText.createPlainTextMarkwon(context) }
@@ -130,15 +138,20 @@ internal class CommunicationNotificationManagerImpl(
 
     /**
      * Per notification, guarded by [mutex]: the number of the latest build that was started and of the latest build that
-     * was posted, and the image file the posted notification shows. Two builds of the same messages can run at the same
-     * time, e.g. a push and a silent update, the older one must not replace the notification or delete the image of the
-     * newer one.
+     * was posted. Two builds of the same messages can run at the same time, e.g. a push and a silent update, the older
+     * one must not replace the notification of the newer one.
      */
     private val startedBuilds = mutableMapOf<Int, Long>()
 
     private val postedBuilds = mutableMapOf<Int, Long>()
 
-    private val postedImages = mutableMapOf<Int, File>()
+    /**
+     * Per notification, guarded by [mutex]: the loaded image, which is shown as long as the same message provides it, and
+     * the image that is being loaded.
+     */
+    private val images = mutableMapOf<Int, MessageImage>()
+
+    private val imageLoads = mutableMapOf<Int, ImageSource>()
 
     /**
      * Guarded by [mutex]: the notifications whose alert is still to be given. The first build of them that is posted
@@ -218,7 +231,8 @@ internal class CommunicationNotificationManagerImpl(
         if (memorySession == token) return
         latestPriorityClasses.clear()
         storedMessageIds.clear()
-        postedImages.clear()
+        images.clear()
+        imageLoads.clear()
         pendingAlerts.clear()
         memorySession = token
     }
@@ -392,14 +406,29 @@ internal class CommunicationNotificationManagerImpl(
         }
 
     /**
-     * The messaging style is prepared without holding the mutex, because loading the profile images can take long and
-     * actions of other notifications must not wait for it. The final build, from the communication as it is stored
-     * now, and the resolution of the channel happen while holding the mutex, so that the post reflects the latest push
-     * and the latest stored type. The notification is only posted if the communication still has exactly these
-     * messages: a deleted communication must not reappear, a newer message posts its own notification.
-     * Nothing is posted once the session of [token] has ended.
+     * Posts the notification right away, with its image only if that is loaded already. Otherwise the image is loaded
+     * afterwards and added silently, see [loadImage].
      */
     private suspend fun popCommunicationNotification(token: SessionToken, pop: PendingPop) {
+        val source = postCommunicationNotification(token, pop) ?: return
+        scope.launch { loadImage(token, pop.communication, source) }.joinAtMost(imageWait)
+    }
+
+    /**
+     * The participants are prepared without holding the mutex, because loading the profile images can take long and
+     * actions of other notifications must not wait for it. The final build, from the communication as it is stored
+     * now, and the resolution of the channel and the image happen while holding the mutex, so that the post reflects the
+     * latest push, the latest stored type and the latest image. The notification is only posted if the communication
+     * still has exactly these messages: a deleted communication must not reappear, a newer message posts its own
+     * notification. Nothing is posted once the session of [token] has ended.
+     * @param isImageUpdate true if the build only adds an image, it then does not bring back a dismissed notification.
+     * @return the image to load for the posted notification, null if there is none or it is loaded or being loaded.
+     */
+    private suspend fun postCommunicationNotification(
+        token: SessionToken,
+        pop: PendingPop,
+        isImageUpdate: Boolean = false
+    ): ImageSource? {
         val communication = pop.communication
         val messages = pop.messages
         val silent = pop.silent
@@ -423,82 +452,117 @@ internal class CommunicationNotificationManagerImpl(
             conversationType = communication.conversationType ?: conversation?.conversationType
         )
         val notificationId = communication.notificationId
-        val prepared = prepareMessageImage(token, communication, shownMessages)
-        // The file belongs to this build until the notification that shows it is posted, also if the build is cancelled
-        // or fails.
-        var isImagePublished = false
-        try {
-            // The system keeps only the latest messages, an image with a caption takes two of them. The oldest message
-            // makes room, so that the system does not drop an image without its caption. The image of a message that
-            // makes room is not shown.
-            val imageMessage = prepared?.let { shownMessages.find { message -> message.id == it.messageId } }
-            val hasCaption = imageMessage != null &&
-                    CommunicationNotificationText.toPlainText(imageMessage.text, markwon, prepared.shownImagePath).isNotBlank()
-            val styledMessages = if (hasCaption && shownMessages.size >= MAX_SHOWN_MESSAGES) shownMessages.drop(1) else shownMessages
-            val image = prepared?.takeIf { styledMessages.any { message -> message.id == it.messageId } }
-            val style = buildMessagingStyle(communication, conversation, styledMessages, participants, account, image)
-            sessionGate.commitIfCurrent(token) {
-                mutex.withLock {
-                    val current = readCommunication(communication.key)
-                    val isUnchanged = current != null &&
-                            current.first.notificationId == communication.notificationId &&
-                            current.second.lastOrNull()?.id == messages.lastOrNull()?.id
-                    val isNewestBuild = build > (postedBuilds[notificationId] ?: 0L)
-                    if (current != null && isUnchanged && isNewestBuild) {
-                        val latest = current.first
-                        val priorityClass = priorityClassLocked(latest)
-                        // Published right before the post, so that a removal of the conversation cannot come in between.
-                        val shortcutId = if (priorityClass.isConversation) {
-                            publishShortcutLocked(token, latest, participants)
-                        } else {
-                            null
-                        }
-                        // The alert of these messages is given once, by whichever of their builds is posted first.
-                        val alerts = !silent && pendingAlerts.remove(notificationId)
-                        val notification = buildCommunicationNotification(
-                            token = token,
-                            communication = latest,
-                            conversation = conversation,
-                            style = style,
-                            participants = participants,
-                            silent = !alerts,
-                            priorityClass = priorityClass,
-                            shortcutId = shortcutId,
-                            // All stored messages of other persons, also those that are no longer shown, so that the number at
-                            // the app icon tells how many messages are new. Replies of the user from the notification do not
-                            // count. Without the account they cannot be told apart, the number is then left to the launcher.
-                            incomingMessageCount = account?.id?.toString()?.let { userId ->
-                                current.second.count { message -> message.authorId != userId }
-                            }
-                        )
-                        popNotification(context, notification, communication.notificationId)
-                        val courseId = communication.target.courseId
-                        if (courseId > 0L) {
-                            CommunicationNotificationSummary.show(context, token, courseId, communication.courseTitle)
-                        }
-                        postedBuilds[notificationId] = build
-                        val previousImage = if (image != null) postedImages.put(notificationId, image.file) else postedImages.remove(notificationId)
-                        isImagePublished = image != null
-                        previousImage?.takeIf { it != image?.file }?.delete()
-                        imageFiles.prune(
-                            now = System.currentTimeMillis(),
-                            inUse = postedImages.values,
-                            shown = activeNotifications.activeNotifications().map { it.notification } + notification
-                        )
-                    }
+        val source = findImageSource(messages)
+        return sessionGate.commitIfCurrent(token) {
+            mutex.withLock {
+                val current = readCommunication(communication.key)
+                val isUnchanged = current != null &&
+                        current.first.notificationId == communication.notificationId &&
+                        current.second.lastOrNull()?.id == messages.lastOrNull()?.id
+                val isNewestBuild = build > (postedBuilds[notificationId] ?: 0L)
+                if (current == null || !isUnchanged || !isNewestBuild) return@withLock null
+                // A build that gives the alert of a newer message in its place is no mere update.
+                if (isImageUpdate && silent && !activeNotifications.isShown(notificationId)) return@withLock null
+
+                val latest = current.first
+                val image = images[notificationId]?.takeIf { it.source == source && it.file.isFile }
+                val hasCaption = image != null && hasCaption(shownMessages.first { it.id == image.source.messageId }, image.source)
+                // The system keeps only the latest messages, an image with a caption takes two of them. The oldest message
+                // makes room, so that the system does not drop an image without its caption.
+                val styledMessages = if (hasCaption && shownMessages.size >= MAX_SHOWN_MESSAGES) shownMessages.drop(1) else shownMessages
+                val style = buildMessagingStyle(communication, conversation, styledMessages, participants, account, image)
+                val priorityClass = priorityClassLocked(latest)
+                // Published right before the post, so that a removal of the conversation cannot come in between.
+                val shortcutId = if (priorityClass.isConversation) {
+                    publishShortcutLocked(token, latest, participants)
+                } else {
+                    null
                 }
+                // The alert of these messages is given once, by whichever of their builds is posted first.
+                val alerts = !silent && pendingAlerts.remove(notificationId)
+                val notification = buildCommunicationNotification(
+                    token = token,
+                    communication = latest,
+                    conversation = conversation,
+                    style = style,
+                    participants = participants,
+                    silent = !alerts,
+                    priorityClass = priorityClass,
+                    shortcutId = shortcutId,
+                    // All stored messages of other persons, also those that are no longer shown, so that the number at
+                    // the app icon tells how many messages are new. Replies of the user from the notification do not
+                    // count. Without the account they cannot be told apart, the number is then left to the launcher.
+                    incomingMessageCount = account?.id?.toString()?.let { userId ->
+                        current.second.count { message -> message.authorId != userId }
+                    }
+                )
+                popNotification(context, notification, communication.notificationId)
+                val courseId = communication.target.courseId
+                if (courseId > 0L) {
+                    CommunicationNotificationSummary.show(context, token, courseId, communication.courseTitle)
+                }
+                postedBuilds[notificationId] = build
+                if (image == null) images.remove(notificationId)?.file?.delete()
+                imageFiles.prune(
+                    now = System.currentTimeMillis(),
+                    inUse = images.values.map { it.file },
+                    shown = activeNotifications.activeNotifications().map { it.notification } + notification
+                )
+
+                // Several messages can arrive while an image is loaded, it is loaded only once for all of them.
+                val isLoadNeeded = source != null && image == null && imageLoads[notificationId] != source
+                if (isLoadNeeded) imageLoads[notificationId] = source
+                source?.takeIf { isLoadNeeded }
             }
-        } finally {
-            // Discarded, e.g. older than the shown notification, for a session that ended or cancelled.
-            if (!isImagePublished) prepared?.file?.delete()
         }
     }
 
     /**
-     * The image of a message, or the preview of the first page of its pdf, written to a file that the system reads
-     * through the file provider of the app.
+     * Loads the image of a posted notification and posts it again with the image, without an alert. A build that is
+     * posted after the image was loaded shows it as well, whether or not it was started before. If the notification was
+     * dismissed or its messages got a newer image in the meantime, the image is discarded.
      */
-    private class MessageImage(val messageId: Long, val path: String, val file: File, val uri: Uri, val isPdf: Boolean) {
+    private suspend fun loadImage(token: SessionToken, communication: PushCommunicationEntity, source: ImageSource) {
+        val notificationId = communication.notificationId
+        var image: MessageImage? = null
+        var isKept = false
+        try {
+            image = prepareMessageImage(token, communication, source)
+            // The dismissal of a notification is reported a moment later, only the system knows about it right away.
+            val isShown = image != null && activeNotifications.awaitShown(notificationId)
+            val pop = sessionGate.commitIfCurrent(token) {
+                mutex.withLock {
+                    if (imageLoads[notificationId] != source) return@withLock null
+                    imageLoads.remove(notificationId)
+                    val loaded = image?.takeIf { isShown } ?: return@withLock null
+                    val (current, messages) = readCommunication(communication.key) ?: return@withLock null
+                    if (current.notificationId != notificationId || findImageSource(messages) != source) return@withLock null
+
+                    images.put(notificationId, loaded)?.file?.delete()
+                    isKept = true
+                    PendingPop(current, messages, silent = true)
+                }
+            }
+            if (pop != null) postCommunicationNotification(token, pop, isImageUpdate = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not show the image of a notification", e)
+        } finally {
+            if (!isKept) {
+                image?.file?.delete()
+                // The notification is shown without the image, a later build loads it again.
+                withContext(NonCancellable) {
+                    mutex.withLock { imageLoads.remove(notificationId, source) }
+                }
+            }
+        }
+    }
+
+    /**
+     * The image or pdf in the text of a message that the notification shows.
+     */
+    private data class ImageSource(val messageId: Long, val path: String, val isPdf: Boolean) {
         /**
          * The path of the image that the text of the message leaves out. The name of a pdf stays in the text.
          */
@@ -507,29 +571,52 @@ internal class CommunicationNotificationManagerImpl(
     }
 
     /**
-     * Loads the first image of the newest shown message that has an image or a pdf, else the preview of the first page
-     * of its first pdf. Only files of the server are loaded, a pdf is rendered in an isolated process. The files are
-     * written in gated commits, so that none of them appears after the end of the session removed its files.
-     * @return null if no message has an image or a pdf or it could not be loaded, the message then shows its text only.
+     * The image of a message, or the preview of the first page of its pdf, written to a file that the system reads
+     * through the file provider of the app.
+     */
+    private class MessageImage(val source: ImageSource, val file: File, val uri: Uri)
+
+    /**
+     * The first image of the newest shown message that has an image or a pdf, else its first pdf.
+     * @return null if no message has one, or if it is in the oldest message and that has to make room for its caption.
+     */
+    private fun findImageSource(messages: List<CommunicationMessageEntity>): ImageSource? {
+        val shownMessages = messages.takeLast(MAX_SHOWN_MESSAGES)
+        return shownMessages.asReversed().firstNotNullOfOrNull { message ->
+            val source = CommunicationNotificationText.firstImagePath(message.text, markwon)
+                ?.let { path -> ImageSource(message.id, path, isPdf = false) }
+                ?: CommunicationNotificationText.firstPdfPath(message.text, markwon)
+                    ?.let { path -> ImageSource(message.id, path, isPdf = true) }
+            source?.let { message to it }
+        }?.let { (message, source) ->
+            val hasNoRoom = shownMessages.size >= MAX_SHOWN_MESSAGES && message == shownMessages.first() && hasCaption(message, source)
+            source.takeUnless { hasNoRoom }
+        }
+    }
+
+    private fun hasCaption(message: CommunicationMessageEntity, source: ImageSource): Boolean =
+        CommunicationNotificationText.toPlainText(message.text, markwon, source.shownImagePath).isNotBlank()
+
+    /**
+     * Loads the image or the preview of the pdf. Only files of the server are loaded, a pdf is rendered in an isolated
+     * process. The files are written in gated commits, so that none of them appears after the end of the session removed
+     * its files.
+     * @return null if it could not be loaded, the message then shows its text only.
      */
     private suspend fun prepareMessageImage(
         token: SessionToken,
         communication: PushCommunicationEntity,
-        messages: List<CommunicationMessageEntity>
+        source: ImageSource
     ): MessageImage? {
-        val (message, path, isPdf) = messages.asReversed().firstNotNullOfOrNull { message ->
-            CommunicationNotificationText.firstImagePath(message.text, markwon)?.let { path -> Triple(message, path, false) }
-                ?: CommunicationNotificationText.firstPdfPath(message.text, markwon)?.let { path -> Triple(message, path, true) }
-        } ?: return null
-        val file = if (isPdf) {
-            preparePdfPreview(token, communication, path)
+        val file = if (source.isPdf) {
+            preparePdfPreview(token, communication, source.path)
         } else {
-            notificationImages.load(token, path)?.let { bitmap ->
+            notificationImages.load(token, source.path)?.let { bitmap ->
                 createImageFile(token) { imageFiles.write(communication.notificationId, bitmap) }
             }
         } ?: return null
         return try {
-            MessageImage(message.id, path, file, FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file), isPdf)
+            MessageImage(source, file, FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
         } catch (_: IllegalArgumentException) {
             file.delete()
             null
@@ -809,7 +896,8 @@ internal class CommunicationNotificationManagerImpl(
         communications.forEach { communication ->
             latestPriorityClasses.remove(communication.key)
             storedMessageIds.remove(communication.key)
-            postedImages.remove(communication.notificationId)?.delete()
+            images.remove(communication.notificationId)?.file?.delete()
+            imageLoads.remove(communication.notificationId)
             pendingAlerts.remove(communication.notificationId)
         }
 
@@ -876,12 +964,12 @@ internal class CommunicationNotificationManagerImpl(
 
         val style = NotificationCompat.MessagingStyle(user)
         messages.forEach { message ->
-            val hasImage = image?.messageId == message.id
+            val hasImage = image?.source?.messageId == message.id
             // The shown image needs no description in the text.
             val text = getChannelManagementText(communication)
-                ?: CommunicationNotificationText.toPlainText(message.text, markwon, image?.shownImagePath?.takeIf { hasImage })
+                ?: CommunicationNotificationText.toPlainText(message.text, markwon, image?.source?.shownImagePath?.takeIf { hasImage })
             val imageText = context.getString(R.string.push_notification_message_image)
-            val dataText = if (hasImage && image.isPdf) context.getString(R.string.push_notification_message_pdf) else imageText
+            val dataText = if (hasImage && image.source.isPdf) context.getString(R.string.push_notification_message_pdf) else imageText
             // A message without a sender is a message of the user.
             val sender = participants.senderOf(message)
             val time = message.date.toEpochMilliseconds()

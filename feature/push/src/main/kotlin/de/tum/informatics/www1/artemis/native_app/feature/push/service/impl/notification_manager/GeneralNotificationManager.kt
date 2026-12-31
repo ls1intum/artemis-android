@@ -1,8 +1,13 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager
 
+import android.app.Notification
 import android.content.Context
+import android.graphics.Bitmap
+import android.util.Log
+import android.util.LruCache
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.IconCompat
+import androidx.core.graphics.scale
 import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
@@ -15,21 +20,53 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.getNotificationPlaceholders
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.publicTitle
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.sortKey
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ActiveNotificationsProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationIcon
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.PICTURE_WAIT
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.awaitShown
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.isShown
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.joinAtMost
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.toCircleShape
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 internal class GeneralNotificationManager(
     private val context: Context,
     private val sessionGate: SessionGate,
-    private val notificationImages: NotificationImages
+    private val notificationImages: NotificationImages,
+    private val activeNotifications: ActiveNotificationsProvider = ActiveNotificationsProvider.system(context)
 ) : BaseNotificationManager {
+
+    private companion object {
+        const val TAG = "GeneralNotificationManager"
+
+        const val MAX_ICONS = 8
+
+        /** Large enough for the icon of a notification, so that the kept icons need little memory. */
+        const val MAX_ICON_SIZE_PX = 256
+    }
+
+    /**
+     * Loads the icons of courses, which must not be bound to the handling of a push.
+     */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * The last icons of courses, so that the next notification of a course shows its icon right away.
+     */
+    private val courseIcons = LruCache<CourseIconKey, Bitmap>(MAX_ICONS)
+
+    private data class CourseIconKey(val token: SessionToken, val url: String)
 
     /**
      * Pop a notification based on the decrypted payload received from the server, only while the session of [token]
-     * is current.
+     * is current. It is posted right away, an icon of the course that is not loaded yet is added silently afterwards.
      */
     suspend fun popGeneralNotification(
         token: SessionToken,
@@ -53,11 +90,10 @@ internal class GeneralNotificationManager(
         val courseTitle = artemisNotification.courseNotificationDTO.parameters.courseTitle
             ?.takeIf { title -> courseId > 0L && title.isNotBlank() }
 
-        // Loaded before the commit that posts the notification, which must not wait for the network.
-        val courseIcon = artemisNotification.courseNotificationDTO.parameters.courseIconUrl
+        val iconKey = artemisNotification.courseNotificationDTO.parameters.courseIconUrl
             ?.takeIf { url -> url.isNotBlank() }
-            ?.let { url -> notificationImages.load(token, url) }
-            ?.toCircleShape()
+            ?.let { url -> CourseIconKey(token, url) }
+        val knownIcon = iconKey?.let(courseIcons::get)
 
         val notificationContent = ArtemisNotificationBuilder.generateNotificationContent(
             context,
@@ -65,8 +101,14 @@ internal class GeneralNotificationManager(
             placeholders
         )
 
-        val notification = NotificationCompat.Builder(context, ArtemisNotificationChannel.MiscNotificationChannel.id)
+        val notificationId = ArtemisNotificationManager.getNextNotificationId(context)
+        val postedAt = System.currentTimeMillis()
+
+        fun buildNotification(courseIcon: Bitmap?, isUpdate: Boolean): Notification = NotificationCompat
+            .Builder(context, ArtemisNotificationChannel.MiscNotificationChannel.id)
             .apply {
+                setWhen(postedAt)
+                setSilent(isUpdate)
                 setContentTitle(notificationContent.title)
                 setContentText(notificationContent.body)
 
@@ -100,8 +142,8 @@ internal class GeneralNotificationManager(
             }
             .build()
 
-        sessionGate.commitIfCurrent(token) {
-            val notificationId = ArtemisNotificationManager.getNextNotificationId(context)
+        val isPosted = sessionGate.commitIfCurrent(token) {
+            val notification = buildNotification(knownIcon, isUpdate = false)
             if (courseTitle == null) {
                 popNotification(context, notification, notificationId)
             } else {
@@ -110,6 +152,44 @@ internal class GeneralNotificationManager(
                     CommunicationNotificationSummary.show(context, token, courseId, courseTitle)
                 }
             }
+            true
+        } ?: false
+
+        if (!isPosted || iconKey == null || knownIcon != null) return
+        scope.launch {
+            showCourseIcon(iconKey, notificationId) { courseIcon -> buildNotification(courseIcon, isUpdate = true) }
+        }.joinAtMost(PICTURE_WAIT)
+    }
+
+    /**
+     * Loads the icon of the course and updates the notification with it, unless it was dismissed in the meantime.
+     */
+    private suspend fun showCourseIcon(key: CourseIconKey, notificationId: Int, buildNotification: (Bitmap) -> Notification) {
+        try {
+            val courseIcon = notificationImages.load(key.token, key.url)?.scaleDown()?.toCircleShape() ?: return
+            // The icons of an ended session are of no use anymore.
+            courseIcons.snapshot().keys.filter { it.token != key.token }.forEach(courseIcons::remove)
+            courseIcons.put(key, courseIcon)
+            if (!activeNotifications.awaitShown(notificationId)) return
+            sessionGate.commitIfCurrent(key.token) {
+                CommunicationNotificationSummary.withGroupLock {
+                    if (activeNotifications.isShown(notificationId)) {
+                        popNotification(context, buildNotification(courseIcon), notificationId)
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The notification keeps the app icon.
+            Log.e(TAG, "Could not show the icon of the course", e)
         }
+    }
+
+    private fun Bitmap.scaleDown(): Bitmap {
+        val longestSide = maxOf(width, height)
+        if (longestSide <= MAX_ICON_SIZE_PX) return this
+        val factor = MAX_ICON_SIZE_PX.toFloat() / longestSide
+        return scale((width * factor).toInt().coerceAtLeast(1), (height * factor).toInt().coerceAtLeast(1))
     }
 }

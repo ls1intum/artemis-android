@@ -2,7 +2,10 @@ package de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.not
 
 import android.app.Notification
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import androidx.core.app.NotificationCompat
+import androidx.core.graphics.createBitmap
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -23,13 +26,24 @@ internal class NotificationImageFiles(private val root: File) {
         val partial = File(root, "${file.name}.tmp")
         return try {
             if (!root.isDirectory && !root.mkdirs()) return null
-            partial.outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out) }
+            partial.outputStream().use { out -> bitmap.onWhite().compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out) }
             // Renamed once it is complete, so that the system never reads half a file.
             if (partial.renameTo(file)) file else null
         } catch (_: IOException) {
             null
         } finally {
             partial.delete()
+        }
+    }
+
+    /**
+     * A jpeg has no transparency, transparent parts would turn black and hide dark lines on them.
+     */
+    private fun Bitmap.onWhite(): Bitmap {
+        if (!hasAlpha()) return this
+        return createBitmap(width, height).also { opaque ->
+            opaque.eraseColor(Color.WHITE)
+            Canvas(opaque).drawBitmap(this, 0f, 0f, null)
         }
     }
 

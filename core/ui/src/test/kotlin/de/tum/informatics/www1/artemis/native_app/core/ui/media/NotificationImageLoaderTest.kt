@@ -1,6 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.core.ui.media
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
@@ -251,6 +252,56 @@ class NotificationImageLoaderTest {
 
         assertNull(NotificationImageLoader.load(url, server.url("/").toString(), "token"))
         assertNull(NotificationImageLoader.load(url, server.url("/").toString(), "token"))
+    }
+
+    @Test
+    fun `an image is turned as its metadata says`() = runTest {
+        val url = server.url("/api/core/files/a.jpg").toString()
+        // The corner that shows the red upper left corner of the stored image, and whether the sides are swapped.
+        val expected = mapOf(
+            1 to Triple(false, false, false),
+            2 to Triple(true, false, false),
+            3 to Triple(true, true, false),
+            4 to Triple(false, true, false),
+            5 to Triple(false, false, true),
+            6 to Triple(true, false, true),
+            7 to Triple(true, true, true),
+            8 to Triple(false, true, true)
+        )
+
+        expected.forEach { (orientation, corner) ->
+            val (isRight, isBottom, isSwapped) = corner
+            server.enqueue(MockResponse.Builder().body(Buffer().write(jpeg(orientation))).build())
+
+            val bitmap = assertNotNull(NotificationImageLoader.load(url, server.url("/").toString(), "token"))
+
+            assertEquals(if (isSwapped) 32 to 64 else 64 to 32, bitmap.width to bitmap.height, "Orientation $orientation")
+            val red = listOf(false, true).flatMap { right -> listOf(false, true).map { bottom -> right to bottom } }
+                .filter { (right, bottom) ->
+                    val x = bitmap.width * (if (right) 3 else 1) / 4
+                    val y = bitmap.height * (if (bottom) 3 else 1) / 4
+                    Color.blue(bitmap.getPixel(x, y)) < 128
+                }
+            assertEquals(listOf(isRight to isBottom), red, "Orientation $orientation")
+        }
+    }
+
+    /**
+     * A white image with a red upper left quarter, whose metadata has the orientation.
+     */
+    private fun jpeg(orientation: Int): ByteArray {
+        val bitmap = Bitmap.createBitmap(64, 32, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.WHITE)
+        for (x in 0 until 32) for (y in 0 until 16) bitmap.setPixel(x, y, Color.RED)
+        val out = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 100, out)
+        val image = out.toByteArray()
+        // A big endian TIFF header and a directory with the orientation as its only entry.
+        val exif = "Exif".toByteArray() + byteArrayOf(0, 0) + "MM".toByteArray() +
+                byteArrayOf(0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, orientation.toByte(), 0, 0, 0, 0, 0, 0)
+        val segment = byteArrayOf(0xFF.toByte(), 0xE1.toByte(), 0, (exif.size + 2).toByte()) + exif
+        // Right after the start marker of the image.
+        return image.copyOfRange(0, 2) + segment + image.copyOfRange(2, image.size)
     }
 
     private companion object {

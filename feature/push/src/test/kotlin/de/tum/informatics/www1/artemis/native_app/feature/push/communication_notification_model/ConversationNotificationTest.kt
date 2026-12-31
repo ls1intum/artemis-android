@@ -35,12 +35,11 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.session.PushSessi
 import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.spyk
 import io.mockk.verify
-import io.mockk.every
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.test.runTest
+import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
@@ -48,14 +47,19 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Before
@@ -65,8 +69,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
-import kotlin.test.assertFailsWith
 
 /**
  * Top-level messages are shown as one notification per conversation, replies as one notification per thread.
@@ -721,11 +723,11 @@ class ConversationNotificationTest {
             manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = postId, text = "Text $postId"))
         }
         val full = messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages
-        // 25 messages with the image and its caption would be 26 entries. The oldest message makes room, here the one
-        // with the image.
-        assertEquals(24, full.size)
+        // 25 messages with the image and its caption would be 26 entries. The oldest message, here the one with the
+        // image, has no room for both and shows its text only.
+        assertEquals(25, full.size)
         assertNull(full.firstOrNull { it.dataUri != null })
-        assertEquals("Text 2", full.first().text.toString())
+        assertEquals("Look a", full.first().text.toString())
         // Its image file is not kept either.
         assertEquals(emptyList(), imageFolder().walk().filter { it.isFile }.toList())
 
@@ -741,24 +743,138 @@ class ConversationNotificationTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `a build that fails after writing its image leaves no file`() = runTest {
-        var filesAtFailure = 0
-        // The shortcut is published after the image was written, and this exception is not handled by the build.
+    fun `an image whose post fails is shown by the next build`() = runTest {
+        var pushes = 0
+        // The shortcut is published before each post. The first post, without the image, succeeds, the one with it fails.
         val manager = managerWithImages(
             pushShortcut = {
-                filesAtFailure = imageFolder().walk().count { it.isFile }
-                throw SecurityException("The shortcut was rejected")
+                pushes += 1
+                if (pushes == 2) throw SecurityException("The shortcut was rejected")
+                true
             }
         ) { bitmap() }
 
-        assertFailsWith<SecurityException> {
-            manager.popNotification(
-                token,
-                notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "![a](/api/core/files/markdown/a.png)")
-            )
-        }
+        manager.popNotification(token, imagePost(postId = 51))
+        assertEquals(2, pushes)
+        assertNull(shownImage())
 
-        assertEquals(1, filesAtFailure)
+        manager.repopNotification(token, conversation)
+        assertEquals(listOf(assertNotNull(shownImage())), imageFolder().walk().filter { it.isFile }.toList())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `the notification is posted with its alert before its image is loaded and updated without one`() = runBlocking {
+        val load = BlockedLoad()
+        val manager = managerWithImages(load = load::load)
+        val push = launch(Dispatchers.IO) { manager.popNotification(token, imagePost(postId = 51)) }
+        withTimeout(5_000) { load.started.await() }
+
+        val first = posted(dao.getCommunication(conversation.kind, conversation.id))
+        assertEquals("a", messagingStyle(first).messages.single().text.toString())
+        assertFalse(isSilent(first))
+
+        load.finish.complete(Unit)
+        push.join()
+        assertNotNull(shownImage())
+        assertTrue(isSilent(posted(dao.getCommunication(conversation.kind, conversation.id))))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a slow image holds up the push only for a while and is added later`() = runBlocking {
+        val load = BlockedLoad()
+        val manager = managerWithImages(imageWait = 50.milliseconds, load = load::load)
+
+        withTimeout(5_000) { manager.popNotification(token, imagePost(postId = 51)) }
+        assertNull(shownImage())
+
+        load.finish.complete(Unit)
+        withTimeout(5_000) { while (shownImage() == null) delay(20) }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `later messages show the loaded image again without loading it`() = runTest {
+        var loads = 0
+        val manager = managerWithImages { loads += 1; bitmap() }
+
+        manager.popNotification(token, imagePost(postId = 51))
+        val file = assertNotNull(shownImage())
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52, text = "Text"))
+        manager.repopNotification(token, conversation)
+
+        assertEquals(1, loads)
+        assertEquals(file, shownImage())
+        assertTrue(file.isFile)
+        assertEquals(listOf(file), imageFolder().walk().filter { it.isFile }.toList())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a message that arrives while an image is loaded is shown right away and the image is loaded once`() = runBlocking {
+        val load = BlockedLoad()
+        val manager = managerWithImages(load = load::load)
+        val push = launch(Dispatchers.IO) { manager.popNotification(token, imagePost(postId = 51)) }
+        withTimeout(5_000) { load.started.await() }
+
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 52, text = "Text"))
+        val second = posted(dao.getCommunication(conversation.kind, conversation.id))
+        assertEquals(listOf("a", "Text"), messagingStyle(second).messages.map { it.text.toString() })
+        assertFalse(isSilent(second))
+
+        load.finish.complete(Unit)
+        push.join()
+        assertEquals(1, load.count)
+        assertNotNull(shownImage())
+        assertEquals("Text", messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.last().text.toString())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a notification that is deleted while its image is loaded does not come back`() = runBlocking {
+        val load = BlockedLoad()
+        val manager = managerWithImages(load = load::load)
+        val push = launch(Dispatchers.IO) { manager.popNotification(token, imagePost(postId = 51)) }
+        withTimeout(5_000) { load.started.await() }
+
+        manager.deleteCommunication(conversation)
+        load.finish.complete(Unit)
+        push.join()
+
+        assertEquals(emptyList(), activeNotifications())
+        assertEquals(emptyList(), imageFolder().walk().filter { it.isFile }.toList())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `an image that failed to load is loaded again by the next build`() = runTest {
+        var loads = 0
+        val manager = managerWithImages { loads += 1; if (loads == 1) error("The load failed") else bitmap() }
+
+        manager.popNotification(token, imagePost(postId = 51))
+        assertNull(shownImage())
+
+        manager.repopNotification(token, conversation)
+        assertEquals(2, loads)
+        assertNotNull(shownImage())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a dismissed notification does not come back before its dismissal is reported`() = runBlocking {
+        val load = BlockedLoad()
+        val manager = managerWithImages(load = load::load)
+        val push = launch(Dispatchers.IO) { manager.popNotification(token, imagePost(postId = 51)) }
+        withTimeout(5_000) { load.started.await() }
+
+        // The system removed the notification, its delete intent is still on its way: the messages are stored.
+        val stored = dao.getCommunication(conversation.kind, conversation.id)
+        context.getSystemService(NotificationManager::class.java).cancel(stored.notificationId)
+        load.finish.complete(Unit)
+        push.join()
+
+        assertEquals(emptyList(), activeNotifications())
         assertEquals(emptyList(), imageFolder().walk().filter { it.isFile }.toList())
     }
 
@@ -792,25 +908,19 @@ class ConversationNotificationTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `a build that is cancelled while it writes its image leaves no file`() = runBlocking {
-        lateinit var build: Job
+    fun `a load that is cancelled while it writes its image leaves no file`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         var isWritten = false
         val imageFiles = spyk(NotificationImageFiles(imageFolder()))
         // The cancellation discards the result of the commit that wrote the file.
         every { imageFiles.write(any(), any()) } answers {
             callOriginal().also { file ->
                 isWritten = file?.isFile == true
-                build.cancel()
+                scope.cancel()
             }
         }
-        val manager = managerWithImages(imageFiles = imageFiles) { bitmap() }
-        build = launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
-            manager.popNotification(
-                token,
-                notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "![a](/api/core/files/markdown/a.png)")
-            )
-        }
-        build.join()
+        val manager = managerWithImages(imageFiles = imageFiles, scope = scope) { bitmap() }
+        manager.popNotification(token, imagePost(postId = 51))
 
         assertTrue(isWritten)
         assertEquals(emptyList(), imageFolder().walkTopDown().filter { it.isFile }.toList())
@@ -869,39 +979,33 @@ class ConversationNotificationTest {
         assertFalse(second.exists())
     }
 
-    @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `an older build of the same messages neither replaces the notification nor deletes the newer image`() = runBlocking {
-        val firstLoadStarted = CompletableDeferred<Unit>()
-        val releaseFirstLoad = CompletableDeferred<Unit>()
-        var loads = 0
-        val manager = managerWithImages {
-            loads += 1
-            if (loads == 2) {
-                firstLoadStarted.complete(Unit)
-                releaseFirstLoad.await()
-            }
-            bitmap()
+    /**
+     * A load of an image that waits until the test lets it finish.
+     */
+    private inner class BlockedLoad {
+        val started = CompletableDeferred<Unit>()
+
+        val finish = CompletableDeferred<Unit>()
+
+        @Volatile
+        var count = 0
+
+        suspend fun load(@Suppress("UNUSED_PARAMETER") path: String): Bitmap {
+            count += 1
+            started.complete(Unit)
+            finish.await()
+            return bitmap()
         }
-        manager.popNotification(
-            token,
-            notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = 51, text = "![a](/api/core/files/markdown/a.png)")
-        )
-
-        // The older build waits in its download while the newer one is posted.
-        val older = launch(Dispatchers.Default) { manager.repopNotification(token, conversation) }
-        withTimeout(5_000) { firstLoadStarted.await() }
-        manager.repopNotification(token, conversation)
-        val shownFile = assertNotNull(imageFile(messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.first()))
-        releaseFirstLoad.complete(Unit)
-        older.join()
-
-        val stillShown = assertNotNull(imageFile(messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.first()))
-        assertEquals(shownFile, stillShown)
-        assertTrue(shownFile.isFile)
-        // Only the shown file is left of this notification, the older build deleted its own.
-        assertEquals(listOf(shownFile), imageFolder().walkTopDown().filter { it.isFile }.toList())
     }
+
+    private fun imagePost(postId: Long) =
+        notification(StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION, postId = postId, text = "![a](/api/core/files/markdown/a.png)")
+
+    private suspend fun shownImage(): File? =
+        messagingStyle(posted(dao.getCommunication(conversation.kind, conversation.id))).messages.firstNotNullOfOrNull(::imageFile)
+
+    private fun isSilent(notification: Notification): Boolean =
+        notification.groupAlertBehavior == Notification.GROUP_ALERT_SUMMARY
 
     /**
      * Renders like the worker would, see [NotificationPdfPreviews].
@@ -952,6 +1056,9 @@ class ConversationNotificationTest {
         pdfPreviews: NotificationPdfPreviews = FakePdfPreviews { _, _, _ -> false },
         imageFiles: NotificationImageFiles = NotificationImageFiles(imageFolder()),
         pushShortcut: () -> Boolean = { true },
+        scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        // Long enough for a slow machine, so that the image is shown once the push is handled.
+        imageWait: Duration = 30.seconds,
         load: suspend (String) -> Bitmap?
     ) = CommunicationNotificationManagerImpl(
         context = context,
@@ -965,7 +1072,9 @@ class ConversationNotificationTest {
         },
         notificationImages = NotificationImages { _, path -> load(path) },
         imageFiles = imageFiles,
-        pdfPreviews = pdfPreviews
+        pdfPreviews = pdfPreviews,
+        scope = scope,
+        imageWait = imageWait
     ).also { endedPreviews = pdfPreviews }
 
     private fun bitmap(): Bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }

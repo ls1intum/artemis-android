@@ -1,9 +1,5 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push
 
-import androidx.core.app.NotificationCompat
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlinx.coroutines.test.runTest
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -11,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.test.core.app.ApplicationProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
@@ -36,12 +33,21 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Clock
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -275,6 +281,73 @@ class GeneralNotificationDisplayTest {
         // Not on the lock screen.
         assertNull(child.publicVersion?.getLargeIcon())
     }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a general notification is posted before the icon of its course is loaded and updated without an alert`() = runBlocking {
+        notificationManager().cancelAll()
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        var loads = 0
+        val manager = GeneralNotificationManager(context, sessions.gate, NotificationImages { _, _ ->
+            loads += 1
+            started.complete(Unit)
+            finish.await()
+            redIcon()
+        })
+        val push = launch(Dispatchers.IO) { manager.popGeneralNotification(token, notificationWithIcon()) }
+        withTimeout(5_000) { started.await() }
+
+        val first = shownChildren().single()
+        assertFalse(isSilent(first.notification))
+        assertNotEquals(Color.RED, iconCentre(first.notification))
+
+        finish.complete(Unit)
+        push.join()
+        withTimeout(5_000) { while (iconCentre(shownChildren().single().notification) != Color.RED) delay(20) }
+        val updated = shownChildren().single()
+        assertEquals(first.id, updated.id)
+        assertEquals(first.notification.`when`, updated.notification.`when`)
+        assertTrue(isSilent(updated.notification))
+
+        // The next notification of the course shows the icon right away.
+        manager.popGeneralNotification(token, notificationWithIcon())
+        val next = shownChildren().single { it.id != first.id }.notification
+        assertEquals(1, loads)
+        assertFalse(isSilent(next))
+        assertEquals(Color.RED, iconCentre(next))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a general notification that is dismissed while its icon is loaded does not come back`() = runBlocking {
+        notificationManager().cancelAll()
+        val manager = GeneralNotificationManager(context, sessions.gate, NotificationImages { _, _ ->
+            notificationManager().cancelAll()
+            redIcon()
+        })
+
+        manager.popGeneralNotification(token, notificationWithIcon())
+
+        assertEquals(emptyList(), notificationManager().activeNotifications.toList())
+    }
+
+    private fun redIcon() = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+
+    private fun iconCentre(notification: Notification): Int =
+        assertNotNull(notification.getLargeIcon()?.loadDrawable(context)).toBitmap(64, 64).getPixel(32, 32)
+
+    private fun isSilent(notification: Notification): Boolean =
+        notification.groupAlertBehavior == Notification.GROUP_ALERT_SUMMARY
+
+    private fun shownChildren() = notificationManager().activeNotifications
+        .filter { it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
+
+    private fun notificationWithIcon() = GeneralArtemisNotification(
+        courseNotificationDTO = dto(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION)
+            .copy(parameters = parameters.copy(courseIconUrl = "courses/3/icons/icon.png")),
+        version = SUPPORTED_VERSION
+    )
 
     @Test
     fun `a general notification without course icon shows the app icon`() = runTest {
