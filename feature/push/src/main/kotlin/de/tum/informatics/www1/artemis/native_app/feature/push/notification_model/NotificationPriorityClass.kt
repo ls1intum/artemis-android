@@ -15,13 +15,20 @@ enum class NotificationPriorityClass {
 
 val NotificationPriorityClass.isConversation: Boolean
     get() = when (this) {
+        NotificationPriorityClass.ANNOUNCEMENT,
         NotificationPriorityClass.DIRECT_MESSAGE,
         NotificationPriorityClass.MENTION,
         NotificationPriorityClass.CHAT -> true
 
-        NotificationPriorityClass.ANNOUNCEMENT,
         NotificationPriorityClass.OTHER -> false
     }
+
+/**
+ * Orders the notifications of the group of a course by their rank, the announcement first. The system compares sort keys
+ * as strings, the single digit ordinals keep that order.
+ */
+val NotificationPriorityClass.sortKey: String
+    get() = ordinal.toString()
 
 fun NotificationType.priorityClass(
     conversationType: CommunicationNotificationConversationType?

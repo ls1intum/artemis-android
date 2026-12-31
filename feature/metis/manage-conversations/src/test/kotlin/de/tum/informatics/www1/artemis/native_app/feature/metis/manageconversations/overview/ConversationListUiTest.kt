@@ -1,14 +1,22 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.overview
 
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.test.BaseComposeTest
 import de.tum.informatics.www1.artemis.native_app.core.ui.R as R_coreUi
@@ -29,7 +37,9 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 @Category(UnitTest::class)
@@ -157,6 +167,31 @@ class ConversationListUiTest : BaseComposeTest() {
         assertEquals(emptyList(), markedAsUnread)
     }
 
+    @Test
+    fun `test GIVEN the default font size THEN a row has the usual height`() {
+        setupUi(withChannel(markableChannel), fontScale = 1f)
+
+        composeTestRule.onNodeWithTag(itemTag).assertHeightIsEqualTo(48.dp)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `test GIVEN the largest font size WHEN displaying a long name THEN its line is not cut off and ends with an ellipsis`() {
+        val name = "a-very-long-channel-name-that-does-not-fit"
+        setupUi(withChannel(markableChannel.copy(name = name)), fontScale = 2f)
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        val text = composeTestRule.onNodeWithText(name, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            .fetchSemanticsNode()
+        val row = composeTestRule.onNodeWithTag(itemTag).fetchSemanticsNode()
+
+        assertTrue(layouts.single().isLineEllipsized(0))
+        assertEquals(layouts.single().multiParagraph.height, text.size.height.toFloat(), 1f)
+        assertTrue(text.positionInRoot.y >= row.positionInRoot.y)
+        assertTrue(text.positionInRoot.y + text.size.height <= row.positionInRoot.y + row.size.height)
+    }
+
     private fun assertMarkAsUnreadNotOffered(channel: ChannelChat) {
         setupUi(withChannel(channel))
 
@@ -258,24 +293,27 @@ class ConversationListUiTest : BaseComposeTest() {
 
     private fun setupUi(
         conversations: ConversationCollections = ConversationCollections(emptyList()),
-        selectedConversationId: Long? = null
+        selectedConversationId: Long? = null,
+        fontScale: Float = 1f
     ) {
         composeTestRule.setContent {
-            ConversationList(
-                modifier = Modifier,
-                conversationCollections = conversations,
-                collapsingContentState = CollapsingContentState(),
-                onToggleSectionExpanded = { _ -> },
-                onNavigateToConversation = { opened += it },
-                onNavigateToSavedPosts = {},
-                onToggleMarkAsFavourite = { _, _ -> },
-                onToggleHidden = { _, _ -> },
-                onToggleMuted = { _, _ -> },
-                onMarkAsUnread = { markedAsUnread += it },
-                trailingContent = {},
-                selectedConversationId = selectedConversationId,
-                listState = rememberLazyListState(),
-            )
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                ConversationList(
+                    modifier = Modifier,
+                    conversationCollections = conversations,
+                    collapsingContentState = CollapsingContentState(),
+                    onToggleSectionExpanded = { _ -> },
+                    onNavigateToConversation = { opened += it },
+                    onNavigateToSavedPosts = {},
+                    onToggleMarkAsFavourite = { _, _ -> },
+                    onToggleHidden = { _, _ -> },
+                    onToggleMuted = { _, _ -> },
+                    onMarkAsUnread = { markedAsUnread += it },
+                    trailingContent = {},
+                    selectedConversationId = selectedConversationId,
+                    listState = rememberLazyListState(),
+                )
+            }
         }
     }
 }
