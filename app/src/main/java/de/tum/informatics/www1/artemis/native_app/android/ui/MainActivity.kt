@@ -137,11 +137,6 @@ class MainActivity : AppCompatActivity(),
         // Must happen before anything reads the intent, the navigation also handles the deep link of the intent itself.
         IncomingLinkNormalizer.normalizeIntent(intent)
 
-        // A recreated activity already handled the tap of its notification.
-        if (savedInstanceState == null) {
-            handleNotificationTap(intent)
-        }
-
         val appVersionProvider = get<AppVersionProvider>() as AppVersionProviderImpl
         appVersionProvider.appVersion = AppVersion(
             versionCode = BuildConfig.VERSION_CODE,
@@ -169,6 +164,12 @@ class MainActivity : AppCompatActivity(),
         val (currentHost, isLoggedIn) = runBlocking {
             serverConfigurationService.serverUrl.first()
                 .toUri().host to (accountService.authenticationData.first() is AccountService.AuthenticationData.LoggedIn)
+        }
+
+        // A recreated activity already handled the tap of its notification. The session must be
+        // restored by now, otherwise the tap would be taken for one of an ended session.
+        if (savedInstanceState == null) {
+            handleNotificationTap(intent)
         }
 
         val data = intent?.data

@@ -101,6 +101,11 @@ listed here.
 | GET | `api/course/courses/for-enrollment` | `CourseRegistrationServiceImpl` |
 | POST | `api/course/courses/{courseId}/enroll` | `CourseRegistrationServiceImpl` |
 | GET | `api/course/courses/{courseId}/users/search` | `ConversationServiceImpl` |
+| GET | `api/calendar/courses/{courseId}/calendar-events` | `CalendarServiceImpl` |
+
+`calendar-events` sends the release, start, due and assessment due dates of an exercise as events of the same
+type. They differ only in a prefix of the title, which depends on the `language` parameter. The app requests
+`ENGLISH` and looks for `Due: `, see `CalendarEventDto`.
 
 ### Exercises and participation
 
