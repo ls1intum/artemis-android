@@ -19,12 +19,16 @@ import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvid
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.MetisCrudAction
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ConversationUser
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationNotFoundException
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.getConversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.subscribeToConversationUpdates
+import io.ktor.client.plugins.ClientRequestException
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -75,13 +79,15 @@ abstract class SettingsBaseViewModel(
     }
         .shareIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, replay = 0)
 
+    private val refreshRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
     /**
      * Emits when the paged members have to be loaded again. Use [loadConversationData] for everything else.
      */
     protected val reloadConversationData: Flow<Unit> = merge(requestReload, conversationUpdates)
 
     protected val loadedConversation: StateFlow<DataState<Conversation>> =
-        loadConversationData { convSettings, authToken, serverUrl ->
+        loadConversationData(onRefreshed = { onConversationRefreshed() }) { convSettings, authToken, serverUrl ->
             conversationService
                 .getConversation(convSettings.courseId, convSettings.conversationId, authToken, serverUrl)
         }
@@ -98,11 +104,16 @@ abstract class SettingsBaseViewModel(
     /**
      * Loads data of the opened conversation, and loads it again on request and when the server reports a change.
      *
-     * After a reported change, the previous data stays until the new data is loaded. A loading state would replace the
-     * whole screen, and with it a dialog that is waiting for the result of an action: the server reports the change
-     * made by the user's own action as well, often before it answers the request.
+     * After a reported change or [refreshConversationData], the previous data stays until the new data is loaded. A
+     * loading state would replace the whole screen, and with it a dialog that is waiting for the result of an action:
+     * the server reports the change made by the user's own action as well, often before it answers the request.
+     *
+     * After [refreshConversationData], a failure is still shown if the user has no access to the conversation any more.
+     *
+     * @param onRefreshed called after the data requested by [refreshConversationData] has been emitted.
      */
     protected fun <T> loadConversationData(
+        onRefreshed: () -> Unit = {},
         load: suspend (ConversationSettings, authToken: String, serverUrl: String) -> NetworkResponse<T>
     ): Flow<DataState<T>> = flatMapLatest(
         conversationSettings,
@@ -112,18 +123,50 @@ abstract class SettingsBaseViewModel(
     ) { convSettings, authToken, serverUrl, _ ->
         flow {
             var isLoaded = false
-            conversationUpdates
-                .onStart { emit(Unit) }
-                .flatMapLatest {
+            // Stays set until the refresh is answered, also when a reported change replaces its request
+            var isRefreshPending = false
+            merge(conversationUpdates.map { false }, refreshRequests.map { true })
+                .onStart { emit(false) }
+                .flatMapLatest { isRefreshRequest ->
+                    val isRefresh = isRefreshRequest || isRefreshPending
+                    isRefreshPending = isRefresh
                     retryOnInternet(networkStatusProvider.currentNetworkStatus) {
                         load(convSettings, authToken, serverUrl)
                     }
+                        .map { dataState -> isRefresh to dataState }
                 }
-                .collect { dataState ->
-                    if (dataState is DataState.Success) isLoaded = true
+                .collect { (isRefresh, dataState) ->
+                    if (dataState is DataState.Success) {
+                        isLoaded = true
+                    } else if (isRefresh && dataState is DataState.Failure && isConversationGone(dataState.throwable)) {
+                        isLoaded = false
+                    }
                     if (dataState is DataState.Success || !isLoaded) emit(dataState)
+
+                    if (isRefresh && dataState is DataState.Success) {
+                        isRefreshPending = false
+                        onRefreshed()
+                    }
                 }
         }
+    }
+
+    /**
+     * Loads the conversation again, e.g. because its screen is shown again, and keeps the shown data until then.
+     */
+    open fun refreshConversationData() {
+        refreshRequests.tryEmit(Unit)
+    }
+
+    /**
+     * Called when [loadedConversation] holds the conversation requested by [refreshConversationData].
+     */
+    protected open fun onConversationRefreshed() = Unit
+
+    private fun isConversationGone(throwable: Throwable): Boolean = when (throwable) {
+        is ConversationNotFoundException -> true
+        is ClientRequestException -> throwable.response.status in listOf(HttpStatusCode.Forbidden, HttpStatusCode.NotFound)
+        else -> false
     }
 
     fun kickMember(username: String): Deferred<Boolean> {
