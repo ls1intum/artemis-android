@@ -103,7 +103,7 @@ internal fun PostContextBottomSheet(
             .statusBarsPadding()
             .testTag(TEST_TAG_POST_CONTEXT_BOTTOM_SHEET),
         contentWindowInsets = { WindowInsets.statusBars },
-        sheetState = rememberModalBottomSheetState(),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         onDismissRequest = onDismissRequest
     ) {
         Column(
@@ -131,6 +131,17 @@ internal fun PostContextBottomSheet(
 
             if (postActions.canPerformAnyAction) {
                 HorizontalDivider()
+            }
+
+            postActions.onReplyInThread?.let {
+                BottomSheetActionButton(
+                    icon = Icons.AutoMirrored.Filled.Message,
+                    text = stringResource(id = R.string.post_reply),
+                    onClick = {
+                        onDismissRequest()
+                        it()
+                    }
+                )
             }
 
             postActions.requestEditPost?.let {
@@ -238,17 +249,6 @@ internal fun PostContextBottomSheet(
                     onClick = {
                         onDismissRequest()
                         postActions.onSavePost.invoke()
-                    }
-                )
-            }
-
-            postActions.onReplyInThread?.let {
-                BottomSheetActionButton(
-                    icon = Icons.AutoMirrored.Filled.Message,
-                    text = stringResource(id = R.string.post_reply),
-                    onClick = {
-                        onDismissRequest()
-                        it()
                     }
                 )
             }

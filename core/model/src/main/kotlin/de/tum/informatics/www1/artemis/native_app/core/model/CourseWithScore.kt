@@ -2,6 +2,7 @@ package de.tum.informatics.www1.artemis.native_app.core.model
 
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.Exercise
 import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -33,5 +34,10 @@ fun CourseWithScore.upcomingExercises(): List<Exercise> {
             val dueDate = exercise.dueDate
             dueDate == null || dueDate > Clock.System.now()
         }
-        .sortedWith(compareBy(nullsLast()) { it.dueDate })
+        // The order has to be the same as in the Artemis iOS app, so that both name the same next exercise
+        .sortedWith(
+            compareBy<Exercise, Instant?>(nullsLast()) { it.dueDate }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title.orEmpty() }
+                .thenBy { it.id ?: 0L }
+        )
 }

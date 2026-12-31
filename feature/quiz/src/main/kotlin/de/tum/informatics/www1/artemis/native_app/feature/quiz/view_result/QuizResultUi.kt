@@ -36,12 +36,11 @@ import java.text.DecimalFormat
 @Composable
 internal fun QuizResultUi(
     modifier: Modifier,
-    quizTitle: String,
-    achievedPoints: Double?,
-    maxPoints: Double,
     quizQuestions: List<QuizQuestion>,
     quizQuestionsWithData: List<QuizQuestionData<*>>,
     precision: Int = 2,
+    answeredQuestionIds: Set<Long> = emptySet(),
+    header: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val lazyListState = rememberLazyListState()
@@ -62,6 +61,7 @@ internal fun QuizResultUi(
             modifier = Modifier.fillMaxWidth(),
             quizQuestions = quizQuestions,
             selectedQuestionIndex = selectedQuestionIndex,
+            answeredQuestionIds = answeredQuestionIds,
             onClickQuestion = {
                 scope.launch {
                     lazyListState.scrollToItem(it + 1)
@@ -79,14 +79,7 @@ internal fun QuizResultUi(
             verticalArrangement = Arrangement.spacedBy(24.dp),
             contentPadding = PaddingValues(vertical = 24.dp)
         ) {
-            item {
-                QuizQuestionListHeader(
-                    modifier = Modifier.fillMaxWidth(),
-                    quizTitle = quizTitle,
-                    achievedPoints = achievedPoints,
-                    maxPoints = maxPoints
-                )
-            }
+            item { header() }
             itemsIndexed(quizQuestionsWithData) { index, questionWithData ->
                 if (questionWithData is QuizQuestionData.ResultData) {
                     val isCorrect =
@@ -121,18 +114,20 @@ private fun QuizResultHeader(
     modifier: Modifier,
     quizQuestions: List<QuizQuestion>,
     selectedQuestionIndex: Int,
+    answeredQuestionIds: Set<Long>,
     onClickQuestion: (questionIndex: Int) -> Unit
 ) {
     QuizOverviewRow(
         modifier = modifier,
         questions = quizQuestions,
         selectedQuestionIndex = selectedQuestionIndex,
+        answeredQuestionIds = answeredQuestionIds,
         onClickQuestion = onClickQuestion
     )
 }
 
 @Composable
-private fun QuizQuestionListHeader(
+internal fun QuizQuestionListHeader(
     modifier: Modifier,
     quizTitle: String,
     achievedPoints: Double?,

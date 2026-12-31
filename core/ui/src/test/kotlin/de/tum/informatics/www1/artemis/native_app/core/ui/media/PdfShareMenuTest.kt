@@ -15,11 +15,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -128,11 +131,10 @@ class PdfShareMenuTest {
         compose.waitForIdle()
     }
 
-    private fun shareItem() = compose.onNode(hasText(context.getString(R.string.pdf_view_share_menu_item)).and(hasClickAction()))
+    private fun shareButton() = compose.onNodeWithContentDescription(context.getString(R.string.pdf_view_share_menu_item))
 
     private fun tapShare() {
-        openMenu()
-        shareItem().performClick()
+        shareButton().performClick()
         compose.waitForIdle()
     }
 
@@ -150,8 +152,7 @@ class PdfShareMenuTest {
         assertEquals(context.getString(R.string.pdf_view_share_error), ShadowToast.getTextOfLatestToast())
         assertNull(application.peekNextStartedActivity())
         assertEquals(emptyList<File>(), sharedFiles())
-        openMenu()
-        shareItem().assertIsEnabled()
+        shareButton().assertIsEnabled()
     }
 
     /** Asserts that exactly one chooser was started and that it shares a content URI of a copy equal to [source]. */
@@ -220,6 +221,31 @@ class PdfShareMenuTest {
     }
 
     @Test(timeout = 60_000)
+    fun downloadAndShareAreVisibleAndTheMenuOnlySwitchesTheView() {
+        showReader(sourcePdf())
+
+        shareButton().assertIsDisplayed()
+        compose.onNodeWithContentDescription(context.getString(R.string.pdf_view_download_menu_item)).assertIsDisplayed()
+
+        openMenu()
+
+        compose.onNode(hasText(context.getString(R.string.pdf_view_rotate_menu_item)).and(hasClickAction())).assertIsDisplayed()
+        compose.onAllNodes(hasClickAction().and(hasAnyAncestor(isPopup()))).assertCountEquals(1)
+    }
+
+    @Test(timeout = 60_000)
+    fun downloadAndShareAreDisabledWithoutALoadedDocument() {
+        val pdf = PdfFile("", "", "Missing.pdf", serverUrl = "", documentScopeKey = "share:missing", localFile = File(folder.root, "missing.pdf"))
+        compose.setContent {
+            MaterialTheme { ArtemisPdfView(Modifier.size(600.dp, 1200.dp), pdf, {}, ShareNotice.NONE) }
+        }
+        compose.waitForIdle()
+
+        shareButton().assertIsNotEnabled()
+        compose.onNodeWithContentDescription(context.getString(R.string.pdf_view_download_menu_item)).assertIsNotEnabled()
+    }
+
+    @Test(timeout = 60_000)
     fun aFailedCopyShowsAnErrorInsteadOfCrashing() {
         val source = sourcePdf()
         showReader(source)
@@ -272,9 +298,8 @@ class PdfShareMenuTest {
         assertEquals(emptyList<File>(), sharedFiles())
         assertNull(application.peekNextStartedActivity())
 
-        openMenu()
-        shareItem().assertIsNotEnabled()
-        shareItem().performClick()
+        shareButton().assertIsNotEnabled()
+        shareButton().performClick()
         compose.waitForIdle()
 
         shareDispatcher.scheduler.advanceUntilIdle()
@@ -282,8 +307,7 @@ class PdfShareMenuTest {
 
         assertEquals(1, sharedFiles().size)
         assertOneChooserFor(source)
-        // The disabled item kept the menu open.
-        shareItem().assertIsEnabled()
+        shareButton().assertIsEnabled()
     }
 
     @Test(timeout = 60_000)
@@ -382,7 +406,6 @@ class PdfShareMenuTest {
         compose.waitUntil(10_000) { ShadowToast.getLatestToast() != null }
         idleMainLooper()
         assertEquals(context.getString(R.string.pdf_view_share_error), ShadowToast.getTextOfLatestToast())
-        openMenu()
-        shareItem().assertIsEnabled()
+        shareButton().assertIsEnabled()
     }
 }

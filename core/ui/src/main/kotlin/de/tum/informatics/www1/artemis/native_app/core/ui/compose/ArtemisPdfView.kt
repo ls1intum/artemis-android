@@ -2,13 +2,15 @@ package de.tum.informatics.www1.artemis.native_app.core.ui.compose
 
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -17,11 +19,15 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -176,31 +183,22 @@ private fun ArtemisPdfContent(
             }
         }
 
-        Column(modifier = Modifier.align(Alignment.BottomEnd).endOfPagePadding()) {
-            if (showMenu) {
-                Spacer(modifier = Modifier.height(16.dp))
-            }
+        Row(
+            modifier = Modifier.align(Alignment.BottomEnd).endOfPagePadding(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PdfActionButton(
+                imageVector = Icons.Default.Download,
+                contentDescription = stringResource(R.string.pdf_view_download_menu_item),
+                isEnabled = pdfState.file != null,
+                onClick = { pdfState.file?.let { pdfFile.download(context, it) } },
+            )
 
-            FloatingActionButton(
-                onClick = { showMenu = !showMenu },
-                modifier = Modifier,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.MoreHoriz,
-                    contentDescription = stringResource(R.string.pdf_view_actions),
-                )
-            }
-
-            PdfActionDropDownMenu(
-                modifier = Modifier,
-                isExpanded = showMenu,
-                onDismissRequest = { showMenu = false },
-                downloadPdf = {
-                    showMenu = false
-                    pdfState.file?.let { pdfFile.download(context, it) }
-                },
-                sharePdf = {
-                    showMenu = false
+            PdfActionButton(
+                imageVector = Icons.Default.Share,
+                contentDescription = stringResource(R.string.pdf_view_share_menu_item),
+                isEnabled = pdfState.file != null && !isSharing,
+                onClick = {
                     val file = pdfState.file
                     if (file != null && !isSharing) {
                         shareWithNotice(shareNotice) {
@@ -222,19 +220,36 @@ private fun ArtemisPdfContent(
                         }
                     }
                 },
-                isShareEnabled = !isSharing,
-                toggleViewMode = {
-                    showMenu = false
-                    val page =
-                        if (pdfState is VerticalPdfReaderState)
-                            (pdfState as VerticalPdfReaderState).lazyState.firstVisibleItemIndex + 1
-                        else pdfState.currentPage.coerceAtLeast(1)
-                    onPageChanged(page)
-                    pdfState = if (isVertical.value) horizontalPdfState else verticalPdfState
-                    pdfState.currentPage = page
-                    isVertical.value = !isVertical.value
-                },
             )
+
+            Box {
+                FloatingActionButton(
+                    onClick = { showMenu = !showMenu },
+                    modifier = Modifier,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreHoriz,
+                        contentDescription = stringResource(R.string.pdf_view_actions),
+                    )
+                }
+
+                PdfActionDropDownMenu(
+                    modifier = Modifier,
+                    isExpanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                    toggleViewMode = {
+                        showMenu = false
+                        val page =
+                            if (pdfState is VerticalPdfReaderState)
+                                (pdfState as VerticalPdfReaderState).lazyState.firstVisibleItemIndex + 1
+                            else pdfState.currentPage.coerceAtLeast(1)
+                        onPageChanged(page)
+                        pdfState = if (isVertical.value) horizontalPdfState else verticalPdfState
+                        pdfState.currentPage = page
+                        isVertical.value = !isVertical.value
+                    },
+                )
+            }
         }
 
         if (!pdfState.isLoaded && pdfState.error == null) {
@@ -306,14 +321,38 @@ private fun PageCountText(
     }
 }
 
+/** Looks like the other floating button, but can be disabled. */
+@Composable
+private fun PdfActionButton(
+    imageVector: ImageVector,
+    contentDescription: String,
+    isEnabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    FilledIconButton(
+        modifier = Modifier.size(56.dp),
+        onClick = onClick,
+        enabled = isEnabled,
+        shape = FloatingActionButtonDefaults.shape,
+        colors =
+            IconButtonDefaults.filledIconButtonColors(
+                containerColor = FloatingActionButtonDefaults.containerColor,
+                contentColor = contentColorFor(FloatingActionButtonDefaults.containerColor),
+                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            ),
+    ) {
+        Icon(
+            imageVector = imageVector,
+            contentDescription = contentDescription,
+        )
+    }
+}
+
 @Composable
 private fun PdfActionDropDownMenu(
     modifier: Modifier,
     isExpanded: Boolean,
     onDismissRequest: () -> Unit,
-    downloadPdf: () -> Unit,
-    sharePdf: () -> Unit,
-    isShareEnabled: Boolean,
     toggleViewMode: () -> Unit,
 ) {
     DropdownMenu(
@@ -321,27 +360,6 @@ private fun PdfActionDropDownMenu(
         expanded = isExpanded,
         onDismissRequest = onDismissRequest,
     ) {
-        DropdownMenuItem(
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Default.Download,
-                    contentDescription = null,
-                )
-            },
-            text = { Text(stringResource(R.string.pdf_view_download_menu_item)) },
-            onClick = downloadPdf,
-        )
-        DropdownMenuItem(
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Default.Share,
-                    contentDescription = null,
-                )
-            },
-            text = { Text(stringResource(R.string.pdf_view_share_menu_item)) },
-            onClick = sharePdf,
-            enabled = isShareEnabled,
-        )
         DropdownMenuItem(
             leadingIcon = {
                 Icon(

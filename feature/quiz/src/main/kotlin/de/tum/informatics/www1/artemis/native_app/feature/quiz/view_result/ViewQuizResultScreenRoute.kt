@@ -136,11 +136,15 @@ internal fun ViewQuizResultScreen(
                             modifier = Modifier.weight(1f),
                             quizQuestions = data.quizExercise.quizQuestions,
                             quizQuestionsWithData = data.quizQuestions,
-                            achievedPoints = data.submission.scoreInPoints,
-                            maxPoints = quizReviewMaximum(data.quizExercise),
-                            quizTitle = data.quizExercise.title.orEmpty(),
                             precision = data.quizExercise.course?.accuracyOfScores?.toInt() ?: 1,
-                        )
+                        ) {
+                            QuizQuestionListHeader(
+                                modifier = Modifier.fillMaxWidth(),
+                                quizTitle = data.quizExercise.title.orEmpty(),
+                                achievedPoints = data.submission.scoreInPoints,
+                                maxPoints = quizReviewMaximum(data.quizExercise)
+                            )
+                        }
                     }
                 }
             }
