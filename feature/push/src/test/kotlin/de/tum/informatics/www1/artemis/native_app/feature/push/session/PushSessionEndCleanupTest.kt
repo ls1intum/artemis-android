@@ -1,8 +1,13 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.session
 
 import android.content.Intent
+import android.graphics.Bitmap
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ActiveNotificationsProvider
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImageFiles
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationPdfPreviews
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -22,6 +27,9 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.Work
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import java.io.File
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
@@ -50,6 +58,13 @@ class PushSessionEndCleanupTest {
     private val jobService = RecordingJobService(events)
     private val dbProvider = PushCommunicationTestDatabaseProvider(context)
 
+    private val imageFolder = File(context.cacheDir, NotificationImageFiles.FOLDER)
+    private val imageFiles = NotificationImageFiles(imageFolder)
+    private val imagesAtEndOfRenders = mutableListOf<Boolean>()
+    private val pdfPreviews: NotificationPdfPreviews = mockk {
+        every { deleteAll() } answers { imagesAtEndOfRenders += imageFolder.exists() }
+    }
+
     private fun cleanup(firebaseToken: String? = FIREBASE_TOKEN): PushSessionEndCleanup {
         val configurationService: PushNotificationConfigurationService = mockk {
             every { this@mockk.firebaseToken } returns flowOf(firebaseToken)
@@ -61,7 +76,9 @@ class PushSessionEndCleanupTest {
             configurationService,
             journal,
             dbProvider,
-            ShortcutPublisher.system(context)
+            ShortcutPublisher.system(context),
+            imageFiles,
+            pdfPreviews
         )
     }
 
@@ -131,6 +148,27 @@ class PushSessionEndCleanupTest {
     }
 
     @Test
+    fun `the summary of a course neither counts nor names what belonged to the ended session`() = runBlocking {
+        val nothingListedYet = ActiveNotificationsProvider { emptyList() }
+        fun child(text: String) = NotificationCompat.Builder(context, "channel")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentText(text)
+            .setGroup(CommunicationNotificationSummary.groupKey(3))
+            .build()
+        CommunicationNotificationSummary.reconcile(context, ENDED, 3, nothingListedYet, courseTitle = "Course", posted = 1 to child("alice"))
+
+        cleanup().onSessionEnded(ENDED, "jwt")
+        val next = SessionToken(ENDED.serverUrl, "bob", 5)
+        CommunicationNotificationSummary.reconcile(context, next, 3, nothingListedYet, posted = 2 to child("bob"))
+        assertTrue(NotificationManagerCompat.from(context).activeNotifications.isEmpty())
+
+        CommunicationNotificationSummary.reconcile(context, next, 3, nothingListedYet, courseTitle = "Course", posted = 2 to child("bob"))
+        val summary = NotificationManagerCompat.from(context).activeNotifications.single().notification
+        assertEquals("1 new notification", summary.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString())
+        CommunicationNotificationSummary.forgetAll()
+    }
+
+    @Test
     fun `every unsubscribe operation has unique work of its own`() {
         val name = WorkManagerPushNotificationJobService.unsubscribeWorkName(
             ENDED.serverUrl,
@@ -183,6 +221,8 @@ class PushSessionEndCleanupTest {
         )
         assertEquals(1, shadowOf(notificationManager).allNotifications.size)
 
+        assertTrue(assertNotNull(imageFiles.write(7, Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))).isFile)
+
         pushShortcut("conversation-scope-3-11")
         pushShortcut(UNRELATED_SHORTCUT_ID)
         assertEquals(setOf("conversation-scope-3-11", UNRELATED_SHORTCUT_ID), shortcutIds())
@@ -208,6 +248,9 @@ class PushSessionEndCleanupTest {
         assertTrue(shadowOf(notificationManager).allNotifications.isEmpty())
         // Only the shortcuts of the conversations belong to the session.
         assertEquals(setOf(UNRELATED_SHORTCUT_ID), shortcutIds())
+        // The renders end before the files are deleted, so that none of them writes another one.
+        assertEquals(listOf(true), imagesAtEndOfRenders)
+        assertFalse(imageFolder.exists())
     }
 
     private class RecordingJobService(private val events: MutableList<String>) : PushNotificationJobService {

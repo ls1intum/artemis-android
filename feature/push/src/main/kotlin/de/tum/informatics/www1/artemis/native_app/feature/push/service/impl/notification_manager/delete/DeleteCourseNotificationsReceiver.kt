@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import android.util.Log
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
@@ -50,6 +51,7 @@ class DeleteCourseNotificationsReceiver : BroadcastReceiver(), KoinComponent {
         // delete the communications of the current session.
         val token = NotificationSession.read(intent) ?: return
 
+        val removedAt = SystemClock.elapsedRealtime()
         val sessionGate: SessionGate = get()
         val communicationNotificationManager: CommunicationNotificationManager = get()
         val pendingResult = goAsync()
@@ -61,7 +63,7 @@ class DeleteCourseNotificationsReceiver : BroadcastReceiver(), KoinComponent {
                     return@launch
                 }
                 sessionGate.commitIfCurrent(token) {
-                    communicationNotificationManager.deleteCourseCommunications(courseId)
+                    communicationNotificationManager.deleteCourseCommunications(courseId, removedAt)
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Could not delete the notifications of the course", e)

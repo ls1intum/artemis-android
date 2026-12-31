@@ -33,6 +33,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
@@ -67,12 +69,15 @@ internal fun WorkOnQuizHeader(
             onClickQuestion = onChangeSelectionQuestionIndex
         )
 
+        val formattedPoints = ExercisePointsDecimalFormat.format(overallPoints)
+        val pointsDescription =
+            stringResource(id = R.string.quiz_participation_overall_score_points_description, formattedPoints)
+
         Text(
-            modifier = Modifier.padding(8.dp),
-            text = stringResource(
-                id = R.string.quiz_participation_overall_score_points,
-                ExercisePointsDecimalFormat.format(overallPoints)
-            ),
+            modifier = Modifier
+                .padding(8.dp)
+                .semantics { contentDescription = pointsDescription },
+            text = stringResource(id = R.string.quiz_participation_overall_score_points, formattedPoints),
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.Bold
         )
@@ -135,6 +140,14 @@ private fun QuizQuestionRowItem(
         is ShortAnswerQuizQuestion -> R.string.quiz_participation_short_answer_short
     }
 
+    val fullText = stringResource(
+        id = when (question) {
+            is DragAndDropQuizQuestion -> R.string.quiz_participation_drag_and_drop_full
+            is MultipleChoiceQuizQuestion -> R.string.quiz_participation_multiple_choice_full
+            is ShortAnswerQuizQuestion -> R.string.quiz_participation_short_answer_full
+        }
+    )
+
     BoxWithConstraints(
         modifier = modifier.then(
             Modifier
@@ -166,7 +179,9 @@ private fun QuizQuestionRowItem(
         }
 
         Text(
-            modifier = Modifier.align(Alignment.Center),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .semantics { contentDescription = fullText },
             text = stringResource(id = shortText),
             fontSize = textSize,
             color = contentColor

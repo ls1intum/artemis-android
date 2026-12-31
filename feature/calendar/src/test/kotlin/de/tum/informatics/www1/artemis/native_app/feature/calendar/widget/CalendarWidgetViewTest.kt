@@ -19,6 +19,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 @Category(UnitTest::class)
 @RunWith(RobolectricTestRunner::class)
@@ -39,7 +40,8 @@ class CalendarWidgetViewTest {
     )
 
     private fun show(state: CalendarWidgetUiState, size: DpSize, check: GlanceAppWidgetUnitTest.() -> Unit) =
-        runGlanceAppWidgetUnitTest {
+        // The first test also starts Robolectric and Compose, which takes longer than the default on a busy computer
+        runGlanceAppWidgetUnitTest(timeout = 60.seconds) {
             setContext(ApplicationProvider.getApplicationContext<Application>())
             setAppWidgetSize(size)
             provideComposable { CalendarWidgetView(widgetId = 1, uiState = state) }

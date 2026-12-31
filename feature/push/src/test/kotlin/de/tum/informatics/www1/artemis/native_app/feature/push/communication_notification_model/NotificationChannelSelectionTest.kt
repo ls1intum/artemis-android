@@ -34,6 +34,8 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.ReplyReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ActiveNotificationsProvider
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
 import de.tum.informatics.www1.artemis.native_app.feature.push.session.NotificationSession
 import io.mockk.coEvery
@@ -51,6 +53,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.After
+import org.junit.Before
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
@@ -106,7 +109,10 @@ class NotificationChannelSelectionTest {
         artemisImageProvider = artemisImageProvider,
         accountDataService = accountDataService,
         sessionGate = sessions.gate,
-        shortcutPublisher = shortcutPublisher
+        shortcutPublisher = shortcutPublisher,
+        notificationImages = NotificationImages { _, _ -> null },
+        imageFiles = mockk(relaxed = true),
+        pdfPreviews = mockk(relaxed = true)
     )
 
     private val conversation = PushCommunicationKey(PushCommunicationKind.CONVERSATION, 11)
@@ -116,6 +122,12 @@ class NotificationChannelSelectionTest {
     private val mention = ArtemisNotificationChannel.MentionNotificationChannel.id
     private val announcement = ArtemisNotificationChannel.AnnouncementNotificationChannel.id
     private val misc = ArtemisNotificationChannel.MiscNotificationChannel.id
+
+    /**
+     * The summaries remember recent posts and cancels for a few seconds, not across tests.
+     */
+    @Before
+    fun forgetRecentGroupChanges() = CommunicationNotificationSummary.forgetAll()
 
     @After
     fun tearDown() {
@@ -349,6 +361,9 @@ class NotificationChannelSelectionTest {
             accountDataService = accountDataService,
             sessionGate = sessions.gate,
             shortcutPublisher = shortcutPublisher,
+            notificationImages = NotificationImages { _, _ -> null },
+            imageFiles = mockk(relaxed = true),
+            pdfPreviews = mockk(relaxed = true),
             activeNotifications = ActiveNotificationsProvider {
                 staleNotifications ?: context.getSystemService(NotificationManager::class.java).activeNotifications.toList()
             }
@@ -441,6 +456,42 @@ class NotificationChannelSelectionTest {
             assertTrue(shown.actions.none { action -> !action.remoteInputs.isNullOrEmpty() })
         } finally {
             releaseAndJoin(listOf(release), listOf(pop))
+        }
+    }
+
+    @Test
+    fun `the alert of a mention is kept when the build that took it over is cancelled`() = runBlocking {
+        val mentionLoading = CompletableDeferred<Unit>()
+        val releaseMention = CompletableDeferred<Unit>()
+        val announcementLoading = CompletableDeferred<Unit>()
+        val releaseAnnouncement = CompletableDeferred<Unit>()
+        suspendImageLoads(mentionLoading to releaseMention, announcementLoading to releaseAnnouncement)
+
+        val mention = launch(Dispatchers.IO) {
+            manager.popNotification(token, mention(postId = 51, authorImageUrl = "/images/author.png"))
+        }
+        val announcement = launch(Dispatchers.IO) {
+            withTimeout(5_000) { mentionLoading.await() }
+            manager.popNotification(
+                token,
+                notification(
+                    StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION,
+                    postId = 51,
+                    authorImageUrl = "/images/author.png"
+                )
+            )
+        }
+        try {
+            // The newer build, which would give the alert in place of the mention, is cancelled while it is prepared.
+            withTimeout(5_000) { announcementLoading.await() }
+            announcement.cancelAndJoin()
+            releaseMention.complete(Unit)
+            withTimeout(5_000) { mention.join() }
+
+            val shown = posted(stored())
+            assertEquals(Notification.GROUP_ALERT_ALL, shown.groupAlertBehavior)
+        } finally {
+            releaseAndJoin(listOf(releaseMention, releaseAnnouncement), listOf(mention, announcement))
         }
     }
 
@@ -572,7 +623,10 @@ class NotificationChannelSelectionTest {
         artemisImageProvider = artemisImageProvider,
         accountDataService = accountDataService,
         sessionGate = sessions.gate,
-        shortcutPublisher = shortcutPublisher
+        shortcutPublisher = shortcutPublisher,
+        notificationImages = NotificationImages { _, _ -> null },
+        imageFiles = mockk(relaxed = true),
+        pdfPreviews = mockk(relaxed = true)
     )
 
     /**

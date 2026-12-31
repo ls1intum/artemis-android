@@ -2,7 +2,12 @@ package de.tum.informatics.www1.artemis.native_app.feature.quiz.screens.work
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
@@ -79,6 +84,32 @@ class WorkOnQuizQuestionFooterTest : BaseComposeTest() {
         composeTestRule.onNodeWithText(neverSavedText).assertDoesNotExist()
     }
 
+    @Test
+    fun `the arrows are named when there is no space for their text`() {
+        // The preview starts without the text of the buttons
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalInspectionMode provides true) {
+                Footer(
+                    quizType = QuizType.Live,
+                    lastSubmissionTime = null,
+                    isConnected = true,
+                    latestSavedSubmission = null
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithContentDescription("Previous").assertHasClickAction()
+        composeTestRule.onNodeWithContentDescription("Next").assertHasClickAction()
+    }
+
+    @Test
+    fun `the arrows are not announced twice next to their text`() {
+        setupFooter()
+
+        composeTestRule.onNodeWithText("Previous").assertExists()
+        composeTestRule.onNodeWithContentDescription("Previous").assertDoesNotExist()
+    }
+
     private fun setupFooter(
         quizType: QuizType.WorkableQuizType = QuizType.Live,
         lastSubmissionTime: kotlin.time.Instant? = null,
@@ -86,23 +117,33 @@ class WorkOnQuizQuestionFooterTest : BaseComposeTest() {
         latestSavedSubmission: Result<QuizSubmission>? = null
     ) {
         composeTestRule.setContent {
-            // Like the questions screen, which lays the parts of the footer out below each other
-            Column(modifier = Modifier.fillMaxWidth()) {
-                WorkOnQuizQuestionFooter(
-                    modifier = Modifier,
-                    quizType = quizType,
-                    lastSubmissionTime = lastSubmissionTime,
-                    endDate = Clock.System.now() + 10.minutes,
-                    isConnected = isConnected,
-                    latestSavedSubmission = latestSavedSubmission,
-                    clock = Clock.System,
-                    canNavigateToPreviousQuestion = false,
-                    canNavigateToNextQuestion = false,
-                    onRequestPreviousQuestion = {},
-                    onRequestNextQuestion = {},
-                    onRequestRetrySave = { retries++ }
-                )
-            }
+            Footer(quizType, lastSubmissionTime, isConnected, latestSavedSubmission)
+        }
+    }
+
+    @Composable
+    private fun Footer(
+        quizType: QuizType.WorkableQuizType,
+        lastSubmissionTime: kotlin.time.Instant?,
+        isConnected: Boolean,
+        latestSavedSubmission: Result<QuizSubmission>?
+    ) {
+        // Like the questions screen, which lays the parts of the footer out below each other
+        Column(modifier = Modifier.fillMaxWidth()) {
+            WorkOnQuizQuestionFooter(
+                modifier = Modifier,
+                quizType = quizType,
+                lastSubmissionTime = lastSubmissionTime,
+                endDate = Clock.System.now() + 10.minutes,
+                isConnected = isConnected,
+                latestSavedSubmission = latestSavedSubmission,
+                clock = Clock.System,
+                canNavigateToPreviousQuestion = false,
+                canNavigateToNextQuestion = false,
+                onRequestPreviousQuestion = {},
+                onRequestNextQuestion = {},
+                onRequestRetrySave = { retries++ }
+            )
         }
     }
 }

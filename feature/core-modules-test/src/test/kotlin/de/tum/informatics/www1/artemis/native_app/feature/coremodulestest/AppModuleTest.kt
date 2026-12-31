@@ -19,6 +19,7 @@ import org.junit.runner.RunWith
 import org.koin.core.annotation.KoinExperimentalAPI
 import org.koin.test.verify.verify
 import org.robolectric.RobolectricTestRunner
+import java.io.File
 import kotlin.coroutines.CoroutineContext
 
 @OptIn(KoinExperimentalAPI::class)
@@ -49,6 +50,8 @@ class AppModuleTest {
                 IrisContext::class,
                 // A suspending function without parameters.
                 Function1::class,
+                // The folder of the images of notifications.
+                File::class,
             )
         )
     }
