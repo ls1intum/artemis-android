@@ -82,10 +82,6 @@ internal fun DragAndDropChoices(modifier: Modifier, data: QuizQuestionData.DragA
                                 },
                                 onClick = {
                                     expanded = false
-                                    data.dropLocationMapping
-                                        .filterValues { it.id == item.id }
-                                        .keys
-                                        .forEach { data.onClearDropLocation(it.id) }
                                     data.onDragItemIntoDropLocation(item.id, location.id)
                                 },
                             )

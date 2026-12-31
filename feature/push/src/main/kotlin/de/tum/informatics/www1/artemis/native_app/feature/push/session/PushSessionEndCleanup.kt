@@ -7,19 +7,23 @@ import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionTok
 import de.tum.informatics.www1.artemis.native_app.feature.push.PushCommunicationDatabaseProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationJobService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationShortcuts
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
 import kotlinx.coroutines.flow.first
 import java.util.UUID
 
 /**
  * Ends the push notifications of a session: if the credentials are still available, unregisters the device from the
- * server and then ends the session there, and removes the decryption key, the shown notifications, the stored communications and pending actions.
+ * server and then ends the session there, and removes the decryption key, the shown notifications, the conversation
+ * shortcuts, the stored communications and pending actions.
  */
 internal class PushSessionEndCleanup(
     private val context: Context,
     private val pushNotificationJobService: PushNotificationJobService,
     private val pushNotificationConfigurationService: PushNotificationConfigurationService,
     private val pushTokenJournal: PushTokenJournal,
-    private val dbProvider: PushCommunicationDatabaseProvider
+    private val dbProvider: PushCommunicationDatabaseProvider,
+    private val shortcutPublisher: ShortcutPublisher
 ) : SessionEndCleanup {
 
     companion object {
@@ -70,5 +74,7 @@ internal class PushSessionEndCleanup(
         NotificationManagerCompat.from(context).cancelAll()
         dbProvider.pushCommunicationDao.deleteAll()
         pushNotificationJobService.cancelNotificationActionWork()
+        // The shortcuts show the names and avatars of the people the user wrote with, also in the launcher.
+        ConversationShortcuts(context, shortcutPublisher).removeAll()
     }
 }

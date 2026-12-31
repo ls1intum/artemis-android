@@ -8,6 +8,7 @@
     <string name="exercise_difficulty_easy">Easy</string>
     <string name="exercise_difficulty_medium">Medium</string>
     <string name="exercise_difficulty_hard">Hard</string>
+    <string name="exercise_item_difficulty_description">Difficulty: %1$s</string>
 
     <string name="exercise_is_optional">Optional</string>
     <string name="exercise_is_bonus">Bonus</string>

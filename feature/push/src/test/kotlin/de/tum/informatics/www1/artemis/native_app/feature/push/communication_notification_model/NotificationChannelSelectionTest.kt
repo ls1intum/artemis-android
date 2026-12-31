@@ -34,10 +34,12 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.ReplyReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ActiveNotificationsProvider
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
 import de.tum.informatics.www1.artemis.native_app.feature.push.session.NotificationSession
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.every
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -86,6 +88,11 @@ class NotificationChannelSelectionTest {
         coEvery { loadArtemisImage(any(), any()) } returns mockk<ErrorResult>(relaxed = true)
     }
 
+    private val shortcutPublisher: ShortcutPublisher = mockk(relaxed = true) {
+        every { push(any()) } returns true
+        every { find(any()) } returns null
+    }
+
     private val sessions = TestSessionGate(CoroutineScope(SupervisorJob() + Dispatchers.Default))
 
     /**
@@ -98,7 +105,8 @@ class NotificationChannelSelectionTest {
         dbProvider = databaseProvider,
         artemisImageProvider = artemisImageProvider,
         accountDataService = accountDataService,
-        sessionGate = sessions.gate
+        sessionGate = sessions.gate,
+        shortcutPublisher = shortcutPublisher
     )
 
     private val conversation = PushCommunicationKey(PushCommunicationKind.CONVERSATION, 11)
@@ -340,6 +348,7 @@ class NotificationChannelSelectionTest {
             artemisImageProvider = artemisImageProvider,
             accountDataService = accountDataService,
             sessionGate = sessions.gate,
+            shortcutPublisher = shortcutPublisher,
             activeNotifications = ActiveNotificationsProvider {
                 staleNotifications ?: context.getSystemService(NotificationManager::class.java).activeNotifications.toList()
             }
@@ -537,11 +546,14 @@ class NotificationChannelSelectionTest {
 
     @Test
     fun `the summary does not alert when its children sit in different channels`() = runTest {
-        manager.popNotification(token, post(postId = 51, channelId = 11, channelType = "oneToOneChat"))
-        manager.popNotification(token, post(postId = 61, channelId = 12))
+        manager.popNotification(token, notification(StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION, postId = 51))
+        manager.popNotification(
+            token,
+            notification(StandalonePostCommunicationNotificationType.ADDED_TO_CHANNEL_NOTIFICATION, postId = null, notificationId = 90)
+        )
 
         assertEquals(
-            setOf(directMessage, chat),
+            setOf(announcement, misc),
             activeNotifications().map { it.notification.channelId }.toSet()
         )
         val summary = context.getSystemService(NotificationManager::class.java).activeNotifications
@@ -559,7 +571,8 @@ class NotificationChannelSelectionTest {
         dbProvider = databaseProvider,
         artemisImageProvider = artemisImageProvider,
         accountDataService = accountDataService,
-        sessionGate = sessions.gate
+        sessionGate = sessions.gate,
+        shortcutPublisher = shortcutPublisher
     )
 
     /**
