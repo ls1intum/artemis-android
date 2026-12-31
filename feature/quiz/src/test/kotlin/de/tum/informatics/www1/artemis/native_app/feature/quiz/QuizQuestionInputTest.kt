@@ -2,6 +2,8 @@ package de.tum.informatics.www1.artemis.native_app.feature.quiz
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
@@ -60,6 +62,8 @@ class QuizQuestionInputTest {
         assertEquals("a".repeat(255), answer)
     }
 
+    private fun hasHintText(text: String) = SemanticsMatcher.expectValue(SemanticsProperties.HintText, text)
+
     @Test
     fun `every blank of a short answer question is named and can be seen while it is empty`() {
         composeRule.setContent {
@@ -81,8 +85,11 @@ class QuizQuestionInputTest {
             )
         }
 
-        composeRule.onNodeWithContentDescription("Blank 1").assert(hasSetTextAction())
-        composeRule.onNodeWithContentDescription("Blank 2").assert(hasSetTextAction()).assert(hasText("Answer"))
+        composeRule.onNode(hasHintText("Blank 1")).assert(hasSetTextAction())
+        composeRule.onNode(hasHintText("Blank 2")).assert(hasSetTextAction()).assert(hasText("Answer"))
+        // It would replace the answer when a screen reader moves through the field by character or word
+        composeRule.onAllNodes(hasSetTextAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription))
+            .assertCountEquals(0)
     }
 
     @Test

@@ -24,7 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hintText
 import androidx.compose.ui.text.style.TextOverflow
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.view_result.shortAnswerReviewOutcome
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.view_result.label
@@ -108,7 +108,8 @@ internal fun ShortAnswerQuizQuestionUi(
                             .fillMaxSize()
                             .semantics {
                                 outcomeLabel?.let { stateDescription = it }
-                                contentDescription = blankLabel
+                                // A content description would replace the typed answer when a screen reader moves through it
+                                hintText = blankLabel
                             }
                             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                             .border(
