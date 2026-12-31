@@ -111,15 +111,22 @@ class NotificationPriorityClassTest {
     }
 
     @Test
-    fun `isConversation is true exactly for ranks 2 to 4`() {
+    fun `isConversation is true exactly for ranks 1 to 4`() {
         NotificationPriorityClass.entries.forEach { priorityClass ->
             val rank = priorityClass.ordinal + 1
 
-            if (rank in 2..4) {
+            if (rank in 1..4) {
                 assertTrue(priorityClass.isConversation, "$priorityClass")
             } else {
                 assertFalse(priorityClass.isConversation, "$priorityClass")
             }
         }
+    }
+
+    @Test
+    fun `sort keys order the priority classes by rank`() {
+        val sortKeys = NotificationPriorityClass.entries.map { it.sortKey }
+        assertEquals(sortKeys.sorted(), sortKeys)
+        assertEquals(sortKeys.distinct(), sortKeys)
     }
 }

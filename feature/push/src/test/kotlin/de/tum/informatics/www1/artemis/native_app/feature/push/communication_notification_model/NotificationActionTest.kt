@@ -188,7 +188,11 @@ class NotificationActionTest {
             dbProvider = databaseProvider,
             artemisImageProvider = mockk(relaxed = true),
             accountDataService = mockk { coEvery { getCachedAccountData() } returns null },
-            sessionGate = sessions.gate
+            sessionGate = sessions.gate,
+            shortcutPublisher = mockk(relaxed = true) {
+                every { push(any()) } returns true
+                every { find(any()) } returns null
+            }
         )
         stopKoin()
         startKoin {
