@@ -24,6 +24,7 @@
     <string name="quiz_participation_multiple_choice_short">MC</string>
     <string name="quiz_participation_short_answer_short">KA</string>
     <string name="quiz_participation_drag_and_drop_short">DD</string>
+    <string name="quiz_participation_question_answered">Beantwortet</string>
     <string name="quiz_participation_overall_score_points">Gesamt: %1$sP</string>
     <string name="quiz_participation_time_left">Abgabefrist: %1$s</string>
     <string name="quiz_participation_time_left_quiz_ended">Das Quiz ist beendet!</string>

@@ -135,6 +135,8 @@ internal fun DragAndDropQuizQuestionBody(
                 }
             }
         }
+
+        if (data is QuizQuestionData.DragAndDropData.Editable && data.offersChoices) DragAndDropChoices(data)
     }
 }
 
