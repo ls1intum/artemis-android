@@ -12,6 +12,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.GeneralNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationPriorityClass
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.getNotificationPlaceholders
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.publicTitle
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.sortKey
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationIcon
@@ -64,6 +65,16 @@ internal class GeneralNotificationManager(
                 setLargeIcon(ConversationIcon.appIcon(context).toIcon(context))
 
                 setSmallIcon(R.drawable.push_notification_icon)
+
+                // A lock screen that hides sensitive content shows only the kind of the notification, e.g. "Exercise
+                // Released", not which exercise or course, see publicTitle.
+                setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                setPublicVersion(
+                    NotificationCompat.Builder(context, ArtemisNotificationChannel.MiscNotificationChannel.id)
+                        .setSmallIcon(R.drawable.push_notification_icon)
+                        .setContentTitle(context.getString(notificationType.publicTitle))
+                        .build()
+                )
                 setContentIntent(NotificationTargetManager.buildOnClickIntent(context, token, artemisNotification))
                 setAutoCancel(true)
 

@@ -1,5 +1,8 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push
 
+import androidx.core.app.NotificationCompat
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlinx.coroutines.test.runTest
 import android.app.Notification
 import android.app.NotificationManager
@@ -220,6 +223,43 @@ class GeneralNotificationDisplayTest {
         val summary = summaries.single().notification
         assertEquals("communication_course_3", summary.group)
         assertEquals("Introduction to Informatics", summary.extras.getString(Notification.EXTRA_SUB_TEXT))
+    }
+
+    @Test
+    fun `the lock screen version of a general notification shows only its kind`() = runTest {
+        val shown = show(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION)
+
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, shown.visibility)
+        val public = assertNotNull(shown.publicVersion)
+        assertEquals("Exercise Released", public.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        assertNull(public.extras.getCharSequence(Notification.EXTRA_TEXT))
+        assertNull(public.getLargeIcon())
+    }
+
+    @Test
+    fun `no lock screen version names what the notification is about or mentions plagiarism`() = runTest {
+        val hidden = listOf(EXERCISE_TITLE, LECTURE_TITLE, GROUP_TITLE, "Introduction", "Lorem", "plagiarism", "similarity", "verdict", "%")
+        GeneralNotificationType.entries.forEach { type ->
+            val title = publicTitleOf(type)
+            hidden.forEach { text -> assertFalse(title.contains(text, ignoreCase = true), "$type shows '$title'") }
+        }
+
+        assertEquals("Artemis", publicTitleOf(GeneralNotificationType.NEW_PLAGIARISM_CASE_NOTIFICATION))
+        assertEquals("Quiz Started", publicTitleOf(GeneralNotificationType.QUIZ_EXERCISE_STARTED_NOTIFICATION))
+        assertEquals("Iris", publicTitleOf(GeneralNotificationType.IRIS_RESPONSE_NOTIFICATION))
+    }
+
+    private suspend fun publicTitleOf(type: GeneralNotificationType): String =
+        assertNotNull(show(type).publicVersion).extras.getCharSequence(Notification.EXTRA_TITLE).toString()
+
+    /**
+     * @return the notification that is shown for a push of the type, without the summary of its course.
+     */
+    private suspend fun show(type: GeneralNotificationType): Notification {
+        notificationManager().cancelAll()
+        generalNotificationManager.popGeneralNotification(token, notification(type))
+        return notificationManager().activeNotifications
+            .single { it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }.notification
     }
 
     @Test

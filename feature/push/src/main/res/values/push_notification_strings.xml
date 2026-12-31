@@ -68,6 +68,12 @@
     <string name="push_notification_title_irisResponse" translatable="false">%1$s</string>
     <string name="push_notification_text_irisResponse" translatable="false">%2$s</string>
 
+    <string name="public_title_message">New message from %1$s: %2$s</string>
+    <string name="public_title_announcement">New announcement from %1$s</string>
+    <string name="public_title_general" translatable="false">Artemis</string>
+    <string name="public_title_iris" translatable="false">Iris</string>
+    <string name="public_title_conversation">Conversation</string>
+
     <string name="conversation_title_announcement">Announcement</string>
     <string name="conversation_title_direct_message">Direct message</string>
     <string name="conversation_title_group_chat">Group chat</string>

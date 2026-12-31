@@ -65,6 +65,10 @@
     <string name="push_notification_text_tutorialGroupUnassigned">Dir wurde von %3$s die Leitung der Übungsgruppe %2$s entzogen.</string>
     <string name="push_notification_text_tutorialGroupDeleted">Die Übungsgruppe %2$s wurde gelöscht.</string>
 
+    <string name="public_title_message">Neue Nachricht von %1$s: %2$s</string>
+    <string name="public_title_announcement">Neue Ankündigung von %1$s</string>
+    <string name="public_title_conversation">Konversation</string>
+
     <string name="conversation_title_announcement">Ankündigung</string>
     <string name="conversation_title_direct_message">Direktnachricht</string>
     <string name="conversation_title_group_chat">Gruppenchat</string>

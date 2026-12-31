@@ -440,6 +440,26 @@ internal class CommunicationNotificationManagerImpl(
         }
     }
 
+    private fun buildPublicVersion(
+        communication: PushCommunicationEntity,
+        conversation: PushCommunicationEntity?,
+        style: NotificationCompat.MessagingStyle,
+        priorityClass: NotificationPriorityClass
+    ): Notification {
+        // The newest message of another person, a message of the user has no sender.
+        val sender = style.messages.lastOrNull { message -> message.person != null }?.person?.name
+        val title = CommunicationNotificationText.publicTitle(
+            context = context,
+            communication = communication,
+            conversation = conversation,
+            sender = if (priorityClass.isConversation) sender else null
+        )
+        return NotificationCompat.Builder(context, priorityClass.notificationChannel.id)
+            .setSmallIcon(R.drawable.push_notification_icon)
+            .setContentTitle(title)
+            .build()
+    }
+
     /**
      * @param conversation the stored communication of the conversation of a thread, null if there is none.
      * @param shortcutId the shortcut of the conversation, without it the system does not show the notification as a
@@ -480,6 +500,9 @@ internal class CommunicationNotificationManagerImpl(
             .setAutoCancel(true)
             .setSilent(silent)
             .setSortKey(priorityClass.sortKey)
+            // A lock screen that hides sensitive content shows who wrote in which conversation, not the message.
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(buildPublicVersion(communication, conversation, style, priorityClass))
             .apply {
                 if (priorityClass.isConversation) setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 if (shortcutId != null) {
