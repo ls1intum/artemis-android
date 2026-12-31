@@ -4,4 +4,6 @@
     <string name="share_picker_no_courses">Du bist in keinem Kurs eingeschrieben.</string>
     <string name="share_picker_close">Schließen</string>
     <string name="share_picker_expired">Der geteilte Inhalt ist nicht mehr verfügbar. Teile ihn noch einmal.</string>
+    <string name="share_unsupported">Das kann nicht mit Artemis geteilt werden.</string>
+    <string name="share_login_required">Melde dich bei Artemis an und teile es dann noch einmal.</string>
 </resources>

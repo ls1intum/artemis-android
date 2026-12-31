@@ -5,8 +5,11 @@ import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import android.os.Parcelable
+import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
+import de.tum.informatics.www1.artemis.native_app.android.R
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.CommunicationDeeplinks
@@ -48,18 +51,25 @@ internal class ShareToConversationIntake(
      * @param isRecreated whether the activity is recreated, the system then delivers the share it was started with
      * again, whose content was taken already.
      * @return [intent] itself if it is no share. A share to a conversation of the signed in account becomes the deep link
-     * to the conversation, a share without a shortcut the link to its picker, any other share opens the app.
+     * to the conversation, a share without a shortcut the link to its picker. Any other share opens the app, which tells
+     * the user that it was not taken.
      */
     fun sanitise(context: Context, intent: Intent, isRecreated: Boolean): Intent {
         if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return intent
 
         val openApp = Intent(context, MainActivity::class.java)
-        // Only waits until the session of a new process was restored, not for a login or logout that is running.
-        val token = runBlocking { sessionGate.sessions.first() }?.token ?: return openApp
-        val share = parse(context, intent, accountScope(token)) ?: return openApp
-
         // A launch from the recents delivers the share again as well.
         val isRedelivered = isRecreated || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        fun openAppWith(@StringRes message: Int): Intent {
+            if (!isRedelivered) Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            return openApp
+        }
+
+        // Only waits until the session of a new process was restored, not for a login or logout that is running.
+        val token = runBlocking { sessionGate.sessions.first() }?.token
+            ?: return openAppWith(R.string.share_login_required)
+        val share = parse(context, intent, accountScope(token)) ?: return openAppWith(R.string.share_unsupported)
+
         val destination = share.destination
         if (destination == null) {
             // The request of the first delivery is still open in its picker, or it is gone.
