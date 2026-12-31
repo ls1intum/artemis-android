@@ -90,3 +90,31 @@ sealed class QuizQuestionData<T : QuizQuestion>(val question: T) {
         ), ResultData
     }
 }
+
+/**
+ * The answers of the student, neither editable nor with anything that tells whether they are correct. The questions of
+ * a practice quiz already contain the solutions while the student works on them.
+ */
+internal fun QuizQuestionData<*>.toLockedAnswers(): QuizQuestionData<*> = when (this) {
+    is QuizQuestionData.ShortAnswerData -> QuizQuestionData.ShortAnswerData.Result(
+        question = question.copy(explanation = null, solutions = emptyList(), correctMappings = null),
+        solutionTexts = solutionTexts,
+        achievedPoints = null
+    )
+
+    is QuizQuestionData.MultipleChoiceData -> QuizQuestionData.MultipleChoiceData.Result(
+        question = question.copy(
+            explanation = null,
+            answerOptions = question.answerOptions.map { it.copy(isCorrect = null, explanation = null) }
+        ),
+        optionSelectionMapping = optionSelectionMapping,
+        achievedPoints = null
+    )
+
+    is QuizQuestionData.DragAndDropData -> QuizQuestionData.DragAndDropData.Result(
+        question = question.copy(explanation = null, correctMappings = null),
+        availableDragItems = availableDragItems,
+        dropLocationMapping = dropLocationMapping,
+        achievedPoints = null
+    )
+}
