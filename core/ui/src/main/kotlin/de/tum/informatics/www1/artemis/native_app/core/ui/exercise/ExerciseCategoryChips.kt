@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,12 +56,17 @@ fun ExerciseCategoryChipRow(
 fun ExerciseCategoryChipRow(modifier: Modifier, chips: List<ExerciseCategoryChipData>) {
     if (chips.isEmpty()) return
 
-    Row(
+    FlowRow(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         chips.forEach { chipData ->
-            ExerciseInfoChip(modifier = Modifier, data = chipData)
+            ExerciseInfoChip(
+                // Otherwise a parent that asks for the intrinsic height expects the chips to be only as wide as their longest word
+                modifier = Modifier.width(IntrinsicSize.Max),
+                data = chipData
+            )
         }
     }
 }

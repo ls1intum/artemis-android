@@ -1,5 +1,9 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.session
 
+import android.content.Intent
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -36,6 +40,7 @@ class PushSessionEndCleanupTest {
     private companion object {
         private const val FIREBASE_TOKEN = "fcm-token"
         private val TOKEN_HASH = hashFirebaseToken(FIREBASE_TOKEN)
+        private const val UNRELATED_SHORTCUT_ID = "unrelated"
         private val ENDED = SessionToken("https://artemis.example/", "alice", 4)
     }
 
@@ -50,7 +55,14 @@ class PushSessionEndCleanupTest {
             every { this@mockk.firebaseToken } returns flowOf(firebaseToken)
             coEvery { deleteAESKey() } answers { events += "deleteKey" }
         }
-        return PushSessionEndCleanup(context, jobService, configurationService, journal, dbProvider)
+        return PushSessionEndCleanup(
+            context,
+            jobService,
+            configurationService,
+            journal,
+            dbProvider,
+            ShortcutPublisher.system(context)
+        )
     }
 
     @Test
@@ -170,12 +182,32 @@ class PushSessionEndCleanupTest {
             NotificationCompat.Builder(context, "test").setSmallIcon(android.R.drawable.ic_dialog_info).build()
         )
         assertEquals(1, shadowOf(notificationManager).allNotifications.size)
+
+        pushShortcut("conversation-scope-3-11")
+        pushShortcut(UNRELATED_SHORTCUT_ID)
+        assertEquals(setOf("conversation-scope-3-11", UNRELATED_SHORTCUT_ID), shortcutIds())
     }
+
+    private fun pushShortcut(id: String) {
+        ShortcutManagerCompat.pushDynamicShortcut(
+            context,
+            ShortcutInfoCompat.Builder(context, id)
+                .setShortLabel("Other Person")
+                .setLongLived(true)
+                .setIntent(Intent(Intent.ACTION_VIEW))
+                .build()
+        )
+    }
+
+    private fun shortcutIds(): Set<String> =
+        ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC).map { it.id }.toSet()
 
     private suspend fun assertLocalStateRemoved() {
         assertTrue(dbProvider.pushCommunicationDao.getCommunications().isEmpty())
         val notificationManager = context.getSystemService(NotificationManager::class.java)
         assertTrue(shadowOf(notificationManager).allNotifications.isEmpty())
+        // Only the shortcuts of the conversations belong to the session.
+        assertEquals(setOf(UNRELATED_SHORTCUT_ID), shortcutIds())
     }
 
     private class RecordingJobService(private val events: MutableList<String>) : PushNotificationJobService {

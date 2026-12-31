@@ -60,7 +60,7 @@ class ExerciseListSectionTitleTest {
         compose.onNodeWithText("No date associated (9 Exercises)").assertExists()
     }
 
-    private object NoLiveUpdates : LiveParticipationService {
+    internal object NoLiveUpdates : LiveParticipationService {
         override val personalSubmissionUpdater: Flow<Result> = emptyFlow()
 
         override fun getLatestPendingSubmissionByParticipationIdFlow(

@@ -39,7 +39,7 @@ class ReviewImageProvider(
         return resolved.toASCIIString()
     }
 
-    private val client = OkHttpClient.Builder()
+    internal val client = OkHttpClient.Builder()
         .followRedirects(false).followSslRedirects(false)
         .cache(null)
         .addInterceptor { chain ->
@@ -95,6 +95,7 @@ class ReviewImageProvider(
         imageLoader.shutdown()
         markdownImageLoader.shutdown()
         client.dispatcher.cancelAll()
-        client.connectionPool.evictAll()
+        // Closing a TLS connection writes to the network, and composables call close() on the main thread.
+        client.dispatcher.executorService.execute { client.connectionPool.evictAll() }
     }
 }

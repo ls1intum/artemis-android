@@ -71,6 +71,7 @@ sealed class QuizQuestionData<T : QuizQuestion>(val question: T) {
             question: DragAndDropQuizQuestion,
             availableDragItems: List<DragAndDropQuizQuestion.DragItem>,
             dropLocationMapping: Map<DragAndDropQuizQuestion.DropLocation, DragAndDropQuizQuestion.DragItem>,
+            /** Places the item and removes it from the location it was on before, in one update. */
             val onDragItemIntoDropLocation: (itemId: Long, dropId: Long) -> Unit,
             val onSwapDropLocations: (oldDropLocationId: Long, newDropLocationId: Long) -> Unit,
             val onClearDropLocation: (dropId: Long) -> Unit,

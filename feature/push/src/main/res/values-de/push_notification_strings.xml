@@ -65,8 +65,10 @@
     <string name="push_notification_text_tutorialGroupUnassigned">Dir wurde von %3$s die Leitung der Übungsgruppe %2$s entzogen.</string>
     <string name="push_notification_text_tutorialGroupDeleted">Die Übungsgruppe %2$s wurde gelöscht.</string>
 
-    <string name="conversation_title_conversation">%1$s/%2$s</string>
-    <string name="conversation_title_conversation_thread">Re: %1$s/%2$s</string>
+    <string name="conversation_title_announcement">Ankündigung</string>
+    <string name="conversation_title_direct_message">Direktnachricht</string>
+    <string name="conversation_title_group_chat">Gruppenchat</string>
+    <string name="conversation_title_thread">Re: %1$s</string>
 
     <string name="push_notification_unknown_title">Deine App ist möglicherweise veraltet.</string>
     <string name="push_notification_unknown_body">Du hast eine Benachrichtigung erhalten, die nicht verarbeitet werden konnte. Versuche, deine App zu aktualisieren.</string>
