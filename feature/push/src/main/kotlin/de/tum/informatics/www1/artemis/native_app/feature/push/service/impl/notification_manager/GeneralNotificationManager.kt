@@ -20,9 +20,13 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.getNotificationPlaceholders
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.publicTitle
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.sortKey
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.GeneralNotificationDismissReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ActiveNotificationsProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationIcon
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.GeneralNotificationExpiry
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.GeneralNotificationTapToken
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.PICTURE_WAIT
@@ -35,6 +39,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlin.time.Clock
 
 internal class GeneralNotificationManager(
     private val context: Context,
@@ -101,10 +106,21 @@ internal class GeneralNotificationManager(
             placeholders
         )
 
+        // Known before the notification is built, its intents name it.
         val notificationId = ArtemisNotificationManager.getNextNotificationId(context)
+        val isInCourseGroup = courseTitle != null
+        val tapToken = GeneralNotificationTapToken.of(context, courseId, notificationId)
         val postedAt = System.currentTimeMillis()
 
-        fun buildNotification(courseIcon: Bitmap?, isUpdate: Boolean): Notification = NotificationCompat
+        // The time that is left, computed right before each post. A later change of the due date does not move it, the
+        // next notification about the exercise has its own.
+        fun timeoutMillis(): Long? = GeneralNotificationExpiry.timeoutMillis(
+            type = notificationType,
+            dueDate = artemisNotification.courseNotificationDTO.parameters.dueDate,
+            now = Clock.System.now()
+        )
+
+        fun buildNotification(courseIcon: Bitmap?, timeoutMillis: Long?, isUpdate: Boolean): Notification = NotificationCompat
             .Builder(context, ArtemisNotificationChannel.MiscNotificationChannel.id)
             .apply {
                 setWhen(postedAt)
@@ -130,7 +146,50 @@ internal class GeneralNotificationManager(
                         .setContentTitle(context.getString(notificationType.publicTitle))
                         .build()
                 )
-                setContentIntent(NotificationTargetManager.buildOnClickIntent(context, token, artemisNotification))
+                setContentIntent(
+                    NotificationTargetManager.buildOnClickIntent(context, token, artemisNotification) {
+                        if (isInCourseGroup) CommunicationNotificationTap.putGeneral(this, token, courseId, notificationId, tapToken, action = "open")
+                    }
+                )
+                if (courseId > 0L && !NotificationTargetManager.opensCourse(artemisNotification)) {
+                    addAction(
+                        NotificationCompat.Action.Builder(
+                            R.drawable.push_notification_icon,
+                            context.getString(R.string.push_notification_action_open_course),
+                            NotificationTargetManager.getCourseContentIntent(context, courseId) {
+                                // Tells the app which notification to remove, the action does not remove it.
+                                CommunicationNotificationTap.putGeneral(this, token, courseId, notificationId, tapToken, action = "course")
+                            }
+                        ).build()
+                    )
+                }
+                addAction(
+                    NotificationCompat.Action.Builder(
+                        R.drawable.baseline_mark_chat_read_24,
+                        context.getString(R.string.push_notification_action_mark_as_read),
+                        GeneralNotificationDismissReceiver.buildPendingIntent(
+                            context,
+                            token,
+                            courseId,
+                            notificationId,
+                            GeneralNotificationDismissReceiver.ACTION_MARK_AS_READ
+                        )
+                    )
+                        .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+                        .setShowsUserInterface(false)
+                        .build()
+                )
+                // Also sent when the notification expires, see setTimeoutAfter.
+                setDeleteIntent(
+                    GeneralNotificationDismissReceiver.buildPendingIntent(
+                        context,
+                        token,
+                        courseId,
+                        notificationId,
+                        GeneralNotificationDismissReceiver.ACTION_DISMISSED
+                    )
+                )
+                timeoutMillis?.let(::setTimeoutAfter)
                 setAutoCancel(true)
 
                 // In the group of its course, below the conversations. Without a course title there is no summary to
@@ -142,8 +201,12 @@ internal class GeneralNotificationManager(
             }
             .build()
 
+        var expires = false
         val isPosted = sessionGate.commitIfCurrent(token) {
-            val notification = buildNotification(knownIcon, isUpdate = false)
+            val timeoutMillis = timeoutMillis()
+            expires = timeoutMillis != null
+            val notification = buildNotification(knownIcon, timeoutMillis, isUpdate = false)
+            CommunicationNotificationSummary.forgetRemoval(notificationId)
             if (courseTitle == null) {
                 popNotification(context, notification, notificationId)
             } else {
@@ -157,14 +220,18 @@ internal class GeneralNotificationManager(
 
         if (!isPosted || iconKey == null || knownIcon != null) return
         scope.launch {
-            showCourseIcon(iconKey, notificationId) { courseIcon -> buildNotification(courseIcon, isUpdate = true) }
+            showCourseIcon(iconKey, notificationId) { courseIcon ->
+                val timeoutMillis = timeoutMillis()
+                // Expired by now, an update without a timeout would stay.
+                if (expires && timeoutMillis == null) null else buildNotification(courseIcon, timeoutMillis, isUpdate = true)
+            }
         }.joinAtMost(PICTURE_WAIT)
     }
 
     /**
      * Loads the icon of the course and updates the notification with it, unless it was dismissed in the meantime.
      */
-    private suspend fun showCourseIcon(key: CourseIconKey, notificationId: Int, buildNotification: (Bitmap) -> Notification) {
+    private suspend fun showCourseIcon(key: CourseIconKey, notificationId: Int, buildNotification: (Bitmap) -> Notification?) {
         try {
             val courseIcon = notificationImages.load(key.token, key.url)?.scaleDown()?.toCircleShape() ?: return
             // The icons of an ended session are of no use anymore.
@@ -173,8 +240,10 @@ internal class GeneralNotificationManager(
             if (!activeNotifications.awaitShown(notificationId)) return
             sessionGate.commitIfCurrent(key.token) {
                 CommunicationNotificationSummary.withGroupLock {
-                    if (activeNotifications.isShown(notificationId)) {
-                        popNotification(context, buildNotification(courseIcon), notificationId)
+                    // The system may still list a notification that was marked as read a moment ago.
+                    val isShown = activeNotifications.isShown(notificationId) && !CommunicationNotificationSummary.isRemoved(notificationId)
+                    if (isShown) {
+                        buildNotification(courseIcon)?.let { popNotification(context, it, notificationId) }
                     }
                 }
             }

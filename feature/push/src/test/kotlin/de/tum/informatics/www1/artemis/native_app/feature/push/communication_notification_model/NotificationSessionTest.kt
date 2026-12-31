@@ -29,6 +29,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.Communica
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.GeneralNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.DeleteCourseNotificationsReceiver
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.GeneralNotificationDismissReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.session.NotificationSession
 import io.mockk.coEvery
@@ -217,6 +218,50 @@ class NotificationSessionTest {
         assertTrue(link != null)
         assertEquals(link, intent.data)
         verify(exactly = 1) { tappedManager.onNotificationTapped(tokenA, any()) }
+    }
+
+    @Test
+    fun `an action of a general notification of an ended session only cancels its notification`() = runBlocking {
+        val generalNotificationManager = GeneralNotificationManager(context, sessions.gate, NotificationImages { _, _ -> null })
+        generalNotificationManager.popGeneralNotification(tokenA, generalNotification())
+        val general = notificationManager().activeNotifications.single { it.tag == null }
+        val openCourse = Intent(shadowOf(general.notification.actions.first().actionIntent).savedIntent)
+        val forged = Intent(openCourse).putExtra("push_communication_tap_general_token", "forged")
+        val tappedManager: CommunicationNotificationManager = mockk(relaxed = true)
+        sessions.logout()
+        sessions.login("bob")
+
+        // The stale notification is still shown, e.g. because cancelling it failed.
+        notificationManager().notify(general.id, android.app.Notification())
+        assertFalse(CommunicationNotificationTap.handle(context, forged, sessions.gate, tappedManager))
+        assertTrue(notificationManager().activeNotifications.any { it.id == general.id })
+
+        assertFalse(CommunicationNotificationTap.handle(context, openCourse, sessions.gate, tappedManager))
+        assertNull(openCourse.data)
+        assertTrue(notificationManager().activeNotifications.none { it.id == general.id })
+        verify(exactly = 0) { tappedManager.onNotificationTapped(any(), any()) }
+    }
+
+    @Test
+    fun `marking a general notification as read removes it only in its own session`() = runBlocking {
+        startKoin { modules(module { single<SessionGate> { sessions.gate } }) }
+        val action = "test_dismiss_general_action"
+        context.registerReceiver(GeneralNotificationDismissReceiver(), IntentFilter(action), Context.RECEIVER_NOT_EXPORTED)
+        val generalNotificationManager = GeneralNotificationManager(context, sessions.gate, NotificationImages { _, _ -> null })
+        generalNotificationManager.popGeneralNotification(tokenA, generalNotification())
+        val general = notificationManager().activeNotifications.single { it.tag == null }
+        val markAsRead = Intent(shadowOf(general.notification.actions.last().actionIntent).savedIntent)
+        val otherSession = NotificationSession.put(Intent(markAsRead), tokenA.copy(generation = tokenA.generation + 1))
+
+        context.sendBroadcast(otherSession.setComponent(null).setAction(action))
+        shadowOf(Looper.getMainLooper()).idle()
+        delay(500)
+        assertEquals(2, notificationManager().activeNotifications.size)
+
+        context.sendBroadcast(markAsRead.setComponent(null).setAction(action))
+        shadowOf(Looper.getMainLooper()).idle()
+        // It was the last one of its course, so the summary goes with it.
+        withTimeout(5_000) { while (notificationManager().activeNotifications.isNotEmpty()) delay(10) }
     }
 
     @Test

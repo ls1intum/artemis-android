@@ -33,15 +33,18 @@ internal object NotificationTargetManager {
 
     /**
      * @param token the session the notification is posted for, see [NotificationSession].
+     * @param configureIntent adds information about the tapped notification to the intent that is opened.
      */
     fun buildOnClickIntent(
         context: Context,
         token: SessionToken,
-        notification: ArtemisNotification<*>
+        notification: ArtemisNotification<*>,
+        configureIntent: Intent.() -> Unit = {}
     ): PendingIntent {
-        val configureIntent: Intent.() -> Unit = {
+        val configureSessionIntent: Intent.() -> Unit = {
             NotificationSession.put(this, token)
             setIdentifier(NotificationSession.identity(token))
+            configureIntent()
         }
         try {
             val uriString: String? =
@@ -79,12 +82,25 @@ internal object NotificationTargetManager {
                 }
 
             return if (uriString != null) {
-                getDeeplinkIntent(context, uriString, configureIntent)
-            } else buildOpenAppIntent(context, configureIntent)
+                getDeeplinkIntent(context, uriString, configureSessionIntent)
+            } else buildOpenAppIntent(context, configureSessionIntent)
         } catch (e: Exception) {
-            return buildOpenAppIntent(context, configureIntent)
+            return buildOpenAppIntent(context, configureSessionIntent)
         }
     }
+
+    /**
+     * @return whether tapping the notification opens the course anyway, then it needs no action that opens it.
+     */
+    fun opensCourse(notification: ArtemisNotification<*>): Boolean =
+        runCatching { NotificationTargetGenerator.generateTarget(notification.courseNotificationDTO) is CourseTarget }
+            .getOrDefault(false)
+
+    /**
+     * @param configureIntent adds the session and information about the tapped notification to the intent.
+     */
+    fun getCourseContentIntent(context: Context, courseId: Long, configureIntent: Intent.() -> Unit): PendingIntent =
+        getDeeplinkIntent(context, CourseDeeplinks.ToCourse.inAppLink(courseId), configureIntent)
 
     /**
      * @return the deep link to open for the target, or null if the app should just be opened.

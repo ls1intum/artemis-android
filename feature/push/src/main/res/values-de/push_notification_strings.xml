@@ -7,6 +7,7 @@
     <!-- Shown as the sender of the messages the user wrote, if the name of the user is unknown. -->
     <string name="push_notification_messaging_user_fallback_name">Du</string>
     <string name="push_notification_message_image">Bild</string>
+    <string name="push_notification_action_open_course">Kurs öffnen</string>
 
     <!-- Notification Type Titles -->
     <string name="push_notification_title_addChannel">Zu Kanal hinzugefügt</string>

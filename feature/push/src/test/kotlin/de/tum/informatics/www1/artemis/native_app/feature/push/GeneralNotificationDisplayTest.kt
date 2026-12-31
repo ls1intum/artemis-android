@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.test.core.app.ApplicationProvider
@@ -26,6 +27,8 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.Communica
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.PushNotificationHandlerImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.GeneralNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.NotificationManagerImpl
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ActiveNotificationsProvider
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import io.mockk.every
@@ -39,6 +42,11 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +66,7 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
 
 /**
@@ -248,6 +257,25 @@ class GeneralNotificationDisplayTest {
     }
 
     @Test
+    fun `an exercise notification expires at its due date`() = runTest {
+        notificationManager().cancelAll()
+
+        generalNotificationManager.popGeneralNotification(
+            token,
+            GeneralArtemisNotification(
+                courseNotificationDTO = dto(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION)
+                    .copy(parameters = parameters.copy(dueDate = (Clock.System.now() + 2.hours).toString())),
+                version = SUPPORTED_VERSION
+            )
+        )
+
+        val child = notificationManager().activeNotifications
+            .single { it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }.notification
+        // Computed right before posting, a little less than two hours.
+        assertTrue(child.timeoutAfter in (2.hours - 1.minutes).inWholeMilliseconds..2.hours.inWholeMilliseconds, "${child.timeoutAfter}")
+    }
+
+    @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `a general notification shows the icon of its course`() = runTest {
         notificationManager().cancelAll()
@@ -332,6 +360,62 @@ class GeneralNotificationDisplayTest {
         assertEquals(emptyList(), notificationManager().activeNotifications.toList())
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a general notification that is marked as read while its icon is loaded does not come back`() = runBlocking {
+        notificationManager().cancelAll()
+        // The system still lists the notification for a moment after its removal.
+        var listed = emptyList<StatusBarNotification>()
+        val manager = GeneralNotificationManager(
+            context = context,
+            sessionGate = sessions.gate,
+            notificationImages = NotificationImages { _, _ ->
+                listed = notificationManager().activeNotifications.toList()
+                CommunicationNotificationSummary.removeChild(context, 3L, shownChildren().single().id) { listed }
+                redIcon()
+            },
+            activeNotifications = { listed }
+        )
+
+        manager.popGeneralNotification(token, notificationWithIcon())
+
+        assertEquals(emptyList(), shownChildren())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `the update with the icon of the course keeps the time at which the notification expires`() = runBlocking {
+        notificationManager().cancelAll()
+        var first = 0L
+        val manager = GeneralNotificationManager(context, sessions.gate, NotificationImages { _, _ ->
+            first = shownChildren().single().notification.timeoutAfter
+            delay(50)
+            redIcon()
+        })
+
+        manager.popGeneralNotification(token, notificationWithIcon(dueDate = Clock.System.now() + 2.hours))
+
+        val updated = shownChildren().single().notification
+        assertEquals(Color.RED, iconCentre(updated))
+        assertTrue(updated.timeoutAfter in 1..first - 50, "$first, then ${updated.timeoutAfter}")
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a notification that expires while its icon is loaded is not posted again without its expiry`() = runBlocking {
+        notificationManager().cancelAll()
+        val dueDate = Clock.System.now() + 1.seconds
+        val manager = GeneralNotificationManager(context, sessions.gate, NotificationImages { _, _ ->
+            delay(dueDate - Clock.System.now() + 50.milliseconds)
+            redIcon()
+        })
+
+        manager.popGeneralNotification(token, notificationWithIcon(dueDate))
+
+        // The system of the test does not remove it, it is still the first post.
+        assertTrue(shownChildren().single().notification.timeoutAfter > 0)
+    }
+
     private fun redIcon() = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
 
     private fun iconCentre(notification: Notification): Int =
@@ -343,9 +427,9 @@ class GeneralNotificationDisplayTest {
     private fun shownChildren() = notificationManager().activeNotifications
         .filter { it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
 
-    private fun notificationWithIcon() = GeneralArtemisNotification(
+    private fun notificationWithIcon(dueDate: Instant? = null) = GeneralArtemisNotification(
         courseNotificationDTO = dto(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION)
-            .copy(parameters = parameters.copy(courseIconUrl = "courses/3/icons/icon.png")),
+            .copy(parameters = parameters.copy(courseIconUrl = "courses/3/icons/icon.png", dueDate = dueDate?.toString())),
         version = SUPPORTED_VERSION
     )
 
@@ -402,7 +486,18 @@ class GeneralNotificationDisplayTest {
             )
         )
 
-        val shown = notificationManager().activeNotifications.single().notification
-        assertNull(shown.group)
+        val shown = notificationManager().activeNotifications.single()
+        assertNull(shown.notification.group)
+
+        // Marking it as read removes it, also without a group.
+        val markAsRead = shadowOf(shown.notification.actions.single { it.title.toString() == "Mark as read" }.actionIntent).savedIntent
+        assertEquals(shown.id, markAsRead.getIntExtra("notification_id", 0))
+        CommunicationNotificationSummary.removeChild(
+            context,
+            markAsRead.getLongExtra("course_id", 0),
+            markAsRead.getIntExtra("notification_id", 0),
+            ActiveNotificationsProvider.system(context)
+        )
+        assertEquals(0, notificationManager().activeNotifications.size)
     }
 }

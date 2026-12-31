@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.os.Looper
 import android.service.notification.StatusBarNotification
 import androidx.test.core.app.ApplicationProvider
+import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificationChannel
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
@@ -31,6 +32,10 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.Communica
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.GeneralNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.DeleteCourseNotificationsReceiver
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.GeneralNotificationDismissReceiver
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ActiveNotificationsProvider
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.GeneralNotificationTapToken
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import io.mockk.coEvery
@@ -40,6 +45,7 @@ import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -392,6 +398,94 @@ class NotificationGroupSummaryTest {
         assertNull(CommunicationNotificationTap.consume(fromHistory))
     }
 
+    @Test
+    fun `a general notification opens its course, can be marked as read and reports when it is dismissed`() = runTest {
+        popGeneralNotification(courseId = 3)
+        val general = generalChild()
+
+        val actions = general.notification.actions.toList()
+        assertEquals(listOf("Open course", "Mark as read"), actions.map { it.title.toString() })
+
+        val openCourse = shadowOf(actions[0].actionIntent).savedIntent
+        assertEquals("artemis://courses/3", openCourse.dataString)
+        assertEquals(
+            CommunicationNotificationTap.Tap.General(3, general.id, GeneralNotificationTapToken.of(context, 3, general.id)),
+            CommunicationNotificationTap.consume(Intent(openCourse))
+        )
+
+        val markAsRead = actions[1]
+        assertEquals(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ, markAsRead.semanticAction)
+        val markAsReadIntent = shadowOf(markAsRead.actionIntent)
+        assertTrue(markAsReadIntent.isBroadcastIntent)
+        assertEquals(GeneralNotificationDismissReceiver::class.java.name, markAsReadIntent.savedIntent.component?.className)
+
+        val deleteIntent = shadowOf(general.notification.deleteIntent)
+        assertEquals(GeneralNotificationDismissReceiver::class.java.name, deleteIntent.savedIntent.component?.className)
+        // The action and the delete intent are distinct intents, the tap and the action that opens the course too.
+        assertNotEquals(markAsRead.actionIntent, general.notification.deleteIntent)
+        assertNotEquals(actions[0].actionIntent, general.notification.contentIntent)
+    }
+
+    @Test
+    fun `a general notification that opens its course has no action for it`() = runTest {
+        popGeneralNotification(courseId = 3, type = GeneralNotificationType.TUTORIAL_GROUP_ASSIGNED_NOTIFICATION)
+
+        assertEquals(listOf("Mark as read"), generalChild().notification.actions.map { it.title.toString() })
+    }
+
+    @Test
+    fun `a removed general notification takes the summary with it when it was the last one`() = runTest {
+        manager.popNotification(token, notification(courseId = 3, channelId = 11, postId = 51))
+        popGeneralNotification(courseId = 3)
+        val general = generalChild()
+
+        CommunicationNotificationSummary.removeChild(context, 3, general.id, ActiveNotificationsProvider.system(context))
+        assertEquals(1, children().size)
+        assertTrue(findSummary(3) != null)
+
+        manager.deleteCommunication(PushCommunicationKey(PushCommunicationKind.CONVERSATION, 11))
+        popGeneralNotification(courseId = 3)
+        CommunicationNotificationSummary.removeChild(context, 3, generalChild().id, ActiveNotificationsProvider.system(context))
+        assertEquals(emptyList(), activeNotifications())
+    }
+
+    @Test
+    fun `tapping a general notification removes it from the group`() = runBlocking {
+        manager.popNotification(token, notification(courseId = 3, channelId = 11, postId = 51))
+        popGeneralNotification(courseId = 3)
+        val general = generalChild()
+
+        // The tap as the notification reports it.
+        val tap = assertNotNull(CommunicationNotificationTap.consume(Intent(shadowOf(general.notification.contentIntent).savedIntent)))
+        manager.onNotificationTapped(token, tap)
+        withTimeout(5_000) { managerJob.children.toList().joinAll() }
+
+        assertEquals(listOf(dao.getCommunication(PushCommunicationKind.CONVERSATION, 11).notificationId), children().map { it.id })
+        assertTrue(findSummary(3) != null)
+    }
+
+    @Test
+    fun `a tap from another app removes no notification`() = runBlocking {
+        manager.popNotification(token, notification(courseId = 3, channelId = 11, postId = 51))
+        popGeneralNotification(courseId = 3)
+        val conversation = dao.getCommunication(PushCommunicationKind.CONVERSATION, 11)
+        val general = generalChild()
+
+        // Another app knows neither the token of a notification nor can it compute one.
+        manager.onNotificationTapped(token, CommunicationNotificationTap.Tap.General(3, conversation.notificationId, tapToken = null))
+        manager.onNotificationTapped(token, CommunicationNotificationTap.Tap.General(3, general.id, tapToken = "forged"))
+        manager.onNotificationTapped(
+            token,
+            CommunicationNotificationTap.Tap.General(3, general.id, GeneralNotificationTapToken.of(context, 4, general.id))
+        )
+        withTimeout(5_000) { managerJob.children.toList().joinAll() }
+
+        assertEquals(setOf(conversation.notificationId, general.id), children().map { it.id }.toSet())
+        assertTrue(findSummary(3) != null)
+    }
+
+    private fun generalChild() = children().single { it.notification.channelId == ArtemisNotificationChannel.MiscNotificationChannel.id }
+
     private fun notificationManager() = context.getSystemService(NotificationManager::class.java)
 
     private fun activeNotifications(): List<StatusBarNotification> =
@@ -406,21 +500,29 @@ class NotificationGroupSummaryTest {
             .forEach { notificationManager().cancel(it.tag, it.id) }
     }
 
-    private suspend fun popGeneralNotification(courseId: Long) {
+    private suspend fun popGeneralNotification(
+        courseId: Long,
+        type: GeneralNotificationType = GeneralNotificationType.NEW_EXERCISE_NOTIFICATION
+    ) {
         mockkObject(NotificationTargetManager)
         try {
-            every { NotificationTargetManager.buildOnClickIntent(any(), any(), any()) } returns
-                PendingIntent.getActivity(context, 0, Intent(), PendingIntent.FLAG_IMMUTABLE)
+            every { NotificationTargetManager.buildOnClickIntent(any(), any(), any(), any()) } answers {
+                PendingIntent.getActivity(context, 0, Intent().apply(arg<Intent.() -> Unit>(3)), PendingIntent.FLAG_IMMUTABLE)
+            }
             GeneralNotificationManager(context, sessions.gate, NotificationImages { _, _ -> null }).popGeneralNotification(
                 token,
                 GeneralArtemisNotification(
                     courseNotificationDTO = CourseNotificationDTO(
-                        notificationType = GeneralNotificationType.NEW_EXERCISE_NOTIFICATION,
+                        notificationType = type,
                         notificationId = 900L,
                         courseId = courseId,
                         creationDate = Clock.System.now(),
                         category = NotificationCategory.GENERAL,
-                        parameters = CourseNotificationParameters(courseTitle = "Test Course", exerciseTitle = "Sorting"),
+                        parameters = CourseNotificationParameters(
+                            courseTitle = "Test Course",
+                            exerciseTitle = "Sorting",
+                            exerciseId = 7L
+                        ),
                         status = NotificationStatus.UNSEEN
                     ),
                     version = 1
