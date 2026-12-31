@@ -1,8 +1,11 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.session
 
 import android.content.Intent
+import android.graphics.Bitmap
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImageFiles
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationPdfPreviews
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -22,6 +25,9 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.Work
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import java.io.File
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
@@ -50,6 +56,13 @@ class PushSessionEndCleanupTest {
     private val jobService = RecordingJobService(events)
     private val dbProvider = PushCommunicationTestDatabaseProvider(context)
 
+    private val imageFolder = File(context.cacheDir, NotificationImageFiles.FOLDER)
+    private val imageFiles = NotificationImageFiles(imageFolder)
+    private val imagesAtEndOfRenders = mutableListOf<Boolean>()
+    private val pdfPreviews: NotificationPdfPreviews = mockk {
+        every { deleteAll() } answers { imagesAtEndOfRenders += imageFolder.exists() }
+    }
+
     private fun cleanup(firebaseToken: String? = FIREBASE_TOKEN): PushSessionEndCleanup {
         val configurationService: PushNotificationConfigurationService = mockk {
             every { this@mockk.firebaseToken } returns flowOf(firebaseToken)
@@ -61,7 +74,9 @@ class PushSessionEndCleanupTest {
             configurationService,
             journal,
             dbProvider,
-            ShortcutPublisher.system(context)
+            ShortcutPublisher.system(context),
+            imageFiles,
+            pdfPreviews
         )
     }
 
@@ -183,6 +198,8 @@ class PushSessionEndCleanupTest {
         )
         assertEquals(1, shadowOf(notificationManager).allNotifications.size)
 
+        assertTrue(assertNotNull(imageFiles.write(7, Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888))).isFile)
+
         pushShortcut("conversation-scope-3-11")
         pushShortcut(UNRELATED_SHORTCUT_ID)
         assertEquals(setOf("conversation-scope-3-11", UNRELATED_SHORTCUT_ID), shortcutIds())
@@ -208,6 +225,9 @@ class PushSessionEndCleanupTest {
         assertTrue(shadowOf(notificationManager).allNotifications.isEmpty())
         // Only the shortcuts of the conversations belong to the session.
         assertEquals(setOf(UNRELATED_SHORTCUT_ID), shortcutIds())
+        // The renders end before the files are deleted, so that none of them writes another one.
+        assertEquals(listOf(true), imagesAtEndOfRenders)
+        assertFalse(imageFolder.exists())
     }
 
     private class RecordingJobService(private val events: MutableList<String>) : PushNotificationJobService {

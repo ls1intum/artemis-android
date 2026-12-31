@@ -31,6 +31,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.InitialsIcon
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.SHARE_CONVERSATION_CATEGORY
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
@@ -92,7 +93,9 @@ class ConversationShortcutTest {
                 pushNotificationConfigurationService = mockk(relaxed = true) { every { firebaseToken } returns flowOf(null) },
                 pushTokenJournal = mockk(relaxed = true),
                 dbProvider = databaseProvider,
-                shortcutPublisher = publisher
+                shortcutPublisher = publisher,
+                imageFiles = mockk(relaxed = true),
+                pdfPreviews = mockk(relaxed = true)
             )
         )
     )
@@ -112,7 +115,10 @@ class ConversationShortcutTest {
         artemisImageProvider = artemisImageProvider,
         accountDataService = accountDataService,
         sessionGate = sessions.gate,
-        shortcutPublisher = publisher
+        shortcutPublisher = publisher,
+        notificationImages = NotificationImages { _, _ -> null },
+        imageFiles = mockk(relaxed = true),
+        pdfPreviews = mockk(relaxed = true)
     )
 
     private val conversation = PushCommunicationKey(PushCommunicationKind.CONVERSATION, 11)

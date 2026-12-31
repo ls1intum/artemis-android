@@ -8,6 +8,11 @@ plugins {
 
 android {
     namespace = "de.tum.informatics.www1.artemis.native_app.feature.push"
+
+    defaultConfig {
+        // The instrumented tests of the library run in its own test package, never in the app.
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
 }
 
 dependencies {
@@ -40,6 +45,10 @@ dependencies {
     testImplementation(libs.mockk.android)
     testImplementation(libs.mockk.agent)
     testImplementation("io.ktor:ktor-client-mock:${libs.versions.ktor.get()}")
+    testImplementation(libs.okhttp.mockwebserver)
+
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
 
     // Room needs to process the in-memory database that the unit tests define.
     add("kspTest", libs.androidx.room.compiler)

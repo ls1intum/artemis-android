@@ -18,6 +18,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.CommunicationPostTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import io.mockk.coEvery
 import io.mockk.mockk
@@ -66,7 +67,10 @@ class ChannelManagementNotificationTest {
         shortcutPublisher = mockk(relaxed = true) {
             every { push(any()) } returns true
             every { find(any()) } returns null
-        }
+        },
+        notificationImages = NotificationImages { _, _ -> null },
+        imageFiles = mockk(relaxed = true),
+        pdfPreviews = mockk(relaxed = true)
     )
 
     @After

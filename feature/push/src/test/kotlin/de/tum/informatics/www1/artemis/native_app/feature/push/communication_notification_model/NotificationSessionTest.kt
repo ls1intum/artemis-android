@@ -29,6 +29,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.Communica
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.GeneralNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.DeleteCourseNotificationsReceiver
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.session.NotificationSession
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -106,7 +107,10 @@ class NotificationSessionTest {
         artemisImageProvider = artemisImageProvider,
         accountDataService = accountDataService,
         sessionGate = sessions.gate,
-        shortcutPublisher = mockk(relaxed = true)
+        shortcutPublisher = mockk(relaxed = true),
+        notificationImages = NotificationImages { _, _ -> null },
+        imageFiles = mockk(relaxed = true),
+        pdfPreviews = mockk(relaxed = true)
     )
 
     @After
@@ -152,7 +156,7 @@ class NotificationSessionTest {
 
     @Test
     fun `a general notification is only shown for the current session and names it`() = runBlocking {
-        val generalNotificationManager = GeneralNotificationManager(context, sessions.gate)
+        val generalNotificationManager = GeneralNotificationManager(context, sessions.gate, NotificationImages { _, _ -> null })
         generalNotificationManager.popGeneralNotification(tokenA, generalNotification())
         // The notification and the summary of its course.
         val shown = notificationManager().activeNotifications

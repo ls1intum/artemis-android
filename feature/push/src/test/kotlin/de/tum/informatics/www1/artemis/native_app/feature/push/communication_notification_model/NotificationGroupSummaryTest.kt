@@ -1,8 +1,8 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model
 
 import android.app.Notification
-import android.app.PendingIntent
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -31,10 +31,11 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.Communica
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.CommunicationNotificationManagerImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.GeneralNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.DeleteCourseNotificationsReceiver
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import io.mockk.coEvery
-import io.mockk.mockk
 import io.mockk.every
+import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import kotlin.test.assertEquals
@@ -120,6 +121,9 @@ class NotificationGroupSummaryTest {
             every { push(any()) } returns true
             every { find(any()) } returns null
         },
+        notificationImages = NotificationImages { _, _ -> null },
+        imageFiles = mockk(relaxed = true),
+        pdfPreviews = mockk(relaxed = true),
         scope = CoroutineScope(managerJob + Dispatchers.IO)
     )
 
@@ -407,7 +411,7 @@ class NotificationGroupSummaryTest {
         try {
             every { NotificationTargetManager.buildOnClickIntent(any(), any(), any()) } returns
                 PendingIntent.getActivity(context, 0, Intent(), PendingIntent.FLAG_IMMUTABLE)
-            GeneralNotificationManager(context, sessions.gate).popGeneralNotification(
+            GeneralNotificationManager(context, sessions.gate, NotificationImages { _, _ -> null }).popGeneralNotification(
                 token,
                 GeneralArtemisNotification(
                     courseNotificationDTO = CourseNotificationDTO(

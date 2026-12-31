@@ -22,6 +22,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.ExerciseTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.target.LectureTarget
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.GeneralNotificationManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
 import kotlin.test.assertEquals
 import kotlin.time.Clock
@@ -253,7 +254,7 @@ class GeneralNotificationTargetTest {
 
     @Test
     fun `general notification of an unknown type shows the outdated app notification`() = runBlocking {
-        GeneralNotificationManager(context, sessions.gate).popGeneralNotification(
+        GeneralNotificationManager(context, sessions.gate, NotificationImages { _, _ -> null }).popGeneralNotification(
             token,
             notification(UnknownNotificationType)
         )
@@ -263,7 +264,7 @@ class GeneralNotificationTargetTest {
 
     @Test
     fun `general notification of a known type is shown`() = runBlocking {
-        GeneralNotificationManager(context, sessions.gate).popGeneralNotification(
+        GeneralNotificationManager(context, sessions.gate, NotificationImages { _, _ -> null }).popGeneralNotification(
             token,
             notification(GeneralNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION)
         )

@@ -63,6 +63,8 @@ class UnsubscribeUploadInterleavingTest {
             configurationService,
             journal,
             PushCommunicationTestDatabaseProvider(context),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
             mockk(relaxed = true)
         )
 

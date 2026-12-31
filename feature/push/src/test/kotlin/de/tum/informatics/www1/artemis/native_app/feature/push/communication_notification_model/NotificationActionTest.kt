@@ -35,6 +35,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mute.MuteConversationReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.ReplyReceiver
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.UpdateReplyNotificationWorker
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
 import de.tum.informatics.www1.artemis.native_app.feature.push.session.NotificationSession
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -192,7 +193,10 @@ class NotificationActionTest {
             shortcutPublisher = mockk(relaxed = true) {
                 every { push(any()) } returns true
                 every { find(any()) } returns null
-            }
+            },
+            notificationImages = NotificationImages { _, _ -> null },
+            imageFiles = mockk(relaxed = true),
+            pdfPreviews = mockk(relaxed = true)
         )
         stopKoin()
         startKoin {

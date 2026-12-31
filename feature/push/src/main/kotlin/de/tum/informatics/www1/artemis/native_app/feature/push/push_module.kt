@@ -21,7 +21,11 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.NotificationManagerImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mark_as_read.MarkConversationAsReadWorker
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mute.MuteConversationWorker
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.pdf_preview.IsolatedNotificationPdfPreviews
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.UpdateReplyNotificationWorker
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImageFiles
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImages
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationPdfPreviews
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.network.NotificationSettingsService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.network.impl.NotificationSettingsServiceImpl
@@ -30,6 +34,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.session.PushResto
 import de.tum.informatics.www1.artemis.native_app.feature.push.session.PushSessionEndCleanup
 import de.tum.informatics.www1.artemis.native_app.feature.push.session.PushTokenJournal
 import de.tum.informatics.www1.artemis.native_app.feature.push.ui.PushNotificationSettingsViewModel
+import java.io.File
 import org.koin.android.ext.koin.androidApplication
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.workmanager.dsl.workerOf
@@ -46,7 +51,7 @@ val pushModule = module {
     }
     single<PushTokenJournal> { DataStorePushTokenJournal(androidContext()) }
     single(named("pushSessionEndCleanup")) {
-        PushSessionEndCleanup(androidContext(), get(), get(), get(), get(), get())
+        PushSessionEndCleanup(androidContext(), get(), get(), get(), get(), get(), get(), get())
     } bind SessionEndCleanup::class
     single(named("pushRestoreRegistration")) {
         PushRestoreRegistration(get(), get())
@@ -57,16 +62,23 @@ val pushModule = module {
     }
 
     single<NotificationManager> { NotificationManagerImpl(get(), get(), get()) }
-    single { GeneralNotificationManager(androidContext(), get()) }
+    single<NotificationImages> { NotificationImages.of(sessionGate = get()) }
+    // One instance each, so that the end of the session finds the files and renders of the notifications.
+    single { NotificationImageFiles(File(androidContext().cacheDir, NotificationImageFiles.FOLDER)) }
+    single<NotificationPdfPreviews> { IsolatedNotificationPdfPreviews.of(androidContext(), sessionGate = get()) }
+    single { GeneralNotificationManager(androidContext(), sessionGate = get(), notificationImages = get()) }
     single<ShortcutPublisher> { ShortcutPublisher.system(androidContext()) }
     single<CommunicationNotificationManager> {
         CommunicationNotificationManagerImpl(
-            androidContext(),
-            get(),
-            get(),
-            get(),
-            get(),
-            get()
+            context = androidContext(),
+            dbProvider = get(),
+            artemisImageProvider = get(),
+            accountDataService = get(),
+            sessionGate = get(),
+            shortcutPublisher = get(),
+            notificationImages = get(),
+            imageFiles = get(),
+            pdfPreviews = get()
         )
     }
     single<ConversationNotificationRemover> { ConversationNotificationRemoverImpl(get()) }
