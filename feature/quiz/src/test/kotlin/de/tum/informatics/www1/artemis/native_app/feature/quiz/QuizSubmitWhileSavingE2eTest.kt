@@ -127,9 +127,9 @@ internal class QuizSubmitWhileSavingE2eTest : QuizBaseE2eTest(QuizType.Live) {
         composeTestRule.waitUntilExactlyOneExists(hasTestTag(TEST_TAG_WORK_ON_QUIZ_QUESTIONS_SCREEN), DefaultTimeoutMillis)
 
         // The wrong option is saved on its own, and the upload takes 2 seconds. Meanwhile the student changes their mind
-        composeTestRule.onNodeWithText(wrongOptionText).performClick()
-        composeTestRule.onNodeWithText(wrongOptionText).performClick()
-        composeTestRule.onNodeWithText(correctOptionText).performClick()
+        tapOption(wrongOptionText)
+        tapOption(wrongOptionText)
+        tapOption(correctOptionText)
 
         composeTestRule.onNodeWithText(context.getString(R.string.quiz_participation_submit_button)).performClick()
         composeTestRule

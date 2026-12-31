@@ -75,7 +75,7 @@ internal class QuizParticipationTimingE2eTest : QuizBaseE2eTest(QuizType.Live, u
         val quiz = startQuiz(durationInSeconds = 600)
         openQuiz(quiz)
 
-        composeTestRule.onNodeWithText(correctOptionText).performClick()
+        tapOption(correctOptionText)
         waitUntilSaved()
         assertEquals(1, savedAnswers(quiz).size, "The first change should be saved right away")
 
@@ -96,7 +96,7 @@ internal class QuizParticipationTimingE2eTest : QuizBaseE2eTest(QuizType.Live, u
         val quizEnd = endOf(quiz)
         openQuiz(quiz)
 
-        composeTestRule.onNodeWithText(correctOptionText).performClick()
+        tapOption(correctOptionText)
         waitUntilSaved()
         // When the first save is done, the app waits until 10 seconds before the end of the quiz
         val expectedWait = (quizEnd - System.currentTimeMillis()) / 1000.0 - 10

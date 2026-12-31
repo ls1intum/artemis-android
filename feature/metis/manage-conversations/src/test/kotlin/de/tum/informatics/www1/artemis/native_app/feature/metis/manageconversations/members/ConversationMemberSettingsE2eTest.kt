@@ -37,7 +37,6 @@ import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.koin.test.get
 import org.robolectric.RobolectricTestRunner
-import kotlin.time.Duration.Companion.seconds
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.R as R_shared
 
 @OptIn(ExperimentalTestApi::class)
@@ -211,11 +210,6 @@ class ConversationMemberSettingsE2eTest : ConversationBaseTest() {
             )
         }
 
-        testDispatcher.scheduler.advanceTimeBy(2.seconds)
-
-        composeTestRule.waitUntilExactlyOneExists(
-            hasTestTag(TEST_TAG_MEMBERS_LIST),
-            DefaultTimeoutMillis
-        )
+        waitUntilExistsAfterDelay(hasTestTag(TEST_TAG_MEMBERS_LIST))
     }
 }

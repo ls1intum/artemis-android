@@ -82,7 +82,7 @@ internal class QuizPracticeUiE2eTest : QuizBaseE2eTest(QuizType.Practice) {
 
         composeTestRule.waitUntilAtLeastOneExists(hasText("Practice"), DefaultTimeoutMillis)
 
-        composeTestRule.onNodeWithText("Enter a correct answer option here").performClick()
+        tapOption("Enter a correct answer option here")
         composeTestRule.onNodeWithText("SA").performClick()
         composeTestRule.onAllNodes(hasSetTextAction())[0].performTextInput("is")
 
@@ -110,7 +110,7 @@ internal class QuizPracticeUiE2eTest : QuizBaseE2eTest(QuizType.Practice) {
         }
 
         composeTestRule.waitUntilAtLeastOneExists(hasText("Practice"), DefaultTimeoutMillis)
-        composeTestRule.onNodeWithText("Enter a correct answer option here").performClick()
+        tapOption("Enter a correct answer option here")
         composeTestRule.waitForIdle()
 
         // A live quiz says when it saved last; a practice says that it is one
