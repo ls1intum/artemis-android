@@ -4,9 +4,13 @@ import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import android.os.Looper
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
 import com.sun.net.httpserver.HttpServer
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
@@ -16,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -49,6 +54,10 @@ class ServerFileShareTest {
 
     // The share sheet is opened from an activity
     private lateinit var activity: Activity
+    private val lifecycleOwner = object : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry(this)
+    }
+    private val lifecycle get() = lifecycleOwner.lifecycle
 
     private lateinit var server: HttpServer
     private val serverUrl: String get() = "http://127.0.0.1:${server.address.port}"
@@ -57,6 +66,7 @@ class ServerFileShareTest {
     fun setUp() {
         clearFileProviderRoots()
         activity = Robolectric.buildActivity(Activity::class.java).get()
+        lifecycle.currentState = Lifecycle.State.RESUMED
         server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.start()
         shadowOf(MimeTypeMap.getSingleton()).addExtensionMimeTypeMapping("png", "image/png")
@@ -146,6 +156,37 @@ class ServerFileShareTest {
         assertNull(foreignCookie)
     }
 
+    @Test
+    fun `the share sheet waits until the user is back in the app`() {
+        respond(200)
+        lifecycle.currentState = Lifecycle.State.CREATED
+
+        val sharing = CoroutineScope(Dispatchers.Default).async {
+            ServerFileShare.share(activity, lifecycle, serverFile("a.png"), "a.png", serverUrl, "token")
+        }
+        val sharedCopies = File(application.cacheDir, PdfShareFiles.SHARE_DIRECTORY)
+        waitFor { sharedCopies.walk().any { it.isFile } && temporaryFiles().isEmpty() }
+        repeat(10) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertNull(shadowOf(application).peekNextStartedActivity())
+
+        lifecycle.currentState = Lifecycle.State.RESUMED
+        waitFor { sharing.isCompleted }
+
+        assertEquals("a.png", sharedFile().second.lastPathSegment)
+    }
+
+    private fun waitFor(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (!condition()) {
+            assertTrue("Timeout", System.nanoTime() < deadline)
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+    }
+
     // The client reads the response on its own thread, which a cancelled caller does not wait for
     @Test
     fun `cancelling right before the file is created shares nothing and leaves no file`() {
@@ -157,7 +198,7 @@ class ServerFileShareTest {
 
         runBlocking {
             val job = CoroutineScope(Dispatchers.Default).launch {
-                ServerFileShare.share(activity, serverFile("a.png"), "a.png", serverUrl, "token") { file ->
+                ServerFileShare.share(activity, lifecycle, serverFile("a.png"), "a.png", serverUrl, "token") { file ->
                     clientThread.set(Thread.currentThread())
                     opening.countDown()
                     proceed.awaitUninterruptibly()
@@ -206,6 +247,7 @@ class ServerFileShareTest {
     private fun share(fileName: String, name: String) = runBlocking {
         ServerFileShare.share(
             context = activity,
+            lifecycle = lifecycle,
             file = serverFile(fileName),
             name = name,
             serverUrl = serverUrl,
@@ -219,6 +261,7 @@ class ServerFileShareTest {
         val chooser = shadowOf(application).nextStartedActivity
         assertNotNull("No activity was started", chooser)
         assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        assertTrue(chooser.hasExtra(Intent.EXTRA_EXCLUDE_COMPONENTS))
         val send = IntentCompat.getParcelableExtra(chooser, Intent.EXTRA_INTENT, Intent::class.java)!!
         assertEquals(Intent.ACTION_SEND, send.action)
         return send to IntentCompat.getParcelableExtra(send, Intent.EXTRA_STREAM, Uri::class.java)!!

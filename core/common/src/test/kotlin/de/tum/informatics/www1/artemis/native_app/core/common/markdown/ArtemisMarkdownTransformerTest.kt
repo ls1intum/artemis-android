@@ -119,4 +119,28 @@ class ArtemisMarkdownTransformerTest {
             transformer.transformMarkdown("[programming]Sort (Part 1)(/courses/1/exercises/2)[/programming]")
         )
     }
+
+    @Test
+    fun `the label of an uploaded file does not start at an earlier bracket`() {
+        val files = object : ArtemisMarkdownTransformer() {
+            override fun transformFileUploadMessageMarkdown(isImage: Boolean, fileName: String, filePath: String) =
+                "<$isImage|$fileName|$filePath>"
+        }
+        val expected = mapOf(
+            "See [docs](https://a.com) and [x.pdf](/api/core/files/x.pdf)" to
+                "See [docs](https://a.com) and <false|x.pdf|/api/core/files/x.pdf>",
+            "[1] ![x.png](/api/files/x.png)" to "[1] <true|x.png|/api/files/x.png>",
+            "[a](/api/files/a) [b](/api/files/b)" to "<false|a|/api/files/a> <false|b|/api/files/b>",
+            "[scan [1].pdf](/api/files/x.pdf)" to "<false|scan [1].pdf|/api/files/x.pdf>",
+            "[scan \\[1.pdf](/api/files/x.pdf)" to "<false|scan \\[1.pdf|/api/files/x.pdf>",
+            "[](/api/files/x.pdf)" to "<false||/api/files/x.pdf>"
+        )
+        expected.forEach { (markdown, transformed) -> assertEquals(transformed, files.transformMarkdown(markdown)) }
+    }
+
+    @Test(timeout = 5_000)
+    fun manyBracketsFinishQuickly() {
+        val text = "[".repeat(2_500) + "[a]".repeat(800)
+        assertEquals(text, transformer.transformMarkdown(text))
+    }
 }

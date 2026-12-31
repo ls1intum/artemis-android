@@ -8,6 +8,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.ShareText
 import de.tum.informatics.www1.artemis.native_app.core.ui.collectArtemisContextAsState
@@ -78,6 +80,7 @@ internal fun rememberMessageShare(
     threadPostId: String?
 ): MessageShare {
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val coroutineScope = rememberCoroutineScope()
     val artemisContext by LocalArtemisContextProvider.current.collectArtemisContextAsState()
     val key = MessageShareKey(
@@ -95,7 +98,7 @@ internal fun rememberMessageShare(
         onDispose { download.job?.cancel() }
     }
 
-    return remember(key, conversationNotice, context, artemisContext, coroutineScope) {
+    return remember(key, conversationNotice, context, lifecycle, artemisContext, coroutineScope) {
         MessageShare(
             shareText = { text, subject ->
                 shareWithNotice(conversationNotice) { ShareText.share(context, text, subject) }
@@ -105,7 +108,7 @@ internal fun rememberMessageShare(
                     if (download.job?.isActive != true) {
                         // On the main thread, so that no change can come between the last check and the share sheet
                         download.job = coroutineScope.launch(Dispatchers.Main.immediate) {
-                            shareFile(context, messageFile, artemisContext)
+                            shareFile(context, lifecycle, messageFile, artemisContext)
                         }
                     }
                 }
@@ -114,11 +117,12 @@ internal fun rememberMessageShare(
     }
 }
 
-private suspend fun shareFile(context: Context, messageFile: MessageFile, artemisContext: ArtemisContext) {
+private suspend fun shareFile(context: Context, lifecycle: Lifecycle, messageFile: MessageFile, artemisContext: ArtemisContext) {
     Toast.makeText(context, R.string.post_file_share_preparing, Toast.LENGTH_SHORT).show()
     try {
         ServerFileShare.share(
             context = context,
+            lifecycle = lifecycle,
             file = messageFile.file,
             name = messageFile.name,
             serverUrl = artemisContext.serverUrl,

@@ -136,6 +136,68 @@ class ShareTextArtemisMarkdownTransformerTest {
     }
 
     @Test
+    fun `escaped characters become the characters that the message shows`() {
+        assertEquals(
+            "Q&A costs $5, see https://a.com/foo_bar?a=1&b=2",
+            share("Q\\&A costs \\$5, see https://a.com/foo\\_bar?a=1\\&b=2")
+        )
+        assertEquals("a < b [1] ~ x_1", share("a \\< b \\[1\\] \\~ x\\_1"))
+        assertEquals("Fish & chips", share("Fish &amp; chips"))
+    }
+
+    @Test
+    fun `escaped characters in the label and url of a link are resolved`() {
+        assertEquals(
+            "my_docs [new] (https://a.com/foo_bar?a=1&b=2)",
+            share("[my\\_docs \\[new\\]](https://a.com/foo\\_bar?a=1\\&b=2)")
+        )
+        assertEquals("https://a.com/?a=1&b=2", share("[https://a.com/?a=1\\&b=2](https://a.com/?a=1&b=2)"))
+        assertEquals("Foo (https://a.com/Foo_(bar))", share("[Foo](https://a.com/Foo_\\(bar\\))"))
+    }
+
+    @Test
+    fun `an escaped bracket or backtick starts no link and no code`() {
+        assertEquals("[docs](https://a.com/x_y)", share("\\[docs\\](https://a.com/x\\_y)"))
+        assertEquals("`a_b`", share("\\`a\\_b\\`"))
+    }
+
+    @Test
+    fun `escaped characters in the title of a reference are resolved`() {
+        assertEquals(
+            "A_B (https://artemis.tum.de/courses/3/exercises/12)",
+            share("[text]A\\_B(/courses/3/exercises/12)[/text]")
+        )
+    }
+
+    @Test
+    fun `backslashes and entities in code stay unchanged`() {
+        val markdown = "`a\\_b &amp;`\n```\nc\\_d \\$5\n```"
+        assertEquals(markdown, share(markdown))
+    }
+
+    @Test
+    fun `an uploaded file after another link or bracket keeps its own name`() {
+        val fileUrl = "https://artemis.tum.de/api/core/files/a/x.pdf"
+        assertEquals(
+            "See docs (https://a.com) and x.pdf ($fileUrl)",
+            share("See [docs](https://a.com) and [x.pdf](/api/core/files/a/x.pdf)")
+        )
+        assertEquals("[1] see x.pdf ($fileUrl)", share("[1] see [x.pdf](/api/core/files/a/x.pdf)"))
+        assertEquals("a_b.pdf ($fileUrl)", share("[a\\_b.pdf](/api/core/files/a/x.pdf)"))
+    }
+
+    @Test(timeout = 5_000)
+    fun `many brackets and backslashes finish quickly`() {
+        val brackets = "[".repeat(2_500) + "a".repeat(2_500)
+        assertEquals(brackets, share(brackets))
+        assertEquals("\\".repeat(2_500), share("\\".repeat(5_000)))
+        assertEquals("[".repeat(1_250) + "a", share("\\[".repeat(1_250) + "a"))
+        assertEquals("[" + "_".repeat(2_500), share("[" + "\\_".repeat(2_500)))
+        val openLink = "[a](" + "(b)".repeat(1_600)
+        assertEquals(openLink, share(openLink))
+    }
+
+    @Test
     fun `markdown link after an unclosed code span is still rewritten`() {
         assertEquals("``a b (https://example.org/b)`", share("``a [b](https://example.org/b)`"))
     }

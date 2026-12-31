@@ -6,9 +6,12 @@ import android.content.Intent
 import android.net.Uri
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.withResumed
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
 import de.tum.informatics.www1.artemis.native_app.core.ui.media.mediaHttpClient
 import de.tum.informatics.www1.artemis.native_app.core.ui.media.withMediaResponse
+import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.createFileShareChooser
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.PdfShareFiles
 import java.io.OutputStream
 import kotlinx.coroutines.Dispatchers
@@ -32,13 +35,24 @@ object ServerFileShare {
     private const val MAX_EXTENSION_LENGTH = 10
     private const val UNKNOWN_MIME_TYPE = "application/octet-stream"
 
-    /** @throws IOException if the file cannot be downloaded or stored. */
-    suspend fun share(context: Context, file: ServerFile, name: String, serverUrl: String, authToken: String) =
-        share(context, file, name, serverUrl, authToken, openOutput = File::outputStream)
+    /**
+     * Opens the share sheet with the downloaded file. If the user left the app during the download, it opens once they are
+     * back, as an app in the background may not open it.
+     * @throws IOException if the file cannot be downloaded or stored.
+     */
+    suspend fun share(
+        context: Context,
+        lifecycle: Lifecycle,
+        file: ServerFile,
+        name: String,
+        serverUrl: String,
+        authToken: String
+    ) = share(context, lifecycle, file, name, serverUrl, authToken, openOutput = File::outputStream)
 
     /** [openOutput] opens the file for the download and exists for tests. */
     internal suspend fun share(
         context: Context,
+        lifecycle: Lifecycle,
         file: ServerFile,
         name: String,
         serverUrl: String,
@@ -56,7 +70,8 @@ object ServerFileShare {
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(sendIntent, context.getString(R.string.share_text_chooser_title)))
+        val chooser = createFileShareChooser(context, sendIntent, context.getString(R.string.share_text_chooser_title))
+        lifecycle.withResumed { context.startActivity(chooser) }
     }
 
     private suspend fun download(

@@ -13,7 +13,10 @@ abstract class ArtemisMarkdownTransformer {
     // Only finds the tagged span. Label and reference are split by splitLabelAndReference, because
     // both may contain parentheses and a regex cannot match balanced parentheses.
     private val lectureContentMarkdownPattern = "\\[(attachment|lecture-unit|slide)](.*?)\\[/\\1]".toRegex()
-    private val fileUploadMessagePattern = "(\\!?)\\[(.*?)]\\((/api(/core)?/files/[\\w\\d/\\-_.\\s]+)\\)".toRegex()
+    // The label may contain escaped characters and pairs of brackets, but no other bracket. So it never starts at an
+    // earlier link or bracket of the line.
+    private val fileUploadMessagePattern =
+        "(\\!?)\\[([^\\[\\]\\\\\\n]*(?:(?:\\\\.|\\[[^\\[\\]\\n]*])[^\\[\\]\\\\\\n]*)*)]\\((/api(/core)?/files/[\\w\\d/\\-_.\\s]+)\\)".toRegex()
     private val faqMarkdownPattern = "\\[faq]([^\\n]*?)\\(([^()\\n]*)\\)\\[/faq]".toRegex()
 
     fun transformMarkdown(markdown: String): String {
