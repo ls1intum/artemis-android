@@ -78,7 +78,8 @@ class DashboardE2eTest : BaseComposeTest() {
                 viewModel = viewModel,
                 onOpenSettings = { },
                 onClickRegisterForCourse = { },
-                onViewCourse = { }
+                onViewCourse = { },
+                onNavigateToSearchResult = { }
             )
         }
 

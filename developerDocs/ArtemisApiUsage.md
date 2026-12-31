@@ -187,6 +187,17 @@ listed here.
 | GET | `api/communication/courses/{courseId}/faq-state/ACCEPTED` | `FaqRemoteServiceImpl` |
 | GET | `api/communication/courses/{courseId}/faqs/{faqId}` | `FaqRemoteServiceImpl` |
 
+### Search
+
+| Method | Path | Called from |
+|---|---|---|
+| GET | `api/search` | `SearchServiceImpl` |
+
+The global search exists only on servers with Weaviate, and the app calls it only when the server
+lists the `GlobalSearch` feature toggle. The app sends the single `courseId` parameter: Artemis 9.9
+knows only that one, while 10.0 added `courseIds` and still accepts `courseId`. It asks for the maximum
+`limit` of 25 results, because it hides those it cannot open, such as the exercises of an exam.
+
 ### Notifications
 
 | Method | Path | Called from |

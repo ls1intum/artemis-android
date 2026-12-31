@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "apollonVersion": "5.5.1",
+  "apollonVersion": "5.7.0",
   "files": {
     "LICENSE": {
       "bytes": 1089,
@@ -8,19 +8,19 @@
     },
     "THIRD-PARTY-NOTICES.txt": {
       "bytes": 1213,
-      "sha256": "b456ff93da3fa067094326b1d007b7f0270b6a84887d130745a7143b7ba1e916"
+      "sha256": "095a0bca9a90dbe6fce84eb6e8f984cb68a759ec957a9a1de972f43c0bfbcd06"
     },
     "artemis-model-review-1.0.0.css": {
-      "bytes": 568841,
-      "sha256": "c5f8283d788177ddb83f7702f1bcf97566b3d69872b65da980cf3391145fa936"
+      "bytes": 463884,
+      "sha256": "f1935caa2bf4cb3620862d401d8027163114ad0ca3470d42959224247438d001"
     },
     "artemis-model-review-1.0.0.js": {
-      "bytes": 1700181,
-      "sha256": "c3bb961384164ed13ba82339fb5833e9f8b159eeee615603376cb2a43fe93462"
+      "bytes": 1847155,
+      "sha256": "4e421b837ab09d02e66459a58879e6e268e3b1be72a3cde1aecf6fa9d5b75a28"
     },
     "artemis-model-review-1.0.0.js.LEGAL.txt": {
       "bytes": 4506,
-      "sha256": "1aacb42d1a866c729073dcd9dcddf3dba98e74102a8912354e10efe1dba0fa61"
+      "sha256": "3c90cb5af8c7fca72a89848ecc4e6b65b3d660e72c9fd6a62f43e7e7b1c2d480"
     },
     "index.html": {
       "bytes": 755,
