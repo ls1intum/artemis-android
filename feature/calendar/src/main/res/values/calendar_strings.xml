@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="calendar_widget_due_soon">Due Soon</string>
+    <string name="calendar_widget_next_lecture">Next Lecture</string>
+    <string name="calendar_widget_next_tutorial">Next Tutorial</string>
+    <string name="calendar_widget_no_events">No upcoming events in the next month.\nEnjoy your free time!</string>
+    <string name="calendar_widget_loading">Loading events</string>
+    <string name="calendar_widget_failed">Artemis failed to load events</string>
+    <string name="calendar_widget_failed_hint">Tap to try again</string>
+    <string name="calendar_widget_not_configured">Widget not configured</string>
+    <string name="calendar_widget_not_configured_hint">Tap to choose a course</string>
+    <string name="calendar_widget_signed_out">Not signed in</string>
+    <string name="calendar_widget_signed_out_hint">Tap to open Artemis</string>
+    <string name="calendar_widget_stale">As of %1$s</string>
+    <string name="calendar_widget_name">Calendar</string>
+    <string name="calendar_widget_description">Shows the next deadlines, the next lecture and the next tutorial of a course.</string>
+    <string name="calendar_widget_configuration_title">Choose a course</string>
+    <string name="calendar_widget_configuration_signed_out">Sign in to Artemis first, then come back here.</string>
+    <string name="calendar_widget_configuration_open_app">Open Artemis</string>
+    <string name="calendar_widget_configuration_failed">Your courses could not be loaded.</string>
+    <string name="calendar_widget_configuration_retry">Try again</string>
+    <string name="calendar_widget_configuration_no_courses">You are not enrolled in any course yet.</string>
+    <string name="calendar_widget_preview_course">Introduction to Programming</string>
+    <string name="calendar_widget_preview_date">Fri, Jan 2, 23:59</string>
+    <string name="calendar_widget_preview_exercise">W04E01 Broker</string>
+    <plurals name="calendar_widget_more">
+        <item quantity="one">+ %1$d more</item>
+        <item quantity="other">+ %1$d more</item>
+    </plurals>
+</resources>

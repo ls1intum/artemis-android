@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,6 +33,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
@@ -51,6 +52,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.quiz.R
 internal fun WorkOnQuizHeader(
     modifier: Modifier,
     questions: List<QuizQuestion>,
+    answeredQuestionIds: Set<Long>,
     selectedQuestionIndex: Int,
     overallPoints: Double,
     onChangeSelectionQuestionIndex: (questionIndex: Int) -> Unit
@@ -62,16 +64,20 @@ internal fun WorkOnQuizHeader(
                 .weight(1f)
                 .padding(vertical = 8.dp),
             questions = questions,
+            answeredQuestionIds = answeredQuestionIds,
             selectedQuestionIndex = selectedQuestionIndex,
             onClickQuestion = onChangeSelectionQuestionIndex
         )
 
+        val formattedPoints = ExercisePointsDecimalFormat.format(overallPoints)
+        val pointsDescription =
+            stringResource(id = R.string.quiz_participation_overall_score_points_description, formattedPoints)
+
         Text(
-            modifier = Modifier.padding(8.dp),
-            text = stringResource(
-                id = R.string.quiz_participation_overall_score_points,
-                ExercisePointsDecimalFormat.format(overallPoints)
-            ),
+            modifier = Modifier
+                .padding(8.dp)
+                .semantics { contentDescription = pointsDescription },
+            text = stringResource(id = R.string.quiz_participation_overall_score_points, formattedPoints),
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.Bold
         )
@@ -86,6 +92,7 @@ internal fun QuizOverviewRow(
     modifier: Modifier,
     questions: List<QuizQuestion>,
     selectedQuestionIndex: Int,
+    answeredQuestionIds: Set<Long> = emptySet(),
     onClickQuestion: (questionIndex: Int) -> Unit
 ) {
     val listState = rememberLazyListState()
@@ -106,7 +113,7 @@ internal fun QuizOverviewRow(
                 modifier = Modifier.size(48.dp),
                 question = question,
                 isSelected = isSelected,
-                hasAnswer = false,
+                hasAnswer = question.id in answeredQuestionIds,
                 onClick = { onClickQuestion(index) }
             )
         }
@@ -132,6 +139,14 @@ private fun QuizQuestionRowItem(
         is MultipleChoiceQuizQuestion -> R.string.quiz_participation_multiple_choice_short
         is ShortAnswerQuizQuestion -> R.string.quiz_participation_short_answer_short
     }
+
+    val fullText = stringResource(
+        id = when (question) {
+            is DragAndDropQuizQuestion -> R.string.quiz_participation_drag_and_drop_full
+            is MultipleChoiceQuizQuestion -> R.string.quiz_participation_multiple_choice_full
+            is ShortAnswerQuizQuestion -> R.string.quiz_participation_short_answer_full
+        }
+    )
 
     BoxWithConstraints(
         modifier = modifier.then(
@@ -164,7 +179,9 @@ private fun QuizQuestionRowItem(
         }
 
         Text(
-            modifier = Modifier.align(Alignment.Center),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .semantics { contentDescription = fullText },
             text = stringResource(id = shortText),
             fontSize = textSize,
             color = contentColor
@@ -172,9 +189,12 @@ private fun QuizQuestionRowItem(
 
         if (hasAnswer) {
             Icon(
-                modifier = Modifier.fillMaxSize(),
+                // Below the short text, which stays readable
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .size(14.dp),
                 imageVector = Icons.Default.Done,
-                contentDescription = null,
+                contentDescription = stringResource(id = R.string.quiz_participation_question_answered),
                 tint = contentColor
             )
         }
@@ -202,6 +222,7 @@ private fun QuizHeaderPreview(
         WorkOnQuizHeader(
             modifier = Modifier.fillMaxWidth(),
             questions = questions,
+            answeredQuestionIds = setOf(1L),
             selectedQuestionIndex = selectedIndex,
             overallPoints = 5.0
         ) { selectedIndex = it }

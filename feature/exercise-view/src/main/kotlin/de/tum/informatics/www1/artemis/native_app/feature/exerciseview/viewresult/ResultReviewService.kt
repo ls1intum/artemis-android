@@ -13,6 +13,7 @@ import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission.TextSubmission
 import io.ktor.client.call.body
 import io.ktor.client.request.get
+import io.ktor.http.ContentType
 import io.ktor.http.appendPathSegments
 import io.ktor.http.isSuccess
 
@@ -21,8 +22,8 @@ internal typealias ReviewHttpException = de.tum.informatics.www1.artemis.native_
 
 /** Every read uses one immutable account/server snapshot, including lazy long output and commit files. */
 internal class ResultReviewService(private val ktorProvider: KtorProvider) {
-    private suspend inline fun <reified T> read(session: ArtemisContext.LoggedIn, vararg path: String, query: Map<String, String> = emptyMap()): T {
-        return ktorProvider.studentReviewGet(session.serverUrl, session.authToken, *path, query = query)
+    private suspend inline fun <reified T> read(session: ArtemisContext.LoggedIn, vararg path: String, query: Map<String, String> = emptyMap(), accept: ContentType? = null): T {
+        return ktorProvider.studentReviewGet(session.serverUrl, session.authToken, *path, query = query, accept = accept)
     }
 
     suspend fun load(session: ArtemisContext.LoggedIn, exercise: Exercise, target: ReviewTarget): ReviewContent {
@@ -80,7 +81,7 @@ internal class ResultReviewService(private val ktorProvider: KtorProvider) {
 
     suspend fun commitFile(session: ArtemisContext.LoggedIn, target: ReviewTarget, commit: String, filename: String): String {
         require(commit.matches(Regex("[a-fA-F0-9]{40}")))
-        return read<ByteArray>(session, "api", "programming", "participations", target.participationId.toString(), "repository", "commits", commit, "file", query = mapOf("file" to filename)).decodeToString()
+        return read<ByteArray>(session, "api", "programming", "participations", target.participationId.toString(), "repository", "commits", commit, "file", query = mapOf("file" to filename), accept = ContentType.Application.OctetStream).decodeToString()
     }
 
     suspend fun file(session: ArtemisContext.LoggedIn, url: String): ByteArray {

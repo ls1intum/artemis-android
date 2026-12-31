@@ -1,11 +1,16 @@
 package de.tum.informatics.www1.artemis.native_app.feature.exerciseview.home.overview
 
+import android.icu.text.MeasureFormat
+import android.icu.util.Measure
+import android.icu.util.MeasureUnit
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.Exercise
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.QuizExercise
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.currentUserScore
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.formatExerciseResultScore
 import de.tum.informatics.www1.artemis.native_app.core.ui.exercise.formatExercisePoints
@@ -92,7 +97,48 @@ object ExerciseOverviewChipUtil {
                     }
                 )
             )
+
+            if (exercise is QuizExercise) addAll(buildQuizChips(exercise))
         }
+    }
+
+    @Composable
+    private fun buildQuizChips(exercise: QuizExercise): List<OverviewChipData> {
+        return buildList {
+            exercise.duration?.let { duration ->
+                add(
+                    TextChip(
+                        title = stringResource(R.string.exercise_chips_quiz_duration_title),
+                        value = formatQuizDuration(duration)
+                    )
+                )
+            }
+
+            val mode = when (exercise.quizMode) {
+                QuizExercise.QuizMode.SYNCHRONIZED -> R.string.exercise_chips_quiz_mode_synchronized
+                QuizExercise.QuizMode.BATCHED -> R.string.exercise_chips_quiz_mode_batched
+                QuizExercise.QuizMode.INDIVIDUAL -> R.string.exercise_chips_quiz_mode_individual
+            }
+            add(
+                TextChip(
+                    title = stringResource(R.string.exercise_chips_quiz_mode_title),
+                    value = stringResource(mode)
+                )
+            )
+        }
+    }
+
+    @Composable
+    private fun formatQuizDuration(durationInSeconds: Int): String {
+        val minutes = durationInSeconds / 60
+        val seconds = durationInSeconds % 60
+        val measures = buildList {
+            if (minutes > 0) add(Measure(minutes, MeasureUnit.MINUTE))
+            if (seconds > 0 || minutes == 0) add(Measure(seconds, MeasureUnit.SECOND))
+        }
+        return MeasureFormat
+            .getInstance(LocalConfiguration.current.locales[0], MeasureFormat.FormatWidth.SHORT)
+            .formatMeasures(*measures.toTypedArray())
     }
 
     fun buildDifficultyChip(exercise: Exercise): DifficultyChipData? {

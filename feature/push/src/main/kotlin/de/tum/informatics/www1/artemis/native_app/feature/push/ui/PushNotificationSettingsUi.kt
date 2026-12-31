@@ -5,13 +5,12 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -29,8 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -42,7 +39,6 @@ import com.google.accompanist.permissions.shouldShowRationale
 import de.tum.informatics.www1.artemis.native_app.core.ui.Scaling
 import de.tum.informatics.www1.artemis.native_app.core.ui.alert.TextAlertDialog
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.InfoMessageCard
-import de.tum.informatics.www1.artemis.native_app.core.ui.material.colors.linkTextColor
 import de.tum.informatics.www1.artemis.native_app.feature.push.R
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationUpdateResult
 import kotlinx.coroutines.Job
@@ -51,7 +47,8 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun PushNotificationSettingsUi(
     modifier: Modifier,
-    viewModel: PushNotificationSettingsViewModel = koinViewModel()
+    viewModel: PushNotificationSettingsViewModel = koinViewModel(),
+    showIllustration: Boolean = false
 ) {
     val arePushNotificationEnabled by viewModel.arePushNotificationsEnabled.collectAsState()
 
@@ -75,6 +72,15 @@ fun PushNotificationSettingsUi(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        if (showIllustration) {
+            PushNotificationSetupIllustration(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    // Otherwise it is higher than the whole display in landscape
+                    .widthIn(max = 400.dp)
+            )
+        }
+
         InfoMessageCard(
             modifier = Modifier.fillMaxWidth(),
             infoText = stringResource(id = R.string.push_notification_settings_explanation),
@@ -171,31 +177,10 @@ private fun ReceivePushNotificationsSwitch(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            var isInfoTextExpanded: Boolean by rememberSaveable { mutableStateOf(false) }
-            var hasOverflow: Boolean by rememberSaveable { mutableStateOf(false) }
-
-            Column {
-                Text(
-                    text = stringResource(id = R.string.push_notification_settings_receive_information),
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = if (isInfoTextExpanded) Int.MAX_VALUE else 2,
-                    overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { result ->
-                        hasOverflow = result.hasVisualOverflow
-                    }
-                )
-
-                if (hasOverflow) {
-                    Box(
-                        Modifier.clickable { isInfoTextExpanded = true }
-                    ) {
-                        Text(
-                            text = AnnotatedString(stringResource(id = R.string.push_notification_settings_receive_information_expand)),
-                            style = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.linkTextColor)
-                        )
-                    }
-                }
-            }
+            Text(
+                text = stringResource(id = R.string.push_notification_settings_receive_information),
+                style = MaterialTheme.typography.labelMedium
+            )
 
             Row(
                 modifier = Modifier

@@ -43,7 +43,8 @@ class ImageFile(
         }
 
         context.startActivity(
-            Intent.createChooser(
+            createFileShareChooser(
+                context,
                 shareIntent,
                 getString(context, R.string.image_view_share_title)
             )

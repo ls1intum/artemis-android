@@ -22,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -122,6 +124,14 @@ private fun ScoreInfo(
     type: QuizQuestionHeaderType
 ) {
     if (points == null || !points.isFinite()) return
+    val pointsDescription = if (type is QuizQuestionHeaderType.NoResult) {
+        stringResource(
+            id = R.string.quiz_participation_question_header_points_description,
+            QuizQuestionPointsDecimalFormat.format(points)
+        )
+    } else {
+        null
+    }
     val (scoreText, scoreTextColor) = when (type) {
         is QuizQuestionHeaderType.NoResult -> {
             stringResource(
@@ -151,6 +161,9 @@ private fun ScoreInfo(
 
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(
+            modifier = Modifier.semantics {
+                pointsDescription?.let { contentDescription = it }
+            },
             text = scoreText,
             color = scoreTextColor,
             style = MaterialTheme.typography.bodyLarge,

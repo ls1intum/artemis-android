@@ -2,6 +2,7 @@ package de.tum.informatics.www1.artemis.native_app.android.ui
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import androidx.lifecycle.ViewModelStore
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.*
@@ -9,6 +10,9 @@ import androidx.navigation.createGraph
 import androidx.test.core.app.ApplicationProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks.LectureDeeplinks
+import de.tum.informatics.www1.artemis.native_app.core.ui.media.MediaPageKind
+import de.tum.informatics.www1.artemis.native_app.core.ui.media.MediaPageRequest
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.experimental.categories.Category
@@ -37,6 +41,7 @@ class AppLinkOpenerTest {
                 "lecture/1/attachment/3",
                 "scope",
                 de.tum.informatics.www1.artemis.native_app.core.ui.media.MediaPageKind.PDF,
+                ShareNotice.PRIVATE_CONVERSATION,
                 3,
             )
         assertTrue(AppLinkOpener(context, controller).openMediaPage(request))
@@ -47,8 +52,37 @@ class AppLinkOpenerTest {
         )
         assertEquals("https://a.test/file.pdf?signature=private", launched.getStringExtra("source"))
         assertFalse(launched.extras.toString().contains("session-token"))
+        assertEquals(ShareNotice.PRIVATE_CONVERSATION, LectureMediaActivity.shareNotice(launched))
         val info = context.packageManager.getActivityInfo(launched.component!!, 0)
         assertFalse(info.exported)
+    }
+
+    @Test
+    fun aMissingOrUnknownShareNoticeIsTheStrictestOne() {
+        assertEquals(ShareNotice.COPYRIGHT, LectureMediaActivity.shareNotice(Intent()))
+        assertEquals(
+            ShareNotice.COPYRIGHT,
+            LectureMediaActivity.shareNotice(Intent().putExtra(LectureMediaActivity.SHARE_NOTICE, "OTHER")),
+        )
+    }
+
+    @Test
+    fun theRelatedPdfOfAVideoKeepsItsShareNotice() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        for (notice in ShareNotice.entries) {
+            val pdf = MediaPageRequest("https://a.test/a.pdf", "Slides", "pdf", "scope", MediaPageKind.PDF, notice)
+            val video =
+                MediaPageRequest(
+                    "https://a.test/a.mp4",
+                    "Video",
+                    "video",
+                    "scope",
+                    MediaPageKind.VIDEO,
+                    ShareNotice.COPYRIGHT,
+                    relatedPdf = pdf,
+                )
+            assertEquals(pdf, LectureMediaActivity.relatedPdf(LectureMediaActivity.intent(context, video)))
+        }
     }
 
     @Test

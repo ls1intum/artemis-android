@@ -35,6 +35,8 @@ fun `Course View - Exercise List`() {
             courseDataState = DataState.Success(
                 ScreenshotData.course1
             ),
+            serverUrl = "",
+            courseId = ScreenshotData.course1.id ?: 0,
             isCourseTabSelected = {
                 it is CourseTab.Exercises
             },

@@ -49,6 +49,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.MarkdownRende
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.MarkdownText
 import de.tum.informatics.www1.artemis.native_app.core.ui.navigation.animatedComposable
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.LocalArtemisImageProvider
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
 import de.tum.informatics.www1.artemis.native_app.feature.faq.R
 import de.tum.informatics.www1.artemis.native_app.feature.faq.repository.data.Faq
 import de.tum.informatics.www1.artemis.native_app.feature.faq.ui.FaqLinkResolver
@@ -187,7 +188,8 @@ fun FaqDetailUi(
 
             AttachmentHandler(
                 url = pendingOpenFileAttachmentByUrl,
-                onDismiss = { pendingOpenFileAttachmentByUrl = null }
+                onDismiss = { pendingOpenFileAttachmentByUrl = null },
+                shareNotice = ShareNotice.COPYRIGHT
             )
 
             if (pendingOpenLink != null) {

@@ -3,6 +3,10 @@
 
     <string name="basic_data_state_ui_loading">Wird geladen…</string>
     <string name="basic_data_state_ui_failure">Etwas ist schiefgelaufen</string>
+    <string name="basic_data_state_ui_cause_no_connection">Es besteht keine Verbindung zum Server. Prüfe deine Internetverbindung.</string>
+    <string name="basic_data_state_ui_cause_no_access">Du hast keinen Zugriff auf diesen Inhalt.</string>
+    <string name="basic_data_state_ui_cause_not_found">Dieser Inhalt existiert nicht oder ist nicht mehr verfügbar.</string>
+    <string name="basic_data_state_ui_cause_server">Auf dem Server ist ein Fehler aufgetreten. Bitte versuche es später erneut.</string>
     <string name="animated_data_state_ui_failure">Die Daten konnten nicht geladen werden</string>
     <string name="basic_data_state_ui_retry">Erneut versuchen</string>
 </resources>

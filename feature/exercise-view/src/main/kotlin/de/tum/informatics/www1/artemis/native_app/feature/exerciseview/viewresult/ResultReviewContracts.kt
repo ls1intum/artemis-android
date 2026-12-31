@@ -156,7 +156,7 @@ internal fun reviewAssessmentState(exercise: Exercise, result: Result, practice:
 
 internal fun reviewDate(date: String?): String? = date?.let { raw ->
     runCatching {
-        java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+        java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
             .format(java.util.Date(kotlin.time.Instant.parse(raw).toEpochMilliseconds()))
     }.getOrNull()
 }

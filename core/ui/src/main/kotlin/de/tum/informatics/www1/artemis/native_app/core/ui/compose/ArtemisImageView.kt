@@ -51,6 +51,8 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.compose.util.detectTra
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.LocalArtemisImageProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.ImageFile
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.ImageShareFiles
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.rememberShareWithNotice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -62,6 +64,7 @@ const val TEST_TAG_IMAGE_VIEW_MENU = "image_view_menu"
 fun ArtemisImageView(
     modifier: Modifier = Modifier,
     imageFile: ImageFile,
+    shareNotice: ShareNotice,
     dismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -71,6 +74,7 @@ fun ArtemisImageView(
     var offset by remember { mutableStateOf(Offset.Zero) }
     var showMenu by remember { mutableStateOf(false) }
     var isSharing by remember { mutableStateOf(false) }
+    val shareWithNotice = rememberShareWithNotice(imageFile.url)
 
     val artemisImageProvider = LocalArtemisImageProvider.current
     val painter = artemisImageProvider.rememberArtemisAsyncImagePainterByUrl(imageUrl = imageFile.url)
@@ -168,12 +172,14 @@ fun ArtemisImageView(
                         showMenu = false
                         val loadedImage = (painterState as? AsyncImagePainter.State.Success)?.result?.image
                         if (loadedImage != null && !isSharing) {
-                            isSharing = true
-                            coroutineScope.launch {
-                                try {
-                                    writeAndShareImage(context, imageFile, loadedImage)
-                                } finally {
-                                    isSharing = false
+                            shareWithNotice(shareNotice) {
+                                isSharing = true
+                                coroutineScope.launch {
+                                    try {
+                                        writeAndShareImage(context, imageFile, loadedImage)
+                                    } finally {
+                                        isSharing = false
+                                    }
                                 }
                             }
                         }

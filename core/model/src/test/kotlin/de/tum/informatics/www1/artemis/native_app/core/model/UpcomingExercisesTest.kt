@@ -39,7 +39,25 @@ class UpcomingExercisesTest {
         assertEquals(listOf(3L, 1L), courseWith(exercises).upcomingExercises().map { it.id })
     }
 
-    private fun exercise(id: Long, dueDate: Instant?) = TextExercise(id = id, dueDate = dueDate)
+    @Test
+    fun `exercises with the same due date are sorted by title and then by id`() {
+        val dueDate = now + 1.days
+        val exercises = listOf(
+            exercise(5, dueDate = null, title = "Arrays"),
+            exercise(4, dueDate = dueDate, title = "loops"),
+            exercise(3, dueDate = dueDate, title = "Recursion"),
+            exercise(2, dueDate = dueDate, title = "Loops"),
+            exercise(1, dueDate = dueDate, title = "Zoo")
+        )
+
+        val upcomingExercises = courseWith(exercises).upcomingExercises()
+
+        assertEquals(listOf(2L, 4L, 3L, 1L, 5L), upcomingExercises.map { it.id })
+        assertEquals(upcomingExercises, courseWith(exercises.reversed()).upcomingExercises())
+    }
+
+    private fun exercise(id: Long, dueDate: Instant?, title: String? = null) =
+        TextExercise(id = id, title = title, dueDate = dueDate)
 
     private fun courseWith(exercises: List<TextExercise>) = CourseWithScore(
         course = Course(id = 1, exercises = exercises),

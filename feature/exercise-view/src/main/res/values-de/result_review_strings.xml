@@ -11,6 +11,7 @@
     <string name="review_assessed_work">Bewertete Abgabe</string>
     <string name="review_feedback">Feedback</string>
     <string name="review_source_unavailable">Der genaue Stand der bewerteten Abgabe ist nicht verfügbar. Das Feedback bleibt lesbar.</string>
+    <string name="review_files_unavailable">Die Dateiliste konnte nicht geladen werden. Wähle ein Feedback mit einer Codestelle aus, um die zugehörige Datei zu lesen.</string>
     <string name="review_no_feedback">Für dieses Ergebnis ist kein veröffentlichtes Feedback vorhanden.</string>
     <string name="review_tests">Tests</string>
     <string name="review_static_analysis">Codeprobleme</string>
