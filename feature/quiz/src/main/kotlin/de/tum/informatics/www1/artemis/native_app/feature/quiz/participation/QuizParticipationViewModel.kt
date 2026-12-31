@@ -128,6 +128,11 @@ internal class QuizParticipationViewModel(
          * How long before the end of a live quiz every change is saved right away
          */
         private val SAVE_IMMEDIATELY_BEFORE_END = 10.seconds
+
+        /**
+         * How long to wait until the server knows a subscription, as it does not confirm it
+         */
+        private val SUBSCRIPTION_SETTLE_TIME = 5.seconds
     }
 
     private val quizExerciseChannel = "/topic/courses/$courseId/quizExercises"
@@ -515,6 +520,27 @@ internal class QuizParticipationViewModel(
                     }
 
                     wasConnected = connectionStatus.isConnected
+                }
+        }
+
+        // The server neither confirms a subscription nor repeats a start that it announced before it knew the subscription.
+        // Therefore, load the quiz once more when the subscription should be active.
+        viewModelScope.launch(coroutineContext) {
+            combine(
+                waitingForQuizStart,
+                websocketProvider.connectionState,
+                quizExercise,
+                quizBatch
+            ) { isWaitingForQuizStart, connectionStatus, exercise, batch ->
+                val isStartAnnounced = batch != null || exercise.quizMode == QuizExercise.QuizMode.SYNCHRONIZED
+                if (isWaitingForQuizStart && connectionStatus.isConnected && isStartAnnounced) batch?.id ?: 0 else null
+            }
+                .distinctUntilChanged()
+                .collectLatest { awaitedBatch ->
+                    if (awaitedBatch != null) {
+                        delay(SUBSCRIPTION_SETTLE_TIME)
+                        requestReload.tryEmit(Unit)
+                    }
                 }
         }
 

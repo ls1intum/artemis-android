@@ -16,4 +16,6 @@
     </plurals>
     <string name="share_files_draft_full">Der Entwurf ist voll.</string>
     <string name="share_files_permission_lost">Du kannst in dieser Konversation nichts mehr schreiben.</string>
+    <string name="share_files_left">Du hast die Konversation verlassen.</string>
+    <string name="share_not_allowed">Du kannst in dieser Konversation nichts schreiben. Der geteilte Inhalt wurde nicht hinzugefügt.</string>
 </resources>

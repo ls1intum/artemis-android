@@ -40,7 +40,7 @@ class ProblemStatementServiceImpl(
             val request = RenderProblemStatementDto(
                 markdown = problemStatement.markdown,
                 testResults = loadTestResults(session, problemStatement),
-                locale = "en",
+                locale = problemStatement.language,
                 darkMode = problemStatement.darkMode,
                 // Formulas and the feedback of a task need the scripts of the server.
                 includeJs = true,

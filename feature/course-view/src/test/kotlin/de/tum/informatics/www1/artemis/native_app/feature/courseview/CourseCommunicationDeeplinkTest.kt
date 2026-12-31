@@ -50,6 +50,7 @@ class CourseCommunicationDeeplinkTest {
                 onOpenIrisDestination = {},
                 onOpenAiExperience = {},
                 onNavigateBack = { },
+                onNavigateToSearchResult = { },
                 notificationSheet = { _, _ -> }
             )
         }

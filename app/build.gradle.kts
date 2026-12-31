@@ -132,6 +132,7 @@ dependencies {
     implementation(project(":feature:faq"))
     implementation(project(":feature:iris"))
     implementation(project(":feature:force-update"))
+    implementation(project(":feature:search"))
 
     kover(project(":core:common"))
     kover(project(":core:data"))
@@ -151,6 +152,7 @@ dependencies {
     kover(project(":feature:quiz"))
     kover(project(":feature:push"))
     kover(project(":feature:metis"))
+    kover(project(":feature:search"))
     kover(project(":feature:core-modules-test"))
 
     implementation(libs.play.services.oss.licences)
@@ -182,6 +184,12 @@ tasks.withType<Test>().configureEach {
         if (System.getProperty("skip.unit-tests").toBoolean()) {
             excludeCategories("de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest")
         }
+    }
+    if (!System.getProperty("skip.e2e").toBoolean()) {
+        // The E2E tests depend on the Artemis server, which Gradle does not know. It would reuse an earlier result
+        // although the server has changed.
+        outputs.upToDateWhen { false }
+        outputs.doNotCacheIf("E2E tests depend on the Artemis server") { true }
     }
     jvmArgs(
         "--add-opens=java.base/java.io=ALL-UNNAMED",

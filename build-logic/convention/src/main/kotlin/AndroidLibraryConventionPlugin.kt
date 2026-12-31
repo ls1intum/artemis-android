@@ -77,6 +77,11 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                         useJUnit {
                             excludeCategories("de.tum.informatics.www1.artemis.native_app.core.common.test.EndToEndTest")
                         }
+                    } else {
+                        // The E2E tests depend on the Artemis server, which Gradle does not know. It would reuse an
+                        // earlier result although the server has changed.
+                        outputs.upToDateWhen { false }
+                        outputs.doNotCacheIf("E2E tests depend on the Artemis server") { true }
                     }
 
                     if (Boolean.getBoolean("skip.unit-tests")) {

@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.android.ui
 
+import org.robolectric.shadows.ShadowToast
 import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
@@ -178,6 +179,22 @@ class ShareToConversationIntakeTest {
 
         assertAppOpened(sanitise(share()), "logged out")
         assertEquals(emptyMap<PendingConversationShares.Key, List<PendingConversationShares.Entry>>(), shares.state.value.entries)
+    }
+
+    @Test
+    fun `the user is told once why a share was not taken`() {
+        val streamOnly = share(text = null).putExtra(Intent.EXTRA_STREAM, "content://files/notes.txt".toUri())
+        sanitise(streamOnly)
+        assertEquals(context.getString(R.string.share_unsupported), ShadowToast.getTextOfLatestToast())
+
+        ShadowToast.reset()
+        sanitise(streamOnly, isRecreated = true)
+        sanitise(share())
+        assertNull(ShadowToast.getLatestToast())
+
+        runBlocking { sessions.logout() }
+        sanitise(share())
+        assertEquals(context.getString(R.string.share_login_required), ShadowToast.getTextOfLatestToast())
     }
 
     @Test

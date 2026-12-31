@@ -13,6 +13,8 @@ import de.tum.informatics.www1.artemis.native_app.feature.courseregistration.cou
 import de.tum.informatics.www1.artemis.native_app.feature.courseregistration.navigateToCourseRegistration
 import de.tum.informatics.www1.artemis.native_app.feature.courseview.ui.course_overview.course
 import de.tum.informatics.www1.artemis.native_app.feature.courseview.ui.course_overview.navigateToCourse
+import de.tum.informatics.www1.artemis.native_app.feature.courseview.ui.course_overview.navigateToCourseConversation
+import de.tum.informatics.www1.artemis.native_app.feature.courseview.ui.course_overview.navigateToCourseFaq
 import de.tum.informatics.www1.artemis.native_app.feature.dashboard.ui.dashboard
 import de.tum.informatics.www1.artemis.native_app.feature.dashboard.ui.navigateToDashboard
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.ExerciseScreenRoute
@@ -40,6 +42,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.quiz.training.navigate
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.training.quizTraining
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.view_result.navigateToQuizResult
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.view_result.quizResults
+import de.tum.informatics.www1.artemis.native_app.feature.search.model.SearchResultTarget
 import de.tum.informatics.www1.artemis.native_app.feature.settings.ui.navigateToAiExperience
 import de.tum.informatics.www1.artemis.native_app.feature.settings.ui.navigateToSettings
 import de.tum.informatics.www1.artemis.native_app.feature.settings.ui.settingsNavGraph
@@ -104,6 +107,28 @@ fun NavGraphBuilder.rootNavGraph(
         }
     }
 
+    val onNavigateToSearchResult = { target: SearchResultTarget ->
+        when (target) {
+            is SearchResultTarget.Exercise -> navController.navigateToExercise(
+                exerciseId = target.exerciseId,
+                showSideBarIcon = false,
+                viewMode = ExerciseViewMode.Overview,
+            ) {}
+
+            is SearchResultTarget.Lecture -> navController.navigateToLecture(
+                lectureId = target.lectureId,
+                courseId = target.courseId,
+            ) {}
+
+            is SearchResultTarget.Faq -> navController.navigateToCourseFaq(target.courseId)
+
+            is SearchResultTarget.Conversation -> navController.navigateToCourseConversation(
+                courseId = target.courseId,
+                conversationId = target.conversationId,
+            )
+        }
+    }
+
     loginNavGraph(
         onFinishedLoginFlow = { deepLink ->
             if (deepLink == null) {
@@ -133,6 +158,7 @@ fun NavGraphBuilder.rootNavGraph(
         onViewCourse = { courseId ->
             navController.navigateToCourse(courseId) {}
         },
+        onNavigateToSearchResult = onNavigateToSearchResult,
     )
 
     courseRegistration(
@@ -177,6 +203,7 @@ fun NavGraphBuilder.rootNavGraph(
                 onDismissRequest = onDismissRequest
             )
         },
+        onNavigateToSearchResult = onNavigateToSearchResult,
     )
 
     exercise(

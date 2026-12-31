@@ -7,14 +7,20 @@ import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.test.resetMain
+import okhttp3.Request
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.Socket
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
+import javax.net.SocketFactory
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -93,6 +99,35 @@ class ReviewImageProviderTest {
             assertTrue(result is coil.request.SuccessResult)
             assertEquals(listOf("jwt=markdown-account"), cookies)
         } finally { provider.close(); server.stop(0) }
+    }
+
+    // Closing a TLS connection writes to the network, which Android forbids on the main thread.
+    @Test(timeout = 30000) fun `close shuts idle connections down away from the calling thread`() {
+        val server = server { request -> respond(request, 200, image) }
+        val origin = "http://127.0.0.1:${server.address.port}"
+        val provider = ReviewImageProvider(context, ArtemisContextImpl.LoggedIn(origin, "token", "a")) {}
+        val closingThread = CompletableFuture<Thread>()
+        // The derived client shares the connection pool of the provider, so its idle connection is closed by the provider.
+        val client = provider.client.newBuilder().socketFactory(RecordingSocketFactory(closingThread)).build()
+        try {
+            client.newCall(Request.Builder().url("$origin/review.png").build()).execute().use { it.body!!.bytes() }
+            assertFalse(closingThread.isDone)
+            provider.close()
+            assertNotSame(Thread.currentThread(), closingThread.get(10, TimeUnit.SECONDS))
+        } finally { server.stop(0) }
+    }
+
+    private class RecordingSocketFactory(private val closingThread: CompletableFuture<Thread>) : SocketFactory() {
+        override fun createSocket(): Socket = object : Socket() {
+            override fun close() {
+                closingThread.complete(Thread.currentThread())
+                super.close()
+            }
+        }
+        override fun createSocket(host: String, port: Int): Socket = throw UnsupportedOperationException()
+        override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket = throw UnsupportedOperationException()
+        override fun createSocket(host: InetAddress, port: Int): Socket = throw UnsupportedOperationException()
+        override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket = throw UnsupportedOperationException()
     }
 
     private fun server(handler: (com.sun.net.httpserver.HttpExchange) -> Unit): HttpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {

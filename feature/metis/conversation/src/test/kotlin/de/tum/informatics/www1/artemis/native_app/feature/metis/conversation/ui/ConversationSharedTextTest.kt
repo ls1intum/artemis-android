@@ -281,6 +281,8 @@ class ConversationSharedTextTest {
                 assertEquals("", fixture.viewModel.newMessageText.value.text)
                 assertEquals("", fixture.storage.text(null))
                 assertEquals(emptyMap(), shares.state.value.entries)
+                fixture.awaitToast("You cannot post in this conversation. What you shared was not added.")
+                ShadowToast.reset()
             } finally { fixture.close() }
         }
     }
@@ -301,7 +303,7 @@ class ConversationSharedTextTest {
     }
 
     @Test
-    fun `a share is dropped when the conversation cannot be loaded`() = runTest {
+    fun `a share waits while the conversation cannot be loaded and is appended once it is`() = runTest {
         share("Shared")
         val fixture = Fixture(this, shares, conversation = null)
         try {
@@ -310,7 +312,86 @@ class ConversationSharedTextTest {
             runCurrent()
 
             assertEquals("", fixture.storage.text(null))
+            assertEquals(listOf("Shared"), shares.state.value.entries[shareKey]?.map { it.text })
+
+            fixture.conversation = OneToOneChat(id = 2, members = emptyList())
+            fixture.viewModel.onRequestReload()
+            advanceTimeBy(10_000)
+            runCurrent()
+
+            assertEquals("Shared", fixture.storage.text(null))
             assertEquals(emptyMap(), shares.state.value.entries)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `a screen whose conversation cannot be loaded leaves the share to one that loads it`() = runTest {
+        val failed = Fixture(this, shares, conversation = null)
+        try {
+            advanceTimeBy(10_000)
+            runCurrent()
+            share("Shared")
+            runCurrent()
+
+            val opened = Fixture(this, shares)
+            try {
+                assertEquals("Shared", opened.storage.text(null))
+                assertEquals("", failed.storage.text(null))
+            } finally { opened.disposeViewModel() }
+        } finally { failed.close() }
+    }
+
+    @Test
+    fun `leaving during the upload tells how many files were not added`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            shareFiles(listOf(image("a.png")))
+            fixture.awaitDraft(link(1))
+            fixture.pauseUploads()
+            shareFiles(listOf(image("b.png"), image("c.png"), image("d.png")))
+            fixture.awaitUploads(2)
+            assertNull(ShadowToast.getLatestToast())
+
+            fixture.disposeViewModel()
+
+            fixture.awaitToast("3 of 3 files could not be added. You left the conversation.")
+            assertEquals(2, fixture.uploads.size)
+            assertEquals(link(1), fixture.storage.text(null))
+            assertEquals(1, ShadowToast.shownToastCount())
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `leaving while the link of a share is resolved tells that its file was not added`() = runTest {
+        val fixture = referenceFixture(course = CompletableDeferred())
+        try {
+            shareFiles(listOf(image("a.png")), "$SERVER/courses/1/exercises/11")
+            runCurrent()
+
+            fixture.disposeViewModel()
+
+            fixture.awaitToast("1 of 1 file could not be added. You left the conversation.")
+            fixture.awaitDraft("$SERVER/courses/1/exercises/11")
+            assertEquals(0, fixture.uploads.size)
+        } finally { fixture.close() }
+    }
+
+    @Test
+    fun `leaving after a logout during the upload shows nothing`() = runTest {
+        val fixture = Fixture(this, shares)
+        try {
+            fixture.pauseUploads()
+            shareFiles(listOf(image("a.png"), image("b.png")))
+            fixture.awaitUploads(1)
+
+            fixture.signOut()
+            fixture.disposeViewModel()
+            repeat(5) {
+                runCurrent()
+                ShadowLooper.idleMainLooper()
+            }
+
+            assertNull(ShadowToast.getLatestToast())
         } finally { fixture.close() }
     }
 
@@ -390,6 +471,7 @@ class ConversationSharedTextTest {
 
             assertEquals(draft, fixture.storage.text(null))
             assertEquals(emptyMap(), shares.state.value.entries)
+            fixture.awaitToast("The draft is full.")
         } finally { fixture.close() }
     }
 

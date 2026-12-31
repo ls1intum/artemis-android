@@ -16,4 +16,6 @@
     </plurals>
     <string name="share_files_draft_full">The draft is full.</string>
     <string name="share_files_permission_lost">You can no longer post in this conversation.</string>
+    <string name="share_files_left">You left the conversation.</string>
+    <string name="share_not_allowed">You cannot post in this conversation. What you shared was not added.</string>
 </resources>

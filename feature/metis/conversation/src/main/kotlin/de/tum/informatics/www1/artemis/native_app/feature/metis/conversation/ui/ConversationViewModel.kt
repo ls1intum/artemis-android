@@ -726,21 +726,29 @@ internal open class ConversationViewModel(
 
     /**
      * Appends everything shared to the conversation to its top-level draft, one share after the other, once the
-     * conversation is known. A share is dropped if the conversation cannot be loaded, the user may not post in it, or
-     * the session of the share has ended. Nothing is sent, the user decides about the draft.
+     * conversation is loaded. Until then a share stays in the queue, also if loading fails: it may succeed later, here or
+     * on another screen of the conversation. A share is dropped if the user may not post in the conversation, who is told
+     * so, or if the session of the share has ended. Nothing is sent, the user decides about the draft.
      */
     private suspend fun consumeShares(shareKey: PendingConversationShares.Key, token: SessionToken) {
         val draftKey = ReplyDraftKey(shareKey.serverHost, null)
         while (true) {
             // Read again for every share, the conversation may have been archived during the upload before.
-            val loaded = conversation.first { it is DataState.Success || it is DataState.Failure }
+            val loaded = conversation.filterSuccess().first()
             // The append before finishes even if the view model is cancelled, the next share then stays in the queue.
             currentCoroutineContext().ensureActive()
             val entry = pendingConversationShares.take(shareKey, token) ?: return
-            if ((loaded as? DataState.Success)?.data?.allowsTopLevelMessages() != true) continue
+            if (!loaded.allowsTopLevelMessages()) {
+                showShareMessage(entry) { getString(applicationContext, R.string.share_not_allowed) }
+                continue
+            }
             if (entry.text.isNotEmpty()) {
                 val result = appendSharedText(draftKey, entry)
                 if (result == AppendResult.INVALIDATED) continue
+                // With files, their message tells that the draft is full.
+                if (result == AppendResult.NOT_FITTING && entry.files.isEmpty()) {
+                    showShareMessage(entry) { getString(applicationContext, R.string.share_files_draft_full) }
+                }
             }
             if (entry.files.isNotEmpty()) uploadSharedFiles(draftKey, entry)
         }
@@ -760,6 +768,8 @@ internal open class ConversationViewModel(
             withContext(NonCancellable) {
                 appendShared(key, entry) { draft -> PendingConversationShares.appendToDraft(draft, entry.text) }
             }
+            // The files that came along with the text are not uploaded anymore.
+            if (entry.files.isNotEmpty()) showShareMessage(entry) { sharedFilesMessage(entry, emptyList(), isLeft = true) }
             throw e
         }
         return withContext(NonCancellable) {
@@ -773,22 +783,38 @@ internal open class ConversationViewModel(
     /**
      * Uploads the images and PDFs one after the other, in the order of the share, like attachments of the composer and
      * appends the markdown of each to the draft. A file that fails leaves the draft as it is and does not stop the next
-     * one; a full draft or a lost permission stops the rest. The user is told about what was not added, nothing is shown
-     * once the login of the share has ended.
+     * one; a full draft or a lost permission stops the rest. So does leaving the conversation, as the user could not see
+     * anymore what is added. The user is told about what was not added, nothing is shown once the login of the share has
+     * ended.
      */
     private suspend fun uploadSharedFiles(key: ReplyDraftKey, entry: PendingConversationShares.Entry) {
         val outcomes = mutableListOf<SharedFileOutcome>()
-        for (file in entry.files) {
-            val outcome = uploadSharedFile(key, entry, file)
-            if (outcome == SharedFileOutcome.Invalidated) return
-            outcomes += outcome
-            if (outcome.isStoppingShare) break
+        try {
+            for (file in entry.files) {
+                val outcome = uploadSharedFile(key, entry, file)
+                if (outcome == SharedFileOutcome.Invalidated) return
+                outcomes += outcome
+                if (outcome.isStoppingShare) break
+            }
+        } catch (e: CancellationException) {
+            showShareMessage(entry) { sharedFilesMessage(entry, outcomes, isLeft = true) }
+            throw e
         }
-        val message = sharedFilesMessage(entry, outcomes) ?: return
-        withContext(Dispatchers.Main) {
-            // Checked on the main thread right before showing, as a logout may happen while the toast waits for it.
-            if (currentLogin(entry) == null) return@withContext
-            Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
+        showShareMessage(entry) { sharedFilesMessage(entry, outcomes) }
+    }
+
+    /**
+     * Shows the message also if the user leaves the conversation meanwhile, but not once the login of the share has ended.
+     * @param message null if there is nothing to tell.
+     */
+    private suspend fun showShareMessage(entry: PendingConversationShares.Entry, message: () -> String?) {
+        withContext(NonCancellable) {
+            val text = message() ?: return@withContext
+            withContext(Dispatchers.Main) {
+                // Checked on the main thread right before showing, as a logout may happen while the toast waits for it.
+                if (currentLogin(entry) == null) return@withContext
+                Toast.makeText(applicationContext, text, Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -843,17 +869,23 @@ internal open class ConversationViewModel(
 
     /**
      * A share with one file is reported as before, a share with several files in one message.
+     * @param isLeft whether the user left the conversation before the files without an outcome were added.
      * @return null if there is nothing to tell.
      */
-    private fun sharedFilesMessage(entry: PendingConversationShares.Entry, outcomes: List<SharedFileOutcome>): String? {
+    private fun sharedFilesMessage(
+        entry: PendingConversationShares.Entry,
+        outcomes: List<SharedFileOutcome>,
+        isLeft: Boolean = false
+    ): String? {
         val failures = outcomes.filter { it != SharedFileOutcome.Appended }
-        if (entry.files.size == 1) {
+        if (entry.files.size == 1 && !isLeft) {
             val failure = failures.singleOrNull() ?: return null
             val message = if (failure == SharedFileOutcome.DraftFull) R.string.conversation_vm_file_upload_failed else failure.message
             return getString(applicationContext, message)
         }
 
         // The files after one that stopped the share are not added either, for the same reason.
+        val reasons = failures.map { it.message } + listOfNotNull(R.string.share_files_left.takeIf { isLeft })
         val skipped = entry.files.size - outcomes.size
         val notAdded = failures.size + skipped
         val parts = mutableListOf<String>()
@@ -861,7 +893,7 @@ internal open class ConversationViewModel(
             parts += applicationContext.resources.getQuantityString(
                 R.plurals.share_files_not_added, entry.files.size, notAdded, entry.files.size
             )
-            failures.map { it.message }.distinct().singleOrNull()?.let { parts += getString(applicationContext, it) }
+            reasons.distinct().singleOrNull()?.let { parts += getString(applicationContext, it) }
         }
         if (entry.isCut) {
             val maxFiles = PendingConversationShares.MAX_FILES_PER_SHARE
