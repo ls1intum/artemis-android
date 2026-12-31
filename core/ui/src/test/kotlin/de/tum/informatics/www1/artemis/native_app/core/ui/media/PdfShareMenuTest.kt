@@ -151,6 +151,7 @@ class PdfShareMenuTest {
         val chooser = application.nextStartedActivity
         assertNotNull(chooser)
         assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        assertTrue(chooser.hasExtra(Intent.EXTRA_EXCLUDE_COMPONENTS))
         val send = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
         assertEquals(Intent.ACTION_SEND, send.action)
         assertTrue(send.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)

@@ -1,5 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.core.ui.deeplinks
 
+import android.net.Uri
+
 object CommunicationDeeplinks {
 
     /**
@@ -15,6 +17,17 @@ object CommunicationDeeplinks {
             val link = "$IN_APP_HOST/courses/$courseId/communication"
             return if (conversationId == null) link else "$link?conversationId=$conversationId"
         }
+    }
+
+    /**
+     * Opens the picker of the course and the conversation for a share to the app itself, see PendingConversationShares.
+     * Only the app builds this link, but any app can launch it: an unknown request id opens nothing.
+     */
+    object ToSharePicker : ArtemisDeeplink() {
+        override val path = "share-picker?request={requestId}"
+        override val type = Type.ONLY_IN_APP
+
+        fun inAppLink(requestId: String): String = "$IN_APP_HOST/share-picker?request=${Uri.encode(requestId)}"
     }
 
     object ToConversation : ArtemisDeeplink() {

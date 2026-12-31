@@ -19,6 +19,7 @@ import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.device.test.NetworkStatusProviderStub
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.MetisStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.service.network.MetisService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.pojo.PostPojo
@@ -96,6 +97,8 @@ class ConversationLoadFailureUiTest : BaseComposeTest() {
         accountDataService = AccountDataServiceStub(Account(id = 20)),
         metisService = metisService,
         sessionGate = sessions.gate,
+        pendingConversationShares = PendingConversationShares(),
+        applicationContext = RuntimeEnvironment.getApplication(),
         coroutineContext = testDispatcher
     )
 
