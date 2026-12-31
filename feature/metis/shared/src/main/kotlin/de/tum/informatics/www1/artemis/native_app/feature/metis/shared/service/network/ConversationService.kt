@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network
 
+import de.tum.informatics.www1.artemis.native_app.core.data.ContentNotFoundException
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.UserIdentifier
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.CourseUser
@@ -216,6 +217,9 @@ interface ConversationService {
     ): NetworkResponse<Boolean>
 }
 
+/** The server answered, but the conversation is not among those of the user. */
+class ConversationNotFoundException : ContentNotFoundException("Conversation not found")
+
 suspend fun ConversationService.getConversation(
     courseId: Long,
     conversationId: Long,
@@ -230,7 +234,7 @@ suspend fun ConversationService.getConversation(
             if (conversation != null) {
                 NetworkResponse.Response(conversation)
             } else {
-                NetworkResponse.Failure(RuntimeException("Conversation not found"))
+                NetworkResponse.Failure(ConversationNotFoundException())
             }
         }
 }

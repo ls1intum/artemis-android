@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -43,6 +46,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun InstanceSelectionBottomSheet(
     modifier: Modifier = Modifier,
+    selectedServerUrl: String?,
     onDismiss: () -> Unit,
     onSelectArtemisInstance: suspend (String) -> Unit,
     onRequestOpenCustomInstanceSelection: suspend () -> Unit
@@ -77,6 +81,7 @@ fun InstanceSelectionBottomSheet(
                 .fillMaxSize()
                 .padding(horizontal = Spacings.ScreenHorizontalSpacing),
             availableInstances = ArtemisInstances.instances,
+            selectedServerUrl = selectedServerUrl,
             onSelectArtemisInstance = { serverUrl ->
                 hideBottomSheet {
                     onSelectArtemisInstance(serverUrl)
@@ -95,6 +100,7 @@ fun InstanceSelectionBottomSheet(
 internal fun InstanceSelectionScreen(
     modifier: Modifier,
     availableInstances: List<ArtemisInstances.ArtemisInstance>,
+    selectedServerUrl: String?,
     onSelectArtemisInstance: (String) -> Unit,
     onRequestOpenCustomInstanceSelection: () -> Unit
 ) {
@@ -125,6 +131,7 @@ internal fun InstanceSelectionScreen(
                 ArtemisInstanceGridCell(
                     modifier = Modifier.fillMaxWidth(),
                     item = item,
+                    isSelected = instance.serverUrl == selectedServerUrl,
                     onClick = { onSelectArtemisInstance(instance.serverUrl) }
                 )
             }
@@ -133,6 +140,7 @@ internal fun InstanceSelectionScreen(
                 ArtemisInstanceGridCell(
                     modifier = Modifier.fillMaxWidth(),
                     item = GridCellItem.SelectCustom,
+                    isSelected = selectedServerUrl != null && availableInstances.none { it.serverUrl == selectedServerUrl },
                     onClick = onRequestOpenCustomInstanceSelection
                 )
             }
@@ -144,11 +152,15 @@ internal fun InstanceSelectionScreen(
 private fun ArtemisInstanceGridCell(
     modifier: Modifier,
     item: GridCellItem,
+    isSelected: Boolean,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
 
-    Card(modifier = modifier, onClick = onClick) {
+    Card(
+        modifier = modifier.semantics { selected = isSelected },
+        onClick = onClick
+    ) {
         Row(
             modifier = Modifier
                 .background(MaterialTheme.colorScheme.surfaceContainer)
@@ -187,11 +199,20 @@ private fun ArtemisInstanceGridCell(
             }
 
             Text(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(1f),
                 textAlign = TextAlign.Left,
                 text = item.getName(),
                 style = MaterialTheme.typography.titleMedium,
             )
+
+            if (isSelected) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    // The card itself is announced as selected
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
         }
     }
 }

@@ -41,6 +41,7 @@
 
 
     <string name="conversation_overview_button_show_code_of_conduct">Verhaltenskodex</string>
+    <string name="conversation_overview_code_of_conduct_close">Schließen</string>
 
     <string name="mark_all_messages_as_read">Alle als gelesen markieren</string>
     <string name="mark_all_messages_as_read_failed_title">Markieren als gelesen fehlgeschlagen</string>

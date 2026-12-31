@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddComment
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material3.DropdownMenu
@@ -36,6 +37,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -53,6 +55,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.ui.Spacings
@@ -213,6 +217,13 @@ fun ConversationOverviewBody(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.background,
         ) {
+            CodeOfConductSheetHeader(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacings.ScreenHorizontalSpacing),
+                onClose = { showCodeOfConduct = false }
+            )
+
             CodeOfConductUi(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -386,6 +397,26 @@ private fun FilterRow(
                     )
                 )
             }
+        }
+    }
+}
+
+@Composable
+internal fun CodeOfConductSheetHeader(modifier: Modifier, onClose: () -> Unit) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            modifier = Modifier
+                .weight(1f)
+                .semantics { heading() },
+            text = stringResource(id = R.string.conversation_overview_button_show_code_of_conduct),
+            style = MaterialTheme.typography.titleLarge
+        )
+
+        IconButton(onClick = onClose) {
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = stringResource(id = R.string.conversation_overview_code_of_conduct_close)
+            )
         }
     }
 }

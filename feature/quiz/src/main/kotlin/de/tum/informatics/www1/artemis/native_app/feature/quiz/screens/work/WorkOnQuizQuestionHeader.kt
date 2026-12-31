@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,6 +50,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.quiz.R
 internal fun WorkOnQuizHeader(
     modifier: Modifier,
     questions: List<QuizQuestion>,
+    answeredQuestionIds: Set<Long>,
     selectedQuestionIndex: Int,
     overallPoints: Double,
     onChangeSelectionQuestionIndex: (questionIndex: Int) -> Unit
@@ -62,6 +62,7 @@ internal fun WorkOnQuizHeader(
                 .weight(1f)
                 .padding(vertical = 8.dp),
             questions = questions,
+            answeredQuestionIds = answeredQuestionIds,
             selectedQuestionIndex = selectedQuestionIndex,
             onClickQuestion = onChangeSelectionQuestionIndex
         )
@@ -86,6 +87,7 @@ internal fun QuizOverviewRow(
     modifier: Modifier,
     questions: List<QuizQuestion>,
     selectedQuestionIndex: Int,
+    answeredQuestionIds: Set<Long> = emptySet(),
     onClickQuestion: (questionIndex: Int) -> Unit
 ) {
     val listState = rememberLazyListState()
@@ -106,7 +108,7 @@ internal fun QuizOverviewRow(
                 modifier = Modifier.size(48.dp),
                 question = question,
                 isSelected = isSelected,
-                hasAnswer = false,
+                hasAnswer = question.id in answeredQuestionIds,
                 onClick = { onClickQuestion(index) }
             )
         }
@@ -172,9 +174,12 @@ private fun QuizQuestionRowItem(
 
         if (hasAnswer) {
             Icon(
-                modifier = Modifier.fillMaxSize(),
+                // Below the short text, which stays readable
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .size(14.dp),
                 imageVector = Icons.Default.Done,
-                contentDescription = null,
+                contentDescription = stringResource(id = R.string.quiz_participation_question_answered),
                 tint = contentColor
             )
         }
@@ -202,6 +207,7 @@ private fun QuizHeaderPreview(
         WorkOnQuizHeader(
             modifier = Modifier.fillMaxWidth(),
             questions = questions,
+            answeredQuestionIds = setOf(1L),
             selectedQuestionIndex = selectedIndex,
             overallPoints = 5.0
         ) { selectedIndex = it }

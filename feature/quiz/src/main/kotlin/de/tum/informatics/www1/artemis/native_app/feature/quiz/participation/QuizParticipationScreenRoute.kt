@@ -35,6 +35,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.navigation.KSerializab
 import de.tum.informatics.www1.artemis.native_app.core.ui.navigation.animatedComposable
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.QuizType
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.R
+import de.tum.informatics.www1.artemis.native_app.feature.quiz.participation.QuizParticipationViewModel.SubmissionProgress
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.view_result.ViewQuizResultScreen
 import kotlinx.coroutines.Deferred
 import kotlinx.serialization.Serializable
@@ -127,20 +128,11 @@ internal fun QuizParticipationScreen(
     var saveBeforeLeavingFailed by rememberSaveable { mutableStateOf(false) }
 
     var displaySubmitDialog: Boolean by rememberSaveable { mutableStateOf(false) }
-    var submissionDeferred: Deferred<Boolean>? by remember { mutableStateOf(null) }
-    var displaySubmissionFailedDialog by rememberSaveable {
-        mutableStateOf(false)
-    }
+    // The screen of a practice quiz whose time is over shows the progress itself
+    val submissionProgress = viewModel.submissionProgress.collectAsState().value
+        .takeUnless { hasQuizEnded && viewModel.quizType == QuizType.Practice }
 
     val latestSavedSubmission by viewModel.latestSavedSubmission.collectAsState(initial = null)
-
-    AwaitDeferredCompletion(job = submissionDeferred) { successful ->
-        if (!successful) {
-            displaySubmissionFailedDialog = true
-        }
-
-        submissionDeferred = null
-    }
 
     AwaitDeferredCompletion(job = saveBeforeLeavingDeferred) { successful ->
         saveBeforeLeavingDeferred = null
@@ -153,10 +145,10 @@ internal fun QuizParticipationScreen(
         }
     }
 
-    val initSubmit = {
+    val initSubmit: () -> Unit = {
         displaySubmitDialog = false
 
-        submissionDeferred = viewModel.submit()
+        viewModel.submit()
     }
 
     // Called when the user tries to leave this quiz
@@ -186,7 +178,7 @@ internal fun QuizParticipationScreen(
                     if (!isWaitingForQuizStart && !hasQuizEnded) {
                         ButtonWithLoadingAnimation(
                             modifier = Modifier,
-                            isLoading = submissionDeferred != null,
+                            isLoading = submissionProgress == SubmissionProgress.Submitting,
                             onClick = { displaySubmitDialog = true },
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = ExerciseColors.Quiz.submitButton,
@@ -224,12 +216,9 @@ internal fun QuizParticipationScreen(
             )
         }
 
-        if (submissionDeferred != null) {
+        if (submissionProgress == SubmissionProgress.Submitting) {
             AlertDialog(
-                onDismissRequest = {
-                    submissionDeferred?.cancel()
-                    submissionDeferred = null
-                },
+                onDismissRequest = viewModel::cancelSubmission,
                 text = {
                     Text(text = stringResource(id = R.string.quiz_participation_submitting_dialog_message))
                 },
@@ -237,14 +226,14 @@ internal fun QuizParticipationScreen(
             )
         }
 
-        if (displaySubmissionFailedDialog) {
+        if (submissionProgress == SubmissionProgress.Failed) {
             TextAlertDialog(
                 title = stringResource(id = R.string.quiz_participation_submit_failed_dialog_title),
                 text = stringResource(id = R.string.quiz_participation_submit_failed_dialog_message),
                 confirmButtonText = stringResource(id = R.string.quiz_participation_submit_failed_dialog_positive),
                 dismissButtonText = stringResource(id = R.string.quiz_participation_submit_failed_dialog_negative),
                 onPressPositiveButton = initSubmit,
-                onDismissRequest = { displaySubmissionFailedDialog = false }
+                onDismissRequest = viewModel::onSubmissionFailureShown
             )
         }
 

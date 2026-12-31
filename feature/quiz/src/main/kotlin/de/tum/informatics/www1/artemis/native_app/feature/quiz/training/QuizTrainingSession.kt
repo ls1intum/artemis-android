@@ -121,6 +121,7 @@ internal class QuizTrainingSession(private val api: QuizTrainingApi) {
         change {
             it.copy(
                 answered = 0,
+                answeredRated = 0,
                 current = null,
                 draft = TrainingDraft(),
                 evaluation = null,
@@ -341,6 +342,7 @@ internal class QuizTrainingSession(private val api: QuizTrainingApi) {
                     stage = TrainingStage.EVALUATED,
                     evaluation = evaluated,
                     answered = it.answered + 1,
+                    answeredRated = it.answeredRated + if (q.isRated) 1 else 0,
                 )
             }
         } catch (e: Exception) {

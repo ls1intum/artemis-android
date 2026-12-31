@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -118,7 +119,7 @@ private fun QuizTrainingScreens(vm: QuizTrainingViewModel, scorePrecision: Int) 
 }
 
 @Composable
-private fun TrainingOverviewPage(
+internal fun TrainingOverviewPage(
     state: TrainingState,
     vm: QuizTrainingViewModel,
     onStart: () -> Unit,
@@ -207,7 +208,7 @@ private fun TrainingOverviewPage(
             }
         }
         state.overview?.let { overview ->
-            var expanded by remember { mutableStateOf(false) }
+            var expanded by rememberSaveable { mutableStateOf(false) }
             TextButton(onClick = { expanded = !expanded }) {
                 Text(stringResource(R.string.training_leaderboard))
             }
@@ -302,6 +303,7 @@ private fun TrainingSessionPage(
                         state.answered,
                     )
                 )
+                TrainingSummaryCounts(state)
                 if (!state.exhausted)
                     Button(onClick = { vm.act { continueTraining() } }) {
                         Text(stringResource(R.string.training_continue))
@@ -388,6 +390,12 @@ private fun TrainingSessionPage(
 }
 
 /** Part of a column, like the other stages of the session. */
+@Composable
+internal fun TrainingSummaryCounts(state: TrainingState) {
+    Text(stringResource(R.string.training_summary_rated, state.answeredRated))
+    Text(stringResource(R.string.training_summary_practice, state.answered - state.answeredRated))
+}
+
 @Composable
 internal fun NoTrainingQuestions(onRetry: () -> Unit, onFinish: () -> Unit) {
     Text(

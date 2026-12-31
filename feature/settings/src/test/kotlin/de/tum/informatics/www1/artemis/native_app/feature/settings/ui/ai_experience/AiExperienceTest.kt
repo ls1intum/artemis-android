@@ -3,6 +3,7 @@ package de.tum.informatics.www1.artemis.native_app.feature.settings.ui.ai_experi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -167,6 +168,14 @@ class AiExperienceTest {
         compose.onNodeWithText("On-premise AI", substring = true).assertIsSelected()
         compose.onNodeWithText("No AI", substring = true).performScrollTo().performClick()
         assertEquals(listOf(AiSelectionDecision.NoAi), selected)
+    }
+
+    @Test
+    fun `both options with AI name their models`() {
+        showScreen(AiExperienceState(activity = AiExperienceState.Activity.Idle))
+
+        compose.onNodeWithText("Cloud AI", substring = true).assertTextContains("GPT-6", substring = true)
+        compose.onNodeWithText("On-premise AI", substring = true).assertTextContains("Qwen 4", substring = true)
     }
 
     @Test

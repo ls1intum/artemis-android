@@ -151,25 +151,29 @@ internal fun ChoiceItem(
             }
         }
 
-        if (type is ChoiceItemType.ViewResult && !type.invalid && type.isCorrectChoice != null && (type.explanation != null || type.help != null)) {
+        // The student could already open the help during the quiz, unlike the explanation it does not tell what is correct.
+        val help = (type as? ChoiceItemType.ViewResult)?.takeUnless { it.invalid }?.help
+        val explanation = (type as? ChoiceItemType.ViewResult)?.takeUnless { it.invalid || it.isCorrectChoice == null }?.explanation
+
+        if (help != null || explanation != null) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp)
                     .padding(bottom = 8.dp)
             ) {
-                type.help?.let { help ->
+                help?.let {
                     HelpText(
                         modifier = Modifier.fillMaxWidth(),
-                        help = help,
+                        help = it,
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
 
-                type.explanation?.let { explanation ->
+                explanation?.let {
                     ExplanationText(
                         modifier = Modifier.fillMaxWidth(),
-                        explanation = explanation,
+                        explanation = it,
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }

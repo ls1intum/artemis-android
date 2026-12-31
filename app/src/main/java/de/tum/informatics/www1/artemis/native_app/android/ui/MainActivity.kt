@@ -1,13 +1,11 @@
 package de.tum.informatics.www1.artemis.native_app.android.ui
 
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.Composable
@@ -31,6 +29,7 @@ import androidx.navigation.compose.rememberNavController
 import com.google.android.gms.oss.licenses.OssLicensesMenuActivity
 import de.tum.informatics.www1.artemis.native_app.android.BuildConfig
 import de.tum.informatics.www1.artemis.native_app.android.R
+import de.tum.informatics.www1.artemis.native_app.android.ui.share_picker.navigateToSharePicker
 import de.tum.informatics.www1.artemis.native_app.android.ui.theme.AppTheme
 import de.tum.informatics.www1.artemis.native_app.core.common.app_version.AppVersion
 import de.tum.informatics.www1.artemis.native_app.core.common.app_version.AppVersionProvider
@@ -40,7 +39,6 @@ import de.tum.informatics.www1.artemis.native_app.core.common.withPrevious
 import de.tum.informatics.www1.artemis.native_app.core.datastore.AccountService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.isLoggedIn
-import de.tum.informatics.www1.artemis.native_app.core.ui.LinkOpener
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalLinkOpener
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalWindowSizeClassProvider
@@ -62,6 +60,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.login.PendingLoginDest
 import de.tum.informatics.www1.artemis.native_app.feature.login.navigateToLogin
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.ServerNotificationStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.login.service.oidc.OidcAuthService
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.LocalVisibleMetisContextManager
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContext
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.visiblemetiscontextreporter.VisibleMetisContextManager
@@ -111,6 +110,8 @@ class MainActivity : AppCompatActivity(),
     private val communicationNotificationManager: CommunicationNotificationManager = get()
     private val sessionGate: SessionGate = get()
     private val serverNotificationStorageService: ServerNotificationStorageService = get()
+    private val pendingConversationShares: PendingConversationShares = get()
+    private val shareToConversationIntake = ShareToConversationIntake(sessionGate, get(), pendingConversationShares)
 
     override val visibleMetisContexts: MutableStateFlow<List<VisibleMetisContext>> =
         MutableStateFlow(
@@ -131,16 +132,15 @@ class MainActivity : AppCompatActivity(),
     private var wrongServerRequest by mutableStateOf<WrongServerRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // A share from another app is replaced before anything reads the intent, see ShareToConversationIntake.
+        intent?.let { received ->
+            intent = shareToConversationIntake.sanitise(this, received, isRecreated = savedInstanceState != null)
+        }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
         // Must happen before anything reads the intent, the navigation also handles the deep link of the intent itself.
         IncomingLinkNormalizer.normalizeIntent(intent)
-
-        // A recreated activity already handled the tap of its notification.
-        if (savedInstanceState == null) {
-            handleNotificationTap(intent)
-        }
 
         val appVersionProvider = get<AppVersionProvider>() as AppVersionProviderImpl
         appVersionProvider.appVersion = AppVersion(
@@ -169,6 +169,12 @@ class MainActivity : AppCompatActivity(),
         val (currentHost, isLoggedIn) = runBlocking {
             serverConfigurationService.serverUrl.first()
                 .toUri().host to (accountService.authenticationData.first() is AccountService.AuthenticationData.LoggedIn)
+        }
+
+        // A recreated activity already handled the tap of its notification. The session must be
+        // restored by now, otherwise the tap would be taken for one of an ended session.
+        if (savedInstanceState == null) {
+            handleNotificationTap(intent)
         }
 
         val data = intent?.data
@@ -290,18 +296,20 @@ class MainActivity : AppCompatActivity(),
     }
 
     override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        handleNotificationTap(intent)
-        if (oidcAuthService.handleRedirectUri(intent.data)) {
-            intent.data = null
+        // A share from another app is replaced before anything reads the intent, see ShareToConversationIntake.
+        val sanitised = shareToConversationIntake.sanitise(this, intent, isRecreated = false)
+        super.onNewIntent(sanitised)
+        setIntent(sanitised)
+        handleNotificationTap(sanitised)
+        if (oidcAuthService.handleRedirectUri(sanitised.data)) {
+            sanitised.data = null
             return
         }
 
         // MainActivity is singleTask, so a deep link that arrives while it is running, e.g. from a notification,
         // ends up here and is not handled by the navigation on its own.
-        IncomingLinkNormalizer.normalizeIntent(intent)
-        val uri = intent.data ?: return
+        IncomingLinkNormalizer.normalizeIntent(sanitised)
+        val uri = sanitised.data ?: return
         nextPendingDeepLinkId += 1
         pendingDeepLink.value = PendingDeepLink(id = nextPendingDeepLinkId, uri = uri)
     }
@@ -331,11 +339,20 @@ class MainActivity : AppCompatActivity(),
 
         when {
             isLoginShown -> PendingLoginDestination.destination.value = uri.toString()
-            isLoggedIn -> try {
-                navController.navigate(uri)
-            } catch (_: IllegalArgumentException) {
-                // The link does not match any destination of the app.
-                showLinkCannotBeOpened(this)
+            // The picker of a share keeps a single copy of itself, see navigateToSharePicker.
+            isLoggedIn -> {
+                val token = sessionGate.currentSnapshot()?.token
+                val isWaiting = { requestId: String ->
+                    token != null && pendingConversationShares.isWaiting(requestId, token)
+                }
+                if (!navController.navigateToSharePicker(uri, isWaiting)) {
+                    try {
+                        navController.navigate(uri)
+                    } catch (_: IllegalArgumentException) {
+                        // The link does not match any destination of the app.
+                        showLinkCannotBeOpened(this)
+                    }
+                }
             }
 
             else -> navController.navigateToLogin(nextDestination = uri.toString()) {

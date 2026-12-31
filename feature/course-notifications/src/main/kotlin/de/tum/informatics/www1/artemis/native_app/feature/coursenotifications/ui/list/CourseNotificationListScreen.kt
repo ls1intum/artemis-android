@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -61,7 +60,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -87,6 +85,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationFilter
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationPlainTextRenderer
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationUpdateResult
+import de.tum.informatics.www1.artemis.native_app.feature.push.ui.PushNotificationSetupIllustration
 import de.tum.informatics.www1.artemis.native_app.feature.push.ui.PushNotificationSyncFailedDialog
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -457,15 +456,7 @@ private fun PushNotificationSetup(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            val illustration = painterResource(R.drawable.course_notification_push_setup_illustration)
-            Image(
-                // 80 % of the width like on iOS, with the height of the illustration's aspect ratio.
-                modifier = Modifier
-                    .fillMaxWidth(0.8f)
-                    .aspectRatio(illustration.intrinsicSize.width / illustration.intrinsicSize.height),
-                painter = illustration,
-                contentDescription = null
-            )
+            PushNotificationSetupIllustration()
 
             Text(
                 text = stringResource(

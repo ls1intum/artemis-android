@@ -16,6 +16,7 @@ plugins {
     id("com.google.android.gms.oss-licenses-plugin")
     id("io.sentry.android.gradle") version "6.30.0"
     id("artemis.android.room")
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 android {
@@ -107,6 +108,7 @@ android {
 dependencies {
     testImplementation(libs.robolectric)
     testImplementation(project(":core:common-test"))
+    testImplementation(project(":core:core-test"))
 
     implementation(project(":core:common"))
     implementation(project(":core:data"))
@@ -116,6 +118,7 @@ dependencies {
     implementation(project(":core:device"))
     implementation(project(":core:websocket"))
 
+    implementation(project(":feature:calendar"))
     implementation(project(":feature:course-notifications"))
     implementation(project(":feature:course-registration"))
     implementation(project(":feature:course-view"))
@@ -139,6 +142,7 @@ dependencies {
     kover(project(":core:ui"))
     kover(project(":core:device"))
     kover(project(":core:websocket"))
+    kover(project(":feature:calendar"))
     kover(project(":feature:course-notifications"))
     kover(project(":feature:course-registration"))
     kover(project(":feature:course-view"))

@@ -120,24 +120,25 @@ internal fun QuizParticipationUi(
                 }
             )
         } else if (hasQuizEnded) {
-            var submittingDeferred: Deferred<Boolean>? by remember { mutableStateOf(null) }
-
-            AwaitDeferredCompletion(job = submittingDeferred) {
-                submittingDeferred = null
-            }
+            val submissionProgress by viewModel.submissionProgress.collectAsState()
+            val questionsWithData by viewModel.quizQuestionsWithData.collectAsState()
+            val hasSubmitted by viewModel.hasSubmitted.collectAsState(initial = null)
+            val latestSavedSubmission by viewModel
+                .latestSavedSubmission.collectAsState(initial = null)
 
             QuizEndedScreen(
                 modifier = Modifier.fillMaxSize(),
+                hasSubmitted = hasSubmitted,
+                hasSavingFailed = latestSavedSubmission?.isFailure == true,
+                questionsWithData = questionsWithData.orElse(emptyList()),
                 type = when (viewModel.quizType) {
                     QuizType.Live -> QuizEndedScreenType.Live(
                         onRequestLeave = onNavigateUp
                     )
 
                     QuizType.Practice -> QuizEndedScreenType.Practice(
-                        onRequestSubmit = {
-                            submittingDeferred = viewModel.submit()
-                        },
-                        isSubmitting = submittingDeferred != null
+                        onRequestSubmit = { viewModel.submit() },
+                        isSubmitting = submissionProgress == QuizParticipationViewModel.SubmissionProgress.Submitting
                     )
                 }
             )

@@ -65,7 +65,7 @@ internal fun ConversationSettingsScreen(
     }
 
     LaunchedEffect(key1 = Unit) {
-        viewModel.onRequestReload()
+        viewModel.refreshConversationData()
     }
 
     Scaffold(

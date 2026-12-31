@@ -116,6 +116,7 @@ class ArtemisImageViewShareTest {
         val chooser = application.nextStartedActivity
 
         assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        assertTrue(chooser.hasExtra(Intent.EXTRA_EXCLUDE_COMPONENTS))
         val share = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
         assertNotNull(share)
         assertEquals(Intent.ACTION_SEND, share!!.action)
