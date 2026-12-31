@@ -7,6 +7,8 @@
 
     <string name="exercise_view_start_failed">Die Aufgabe konnte nicht gestartet werden. Bitte versuche es erneut.</string>
 
+    <!-- The language code of the texts in this file. The server renders the problem statement in this language. -->
+    <string name="exercise_view_overview_problem_statement_language">de</string>
     <string name="exercise_view_overview_problem_statement_loading">Aufgabenstellung wird geladen…</string>
     <string name="exercise_view_overview_problem_statement_failure">Die Aufgabenstellung konnte nicht geladen werden.</string>
     <string name="exercise_view_overview_problem_statement_try_again">Erneut versuchen</string>
