@@ -11,18 +11,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ApplicationProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.ui.R
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.LocalArtemisImageProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.impl.ArtemisImageProviderStub
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.TEST_TAG_PRIVATE_SHARE_DIALOG
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -33,6 +41,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import java.io.File
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 @Category(UnitTest::class)
@@ -45,7 +54,19 @@ class ImageViewerDialogTest {
 
     @Before
     fun setUp() {
+        clearFileProviderRoots()
         ArtemisImageProviderStub.setup(ApplicationProvider.getApplicationContext())
+    }
+
+    @After
+    fun tearDown() {
+        clearFileProviderRoots()
+    }
+
+    // FileProvider caches its roots in a static map, but Robolectric gives every test its own cache directory
+    private fun clearFileProviderRoots() {
+        val roots = ReflectionHelpers.getStaticField<HashMap<*, *>>(FileProvider::class.java, "sCache")
+        synchronized(roots) { roots.clear() }
     }
 
     private fun zoomScale(): Float =
@@ -62,6 +83,7 @@ class ImageViewerDialogTest {
                         ImageViewerDialog(
                             url = "https://artemis.test/api/core/files/diagram.png",
                             description = "diagram.png",
+                            shareNotice = ShareNotice.NONE,
                             onDismissRequest = { isOpen = false }
                         )
                     }
@@ -163,19 +185,56 @@ class ImageViewerDialogTest {
 
     @Test
     fun `share writes the loaded image to its own cache file and opens the share sheet`() {
+        showImage(ShareNotice.NONE)
+
+        compose.onNodeWithTag(TEST_TAG_IMAGE_VIEWER_SHARE).performClick()
+
+        assertImageIsShared()
+    }
+
+    @Test
+    fun `an image of a private conversation is shared once the user confirmed it`() {
+        showImage(ShareNotice.PRIVATE_CONVERSATION)
+
+        compose.onNodeWithTag(TEST_TAG_IMAGE_VIEWER_SHARE).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(TEST_TAG_PRIVATE_SHARE_DIALOG).assertIsDisplayed()
+        assertNull(shadowOf(RuntimeEnvironment.getApplication()).peekNextStartedActivity())
+
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.share_dialog_confirm)).performClick()
+
+        assertImageIsShared()
+    }
+
+    @Test
+    fun `an image of a private conversation is not shared if the user cancels`() {
+        showImage(ShareNotice.PRIVATE_CONVERSATION)
+
+        compose.onNodeWithTag(TEST_TAG_IMAGE_VIEWER_SHARE).performClick()
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.share_dialog_cancel)).performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithTag(TEST_TAG_PRIVATE_SHARE_DIALOG).assertDoesNotExist()
+        compose.onNodeWithTag(TEST_TAG_IMAGE_VIEWER_SHARE).assertIsEnabled()
+        assertNull(shadowOf(RuntimeEnvironment.getApplication()).peekNextStartedActivity())
+    }
+
+    private fun showImage(shareNotice: ShareNotice) {
         compose.setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalArtemisImageProvider provides ArtemisImageProviderStub()) {
                     ImageViewerDialog(
                         url = "https://artemis.test/api/core/files/diagram.jpg",
                         description = null,
+                        shareNotice = shareNotice,
                         onDismissRequest = {}
                     )
                 }
             }
         }
+    }
 
-        compose.onNodeWithTag(TEST_TAG_IMAGE_VIEWER_SHARE).performClick()
+    private fun assertImageIsShared() {
         compose.waitUntil(timeoutMillis = 5_000) {
             shadowOf(RuntimeEnvironment.getApplication()).peekNextStartedActivity() != null
         }

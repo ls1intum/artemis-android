@@ -9,12 +9,14 @@
     <string name="ai_experience_badge_experimental">Experimentell</string>
     <string name="ai_experience_cloud_title">Cloud-KI</string>
     <string name="ai_experience_cloud_description">Schnelle, hochwertige KI basierend auf modernsten Cloud-Modellen</string>
+    <string name="ai_experience_cloud_feature_models">Neueste LLMs wie GPT-6</string>
     <string name="ai_experience_cloud_feature_quality">Hohe Antwortqualität</string>
     <string name="ai_experience_cloud_feature_speed">Schnelle Antwortzeiten</string>
     <string name="ai_experience_cloud_feature_processing">DSGVO-konforme Verarbeitung auf Azure</string>
     <string name="ai_experience_feature_storage">Alle Daten auf universitären Servern gespeichert</string>
     <string name="ai_experience_local_title">Lokale KI</string>
     <string name="ai_experience_local_description">Ideal für höchsten Datenschutz, bei etwas geringerer Qualität. Die KI läuft im universitären Rechenzentrum, nicht auf diesem Gerät.</string>
+    <string name="ai_experience_local_feature_models">Neueste Open-Source-LLMs wie Qwen 4</string>
     <string name="ai_experience_local_feature_quality">Etwas geringere Antwortqualität</string>
     <string name="ai_experience_local_feature_speed">Etwas langsamere Antwortzeiten</string>
     <string name="ai_experience_local_feature_processing">Verarbeitung nur in universitären Rechenzentren</string>

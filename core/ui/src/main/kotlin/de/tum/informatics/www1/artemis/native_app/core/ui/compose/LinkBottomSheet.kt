@@ -24,9 +24,10 @@ import androidx.compose.ui.unit.dp
 import com.google.accompanist.web.WebContent
 import com.google.accompanist.web.WebViewState
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.ImageFile
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
 
 sealed class LinkBottomSheetState {
-    class IMAGEVIEWSTATE(val imageFile: ImageFile) : LinkBottomSheetState()
+    class IMAGEVIEWSTATE(val imageFile: ImageFile, val shareNotice: ShareNotice) : LinkBottomSheetState()
 
     data class WEBVIEWSTATE(val url: String) : LinkBottomSheetState()
 }
@@ -51,6 +52,7 @@ fun LinkBottomSheet(
                     ArtemisImageView(
                         modifier = Modifier.fillMaxSize(),
                         state.imageFile,
+                        state.shareNotice,
                         dismiss = onDismissRequest,
                     )
                 }

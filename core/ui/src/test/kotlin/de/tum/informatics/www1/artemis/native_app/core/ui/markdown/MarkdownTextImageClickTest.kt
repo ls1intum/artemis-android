@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,13 +28,19 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.LinkOpener
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalLinkOpener
 import de.tum.informatics.www1.artemis.native_app.core.ui.compose.TEST_TAG_IMAGE_VIEWER_CLOSE
+import de.tum.informatics.www1.artemis.native_app.core.ui.compose.TEST_TAG_IMAGE_VIEWER_SHARE
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.link_resolving.LocalMarkdownLinkResolver
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.link_resolving.MarkdownLinkResolverImpl
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.LocalArtemisImageProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.impl.ArtemisImageProviderStub
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.LocalShareNotice
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.TEST_TAG_COPYRIGHT_SHARE_DIALOG
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.TEST_TAG_PRIVATE_SHARE_DIALOG
 import io.noties.markwon.image.AsyncDrawableSpan
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -67,6 +74,7 @@ class MarkdownTextImageClickTest {
     private var messageClicks = 0
     private var messageLongClicks = 0
     private var previewsEnabled by mutableStateOf(true)
+    private var surroundings by mutableStateOf(ShareNotice.NONE)
 
     private val contextProvider = object : ArtemisContextProvider {
         override val stateFlow = MutableStateFlow<ArtemisContext>(
@@ -96,6 +104,7 @@ class MarkdownTextImageClickTest {
                     LocalLinkOpener provides linkOpener,
                     LocalMarkdownLinkResolver provides MarkdownLinkResolverImpl(),
                     LocalArtemisImageProvider provides imageProvider,
+                    LocalShareNotice provides surroundings,
                 ) {
                     ProvideMarkwon {
                         CompositionLocalProvider(LocalMarkdownImagePreviewsEnabled provides previewsEnabled) {
@@ -180,6 +189,31 @@ class MarkdownTextImageClickTest {
         assertEquals(imageUrl, imageProvider.viewerRequestedUrls.last())
         assertEquals(0, messageClicks)
         assertEquals(emptyList<String>(), openedLinks)
+    }
+
+    @Test
+    fun `sharing an image of a private conversation from the viewer asks first`() {
+        surroundings = ShareNotice.PRIVATE_CONVERSATION
+        setMessage("Here is the diagram ![diagram.png](https://artemis.test/api/core/files/courses/1/conversations/2/diagram.png)")
+
+        tapImage()
+        compose.onNodeWithTag(TEST_TAG_IMAGE_VIEWER_SHARE).performClick()
+        idle()
+
+        compose.onNodeWithTag(TEST_TAG_PRIVATE_SHARE_DIALOG).assertIsDisplayed()
+        assertNull(shadowOf(compose.activity).peekNextStartedActivity())
+    }
+
+    @Test
+    fun `sharing an image of a lecture from the viewer shows the copyright warning, also in a public channel`() {
+        setMessage("Here is the diagram ![diagram.png]($imageUrl) for you")
+
+        tapImage()
+        compose.onNodeWithTag(TEST_TAG_IMAGE_VIEWER_SHARE).performClick()
+        idle()
+
+        compose.onNodeWithTag(TEST_TAG_COPYRIGHT_SHARE_DIALOG).assertIsDisplayed()
+        assertNull(shadowOf(compose.activity).peekNextStartedActivity())
     }
 
     @Test

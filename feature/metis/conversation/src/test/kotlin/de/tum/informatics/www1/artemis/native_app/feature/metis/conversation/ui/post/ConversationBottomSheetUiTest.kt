@@ -6,10 +6,12 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -31,7 +33,10 @@ import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.test.assertTrue
 
+// The sheet opens partially expanded, and the default test screen is too small for all actions of a post
+@Config(qualifiers = "w411dp-h1200dp")
 @Category(UnitTest::class)
 @RunWith(RobolectricTestRunner::class)
 class ConversationBottomSheetUiTest : BaseChatUITest() {
@@ -58,6 +63,27 @@ class ConversationBottomSheetUiTest : BaseChatUITest() {
         composeTestRule.assertPostActionVisibility(R.string.post_edit, isVisible = false)
     }
 
+
+    // ###################################### REPLY ###########################################
+
+    @Test
+    @Config(qualifiers = "w320dp-h470dp")
+    fun `test GIVEN a post WHEN long pressing the post on a small screen THEN Reply is the first action and the others can be scrolled to`() {
+        setupChatUi(
+            posts = listOf(simplePost(currentUser)),
+            hasModerationRights = true
+        )
+
+        composeTestRule.assertPostActionVisibility(R.string.post_reply, isVisible = true)
+        val replyTop = composeTestRule.onNodeWithText(context.getString(R.string.post_reply)).getUnclippedBoundsInRoot().top
+        val editTop = composeTestRule.onNodeWithText(context.getString(R.string.post_edit)).getUnclippedBoundsInRoot().top
+        assertTrue(replyTop < editTop)
+
+        composeTestRule
+            .onNodeWithText(context.getString(R.string.post_save))
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
 
     // ###################################### KEYBOARD ###########################################
 
@@ -245,8 +271,6 @@ class ConversationBottomSheetUiTest : BaseChatUITest() {
         composeTestRule.assertPostActionVisibility(R.string.post_forward, isVisible = true)
     }
 
-    // The sheet does not scroll, and the default test screen is too small for all actions of this post
-    @Config(qualifiers = "w411dp-h1200dp")
     @Test
     fun `test GIVEN a post that has no content but forwarded messages WHEN long pressing the post THEN forward option is shown`() {
         val post = posts[1].copy(content = "")

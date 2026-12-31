@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Offers the conversation shortcuts with this category as direct share targets for text, images and PDFs. -->
+    <share-target android:targetClass="de.tum.informatics.www1.artemis.native_app.android.ui.MainActivity">
+        <data android:mimeType="text/plain" />
+        <data android:mimeType="image/png" />
+        <data android:mimeType="image/jpeg" />
+        <data android:mimeType="image/gif" />
+        <data android:mimeType="application/pdf" />
+        <category android:name="de.tum.cit.aet.artemis.SHARE_CONVERSATION" />
+    </share-target>
+</shortcuts>

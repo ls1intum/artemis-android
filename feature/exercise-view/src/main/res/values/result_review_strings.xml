@@ -11,6 +11,7 @@
     <string name="review_assessed_work">Assessed work</string>
     <string name="review_feedback">Feedback</string>
     <string name="review_source_unavailable">The exact assessed source is unavailable. Feedback remains readable.</string>
+    <string name="review_files_unavailable">The list of files could not be loaded. Choose feedback with a code location to read its file.</string>
     <string name="review_no_feedback">No released feedback for this result.</string>
     <string name="review_tests">Tests</string>
     <string name="review_static_analysis">Code issues</string>

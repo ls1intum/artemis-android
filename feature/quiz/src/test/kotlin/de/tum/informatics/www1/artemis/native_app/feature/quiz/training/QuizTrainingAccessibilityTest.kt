@@ -1,11 +1,22 @@
 package de.tum.informatics.www1.artemis.native_app.feature.quiz.training
 
 import androidx.compose.runtime.*
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContext
+import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextImpl
+import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.data.service.KtorProvider
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.quiz.*
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission.quiz.*
 import de.tum.informatics.www1.artemis.native_app.core.test.BaseComposeTest
+import de.tum.informatics.www1.artemis.native_app.feature.quiz.R
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respondOk
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -51,7 +62,9 @@ class QuizTrainingAccessibilityTest : BaseComposeTest() {
             val state by s.state.collectAsState()
             TrainingQuestionContent(state, s, 3)
         }
-        composeTestRule.onNodeWithContentDescription("Blank 1").performTextInput("binary search")
+        composeTestRule
+            .onNode(SemanticsMatcher.expectValue(SemanticsProperties.HintText, "Blank 1"))
+            .performTextInput("binary search")
         assertEquals("binary search", s.state.value.draft.texts[1])
     }
 
@@ -93,7 +106,7 @@ class QuizTrainingAccessibilityTest : BaseComposeTest() {
         val s = session(q)
         composeTestRule.setContent {
             val state by s.state.collectAsState()
-            TrainingDragAndDropChoices(q, state, s)
+            TrainingQuestionContent(state, s, 3)
         }
         composeTestRule.onNodeWithText("Target 1: Empty").performClick()
         composeTestRule.onNodeWithText("Alpha").performClick()
@@ -104,6 +117,58 @@ class QuizTrainingAccessibilityTest : BaseComposeTest() {
         composeTestRule.onNodeWithText("Target 2: Alpha").performClick()
         composeTestRule.onNodeWithText("Leave empty").performClick()
         assertTrue(s.state.value.draft.mappings.isEmpty())
+    }
+
+    @Test
+    fun `targets are only offered without dragging while the question is answered`() {
+        val s = session(
+            DragAndDropQuizQuestion(
+                id = 8,
+                dragItems = listOf(DragAndDropQuizQuestion.DragItem(id = 501, text = "Alpha")),
+                dropLocations = listOf(DragAndDropQuizQuestion.DropLocation(id = 91, posX = 10.0, posY = 20.0)),
+            )
+        )
+        var stage by mutableStateOf(TrainingStage.ANSWERING)
+        composeTestRule.setContent {
+            TrainingQuestionContent(s.state.value.copy(stage = stage), s, 3)
+        }
+        composeTestRule.onNodeWithText("Target 1: Empty").assertExists()
+
+        listOf(TrainingStage.SUBMITTING, TrainingStage.UNCERTAIN).forEach {
+            stage = it
+            composeTestRule.onNodeWithText("Target 1: Empty").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `the leaderboard stays open when the activity is recreated`() {
+        val login = ArtemisContextImpl.Course("https://artemis.example", "token", "student", courseId = 1)
+        val viewModel = QuizTrainingViewModel(
+            courseId = 1,
+            provider = object : KtorProvider {
+                override val ktorClient = HttpClient(MockEngine { respondOk() })
+            },
+            contextProvider = object : ArtemisContextProvider {
+                override val stateFlow = MutableStateFlow<ArtemisContext>(login)
+                override fun setCourseId(courseId: Long) = Unit
+                override fun clearCourseId() = Unit
+            }
+        )
+        val restoration = StateRestorationTester(composeTestRule)
+        restoration.setContent {
+            TrainingOverviewPage(TrainingState(overview = TrainingOverview()), viewModel, onStart = {})
+        }
+        val noRanking = context.getString(R.string.training_no_ranking)
+        composeTestRule.onNodeWithText(noRanking).assertDoesNotExist()
+        composeTestRule
+            .onNodeWithText(context.getString(R.string.training_leaderboard))
+            .performScrollTo()
+            .performClick()
+        composeTestRule.onNodeWithText(noRanking).assertExists()
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        composeTestRule.onNodeWithText(noRanking).assertExists()
     }
 
     @Test

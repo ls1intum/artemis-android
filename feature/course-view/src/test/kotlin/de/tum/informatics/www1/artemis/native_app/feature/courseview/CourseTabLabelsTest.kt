@@ -65,6 +65,8 @@ class CourseTabLabelsTest : BaseComposeTest() {
                 CourseScaffold(
                     modifier = Modifier,
                     courseDataState = DataState.Success(Course(id = 1, title = "Course", faqEnabled = true)),
+                    serverUrl = "",
+                    courseId = 1,
                     isCourseTabSelected = { false },
                     searchConfiguration = CourseSearchConfiguration.DisabledSearch,
                     collapsingContentState = CollapsingContentState(),

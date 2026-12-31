@@ -44,6 +44,8 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.common.top_app_bar.Art
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.LocalMarkdownTransformer
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.ProvideMarkwon
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.rememberPostArtemisMarkdownTransformer
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.LocalShareNotice
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.saved_posts.R
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.ui.ChatListItem
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.shared.ui.MetisModificationTask
@@ -150,15 +152,18 @@ internal fun SavedPostsScreen(
                 onClickRetry = onRequestReload,
                 enablePullToRefresh = false
             ) { savedPostChatListItems ->
-                ProvideMarkwon {
-                    SavedPostsList(
-                        modifier = Modifier.fillMaxSize(),
-                        status = status,
-                        savedPostChatListItems = savedPostChatListItems.filter { (it.post as SavedPost).savedPostStatus == status },
-                        onNavigateToPost = onNavigateToPost,
-                        onChangeStatus = onChangeStatus,
-                        onRemoveFromSavedPosts = onRemoveFromSavedPosts
-                    )
+                // A saved post does not say whether its channel is public
+                CompositionLocalProvider(LocalShareNotice provides ShareNotice.PRIVATE_CONVERSATION) {
+                    ProvideMarkwon {
+                        SavedPostsList(
+                            modifier = Modifier.fillMaxSize(),
+                            status = status,
+                            savedPostChatListItems = savedPostChatListItems.filter { (it.post as SavedPost).savedPostStatus == status },
+                            onNavigateToPost = onNavigateToPost,
+                            onChangeStatus = onChangeStatus,
+                            onRemoveFromSavedPosts = onRemoveFromSavedPosts
+                        )
+                    }
                 }
             }
         }

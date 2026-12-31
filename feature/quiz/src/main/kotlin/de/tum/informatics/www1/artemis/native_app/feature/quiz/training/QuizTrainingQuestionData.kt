@@ -92,6 +92,7 @@ internal fun trainingEditableData(
                 session::moveItem,
                 session::swapDrops,
                 session::clearDrop,
+                offersChoices = state.stage == TrainingStage.ANSWERING,
             )
         }
     }

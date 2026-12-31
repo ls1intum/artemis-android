@@ -80,6 +80,8 @@ class ResultReviewServiceTest {
             if (request.url.encodedPath.endsWith("files")) respond("""{"src/Search.java":"FILE","src":"FOLDER"}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
             else {
                 assertEquals("src/Search.java", request.url.parameters["file"])
+                // The endpoint only answers with binary data, Artemis refuses a request that does not accept it (406)
+                assertTrue("${request.headers.getAll(HttpHeaders.Accept)}", request.headers.getAll(HttpHeaders.Accept).orEmpty().any { "application/octet-stream" in it })
                 respond("class Search {}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/octet-stream"))
             }
         }

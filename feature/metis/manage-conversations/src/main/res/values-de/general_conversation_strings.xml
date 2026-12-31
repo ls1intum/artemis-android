@@ -3,4 +3,6 @@
     <string name="channel_text_field_name_invalid">Namen dürfen nur Kleinbuchstaben, Zahlen und Bindestriche enthalten. Nur Artemis kann Kanäle erstellen, die mit $ beginnen.</string>
     <string name="channel_text_field_description_invalid">Die Beschreibung darf höchstens 250 Zeichen lang sein!</string>
     <string name="channel_text_field_topic_invalid">Das Thema darf höchstens 250 Zeichen lang sein!</string>
+    <!-- The name of a person or a conversation -->
+    <string name="conversation_actions_for">Aktionen für %1$s</string>
 </resources>

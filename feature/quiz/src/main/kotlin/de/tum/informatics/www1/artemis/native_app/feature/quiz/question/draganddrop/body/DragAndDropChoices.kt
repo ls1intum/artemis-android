@@ -1,4 +1,4 @@
-package de.tum.informatics.www1.artemis.native_app.feature.quiz.training
+package de.tum.informatics.www1.artemis.native_app.feature.quiz.question.draganddrop.body
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -6,19 +6,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import de.tum.informatics.www1.artemis.native_app.core.model.exercise.quiz.DragAndDropQuizQuestion
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.R
-import de.tum.informatics.www1.artemis.native_app.feature.quiz.question.draganddrop.body.DragItemUiElementContent
+import de.tum.informatics.www1.artemis.native_app.feature.quiz.participation.QuizQuestionData
 
-/** A one-use assignment uses the same item/location IDs as the visual drag interaction. */
+/** Places and removes drag items without dragging, e.g. with TalkBack. An item is only placed on one location. */
 @Composable
-internal fun TrainingDragAndDropChoices(
-    question: DragAndDropQuizQuestion,
-    state: TrainingState,
-    session: QuizTrainingSession,
-) {
-    if (state.stage != TrainingStage.ANSWERING) return
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+internal fun DragAndDropChoices(modifier: Modifier, data: QuizQuestionData.DragAndDropData.Editable) {
+    val question = data.question
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             stringResource(R.string.training_assign_without_drag),
             style = MaterialTheme.typography.titleMedium,
@@ -26,7 +21,7 @@ internal fun TrainingDragAndDropChoices(
         question.dropLocations.forEachIndexed { index, location ->
             key(location.id) {
                 var expanded by remember { mutableStateOf(false) }
-                val selected = question.dragItemById[state.draft.mappings[location.id]]
+                val selected = data.dropLocationMapping[location]
                 val selectedLabel =
                     selected?.text?.takeIf { it.isNotBlank() }
                         ?: selected?.let {
@@ -62,7 +57,7 @@ internal fun TrainingDragAndDropChoices(
                             text = { Text(stringResource(R.string.training_leave_empty)) },
                             onClick = {
                                 expanded = false
-                                session.clearDrop(location.id)
+                                data.onClearDropLocation(location.id)
                             },
                         )
                         question.dragItems.forEachIndexed { itemIndex, item ->
@@ -87,7 +82,7 @@ internal fun TrainingDragAndDropChoices(
                                 },
                                 onClick = {
                                     expanded = false
-                                    session.moveItem(item.id, location.id)
+                                    data.onDragItemIntoDropLocation(item.id, location.id)
                                 },
                             )
                         }

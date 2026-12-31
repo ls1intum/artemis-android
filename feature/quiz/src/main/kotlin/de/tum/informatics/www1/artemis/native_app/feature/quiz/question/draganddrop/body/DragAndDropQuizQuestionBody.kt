@@ -3,6 +3,8 @@ package de.tum.informatics.www1.artemis.native_app.feature.quiz.question.dragand
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -10,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -33,6 +36,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.quiz.question.dragandd
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.question.draganddrop.body.work_area.DragAndDropWorkArea
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.question.draganddrop.dragOffset
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.question.draganddrop.dragPosition
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun DragAndDropQuizQuestionBody(
@@ -47,6 +51,10 @@ internal fun DragAndDropQuizQuestionBody(
 
     var currentDropTarget: DropTarget by remember { mutableStateOf(DropTarget.Nothing) }
 
+    val offersChoices = data is QuizQuestionData.DragAndDropData.Editable && data.offersChoices
+    val choicesRequester = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+
     CompositionLocalProvider(LocalDragTargetInfo provides currentDragTargetInfo) {
         val backgroundFilePath = question.backgroundFilePath
         if (backgroundFilePath != null) {
@@ -60,7 +68,10 @@ internal fun DragAndDropQuizQuestionBody(
 
             if (data is QuizQuestionData.DragAndDropData.Editable) QuizQuestionInstructionText(
                 modifier = Modifier.fillMaxWidth(),
-                instructionText = stringResource(id = R.string.quiz_participation_drag_and_drop_instruction)
+                instructionText = stringResource(
+                    id = if (offersChoices) R.string.quiz_participation_drag_and_drop_instruction_with_choices
+                    else R.string.quiz_participation_drag_and_drop_instruction
+                )
             )
 
             DragAndDropAvailableDragItemsContainer(
@@ -92,7 +103,10 @@ internal fun DragAndDropQuizQuestionBody(
                                     currentlySelectedDropTarget.dropLocationTarget.id
                                 )
                             }
-                        }
+                        },
+                        onClick = if (offersChoices) {
+                            { scope.launch { choicesRequester.bringIntoView() } }
+                        } else null
                     )
                     is QuizQuestionData.DragAndDropData.Result -> DragAndDropDragItemsRowType.ViewOnly
                 }
@@ -134,6 +148,13 @@ internal fun DragAndDropQuizQuestionBody(
                     Text(text = stringResource(id = buttonText))
                 }
             }
+        }
+
+        if (data is QuizQuestionData.DragAndDropData.Editable && data.offersChoices) {
+            DragAndDropChoices(
+                modifier = Modifier.bringIntoViewRequester(choicesRequester),
+                data = data
+            )
         }
     }
 }

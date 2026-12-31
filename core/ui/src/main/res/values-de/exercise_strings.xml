@@ -51,7 +51,7 @@
     <string name="exercise_result_is_preliminary">vorläufig</string>
     <string name="exercise_result_programming_short_with_build_information">%s, %s</string>
     <string name="exercise_result_has_result_score_unknown">Unbekannt</string>
-    <string name="exercise_actions_view_result_button">Ergebnis anzeigen</string>
+    <string name="exercise_actions_view_result_button">Ergebnisse und Feedback</string>
     <string name="exercise_participation_not_possible">Die Teilnahme an dieser Aufgabe ist in der App derzeit nicht möglich</string>
     <string name="exercise_actions_start_exercise_button">Aufgabe starten</string>
     <string name="exercise_actions_open_exercise_button">Aufgabe öffnen</string>
