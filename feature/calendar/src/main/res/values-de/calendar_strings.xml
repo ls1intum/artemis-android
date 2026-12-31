@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="calendar_widget_due_soon">Bald fällig</string>
+    <string name="calendar_widget_next_lecture">Nächste Vorlesung</string>
+    <string name="calendar_widget_next_tutorial">Nächste Übungsgruppe</string>
+    <string name="calendar_widget_no_events">Keine anstehenden Termine im nächsten Monat.\nGenieße deine freie Zeit!</string>
+    <string name="calendar_widget_loading">Termine werden geladen</string>
+    <string name="calendar_widget_failed">Artemis konnte die Termine nicht laden</string>
+    <string name="calendar_widget_failed_hint">Tippe, um es erneut zu versuchen</string>
+    <string name="calendar_widget_not_configured">Widget nicht konfiguriert</string>
+    <string name="calendar_widget_not_configured_hint">Tippe, um einen Kurs auszuwählen</string>
+    <string name="calendar_widget_signed_out">Nicht angemeldet</string>
+    <string name="calendar_widget_signed_out_hint">Tippe, um Artemis zu öffnen</string>
+    <string name="calendar_widget_stale">Stand: %1$s</string>
+    <string name="calendar_widget_name">Kalender</string>
+    <string name="calendar_widget_description">Zeigt die nächsten Abgaben, die nächste Vorlesung und die nächste Übungsgruppe eines Kurses.</string>
+    <string name="calendar_widget_configuration_title">Kurs auswählen</string>
+    <string name="calendar_widget_configuration_signed_out">Melde dich zuerst in Artemis an und komm dann hierher zurück.</string>
+    <string name="calendar_widget_configuration_open_app">Artemis öffnen</string>
+    <string name="calendar_widget_configuration_failed">Deine Kurse konnten nicht geladen werden.</string>
+    <string name="calendar_widget_configuration_retry">Erneut versuchen</string>
+    <string name="calendar_widget_configuration_no_courses">Du bist noch in keinem Kurs eingeschrieben.</string>
+    <string name="calendar_widget_preview_course">Einführung in die Programmierung</string>
+    <string name="calendar_widget_preview_date">Fr., 2. Jan., 23:59</string>
+    <string name="calendar_widget_preview_exercise">W04E01 Broker</string>
+    <plurals name="calendar_widget_more">
+        <item quantity="one">+ %1$d weitere</item>
+        <item quantity="other">+ %1$d weitere</item>
+    </plurals>
+</resources>
