@@ -734,7 +734,7 @@ class NotificationGroupSummaryTest {
                         courseId = courseId,
                         creationDate = Clock.System.now(),
                         category = NotificationCategory.GENERAL,
-                        parameters = CourseNotificationParameters(
+                        flatParameters = CourseNotificationParameters(
                             courseTitle = "Test Course",
                             exerciseTitle = "Sorting",
                             exerciseId = 7L
@@ -774,7 +774,7 @@ class NotificationGroupSummaryTest {
             courseId = courseId,
             creationDate = Clock.System.now(),
             category = NotificationCategory.COMMUNICATION,
-            parameters = CourseNotificationParameters(
+            flatParameters = CourseNotificationParameters(
                 courseTitle = "Test Course",
                 postMarkdownContent = "text",
                 channelName = channelName,
