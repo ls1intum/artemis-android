@@ -206,7 +206,7 @@ internal fun IrisChatScreen(
                 .consumeWindowInsets(padding),
             dataState = when {
                 conversation.isLoaded -> DataState.Success(conversation)
-                state.loadFailure != null -> DataState.Failure(IllegalStateException(state.loadFailure.name))
+                state.loadFailure != null -> DataState.Failure(state.loadFailure)
                 else -> DataState.Loading()
             },
             loadingText = stringResource(R.string.iris_chat_loading),

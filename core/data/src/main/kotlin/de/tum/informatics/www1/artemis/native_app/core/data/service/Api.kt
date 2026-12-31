@@ -73,6 +73,10 @@ sealed class Api(
         data object PushNotification : Api(*Notification.path, "push_notification")
     }
 
+    data object Calendar: Api(api, "calendar") {
+        data object Courses : Api(*Calendar.path, "courses")
+    }
+
     data object Lecture: Api(api, "lecture") {
         data object Lectures : Api(*Lecture.path, "lectures")
     }
