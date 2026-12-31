@@ -28,7 +28,9 @@ internal fun ProblemStatementView(
 ) {
     // Not the setting of the system, since the text has to be readable on the background of the app.
     val darkMode = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val problemStatement = exercise.toProblemStatement(darkMode)
+    // From the resources and not the setting of the system, since the app is English for languages it does not support.
+    val language = stringResource(R.string.exercise_view_overview_problem_statement_language)
+    val problemStatement = exercise.toProblemStatement(darkMode, language)
 
     if (exercise is QuizExercise || problemStatement == null) {
         Text(

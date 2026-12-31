@@ -22,6 +22,9 @@ internal object CommunicationNotificationSummary {
     /** The tag keeps the id of the summary apart from the ids of all other notifications. */
     private const val SUMMARY_ID = 0
 
+    /** Guarded by the group lock: the ids of the notifications that [removeChild] removed. */
+    private val removedChildren = mutableSetOf<Int>()
+
     fun groupKey(courseId: Long): String = "communication_course_$courseId"
 
     private fun summaryTag(courseId: Long): String = "communication_course_summary_$courseId"
@@ -61,8 +64,19 @@ internal object CommunicationNotificationSummary {
     fun removeChild(context: Context, courseId: Long, notificationId: Int, activeNotifications: ActiveNotificationsProvider) =
         withGroupLock {
             NotificationManagerCompat.from(context).cancel(notificationId)
+            removedChildren += notificationId
             cancelIfEmpty(context, courseId, activeNotifications, cancelledIds = setOf(notificationId))
         }
+
+    /**
+     * Whether the notification was removed with [removeChild], also while the system still lists it.
+     */
+    fun isRemoved(notificationId: Int): Boolean = withGroupLock { notificationId in removedChildren }
+
+    /**
+     * To be called before the first post of a notification, whose id may have been used before.
+     */
+    fun forgetRemoval(notificationId: Int) = withGroupLock { removedChildren -= notificationId }
 
     /**
      * Posts or updates the summary of the course for the session of [token]. Tapping it opens the communication of the

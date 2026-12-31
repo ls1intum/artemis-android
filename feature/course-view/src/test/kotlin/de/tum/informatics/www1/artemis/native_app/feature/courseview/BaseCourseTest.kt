@@ -78,7 +78,8 @@ abstract class BaseCourseTest : BaseComposeTest() {
                     onOpenIrisDestination = {},
                     onOpenAiExperience = {},
                     onNavigateBack = {},
-                    onNavigateNotificationSection = { _: Long -> }
+                    onNavigateNotificationSection = { _: Long -> },
+                    onNavigateToSearchResult = {}
                 )
             }
         }
