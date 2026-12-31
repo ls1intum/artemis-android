@@ -39,6 +39,7 @@ internal fun QuizResultUi(
     quizQuestions: List<QuizQuestion>,
     quizQuestionsWithData: List<QuizQuestionData<*>>,
     precision: Int = 2,
+    answeredQuestionIds: Set<Long> = emptySet(),
     header: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -60,6 +61,7 @@ internal fun QuizResultUi(
             modifier = Modifier.fillMaxWidth(),
             quizQuestions = quizQuestions,
             selectedQuestionIndex = selectedQuestionIndex,
+            answeredQuestionIds = answeredQuestionIds,
             onClickQuestion = {
                 scope.launch {
                     lazyListState.scrollToItem(it + 1)
@@ -112,12 +114,14 @@ private fun QuizResultHeader(
     modifier: Modifier,
     quizQuestions: List<QuizQuestion>,
     selectedQuestionIndex: Int,
+    answeredQuestionIds: Set<Long>,
     onClickQuestion: (questionIndex: Int) -> Unit
 ) {
     QuizOverviewRow(
         modifier = modifier,
         questions = quizQuestions,
         selectedQuestionIndex = selectedQuestionIndex,
+        answeredQuestionIds = answeredQuestionIds,
         onClickQuestion = onClickQuestion
     )
 }

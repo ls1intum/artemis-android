@@ -178,6 +178,18 @@ class PdfShareMenuTest {
     }
 
     @Test(timeout = 60_000)
+    fun downloadAndShareAreDisabledWithoutALoadedDocument() {
+        val pdf = PdfFile("", "", "Missing.pdf", serverUrl = "", documentScopeKey = "share:missing", localFile = File(folder.root, "missing.pdf"))
+        compose.setContent {
+            MaterialTheme { ArtemisPdfView(Modifier.size(600.dp, 1200.dp), pdf, {}) }
+        }
+        compose.waitForIdle()
+
+        shareButton().assertIsNotEnabled()
+        compose.onNodeWithContentDescription(context.getString(R.string.pdf_view_download_menu_item)).assertIsNotEnabled()
+    }
+
+    @Test(timeout = 60_000)
     fun aFailedCopyShowsAnErrorInsteadOfCrashing() {
         val source = sourcePdf()
         showReader(source)

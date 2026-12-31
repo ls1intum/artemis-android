@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
@@ -49,7 +50,7 @@ class QuizEndedScreenTest : BaseComposeTest() {
             points = 1.0,
             singleChoice = true,
             answerOptions = listOf(
-                MultipleChoiceQuizQuestion.AnswerOption(id = 11, text = "Chosen", isCorrect = false, explanation = "Secret reason"),
+                MultipleChoiceQuizQuestion.AnswerOption(id = 11, text = "Chosen", isCorrect = false, explanation = "Secret reason", hint = "Open hint"),
                 MultipleChoiceQuizQuestion.AnswerOption(id = 12, text = "Other", isCorrect = true)
             )
         ),
@@ -125,6 +126,22 @@ class QuizEndedScreenTest : BaseComposeTest() {
         composeTestRule
             .onAllNodes(hasText(context.getString(R.string.quiz_result_question_header_points, "–", "1")))
             .assertCountEquals(questions.size)
+    }
+
+    @Test
+    fun `the hints of answer options stay readable`() {
+        setupUi(hasSubmitted = true)
+
+        composeTestRule.onNodeWithText("Open hint", substring = true).assertExists()
+    }
+
+    @Test
+    fun `the overview marks the answered questions`() {
+        setupUi(hasSubmitted = true)
+
+        composeTestRule
+            .onAllNodesWithContentDescription(context.getString(R.string.quiz_participation_question_answered))
+            .assertCountEquals(2)
     }
 
     @Test

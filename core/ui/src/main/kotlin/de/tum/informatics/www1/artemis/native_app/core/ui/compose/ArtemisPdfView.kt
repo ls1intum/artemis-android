@@ -184,13 +184,14 @@ private fun ArtemisPdfContent(
             PdfActionButton(
                 imageVector = Icons.Default.Download,
                 contentDescription = stringResource(R.string.pdf_view_download_menu_item),
+                isEnabled = pdfState.file != null,
                 onClick = { pdfState.file?.let { pdfFile.download(context, it) } },
             )
 
             PdfActionButton(
                 imageVector = Icons.Default.Share,
                 contentDescription = stringResource(R.string.pdf_view_share_menu_item),
-                isEnabled = !isSharing,
+                isEnabled = pdfState.file != null && !isSharing,
                 onClick = {
                     val file = pdfState.file
                     if (file != null && !isSharing) {

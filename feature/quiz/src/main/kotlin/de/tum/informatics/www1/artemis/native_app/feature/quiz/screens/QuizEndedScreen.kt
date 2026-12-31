@@ -65,7 +65,8 @@ internal fun QuizEndedScreen(
         QuizResultUi(
             modifier = modifier.padding(top = 8.dp),
             quizQuestions = lockedAnswers.map { it.question },
-            quizQuestionsWithData = lockedAnswers
+            quizQuestionsWithData = lockedAnswers,
+            answeredQuestionIds = lockedAnswers.filter { it.hasAnswer }.map { it.question.id }.toSet()
         ) {
             QuizEndedNotice(
                 modifier = Modifier,
