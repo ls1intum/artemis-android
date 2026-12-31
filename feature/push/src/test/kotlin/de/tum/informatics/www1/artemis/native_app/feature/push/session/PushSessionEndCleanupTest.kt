@@ -4,6 +4,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ActiveNotificationsProvider
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImageFiles
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationPdfPreviews
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
@@ -143,6 +145,27 @@ class PushSessionEndCleanupTest {
 
         assertEquals(listOf("cancelUpload", "tainted:$TOKEN_HASH", "deleteKey", "cancelActions"), events)
         assertLocalStateRemoved()
+    }
+
+    @Test
+    fun `the summary of a course neither counts nor names what belonged to the ended session`() = runBlocking {
+        val nothingListedYet = ActiveNotificationsProvider { emptyList() }
+        fun child(text: String) = NotificationCompat.Builder(context, "channel")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentText(text)
+            .setGroup(CommunicationNotificationSummary.groupKey(3))
+            .build()
+        CommunicationNotificationSummary.reconcile(context, ENDED, 3, nothingListedYet, courseTitle = "Course", posted = 1 to child("alice"))
+
+        cleanup().onSessionEnded(ENDED, "jwt")
+        val next = SessionToken(ENDED.serverUrl, "bob", 5)
+        CommunicationNotificationSummary.reconcile(context, next, 3, nothingListedYet, posted = 2 to child("bob"))
+        assertTrue(NotificationManagerCompat.from(context).activeNotifications.isEmpty())
+
+        CommunicationNotificationSummary.reconcile(context, next, 3, nothingListedYet, courseTitle = "Course", posted = 2 to child("bob"))
+        val summary = NotificationManagerCompat.from(context).activeNotifications.single().notification
+        assertEquals("1 new notification", summary.extras.getCharSequence(NotificationCompat.EXTRA_TEXT).toString())
+        CommunicationNotificationSummary.forgetAll()
     }
 
     @Test

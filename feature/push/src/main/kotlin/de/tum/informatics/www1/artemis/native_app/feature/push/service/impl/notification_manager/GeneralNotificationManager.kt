@@ -212,7 +212,14 @@ internal class GeneralNotificationManager(
             } else {
                 CommunicationNotificationSummary.withGroupLock {
                     popNotification(context, notification, notificationId)
-                    CommunicationNotificationSummary.show(context, token, courseId, courseTitle)
+                    CommunicationNotificationSummary.reconcile(
+                        context = context,
+                        token = token,
+                        courseId = courseId,
+                        activeNotifications = activeNotifications,
+                        courseTitle = courseTitle,
+                        posted = notificationId to notification
+                    )
                 }
             }
             true

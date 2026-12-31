@@ -79,6 +79,7 @@ class GeneralNotificationDismissReceiver : BroadcastReceiver(), KoinComponent {
                 sessionGate.commitIfCurrent(token) {
                     CommunicationNotificationSummary.removeChild(
                         context = context,
+                        token = token,
                         courseId = courseId,
                         notificationId = notificationId,
                         activeNotifications = ActiveNotificationsProvider.system(context)

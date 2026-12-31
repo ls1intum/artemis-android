@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -500,10 +501,14 @@ internal class CommunicationNotificationManagerImpl(
                 // Posted in the group lock, so that a removal from the group cannot cancel the summary in between.
                 CommunicationNotificationSummary.withGroupLock {
                     popNotification(context, notification, communication.notificationId)
-                    val courseId = communication.target.courseId
-                    if (courseId > 0L) {
-                        CommunicationNotificationSummary.show(context, token, courseId, communication.courseTitle)
-                    }
+                    CommunicationNotificationSummary.reconcile(
+                        context = context,
+                        token = token,
+                        courseId = communication.target.courseId,
+                        activeNotifications = activeNotifications,
+                        courseTitle = communication.courseTitle,
+                        posted = communication.notificationId to notification
+                    )
                 }
                 postedBuilds[notificationId] = build
                 if (image == null) images.remove(notificationId)?.file?.delete()
@@ -863,28 +868,36 @@ internal class CommunicationNotificationManagerImpl(
         deleteCommunicationsLocked(communications)
     }
 
-    override suspend fun deleteCourseCommunications(courseId: Long) = mutex.withLock {
+    override suspend fun deleteCourseCommunications(courseId: Long, removedAt: Long) = mutex.withLock {
         // Only what the system removed with the summary is deleted. A notification that is shown again, e.g. because
-        // a message arrived between the tap and this cleanup, belongs to a newer message and is kept.
-        val shownIds = shownNotificationIds()
+        // a message arrived between the tap and this cleanup, belongs to a newer message and is kept, also while the
+        // system does not list it yet.
+        val shownIds = shownNotificationIds() + CommunicationNotificationSummary.postedAfter(courseId, since = removedAt)
         val communications = dbProvider.pushCommunicationDao.getCommunications().filter { communication ->
             communication.target.courseId == courseId && communication.notificationId !in shownIds
         }
         deleteCommunicationsLocked(communications)
         // Also when nothing is stored for the course anymore, the dismissed summary must not stay.
-        CommunicationNotificationSummary.cancelIfEmpty(context, courseId, activeNotifications)
+        CommunicationNotificationSummary.reconcile(context, currentToken(), courseId, activeNotifications, groupRemovedAt = removedAt)
     }
 
     override fun onNotificationTapped(token: SessionToken, tap: CommunicationNotificationTap.Tap) {
+        val tappedAt = SystemClock.elapsedRealtime()
         scope.launch {
             sessionGate.commitIfCurrent(token) {
                 when (tap) {
                     is CommunicationNotificationTap.Tap.Communication -> deleteCommunication(tap.key, tap.notificationId)
-                    is CommunicationNotificationTap.Tap.Course -> deleteCourseCommunications(tap.courseId)
+                    is CommunicationNotificationTap.Tap.Course -> deleteCourseCommunications(tap.courseId, removedAt = tappedAt)
                     is CommunicationNotificationTap.Tap.General -> {
                         // Another app can start the activity with any extras, only a tap the app named itself counts.
                         if (GeneralNotificationTapToken.isValid(context, tap.courseId, tap.notificationId, tap.tapToken)) {
-                            CommunicationNotificationSummary.removeChild(context, tap.courseId, tap.notificationId, activeNotifications)
+                            CommunicationNotificationSummary.removeChild(
+                                context = context,
+                                token = token,
+                                courseId = tap.courseId,
+                                notificationId = tap.notificationId,
+                                activeNotifications = activeNotifications
+                            )
                         }
                     }
                 }
@@ -916,15 +929,21 @@ internal class CommunicationNotificationManagerImpl(
             notificationManager.cancel(communication.notificationId)
         }
 
+        val token = currentToken()
         val cancelledIds = communications.map { it.notificationId }.toSet()
         communications
             .map { it.target.courseId }
             .filter { courseId -> courseId > 0L }
             .toSet()
             .forEach { courseId ->
-                CommunicationNotificationSummary.cancelIfEmpty(context, courseId, activeNotifications, cancelledIds = cancelledIds)
+                CommunicationNotificationSummary.reconcile(context, token, courseId, activeNotifications, cancelledIds = cancelledIds)
             }
     }
+
+    /**
+     * The methods that delete run in a commit of the current session, which cannot end meanwhile.
+     */
+    private fun currentToken(): SessionToken? = sessionGate.currentSnapshot()?.token
 
     /**
      * The ids of the notifications of communications that are shown, the summaries use a tag.

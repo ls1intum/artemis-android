@@ -116,6 +116,12 @@ class GeneralNotificationDisplayTest {
             PendingIntent.getActivity(context, 0, Intent(), PendingIntent.FLAG_IMMUTABLE)
     }
 
+    /**
+     * The summaries remember recent posts and cancels for a few seconds, not across tests.
+     */
+    @Before
+    fun forgetRecentGroupChanges() = CommunicationNotificationSummary.forgetAll()
+
     @After
     fun tearDown() {
         unmockkObject(NotificationTargetManager)
@@ -371,7 +377,7 @@ class GeneralNotificationDisplayTest {
             sessionGate = sessions.gate,
             notificationImages = NotificationImages { _, _ ->
                 listed = notificationManager().activeNotifications.toList()
-                CommunicationNotificationSummary.removeChild(context, 3L, shownChildren().single().id) { listed }
+                CommunicationNotificationSummary.removeChild(context, token, 3L, shownChildren().single().id) { listed }
                 redIcon()
             },
             activeNotifications = { listed }
@@ -494,6 +500,7 @@ class GeneralNotificationDisplayTest {
         assertEquals(shown.id, markAsRead.getIntExtra("notification_id", 0))
         CommunicationNotificationSummary.removeChild(
             context,
+            token,
             markAsRead.getLongExtra("course_id", 0),
             markAsRead.getIntExtra("notification_id", 0),
             ActiveNotificationsProvider.system(context)

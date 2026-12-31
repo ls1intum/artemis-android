@@ -81,7 +81,7 @@ val pushModule = module {
             pdfPreviews = get()
         )
     }
-    single<ConversationNotificationRemover> { ConversationNotificationRemoverImpl(get()) }
+    single<ConversationNotificationRemover> { ConversationNotificationRemoverImpl(get(), get()) }
     single<PushNotificationCipher> { PushNotificationCipherImpl(get()) }
     single<PushNotificationHandler> { PushNotificationHandlerImpl(androidApplication(), get()) }
 

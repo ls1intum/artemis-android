@@ -7,6 +7,7 @@ import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionTok
 import de.tum.informatics.www1.artemis.native_app.feature.push.PushCommunicationDatabaseProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationConfigurationService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.PushNotificationJobService
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationShortcuts
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationImageFiles
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationPdfPreviews
@@ -76,6 +77,7 @@ internal class PushSessionEndCleanup(
         pushNotificationConfigurationService.deleteAESKey()
         // Cancels the communication notifications and their course summaries.
         NotificationManagerCompat.from(context).cancelAll()
+        CommunicationNotificationSummary.forgetAll()
         dbProvider.pushCommunicationDao.deleteAll()
         pushNotificationJobService.cancelNotificationActionWork()
         // The shortcuts show the names and avatars of the people the user wrote with, also in the launcher.

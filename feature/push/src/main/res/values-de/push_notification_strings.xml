@@ -8,6 +8,10 @@
     <string name="push_notification_messaging_user_fallback_name">Du</string>
     <string name="push_notification_message_image">Bild</string>
     <string name="push_notification_action_open_course">Kurs öffnen</string>
+    <plurals name="push_notification_summary_count">
+        <item quantity="one">%d neue Benachrichtigung</item>
+        <item quantity="other">%d neue Benachrichtigungen</item>
+    </plurals>
 
     <!-- Notification Type Titles -->
     <string name="push_notification_title_addChannel">Zu Kanal hinzugefügt</string>
