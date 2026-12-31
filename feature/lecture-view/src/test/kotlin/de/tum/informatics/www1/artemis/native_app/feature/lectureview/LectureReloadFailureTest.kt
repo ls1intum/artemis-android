@@ -1,6 +1,7 @@
 package de.tum.informatics.www1.artemis.native_app.feature.lectureview
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContext
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextImpl
 import de.tum.informatics.www1.artemis.native_app.core.common.offsetBy
@@ -24,12 +25,14 @@ import de.tum.informatics.www1.artemis.native_app.feature.lectureview.service.Le
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.service.network.impl.ChannelServiceStub
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -55,6 +58,8 @@ class LectureReloadFailureTest {
     @Volatile
     private var response: NetworkResponse<Lecture> = NetworkResponse.Response(Lecture(id = 7, title = "Sorting"))
 
+    private var viewModel: LectureViewModel? = null
+
     @Before
     fun setUp() {
         Dispatchers.setMain(Dispatchers.Unconfined)
@@ -62,6 +67,8 @@ class LectureReloadFailureTest {
 
     @After
     fun tearDown() {
+        // The view model continues on background threads, which must not use the main dispatcher while it is reset
+        runBlocking { viewModel?.viewModelScope?.coroutineContext?.job?.cancelAndJoin() }
         Dispatchers.resetMain()
     }
 
@@ -176,6 +183,6 @@ class LectureReloadFailureTest {
                 override suspend fun startExercise(exerciseId: Long): NetworkResponse<Participation> =
                     error("Not used")
             }
-        )
+        ).also { viewModel = it }
     }
 }
