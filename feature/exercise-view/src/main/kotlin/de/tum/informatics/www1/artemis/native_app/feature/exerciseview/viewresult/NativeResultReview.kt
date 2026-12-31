@@ -113,7 +113,7 @@ private fun ResultReviewBody(
                         is FileUploadExercise -> AssessedFile(content.submission, service, session, onDenied)
                         is ProgrammingExercise -> ProgrammingSource(content, target, service, session, selected, onDenied)
                         is ModelingExercise -> {
-                            ModelReviewCanvas(content.submission?.model, exercise.diagramType?.name, content.feedback, selected?.let { content.feedback.getOrNull(it)?.reference }) { reference ->
+                            ModelReviewCanvas(content.submission?.model, content.feedback, selected?.let { content.feedback.getOrNull(it)?.reference }) { reference ->
                                 selected = content.feedback.indexOfFirst { it.reference == reference }.takeIf { it >= 0 }
                             }
                             content.submission?.explanationText?.takeIf { it.isNotBlank() }?.let { SelectionContainer { Text(it) } }

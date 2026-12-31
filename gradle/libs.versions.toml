@@ -19,6 +19,7 @@ androidxGlance = "1.2.0"
 androidxNavigation = "2.10.2"
 androidxPaging = "3.5.3"
 androidxPagingCompose = "3.5.3"
+apollonRenderer = "0.1.0"
 coil = "3.7.0"
 coil2 = "2.7.0"     # The markwon library still depends on coil2: https://github.com/ls1intum/artemis-android/issues/171
 kotlin = "2.5.0"
@@ -46,6 +47,8 @@ androidx-media3-exoplayer = { group = "androidx.media3", name = "media3-exoplaye
 androidx-media3-hls = { group = "androidx.media3", name = "media3-exoplayer-hls", version.ref = "media3" }
 androidx-media3-ui = { group = "androidx.media3", name = "media3-ui", version.ref = "media3" }
 androidx-media3-okhttp = { group = "androidx.media3", name = "media3-datasource-okhttp", version.ref = "media3" }
+
+apollon-renderer = { group = "de.tum.cit.ase", name = "apollon-renderer", version.ref = "apollonRenderer" }
 
 accompanist-placeholder-material = { group = "com.google.accompanist", name = "accompanist-placeholder-material", version.ref = "accompanist" }
 accompanist-flowlayout = { group = "com.google.accompanist", name = "accompanist-flowlayout", version.ref = "accompanist" }

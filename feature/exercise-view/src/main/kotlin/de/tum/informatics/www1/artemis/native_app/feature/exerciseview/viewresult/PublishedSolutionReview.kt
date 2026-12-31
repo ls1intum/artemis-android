@@ -64,7 +64,7 @@ internal fun PublishedSolutionReview(exercise: Exercise, service: ResultReviewSe
         is FileUploadExercise -> published.exampleSolution?.let { MarkdownText(markdown = it, selectable = true) }
         is ModelingExercise -> {
             published.exampleSolutionModel?.let { model ->
-                ModelReviewCanvas(model, published.diagramType?.name, emptyList(), null) {}
+                ModelReviewCanvas(model, emptyList(), null) {}
             }
             published.exampleSolutionExplanation?.let { MarkdownText(markdown = it, selectable = true) }
         }
