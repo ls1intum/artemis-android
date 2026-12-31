@@ -4,6 +4,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
@@ -56,6 +59,13 @@ class CourseItemScoreTest {
         compose.onNodeWithText("Loops", useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertEquals(defaultTextColour, layouts.single().layoutInput.style.color)
+    }
+
+    @Test
+    fun `the label is read together with the next exercise`() {
+        show(points = 0f, maxPoints = 35f)
+
+        compose.onNode(hasClickAction() and hasText("Loops")).assertTextEquals("Next Exercise", "Loops")
     }
 
     private fun show(points: Float, maxPoints: Float) {

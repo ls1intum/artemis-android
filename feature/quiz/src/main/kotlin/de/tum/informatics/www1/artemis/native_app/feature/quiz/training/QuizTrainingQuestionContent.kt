@@ -4,27 +4,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalResources
-import de.tum.informatics.www1.artemis.native_app.feature.quiz.R
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.screens.QuizQuestionBody
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.view_result.LocalQuizReviewPrecision
 
-/** Training names the blanks of short answer questions while preserving the shared native question body. */
+/** Training shows the points with the precision of the course while preserving the shared native question body. */
 @Composable
 internal fun TrainingQuestionContent(
     state: TrainingState,
     session: QuizTrainingSession,
     precision: Int,
 ) {
-    val resources = LocalResources.current
     CompositionLocalProvider(LocalQuizReviewPrecision provides precision) {
         QuizQuestionBody(
             Modifier.fillMaxWidth(),
             state.answered - (if (state.evaluation != null) 1 else 0),
             state.evaluation?.let(::trainingResultData) ?: trainingEditableData(state, session),
-            shortAnswerBlankLabel = { number ->
-                resources.getString(R.string.training_blank_label, number)
-            },
         )
     }
 }

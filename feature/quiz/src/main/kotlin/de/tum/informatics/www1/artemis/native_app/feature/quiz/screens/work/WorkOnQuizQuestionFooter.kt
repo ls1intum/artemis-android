@@ -60,6 +60,9 @@ internal fun WorkOnQuizQuestionFooter(
         if (result.hasVisualOverflow) displayButtonText = false
     }
 
+    val previousText = stringResource(id = R.string.quiz_participation_button_previous_question)
+    val nextText = stringResource(id = R.string.quiz_participation_button_next_question)
+
     val buttonModifier = if (displayButtonText) Modifier.fillMaxWidth() else Modifier
 
     if (!isConnected) {
@@ -103,11 +106,14 @@ internal fun WorkOnQuizQuestionFooter(
                 modifier = buttonModifier.align(Alignment.Center),
                 enabled = canNavigateToPreviousQuestion
             ) {
-                Icon(imageVector = Icons.Default.ArrowBack, contentDescription = null)
+                Icon(
+                    imageVector = Icons.Default.ArrowBack,
+                    contentDescription = if (displayButtonText) null else previousText
+                )
 
                 if (displayButtonText) {
                     Text(
-                        text = stringResource(id = R.string.quiz_participation_button_previous_question),
+                        text = previousText,
                         onTextLayout = onTextLayout,
                         maxLines = 1
                     )
@@ -172,13 +178,16 @@ internal fun WorkOnQuizQuestionFooter(
             ) {
                 if (displayButtonText) {
                     Text(
-                        text = stringResource(id = R.string.quiz_participation_button_next_question),
+                        text = nextText,
                         onTextLayout = onTextLayout,
                         maxLines = 1
                     )
                 }
 
-                Icon(imageVector = Icons.Default.ArrowForward, contentDescription = null)
+                Icon(
+                    imageVector = Icons.Default.ArrowForward,
+                    contentDescription = if (displayButtonText) null else nextText
+                )
             }
         }
     )

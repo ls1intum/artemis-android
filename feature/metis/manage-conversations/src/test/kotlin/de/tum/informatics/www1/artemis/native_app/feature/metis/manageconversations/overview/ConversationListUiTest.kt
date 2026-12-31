@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.longClick
@@ -76,6 +77,14 @@ class ConversationListUiTest : BaseComposeTest() {
         composeTestRule.onNodeWithTag(tagForConversationMarkAsUnread(itemTag)).assertIsDisplayed().performClick()
 
         assertEquals(listOf(markableChannel.id), markedAsUnread)
+    }
+
+    @Test
+    fun `test GIVEN a conversation WHEN reading its menu button aloud THEN it names the conversation`() {
+        setupUi(withChannel(markableChannel))
+
+        composeTestRule.onNodeWithTag(tagForConversationOptions(itemTag))
+            .assertContentDescriptionEquals("Actions for general")
     }
 
     @Test

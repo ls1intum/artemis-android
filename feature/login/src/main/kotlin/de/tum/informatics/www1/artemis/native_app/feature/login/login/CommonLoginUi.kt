@@ -55,7 +55,9 @@ fun PasswordTextField(
                 Icon(
                     imageVector = if (!showPasswordPlaintext) Icons.Default.VisibilityOff
                     else Icons.Default.Visibility,
-                    contentDescription = null
+                    contentDescription = stringResource(
+                        id = if (showPasswordPlaintext) R.string.login_password_hide else R.string.login_password_show
+                    )
                 )
             }
         },

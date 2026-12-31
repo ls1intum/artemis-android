@@ -33,6 +33,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.ConversationUser
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.common.CourseUserListItem
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.humanReadableName
 
 internal fun getUserOptionsTestTag(username: String) = "userOptions$username"
 
@@ -57,7 +58,7 @@ internal fun ConversationMemberListItem(
                 IconButton(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .size(32.dp)
+                        .size(48.dp)
                         .testTag(getUserOptionsTestTag(member.username ?: ""))
                         .background(MaterialTheme.colorScheme.surfaceContainer)
                         .onGloballyPositioned { coordinates ->
@@ -69,7 +70,10 @@ internal fun ConversationMemberListItem(
                         modifier = Modifier.size(24.dp),
                         imageVector = Icons.Default.MoreHoriz,
                         tint = MaterialTheme.colorScheme.primary,
-                        contentDescription = null
+                        contentDescription = stringResource(
+                            id = R.string.conversation_actions_for,
+                            member.humanReadableName
+                        )
                     )
                 }
 

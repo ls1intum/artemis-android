@@ -15,6 +15,8 @@
     <string name="account_login_register_selection_register_button">Konto erstellen</string>
 
     <string name="account_change_artemis_instance_label">Universität auswählen</string>
+    <string name="account_close_button">Schließen</string>
+    <string name="account_settings_button">Einstellungen</string>
 
 
     <!--  Artemis instance selection ui  -->
@@ -88,6 +90,8 @@
 
     <string name="login_username_label">Login</string>
     <string name="login_password_label">Passwort</string>
+    <string name="login_password_show">Passwort anzeigen</string>
+    <string name="login_password_hide">Passwort verbergen</string>
     <string name="login_remember_me_label">Automatische Anmeldung</string>
     <string name="login_passkey_button_label">Mit Passkey anmelden</string>
     <string name="login_perform_login_button_text">Anmelden</string>
