@@ -10,8 +10,9 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.R
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.delete.DeleteCourseNotificationsReceiver
 
 /**
- * The communication notifications of a course form one group with its own summary. Without it, Android groups the
- * notifications itself with a summary that only opens the app.
+ * All notifications of a course, its conversations as well as its general notifications, form one group with its own
+ * summary, which names the course in the header of the group. Without it, Android groups the notifications itself with a
+ * summary that only opens the app.
  */
 internal object CommunicationNotificationSummary {
 
@@ -25,6 +26,13 @@ internal object CommunicationNotificationSummary {
     private fun summaryTag(courseId: Long): String = "communication_course_summary_$courseId"
 
     /**
+     * Posting into a group and cancelling its summary because the group looks empty must not interleave: the system
+     * cancels the notifications of a group together with its summary, also one posted right before. Communication and
+     * general notifications are posted by different managers, so both hold this lock for it.
+     */
+    inline fun <T> withGroupLock(block: () -> T): T = synchronized(this) { block() }
+
+    /**
      * Posts or updates the summary of the course for the session of [token]. Tapping it opens the communication of the
      * course.
      */
@@ -32,6 +40,8 @@ internal object CommunicationNotificationSummary {
         val notification = NotificationCompat.Builder(context, ArtemisNotificationChannel.CommunicationNotificationChannel.id)
             .setSmallIcon(R.drawable.push_notification_icon)
             .setContentTitle(courseTitle)
+            // The header of the group shows the sub text, so that the course is named above its notifications.
+            .setSubText(courseTitle)
             .setGroup(groupKey(courseId))
             .setGroupSummary(true)
             // Only the notifications of the group alert, posting or updating the summary never does.
