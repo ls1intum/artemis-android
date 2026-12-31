@@ -1,17 +1,22 @@
 package de.tum.informatics.www1.artemis.native_app.feature.dashboard.ui
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -44,6 +49,8 @@ class CoursesOverviewScrollPositionTest {
 
     private val courses = (1L..20L).map { courseWithScore(Course(id = it, title = "Course $it")) }
     private lateinit var navController: NavHostController
+    private lateinit var focusManager: FocusManager
+    private lateinit var backDispatcher: OnBackPressedDispatcher
     private var query by mutableStateOf("")
 
     @Test
@@ -70,23 +77,60 @@ class CoursesOverviewScrollPositionTest {
         compose.onNodeWithTag(testTagForCourse(15L)).assertIsDisplayed()
     }
 
+    @Test
+    fun `the global search opens in view and keeps the position of the course list`() {
+        show(isGlobalSearchAvailable = true)
+        scrollTo(15L)
+
+        compose.onNode(hasSetTextAction()).performClick()
+        compose.onNodeWithText(GLOBAL_SEARCH).assertIsDisplayed()
+
+        compose.runOnUiThread { focusManager.clearFocus() }
+        compose.onNodeWithText(GLOBAL_SEARCH).assertDoesNotExist()
+        compose.onNodeWithTag(testTagForCourse(15L)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `the global search opens in view at the top of the course list`() {
+        show(isGlobalSearchAvailable = true)
+
+        compose.onNode(hasSetTextAction()).performTextInput("Course")
+
+        compose.onNodeWithText(GLOBAL_SEARCH).assertIsDisplayed()
+    }
+
+    @Test
+    fun `back closes the global search and returns to the position of the course list`() {
+        show(isGlobalSearchAvailable = true)
+        scrollTo(15L)
+        compose.onNode(hasSetTextAction()).performTextInput("Course 3")
+        compose.onNodeWithText(GLOBAL_SEARCH).assertIsDisplayed()
+
+        compose.runOnUiThread { backDispatcher.onBackPressed() }
+
+        compose.onNodeWithText(GLOBAL_SEARCH).assertDoesNotExist()
+        compose.onNodeWithTag(testTagForCourse(15L)).assertIsDisplayed()
+    }
+
     private fun scrollTo(courseId: Long) {
         compose.onNodeWithTag(TEST_TAG_COURSE_LIST).performScrollToNode(hasTestTag(testTagForCourse(courseId)))
         compose.onNodeWithTag(testTagForCourse(courseId)).assertIsDisplayed()
     }
 
-    private fun show() {
+    private fun show(isGlobalSearchAvailable: Boolean = false) {
         compose.setContent {
+            focusManager = LocalFocusManager.current
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             navController = rememberNavController()
             NavHost(navController = navController, startDestination = DASHBOARD) {
-                composable(DASHBOARD) { Overview() }
+                composable(DASHBOARD) { Overview(isGlobalSearchAvailable) }
                 composable(COURSE) { Text(COURSE) }
             }
         }
     }
 
     @Composable
-    private fun Overview() {
+    private fun Overview(isGlobalSearchAvailable: Boolean) {
         CoursesOverview(
             modifier = Modifier,
             coursesDataState = DataState.Success(
@@ -102,7 +146,9 @@ class CoursesOverviewScrollPositionTest {
             onClickRegisterForCourse = {},
             onUpdateQuery = { query = it },
             onUpdateSorting = {},
-            onRequestReloadDashboard = {}
+            onRequestReloadDashboard = {},
+            isGlobalSearchAvailable = isGlobalSearchAvailable,
+            globalSearch = { modifier -> Text(GLOBAL_SEARCH, modifier) }
         )
     }
 
@@ -121,5 +167,6 @@ class CoursesOverviewScrollPositionTest {
     private companion object {
         const val DASHBOARD = "dashboard"
         const val COURSE = "course"
+        const val GLOBAL_SEARCH = "global search"
     }
 }

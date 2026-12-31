@@ -1,6 +1,8 @@
 package de.tum.informatics.www1.artemis.native_app.feature.dashboard.ui
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,7 +38,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -45,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavOptionsBuilder
+import de.tum.informatics.www1.artemis.native_app.core.common.Feature
+import de.tum.informatics.www1.artemis.native_app.core.common.FeatureAvailability
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.model.Dashboard
 import de.tum.informatics.www1.artemis.native_app.core.ui.LocalArtemisContextProvider
@@ -58,10 +64,16 @@ import de.tum.informatics.www1.artemis.native_app.feature.dashboard.BuildConfig
 import de.tum.informatics.www1.artemis.native_app.feature.dashboard.R
 import de.tum.informatics.www1.artemis.native_app.feature.dashboard.service.BetaHintService
 import de.tum.informatics.www1.artemis.native_app.feature.dashboard.service.SurveyHintService
+import de.tum.informatics.www1.artemis.native_app.feature.search.model.SearchResultTarget
+import de.tum.informatics.www1.artemis.native_app.feature.search.model.SearchScope
+import de.tum.informatics.www1.artemis.native_app.feature.search.ui.GlobalSearchSection
+import de.tum.informatics.www1.artemis.native_app.feature.search.ui.SearchConfiguration
+import de.tum.informatics.www1.artemis.native_app.feature.search.ui.SearchViewModel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
+import org.koin.core.parameter.parametersOf
 
 internal const val TEST_TAG_COURSE_LIST = "TEST_TAG_COURSE_LIST"
 
@@ -77,7 +89,8 @@ fun NavController.navigateToDashboard(builder: NavOptionsBuilder.() -> Unit) {
 fun NavGraphBuilder.dashboard(
     onOpenSettings: () -> Unit,
     onClickRegisterForCourse: () -> Unit,
-    onViewCourse: (courseId: Long) -> Unit
+    onViewCourse: (courseId: Long) -> Unit,
+    onNavigateToSearchResult: (SearchResultTarget) -> Unit
 ) {
     animatedComposable<DashboardScreenRoute> {
         val artemisContextProvider = LocalArtemisContextProvider.current
@@ -90,7 +103,8 @@ fun NavGraphBuilder.dashboard(
             viewModel = koinViewModel(),
             onOpenSettings = onOpenSettings,
             onClickRegisterForCourse = onClickRegisterForCourse,
-            onViewCourse = onViewCourse
+            onViewCourse = onViewCourse,
+            onNavigateToSearchResult = onNavigateToSearchResult
         )
     }
 }
@@ -106,6 +120,7 @@ internal fun CoursesOverview(
     onOpenSettings: () -> Unit,
     onClickRegisterForCourse: () -> Unit,
     onViewCourse: (courseId: Long) -> Unit,
+    onNavigateToSearchResult: (SearchResultTarget) -> Unit,
     isBeta: Boolean = BuildConfig.isBeta,
     betaHintService: BetaHintService = koinInject(),
     surveyHintService: SurveyHintService = koinInject()
@@ -115,6 +130,8 @@ internal fun CoursesOverview(
     val coursesDataState by viewModel.dashboard.collectAsState()
     val query by viewModel.query.collectAsState()
     val sorting by viewModel.sorting.collectAsState()
+    // Read from the flow, so that the search appears when the feature toggles arrive after the dashboard is shown.
+    val features by FeatureAvailability.availableFeaturesFlow.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
 
     val context = LocalContext.current
@@ -143,9 +160,50 @@ internal fun CoursesOverview(
                 viewModel.onCourseAccessed(it)
             }
             onViewCourse(it)
+        },
+        isGlobalSearchAvailable = Feature.GlobalSearch.rawValue in features,
+        globalSearch = { modifier ->
+            DashboardGlobalSearch(
+                modifier = modifier,
+                query = query,
+                onClickResult = onNavigateToSearchResult
+            )
         }
     )
 }
+
+/**
+ * The global search across all courses above the course list, as the iOS app shows it: at most three results.
+ */
+@Composable
+private fun DashboardGlobalSearch(
+    modifier: Modifier,
+    query: String,
+    onClickResult: (SearchResultTarget) -> Unit
+) {
+    val searchViewModel: SearchViewModel = koinViewModel(key = "dashboard-global-search") {
+        parametersOf(
+            SearchConfiguration(
+                courseId = null,
+                defaultScope = SearchScope.Global,
+                limitResults = DASHBOARD_SEARCH_RESULT_LIMIT
+            )
+        )
+    }
+
+    // The dashboard's search field drives this search, so forward its text before the search starts.
+    LaunchedEffect(query) {
+        searchViewModel.onUpdateQuery(query)
+    }
+
+    GlobalSearchSection(
+        modifier = modifier,
+        viewModel = searchViewModel,
+        onClickResult = onClickResult
+    )
+}
+
+private const val DASHBOARD_SEARCH_RESULT_LIMIT = 3
 
 @Composable
 fun CoursesOverview(
@@ -163,6 +221,8 @@ fun CoursesOverview(
     onUpdateQuery: (String) -> Unit,
     onUpdateSorting: (CourseSorting) -> Unit,
     onRequestReloadDashboard: () -> Unit,
+    isGlobalSearchAvailable: Boolean = false,
+    globalSearch: @Composable (Modifier) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
 
@@ -174,6 +234,20 @@ fun CoursesOverview(
     // Null until the user searches or sorts, the list state itself restores the position when the user returns.
     var lastIndex by remember { mutableStateOf<Int?>(null) }
     var lastOffset by remember { mutableIntStateOf(0) }
+
+    var isSearchFocused by remember { mutableStateOf(false) }
+    // Like the iOS app: the global search shows while the search field has text or focus.
+    val showGlobalSearch = isGlobalSearchAvailable && (query.isNotEmpty() || isSearchFocused)
+    // The list would keep its first course in place and the search above it out of view. With its own state it starts at
+    // the top, and the courses are where they were once the search closes.
+    val visibleListState = if (showGlobalSearch) rememberLazyGridState() else courseListState
+
+    // The search field keeps its focus when the keyboard closes, so without this the search could not be closed.
+    val focusManager = LocalFocusManager.current
+    BackHandler(enabled = showGlobalSearch) {
+        onUpdateQuery("")
+        focusManager.clearFocus()
+    }
 
     // Trigger the dialog if service sets value to true
     OnTrueLaunchedEffect(shouldDisplayBetaDialog) {
@@ -247,7 +321,9 @@ fun CoursesOverview(
             )
 
             SearchAndOrderRow(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { isSearchFocused = it.hasFocus },
                 query = query,
                 sorting = sorting,
                 onUpdateQuery = onUpdateQuery,
@@ -267,7 +343,7 @@ fun CoursesOverview(
                 isRefreshing = isRefreshing,
                 onClickRetry = onRequestReloadDashboard,
             ) { dashboard: Dashboard ->
-                if (dashboard.courses.isEmpty() && dashboard.recentCourses.isEmpty()) {
+                if (dashboard.courses.isEmpty() && dashboard.recentCourses.isEmpty() && !showGlobalSearch) {
                     if (query.isNotBlank()) {
                         NoSearchResults(
                             modifier = Modifier.fillMaxSize(),
@@ -292,11 +368,26 @@ fun CoursesOverview(
                         .fillMaxSize()
                         .padding(horizontal = Spacings.ScreenHorizontalSpacing)
                         .testTag(TEST_TAG_COURSE_LIST),
-                    courseListState = courseListState,
+                    courseListState = visibleListState,
                     courses = dashboard.courses,
                     recentCourses = dashboard.recentCourses,
                     onClickOnCourse = { course ->
                         onViewCourse(course.id ?: 0L)
+                    },
+                    header = if (showGlobalSearch) {
+                        {
+                            globalSearch(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        color = MaterialTheme.colorScheme.surfaceContainer,
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
+                                    .padding(Spacings.ScreenHorizontalSpacing)
+                            )
+                        }
+                    } else {
+                        null
                     }
                 )
             }

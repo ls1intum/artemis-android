@@ -109,6 +109,22 @@ class ProblemStatementViewTest {
     }
 
     @Test
+    @Config(qualifiers = "de")
+    fun `a German app shows a German statement`() {
+        show()
+
+        assertEquals("de", service.requests.last().language)
+    }
+
+    @Test
+    @Config(qualifiers = "fr")
+    fun `the statement is English if the app does not support the language`() {
+        show()
+
+        assertEquals("en", service.requests.last().language)
+    }
+
+    @Test
     fun `a failure can be retried`() {
         service.isFailing = true
         show()

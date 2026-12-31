@@ -12,6 +12,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.S
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.UserIdentifier
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.SavedPostStatus
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.QuizType
+import de.tum.informatics.www1.artemis.native_app.feature.search.ui.SearchConfiguration
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
@@ -44,6 +45,7 @@ class AppModuleTest {
                 QuizType.WorkableQuizType::class,
                 QuizType.ViewableQuizType::class,
                 SavedPostStatus::class,
+                SearchConfiguration::class,
                 IrisContext::class,
                 // A suspending function without parameters.
                 Function1::class,
