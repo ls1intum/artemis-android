@@ -18,12 +18,19 @@ internal class CalendarWidgetsImpl(
     private val clock: Clock = Clock.System
 ) : CalendarWidgets {
 
-    override fun installedIds(): List<Int> = AppWidgetManager.getInstance(context)
-        .getAppWidgetIds(ComponentName(context, CalendarWidgetReceiver::class.java))
-        .toList()
+    override fun installedIds(): List<Int> {
+        // Null on devices that do not support widgets, although the platform type hides it.
+        val manager: AppWidgetManager? = AppWidgetManager.getInstance(context)
+        return manager
+            ?.getAppWidgetIds(ComponentName(context, CalendarWidgetReceiver::class.java))
+            ?.toList()
+            .orEmpty()
+    }
 
     override suspend fun redrawAll() {
         val widgetIds = installedIds()
+        if (widgetIds.isEmpty()) return
+
         val glanceManager = GlanceAppWidgetManager(context)
         widgetIds.forEach { widgetId ->
             try {

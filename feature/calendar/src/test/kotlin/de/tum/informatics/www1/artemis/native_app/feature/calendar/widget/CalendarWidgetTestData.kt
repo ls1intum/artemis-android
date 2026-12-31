@@ -27,11 +27,13 @@ internal class InMemoryPreferences : DataStore<Preferences> {
 
 internal class FakeWidgets(var ids: List<Int>) : CalendarWidgets {
     var redrawCount = 0
+    var onRedraw: suspend () -> Unit = {}
 
     override fun installedIds(): List<Int> = ids
 
     override suspend fun redrawAll() {
         redrawCount++
+        onRedraw()
     }
 }
 

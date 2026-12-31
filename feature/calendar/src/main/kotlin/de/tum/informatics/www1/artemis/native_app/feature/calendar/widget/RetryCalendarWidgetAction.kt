@@ -15,10 +15,13 @@ import org.koin.core.component.inject
 internal class RetryCalendarWidgetAction : ActionCallback, KoinComponent {
 
     private val store: CalendarWidgetStore by inject()
+    private val widgets: CalendarWidgets by inject()
     private val scheduler: CalendarWidgetScheduler by inject()
 
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         store.clearContent(GlanceAppWidgetManager(context).getAppWidgetId(glanceId))
+        // The widget follows the store only shortly after it was drawn.
+        widgets.redrawAll()
         scheduler.refreshNow()
     }
 }

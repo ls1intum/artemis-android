@@ -159,6 +159,19 @@ class CalendarWidgetSessionTest {
     }
 
     @Test
+    fun `a failure while drawing does not end the observation`() = runTest(UnconfinedTestDispatcher()) {
+        widgets.onRedraw = { error("Lorem") }
+        val gate = TestSessionGate(backgroundScope)
+
+        startObserver(gate, backgroundScope)
+        assertEquals(1, widgets.redrawCount)
+
+        widgets.onRedraw = {}
+        load(gate.login().token)
+        assertEquals(2, widgets.redrawCount)
+    }
+
+    @Test
     fun `a new redraw replaces the planned one`() {
         scheduler.redrawIn(5.hours)
         scheduler.redrawIn(1.hours)

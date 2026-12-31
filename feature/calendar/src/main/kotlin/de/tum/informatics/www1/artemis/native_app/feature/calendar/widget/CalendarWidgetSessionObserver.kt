@@ -1,8 +1,10 @@
 package de.tum.informatics.www1.artemis.native_app.feature.calendar.widget
 
+import android.util.Log
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.feature.calendar.widget.work.CalendarWidgetScheduler
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,7 +31,20 @@ class CalendarWidgetSessionObserver internal constructor(
                 // New credentials of the same session change nothing for the widgets.
                 .map { it?.token }
                 .distinctUntilChanged()
-                .collect(::onSession)
+                .collect(::updateWidgets)
+        }
+    }
+
+    /**
+     * The widgets are optional, a failure must not end the app. The next session is still observed.
+     */
+    private suspend fun updateWidgets(token: SessionToken?) {
+        try {
+            onSession(token)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not update the calendar widgets", e)
         }
     }
 
@@ -52,5 +67,9 @@ class CalendarWidgetSessionObserver internal constructor(
         if (state.selection?.isOwnedBy(token) != true) return false
         val loaded = state.content?.takeIf { it.isLoadedBy(token) }?.loaded ?: return true
         return loaded.loadedAt + CalendarWidgetScheduler.REFRESH_INTERVAL <= clock.now()
+    }
+
+    private companion object {
+        const val TAG = "CalendarWidgetSessionObserver"
     }
 }
