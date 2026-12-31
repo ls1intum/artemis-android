@@ -52,8 +52,15 @@ class WorkOnQuizQuestionsScreenTest : BaseComposeTest() {
         dropLocations = listOf(first, second)
     )
 
-    /** Like the view model: an item put on a location stays on the location it was on before. */
     private var placed by mutableStateOf(emptyMap<Long, Long>())
+
+    /** Every state of the answer, each of them can be saved. */
+    private val placements = mutableListOf<Map<Long, Long>>()
+
+    private fun place(placement: Map<Long, Long>) {
+        placed = placement
+        placements += placement
+    }
 
     private val answeredText get() = context.getString(R.string.quiz_participation_question_answered)
 
@@ -72,6 +79,17 @@ class WorkOnQuizQuestionsScreenTest : BaseComposeTest() {
 
         choose(target = "Target 2: Beta", option = "Leave empty")
         assertEquals(emptyMap(), placed)
+    }
+
+    @Test
+    fun `an item that is moved is never without a location in between`() {
+        placed = mapOf(first.id to alpha.id)
+        setupUi { listOf(dragAndDropData()) }
+
+        choose(target = "Target 2: Empty", option = "Alpha")
+        choose(target = "Target 2: Alpha", option = "Alpha")
+
+        assertEquals(listOf(mapOf(second.id to alpha.id), mapOf(second.id to alpha.id)), placements)
     }
 
     @Test
@@ -128,9 +146,9 @@ class WorkOnQuizQuestionsScreenTest : BaseComposeTest() {
         dropLocationMapping = placed.entries.associate { (locationId, itemId) ->
             dragAndDropQuestion.dropLocationById.getValue(locationId) to dragAndDropQuestion.dragItemById.getValue(itemId)
         },
-        onDragItemIntoDropLocation = { itemId, dropId -> placed += dropId to itemId },
+        onDragItemIntoDropLocation = { itemId, dropId -> place(placed.filterValues { it != itemId } + (dropId to itemId)) },
         onSwapDropLocations = { _, _ -> },
-        onClearDropLocation = { dropId -> placed -= dropId }
+        onClearDropLocation = { dropId -> place(placed - dropId) }
     )
 
     private fun setupUi(fontScale: Float = 1f, questions: () -> List<QuizQuestionData<*>>) {

@@ -55,12 +55,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.selectionBorder
@@ -328,12 +330,13 @@ private fun ListItemBase(
                 )
                 .semantics { this.customActions = customActions }
                 .padding(start = 24.dp)
-                .height(48.dp),
+                .height(48.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
             leadingContent = leadingContent,
             headlineContent = {
                 Text(
                     text = name,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     color = headlineColor,
                     style = MaterialTheme.typography.bodyLarge.copy(
                         fontWeight = if (unreadMessagesCount > 0) FontWeight.Bold else FontWeight.Normal
