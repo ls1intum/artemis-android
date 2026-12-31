@@ -947,6 +947,8 @@ internal class QuizParticipationViewModel(
 
         when (action) {
             is DragAndDropAction.Put -> {
+                // One update, the state in between would be saved automatically without the item.
+                newStorageData.values.removeAll { itemId -> itemId == action.dragItemId }
                 newStorageData[action.dropLocationId] = action.dragItemId
             }
 
@@ -976,7 +978,7 @@ internal class QuizParticipationViewModel(
     }
 
     /**
-     * Tests for each question if the student has interacted with.
+     * Counts the questions with an answer, by the same rule as [QuizQuestionData.hasAnswer].
      */
     private fun computeAnsweredQuestionCount(
         questions: List<QuizQuestion>,
@@ -994,19 +996,21 @@ internal class QuizParticipationViewModel(
                 is MultipleChoiceQuizQuestion -> multipleChoiceData[question.id]
                     ?.value
                     .orEmpty()
-                    .isNotEmpty()
+                    .values
+                    .any { isSelected -> isSelected }
 
                 is ShortAnswerQuizQuestion -> shortAnswerData[question.id]
                     ?.value
                     .orEmpty()
-                    .isNotEmpty()
+                    .values
+                    .any { text -> text.isNotBlank() }
             }
         }
     }
 
     private sealed interface DragAndDropAction {
-        /***
-         * Move from the available drop items to a drop location
+        /**
+         * Place the item on a drop location, and remove it from the one it was on before.
          */
         data class Put(val dropLocationId: DropLocationId, val dragItemId: DragItemId) :
             DragAndDropAction

@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.SignalWifiOff
 import androidx.compose.material.icons.outlined.SpeakerNotesOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -37,6 +36,7 @@ import de.tum.informatics.www1.artemis.native_app.core.data.isSuccess
 import de.tum.informatics.www1.artemis.native_app.core.data.orNull
 import de.tum.informatics.www1.artemis.native_app.core.ui.Spacings
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.BasicDataStateUi
+import de.tum.informatics.www1.artemis.native_app.core.ui.common.defaultFailureImageVector
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.LocalMarkdownImagePreviewsEnabled
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.ProvideMarkwon
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.R
@@ -231,7 +231,7 @@ internal fun MetisThreadUi(
                             id = if (isPostUnavailable) R.string.standalone_post_unavailable else R.string.standalone_post_failure
                         ),
                         retryButtonText = stringResource(id = R.string.standalone_post_try_again),
-                        failureImageVector = if (isPostUnavailable) Icons.Outlined.SpeakerNotesOff else Icons.Outlined.SignalWifiOff,
+                        failureImageVector = if (isPostUnavailable) Icons.Outlined.SpeakerNotesOff else defaultFailureImageVector(postDataState),
                         showRetryButton = !isPostUnavailable,
                         onClickRetry = onRequestReload
                     ) { post ->

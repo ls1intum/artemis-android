@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.SignalWifiOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
@@ -27,7 +28,18 @@ import androidx.compose.ui.unit.dp
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
 import de.tum.informatics.www1.artemis.native_app.core.ui.Spacings
+import java.io.IOException
 
+/**
+ * The missing connection is only shown when the server could not be reached, not when it answered with an error, e.g.
+ * because the content does not exist.
+ */
+fun defaultFailureImageVector(dataState: DataState<*>?): ImageVector =
+    if (dataState is DataState.Failure && dataState.throwable !is IOException) {
+        Icons.Outlined.ErrorOutline
+    } else {
+        Icons.Outlined.SignalWifiOff
+    }
 
 /**
  * Displays ui for each data state.
@@ -41,7 +53,7 @@ inline fun <T> BasicDataStateUi(
     loadingText: String = stringResource(R.string.basic_data_state_ui_loading),
     failureText: String = stringResource(R.string.basic_data_state_ui_failure),
     retryButtonText: String = stringResource(R.string.basic_data_state_ui_retry),
-    failureImageVector: ImageVector = Icons.Outlined.SignalWifiOff,
+    failureImageVector: ImageVector = defaultFailureImageVector(dataState),
     showRetryButton: Boolean = true,
     enablePullToRefresh: Boolean = true,
     isRefreshing: Boolean = dataState is DataState.Loading,
@@ -103,7 +115,7 @@ inline fun <T> Content(
     loadingText: String,
     failureText: String,
     retryButtonText: String,
-    failureImageVector: ImageVector = Icons.Outlined.SignalWifiOff,
+    failureImageVector: ImageVector = defaultFailureImageVector(dataState),
     showRetryButton: Boolean = true,
     enablePullToRefresh: Boolean = true,
     noinline onClickRetry: () -> Unit,

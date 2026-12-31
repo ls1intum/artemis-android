@@ -43,7 +43,7 @@ class SessionCleanupModuleTest {
         val environment = koin.get<SessionEnvironment>()
 
         assertEquals(
-            listOf("push", "metis", "account_data_cache"),
+            listOf("push", "metis", "account_data_cache", "calendar_widget"),
             environment.cleanups().sortedBy { it.order }.map { it.id }
         )
         assertEquals(environment.cleanups().toSet(), koin.getAll<SessionEndCleanup>().toSet())

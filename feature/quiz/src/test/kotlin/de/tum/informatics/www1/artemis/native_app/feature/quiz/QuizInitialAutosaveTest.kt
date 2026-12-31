@@ -14,10 +14,14 @@ import de.tum.informatics.www1.artemis.native_app.core.device.NetworkStatusProvi
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.QuizExercise
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.participation.Participation
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.participation.StudentParticipation
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.quiz.DragAndDropQuizQuestion
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.quiz.MultipleChoiceQuizQuestion
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.quiz.QuizQuestion
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.quiz.ShortAnswerQuizQuestion
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission.QuizSubmission
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission.Result
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission.Submission
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission.quiz.DragAndDropSubmittedAnswer
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission.quiz.MultipleChoiceSubmittedAnswer
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.participation.QuizParticipationViewModel
@@ -164,6 +168,67 @@ class QuizInitialAutosaveTest {
         advanceTimeBy(30.seconds)
         runCurrent()
         assertEquals(listOf(emptyList<Long>(), listOf(101L)), fixture.saves.map(::selected))
+    }
+
+    @Test fun `an item that is moved to another location is saved only there`() = runTest(dispatcher) {
+        val question = DragAndDropQuizQuestion(
+            id = 8,
+            dragItems = listOf(DragAndDropQuizQuestion.DragItem(id = 501), DragAndDropQuizQuestion.DragItem(id = 502)),
+            dropLocations = listOf(DragAndDropQuizQuestion.DropLocation(id = 91), DragAndDropQuizQuestion.DropLocation(id = 92)),
+        )
+        val fixture = Fixture(this, additionalQuestions = listOf(question))
+        val model = fixture.model()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.quizQuestionsWithData.collect {} }
+        runCurrent()
+        fun put(item: Long, location: Long) {
+            model.quizQuestionsWithData.value.orThrow().filterIsInstance<QuizQuestionData.DragAndDropData.Editable>().single()
+                .onDragItemIntoDropLocation(item, location)
+            runCurrent()
+            advanceTimeBy(30.seconds)
+            runCurrent()
+        }
+
+        put(501, 91)
+        put(501, 92)
+        put(502, 92)
+
+        assertEquals(
+            listOf(mapOf(91L to 501L), mapOf(92L to 501L), mapOf(92L to 502L)),
+            fixture.saves.map { submission ->
+                submission.submittedAnswers.filterIsInstance<DragAndDropSubmittedAnswer>().single().mappings
+                    .associate { it.dropLocation?.id to it.dragItem?.id }
+            }
+        )
+    }
+
+    @Test fun `an answer that was removed again does not count as answered`() = runTest(dispatcher) {
+        val fixture = Fixture(this, additionalQuestions = listOf(ShortAnswerQuizQuestion(id = 8)))
+        val model = fixture.model()
+        val isComplete = mutableListOf<Boolean>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.quizQuestionsWithData.collect {} }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.haveAllQuestionsBeenAnswered.collect { isComplete += it } }
+        runCurrent()
+        fun select(isSelected: Boolean) {
+            model.quizQuestionsWithData.value.orThrow().filterIsInstance<QuizQuestionData.MultipleChoiceData.Editable>().single()
+                .onRequestChangeAnswerOptionSelectionState(101, isSelected)
+            runCurrent()
+        }
+        fun type(text: String) {
+            model.quizQuestionsWithData.value.orThrow().filterIsInstance<QuizQuestionData.ShortAnswerData.Editable>().single()
+                .onUpdateSolutionText(1, text)
+            runCurrent()
+        }
+
+        select(true)
+        type("binary search")
+        assertTrue(isComplete.last())
+
+        type(" ")
+        assertFalse(isComplete.last())
+
+        type("binary search")
+        select(false)
+        assertFalse(isComplete.last())
     }
 
     @Test fun `explicit retry preserves first answer and bypasses the autosave interval`() = runTest(dispatcher) {
@@ -421,7 +486,7 @@ class QuizInitialAutosaveTest {
         fun runLast(): Boolean = tasks.removeLastOrNull()?.let { it.run(); true } ?: false
     }
 
-    private class Fixture(private val scope: TestScope, restoredOptions: List<Long> = emptyList(), isStarted: Boolean = true, serverOffset: Duration = Duration.ZERO, startedAgo: Duration = Duration.ZERO) {
+    private class Fixture(private val scope: TestScope, restoredOptions: List<Long> = emptyList(), isStarted: Boolean = true, serverOffset: Duration = Duration.ZERO, startedAgo: Duration = Duration.ZERO, additionalQuestions: List<QuizQuestion> = emptyList()) {
         val quizzesOfCourse = MutableSharedFlow<QuizExercise>()
         val connection = MutableStateFlow<WebsocketProvider.WebsocketConnectionState>(WebsocketProvider.WebsocketConnectionState.WithSession(true))
         var participationRequests = 0
@@ -436,7 +501,7 @@ class QuizInitialAutosaveTest {
             ),
         )
         private val quiz = QuizExercise(
-            id = 42, duration = 600, quizQuestions = listOf(question),
+            id = 42, duration = 600, quizQuestions = listOf(question) + additionalQuestions,
             quizBatches = listOf(QuizExercise.QuizBatch(id = 1, started = isStarted, startTime = (now - startedAgo).takeIf { isStarted })),
         )
         private val participation = StudentParticipation.StudentParticipationImpl(
