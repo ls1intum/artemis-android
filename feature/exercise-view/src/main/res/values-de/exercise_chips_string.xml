@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="exercise_chips_points_title">Punkte</string>
-    <string name="exercise_chips_submission_due_title">Abgabe fällig</string>
+    <string name="exercise_chips_submission_due_title">Einreichungsfrist</string>
     <string name="exercise_chips_submission_closed_title">Abgabe beendet</string>
     <string name="exercise_chips_status_title">Status</string>
     <string name="exercise_chips_difficulty_title">Schwierigkeit</string>

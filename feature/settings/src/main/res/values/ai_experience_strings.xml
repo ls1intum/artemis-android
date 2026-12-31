@@ -9,12 +9,14 @@
     <string name="ai_experience_badge_experimental">Experimental</string>
     <string name="ai_experience_cloud_title">Cloud AI</string>
     <string name="ai_experience_cloud_description">Fast, high-quality AI powered by cutting-edge cloud models</string>
+    <string name="ai_experience_cloud_feature_models">State-of-the-art LLMs like GPT-6</string>
     <string name="ai_experience_cloud_feature_quality">High response quality</string>
     <string name="ai_experience_cloud_feature_speed">Fast response times</string>
     <string name="ai_experience_cloud_feature_processing">GDPR-compliant processing on Azure</string>
     <string name="ai_experience_feature_storage">All data stored on university datacenters</string>
     <string name="ai_experience_local_title">On-premise AI</string>
     <string name="ai_experience_local_description">Ideal for highest privacy, with slightly lower quality. The AI runs in the university datacenter, not on this device.</string>
+    <string name="ai_experience_local_feature_models">Latest open-source LLMs like Qwen 4</string>
     <string name="ai_experience_local_feature_quality">Slightly lower response quality</string>
     <string name="ai_experience_local_feature_speed">Slightly slower response times</string>
     <string name="ai_experience_local_feature_processing">Processing only in university datacenters</string>

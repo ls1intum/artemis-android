@@ -11,9 +11,9 @@ import de.tum.informatics.www1.artemis.native_app.feature.quiz.participation.Qui
 
 /** Places and removes drag items without dragging, e.g. with TalkBack. An item is only placed on one location. */
 @Composable
-internal fun DragAndDropChoices(data: QuizQuestionData.DragAndDropData.Editable) {
+internal fun DragAndDropChoices(modifier: Modifier, data: QuizQuestionData.DragAndDropData.Editable) {
     val question = data.question
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             stringResource(R.string.training_assign_without_drag),
             style = MaterialTheme.typography.titleMedium,
