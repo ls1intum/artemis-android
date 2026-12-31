@@ -156,13 +156,13 @@ class PushNotificationVisibleContextTest {
                 courseId = target.courseId,
                 creationDate = Clock.System.now(),
                 category = NotificationCategory.COMMUNICATION,
-                parameters = CourseNotificationParameters(
+                payload = CourseNotificationParameters(
                     // The root post of the thread. A reply additionally carries its own, unrelated id.
                     postId = target.postId,
                     replyId = replyId,
-                    channelId = target.conversationId,
-                    courseTitle = "Test Course"
+                    channelId = target.conversationId
                 ),
+                courseTitle = "Test Course",
                 status = NotificationStatus.UNSEEN
             ),
             version = 1

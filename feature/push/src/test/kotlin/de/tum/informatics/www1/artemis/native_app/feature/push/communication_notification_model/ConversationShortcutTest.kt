@@ -745,7 +745,7 @@ class ConversationShortcutTest {
             courseId = 3,
             creationDate = Clock.System.now(),
             category = NotificationCategory.COMMUNICATION,
-            parameters = CourseNotificationParameters(
+            flatParameters = CourseNotificationParameters(
                 courseTitle = "Test Course",
                 postMarkdownContent = "text",
                 channelName = channelName,

@@ -134,7 +134,7 @@ class ReplyNotificationRootPostTest {
                 courseId = 3L,
                 creationDate = Clock.System.now(),
                 category = NotificationCategory.COMMUNICATION,
-                parameters = CourseNotificationParameters(
+                flatParameters = CourseNotificationParameters(
                     courseTitle = "Test Course",
                     postMarkdownContent = "post text",
                     channelName = "random",

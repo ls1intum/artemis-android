@@ -89,7 +89,7 @@ class GeneralNotificationTargetTest {
             courseId = courseId,
             creationDate = Clock.System.now(),
             category = category,
-            parameters = parameters,
+            flatParameters = parameters,
             status = NotificationStatus.UNSEEN
         )
     )

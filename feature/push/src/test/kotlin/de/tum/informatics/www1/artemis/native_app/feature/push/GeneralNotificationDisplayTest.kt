@@ -154,7 +154,7 @@ class GeneralNotificationDisplayTest {
     private fun shownTitle(parameters: CourseNotificationParameters): String {
         notificationManager().cancelAll()
         val notification = GeneralArtemisNotification(
-            courseNotificationDTO = dto(GeneralNotificationType.IRIS_RESPONSE_NOTIFICATION).copy(parameters = parameters),
+            courseNotificationDTO = dto(GeneralNotificationType.IRIS_RESPONSE_NOTIFICATION).copy(flatParameters = parameters),
             version = SUPPORTED_VERSION
         )
         runBlocking { generalNotificationManager.popGeneralNotification(token, notification) }
@@ -174,8 +174,7 @@ class GeneralNotificationDisplayTest {
         )
         val handler = PushNotificationHandlerImpl(
             context,
-            NotificationManagerImpl(generalNotificationManager, mockk<CommunicationNotificationManager>(), sessions.gate),
-            SUPPORTED_VERSION
+            NotificationManagerImpl(generalNotificationManager, mockk<CommunicationNotificationManager>(), sessions.gate)
         )
 
         handler.handleServerPushNotification(token, unknownPayload.toString())
@@ -227,7 +226,7 @@ class GeneralNotificationDisplayTest {
         courseId = 3L,
         creationDate = Clock.System.now(),
         category = NotificationCategory.GENERAL,
-        parameters = parameters,
+        flatParameters = parameters,
         status = NotificationStatus.UNSEEN
     )
 
@@ -270,7 +269,7 @@ class GeneralNotificationDisplayTest {
             token,
             GeneralArtemisNotification(
                 courseNotificationDTO = dto(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION)
-                    .copy(parameters = parameters.copy(dueDate = (Clock.System.now() + 2.hours).toString())),
+                    .copy(flatParameters = parameters.copy(dueDate = (Clock.System.now() + 2.hours).toString())),
                 version = SUPPORTED_VERSION
             )
         )
@@ -300,7 +299,7 @@ class GeneralNotificationDisplayTest {
             token,
             GeneralArtemisNotification(
                 courseNotificationDTO = dto(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION)
-                    .copy(parameters = parameters.copy(courseIconUrl = "courses/3/icons/icon.png")),
+                    .copy(flatParameters = parameters.copy(courseIconUrl = "courses/3/icons/icon.png")),
                 version = SUPPORTED_VERSION
             )
         )
@@ -435,7 +434,7 @@ class GeneralNotificationDisplayTest {
 
     private fun notificationWithIcon(dueDate: Instant? = null) = GeneralArtemisNotification(
         courseNotificationDTO = dto(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION)
-            .copy(parameters = parameters.copy(courseIconUrl = "courses/3/icons/icon.png", dueDate = dueDate?.toString())),
+            .copy(flatParameters = parameters.copy(courseIconUrl = "courses/3/icons/icon.png", dueDate = dueDate?.toString())),
         version = SUPPORTED_VERSION
     )
 
@@ -487,7 +486,7 @@ class GeneralNotificationDisplayTest {
             token,
             GeneralArtemisNotification(
                 courseNotificationDTO = dto(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION)
-                    .copy(parameters = parameters.copy(courseTitle = null)),
+                    .copy(flatParameters = parameters.copy(courseTitle = null)),
                 version = SUPPORTED_VERSION
             )
         )
