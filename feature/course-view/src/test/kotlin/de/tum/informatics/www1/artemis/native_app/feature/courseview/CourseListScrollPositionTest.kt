@@ -229,7 +229,8 @@ class CourseListScrollPositionTest : BaseComposeTest() {
             onOpenAiExperience = {},
             onNavigateBack = {},
             onReloadCourse = {},
-            onNavigateNotificationSection = {}
+            onNavigateNotificationSection = {},
+            onNavigateToSearchResult = {}
         )
     }
 

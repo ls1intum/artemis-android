@@ -2,8 +2,11 @@ package de.tum.informatics.www1.artemis.native_app.feature.push
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
+import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
@@ -13,7 +16,9 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -61,6 +66,16 @@ class NotificationImageFilesTest {
         assertFalse(partial.exists())
         assertNull(files.publish(partial))
         assertTrue(assertNotNull(files.write(9, bitmap())).isFile)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `transparent parts of an image become white`() {
+        val transparent = createBitmap(16, 16).apply { eraseColor(Color.TRANSPARENT) }
+
+        val written = assertNotNull(files.write(7, transparent))
+
+        assertEquals(Color.WHITE, BitmapFactory.decodeFile(written.path).getPixel(8, 8))
     }
 
     private fun notificationShowing(file: File) = NotificationCompat.Builder(context, "channel")
