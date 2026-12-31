@@ -768,6 +768,8 @@ internal open class ConversationViewModel(
             withContext(NonCancellable) {
                 appendShared(key, entry) { draft -> PendingConversationShares.appendToDraft(draft, entry.text) }
             }
+            // The files that came along with the text are not uploaded anymore.
+            if (entry.files.isNotEmpty()) showShareMessage(entry) { sharedFilesMessage(entry, emptyList(), isLeft = true) }
             throw e
         }
         return withContext(NonCancellable) {

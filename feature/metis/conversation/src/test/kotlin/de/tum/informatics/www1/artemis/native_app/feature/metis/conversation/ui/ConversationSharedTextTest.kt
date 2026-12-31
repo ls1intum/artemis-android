@@ -362,6 +362,21 @@ class ConversationSharedTextTest {
     }
 
     @Test
+    fun `leaving while the link of a share is resolved tells that its file was not added`() = runTest {
+        val fixture = referenceFixture(course = CompletableDeferred())
+        try {
+            shareFiles(listOf(image("a.png")), "$SERVER/courses/1/exercises/11")
+            runCurrent()
+
+            fixture.disposeViewModel()
+
+            fixture.awaitToast("1 of 1 file could not be added. You left the conversation.")
+            fixture.awaitDraft("$SERVER/courses/1/exercises/11")
+            assertEquals(0, fixture.uploads.size)
+        } finally { fixture.close() }
+    }
+
+    @Test
     fun `leaving after a logout during the upload shows nothing`() = runTest {
         val fixture = Fixture(this, shares)
         try {
