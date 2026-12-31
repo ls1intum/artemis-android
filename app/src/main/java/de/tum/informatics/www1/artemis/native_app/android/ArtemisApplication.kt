@@ -12,6 +12,7 @@ import de.tum.informatics.www1.artemis.native_app.core.common.ArtemisNotificatio
 import de.tum.informatics.www1.artemis.native_app.core.common.CurrentActivityListener
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.restrictCookieToInitialOrigin
+import de.tum.informatics.www1.artemis.native_app.feature.calendar.widget.CalendarWidgetSessionObserver
 import io.sentry.android.core.SentryAndroid
 import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.OkHttpClient
@@ -47,6 +48,7 @@ class ArtemisApplication : Application(), SingletonImageLoader.Factory, CurrentA
 
         // Finishes interrupted session transitions before anything reads the login state.
         GlobalContext.get().get<SessionGate>().start()
+        GlobalContext.get().get<CalendarWidgetSessionObserver>().start()
 
         ArtemisNotificationChannels.createAll(this)
 

@@ -52,7 +52,7 @@ import kotlinx.serialization.json.Json
 data class IrisChatState(
     val conversation: IrisConversation,
     /** Why the messages could not be loaded, null after a successful load. */
-    val loadFailure: IrisFailure? = null,
+    val loadFailure: Throwable? = null,
     val delivery: Delivery = Delivery.Idle,
     /** What the next question is about, null if that does not change. */
     val nextContext: IrisContext? = null,
@@ -180,7 +180,7 @@ internal class IrisChatViewModel(
                     _state.update { it.copy(loadFailure = null) }
                 }
 
-                is NetworkResponse.Failure -> _state.update { it.copy(loadFailure = response.irisFailure) }
+                is NetworkResponse.Failure -> _state.update { it.copy(loadFailure = response.exception) }
             }
         }
     }

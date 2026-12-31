@@ -138,10 +138,16 @@ fun ButtonEntry(
         horizontalArrangement = if (isFocused) Arrangement.Center else Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        content()
-
-        if (!isFocused) {
-            Spacer(modifier = Modifier.weight(1f))
+        if (isFocused) {
+            content()
+        } else {
+            // Takes the space that the icon leaves, so that a long text wraps instead of squeezing the icon
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                content = content
+            )
 
             Icon(
                 imageVector = Icons.Default.ChevronRight,

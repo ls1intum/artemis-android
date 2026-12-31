@@ -67,7 +67,16 @@ internal class ConversationSettingsViewModel(
         private const val KEY_DESCRIPTION = "description"
         private const val KEY_TOPIC = "topic"
 
+        /** The conversation that the unsaved values belong to. */
+        private const val KEY_EDITED_COURSE_ID = "edited_course_id"
+        private const val KEY_EDITED_CONVERSATION_ID = "edited_conversation_id"
+
         private const val TAG = "ConversationSettingsViewModel"
+    }
+
+    init {
+        // The restored values are those of the conversation that was shown last, not necessarily of this one
+        discardUnsavedValuesOfOtherConversation(ConversationSettings(initialCourseId, initialConversationId))
     }
 
     private val _name: StateFlow<String?> = savedStateHandle.getStateFlow(KEY_NAME, null)
@@ -96,6 +105,9 @@ internal class ConversationSettingsViewModel(
     private val savedName = MutableStateFlow<String?>(null)
     private val savedDescription = MutableStateFlow<String?>(null)
     private val savedTopic = MutableStateFlow<String?>(null)
+
+    /** Discards the saved values that a requested refresh replaces, but not those saved in the meantime. */
+    private var discardRefreshedValues: () -> Unit = {}
 
     val conversation: StateFlow<DataState<Conversation>> = combine(
         loadedConversation,
@@ -235,9 +247,10 @@ internal class ConversationSettingsViewModel(
                 )
                 .onSuccess { success ->
                     if (success) {
-                        savedName.value = newName
-                        savedDescription.value = newDescription
-                        savedTopic.value = newTopic
+                        // A field without a change keeps the value that was saved before
+                        if (newName != null) savedName.value = newName
+                        if (newDescription != null) savedDescription.value = newDescription
+                        if (newTopic != null) savedTopic.value = newTopic
                     }
                 }
                 .or(false)
@@ -304,16 +317,56 @@ internal class ConversationSettingsViewModel(
         savedTopic.value = null
     }
 
+    /**
+     * Keeps what the user has not saved yet. What is saved is shown until the refreshed conversation replaces it.
+     */
+    override fun refreshConversationData() {
+        val shown = conversation.value.orNull()
+        discardIfSaved(KEY_NAME, (shown as? ChannelChat)?.name ?: (shown as? GroupChat)?.name)
+        discardIfSaved(KEY_DESCRIPTION, (shown as? ChannelChat)?.description)
+        discardIfSaved(KEY_TOPIC, (shown as? ChannelChat)?.topic)
+
+        val name = savedName.value
+        val description = savedDescription.value
+        val topic = savedTopic.value
+        discardRefreshedValues = {
+            savedName.compareAndSet(name, null)
+            savedDescription.compareAndSet(description, null)
+            savedTopic.compareAndSet(topic, null)
+        }
+
+        super.refreshConversationData()
+    }
+
+    override fun onConversationRefreshed() = discardRefreshedValues()
+
+    private fun discardIfSaved(key: String, shownValue: String?) {
+        if (savedStateHandle.get<String>(key) == shownValue) savedStateHandle[key] = null
+    }
+
     override fun updateConversation(courseId: Long, conversationId: Long) {
+        // Also called when the screen is shown again, see refreshConversationData for the values of the user
+        if (conversationSettings.value == ConversationSettings(courseId, conversationId)) return
+
         super.updateConversation(courseId, conversationId)
 
-        savedStateHandle[KEY_NAME] = null
-        savedStateHandle[KEY_DESCRIPTION] = null
-        savedStateHandle[KEY_TOPIC] = null
+        discardUnsavedValuesOfOtherConversation(ConversationSettings(courseId, conversationId))
 
         savedName.value = null
         savedDescription.value = null
         savedTopic.value = null
+    }
+
+    private fun discardUnsavedValuesOfOtherConversation(shown: ConversationSettings) {
+        if (savedStateHandle.get<Long>(KEY_EDITED_COURSE_ID) == shown.courseId &&
+            savedStateHandle.get<Long>(KEY_EDITED_CONVERSATION_ID) == shown.conversationId
+        ) return
+
+        savedStateHandle[KEY_NAME] = null
+        savedStateHandle[KEY_DESCRIPTION] = null
+        savedStateHandle[KEY_TOPIC] = null
+        savedStateHandle[KEY_EDITED_COURSE_ID] = shown.courseId
+        savedStateHandle[KEY_EDITED_CONVERSATION_ID] = shown.conversationId
     }
 
     private fun <T> isDirtyFlow(
