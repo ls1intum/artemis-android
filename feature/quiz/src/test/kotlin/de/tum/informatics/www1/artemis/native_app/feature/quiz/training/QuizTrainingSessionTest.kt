@@ -709,6 +709,29 @@ class QuizTrainingSessionTest {
     }
 
     @Test
+    fun `rated and practice answers are counted separately until a new start`() = runBlocking {
+        val api = Api()
+        api.pages += page(question(1), question(2), more = true)
+        api.pages += page(question(3, rated = false))
+        val s = QuizTrainingSession(api)
+        s.start()
+        repeat(2) {
+            s.submit()
+            s.next()
+        }
+        if (s.state.value.stage == TrainingStage.UNRATED_CONFIRMATION) s.acceptUnrated()
+        s.submit()
+        assertEquals(3, s.state.value.answered)
+        assertEquals(2, s.state.value.answeredRated)
+
+        s.next()
+        assertTrue(s.state.value.exhausted)
+        api.pages += page(question(1))
+        s.start()
+        assertEquals(0, s.state.value.answeredRated)
+    }
+
+    @Test
     fun `short answer text is capped at the 255 characters the server accepts`() = runBlocking {
         val api = Api()
         val q =

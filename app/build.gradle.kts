@@ -16,6 +16,7 @@ plugins {
     id("com.google.android.gms.oss-licenses-plugin")
     id("io.sentry.android.gradle") version "6.30.0"
     id("artemis.android.room")
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 android {
@@ -107,6 +108,7 @@ android {
 dependencies {
     testImplementation(libs.robolectric)
     testImplementation(project(":core:common-test"))
+    testImplementation(project(":core:core-test"))
 
     implementation(project(":core:common"))
     implementation(project(":core:data"))

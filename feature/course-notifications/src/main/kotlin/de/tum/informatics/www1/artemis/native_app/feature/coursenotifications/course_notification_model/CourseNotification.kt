@@ -170,3 +170,34 @@ fun CourseNotificationType.settingsTitle(): String = when (this) {
     CourseNotificationType.UNKNOWN -> ""
 }
 
+@Composable
+fun CourseNotificationType.settingsDescription(): String = when (this) {
+    CourseNotificationType.ADDED_TO_CHANNEL_NOTIFICATION -> stringResource(R.string.add_channel_settings_description)
+    CourseNotificationType.CHANNEL_DELETED_NOTIFICATION -> stringResource(R.string.delete_channel_settings_description)
+    CourseNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION -> stringResource(R.string.new_announcement_settings_description)
+    CourseNotificationType.NEW_ANSWER_NOTIFICATION -> stringResource(R.string.new_reply_settings_description)
+    CourseNotificationType.NEW_MENTION_NOTIFICATION -> stringResource(R.string.new_mention_settings_description)
+    CourseNotificationType.NEW_POST_NOTIFICATION -> stringResource(R.string.new_message_settings_description)
+    CourseNotificationType.REMOVED_FROM_CHANNEL_NOTIFICATION -> stringResource(R.string.remove_channel_settings_description)
+    CourseNotificationType.ATTACHMENT_CHANGED_NOTIFICATION -> stringResource(R.string.attachment_changed_settings_description)
+    CourseNotificationType.DEREGISTERED_FROM_TUTORIAL_GROUP_NOTIFICATION -> stringResource(R.string.tutorial_deregistered_settings_description)
+    CourseNotificationType.DUPLICATE_TEST_CASE_NOTIFICATION -> stringResource(R.string.duplicate_test_settings_description)
+    CourseNotificationType.EXERCISE_ASSESSED_NOTIFICATION -> stringResource(R.string.exercise_assessed_settings_description)
+    CourseNotificationType.EXERCISE_OPEN_FOR_PRACTICE_NOTIFICATION -> stringResource(R.string.exercise_open_for_practice_settings_description)
+    CourseNotificationType.EXERCISE_UPDATED_NOTIFICATION -> stringResource(R.string.exercise_updated_settings_description)
+    CourseNotificationType.NEW_CPC_PLAGIARISM_CASE_NOTIFICATION -> stringResource(R.string.new_similarity_settings_description)
+    CourseNotificationType.NEW_EXERCISE_NOTIFICATION -> stringResource(R.string.exercise_released_settings_description)
+    CourseNotificationType.NEW_MANUAL_FEEDBACK_REQUEST_NOTIFICATION -> stringResource(R.string.feedback_request_settings_description)
+    CourseNotificationType.NEW_PLAGIARISM_CASE_NOTIFICATION -> stringResource(R.string.new_plagiarism_settings_description)
+    CourseNotificationType.PLAGIARISM_CASE_VERDICT_NOTIFICATION -> stringResource(R.string.plagiarism_verdict_settings_description)
+    CourseNotificationType.PROGRAMMING_BUILD_RUN_UPDATE_NOTIFICATION -> stringResource(R.string.build_update_settings_description)
+    CourseNotificationType.PROGRAMMING_TEST_CASES_CHANGED_NOTIFICATION -> stringResource(R.string.test_case_changed_settings_description)
+    CourseNotificationType.QUIZ_EXERCISE_STARTED_NOTIFICATION -> stringResource(R.string.quiz_started_settings_description)
+    CourseNotificationType.REGISTERED_TO_TUTORIAL_GROUP_NOTIFICATION -> stringResource(R.string.tutorial_registered_settings_description)
+    CourseNotificationType.TUTORIAL_GROUP_ASSIGNED_NOTIFICATION -> stringResource(R.string.tutorial_assigned_settings_description)
+    CourseNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION -> stringResource(R.string.tutorial_deleted_settings_description)
+    CourseNotificationType.TUTORIAL_GROUP_UNASSIGNED_NOTIFICATION -> stringResource(R.string.tutorial_unassigned_settings_description)
+    CourseNotificationType.IRIS_RESPONSE_NEEDS_REVIEW_NOTIFICATION -> stringResource(R.string.iris_response_needs_review_settings_description)
+    CourseNotificationType.IRIS_RESPONSE_NOTIFICATION -> stringResource(R.string.iris_response_settings_description)
+    CourseNotificationType.UNKNOWN -> ""
+}

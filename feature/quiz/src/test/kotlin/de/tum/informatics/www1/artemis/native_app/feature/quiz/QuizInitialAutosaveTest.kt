@@ -25,6 +25,7 @@ import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission.quiz.MultipleChoiceSubmittedAnswer
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.participation.QuizParticipationViewModel
+import de.tum.informatics.www1.artemis.native_app.feature.quiz.participation.QuizParticipationViewModel.SubmissionProgress
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.participation.QuizQuestionData
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.service.QuizExerciseService
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.service.QuizParticipationService
@@ -56,6 +57,7 @@ import org.hildan.krossbow.stomp.StompReceipt
 import org.hildan.krossbow.stomp.headers.StompSendHeaders
 import org.junit.After
 import org.junit.Assert.*
+import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
 import org.junit.experimental.categories.Category
@@ -475,6 +477,127 @@ class QuizInitialAutosaveTest {
         assertEquals(2, fixture.participationRequests)
     }
 
+    @Test fun `a live quiz of every mode ends as submitted after submitting it`() = runTest(dispatcher) {
+        QuizExercise.QuizMode.entries.forEach { mode ->
+            val model = Fixture(this, restoredOptions = listOf(101), quizMode = mode).model()
+            runCurrent()
+            assertFalse("$mode", model.hasSubmitted.first())
+            assertFalse("$mode", model.quizEndedStatus.first())
+            model.submit()
+            runCurrent()
+            assertTrue("$mode", model.hasSubmitted.first())
+            assertTrue("$mode", model.quizEndedStatus.first())
+        }
+    }
+
+    @Test fun `a live quiz of every mode ends without a submission when its time is over`() = runTest(dispatcher) {
+        QuizExercise.QuizMode.entries.forEach { mode ->
+            val model = Fixture(this, restoredOptions = listOf(101), startedAgo = 11.minutes, quizMode = mode).model()
+            runCurrent()
+            assertTrue("$mode", model.quizEndedStatus.first())
+            assertFalse("$mode", model.hasSubmitted.first())
+        }
+    }
+
+    @Test fun `a submitted live quiz is opened again with its answers and as submitted`() = runTest(dispatcher) {
+        val model = Fixture(this, restoredOptions = listOf(101), isSubmitted = true).model()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.quizQuestionsWithData.collect {} }
+        runCurrent()
+        assertTrue(model.quizEndedStatus.first())
+        assertTrue(model.hasSubmitted.first())
+        assertEquals(mapOf(101L to true), model.quizQuestionsWithData.value.orThrow().single().mc().optionSelectionMapping)
+    }
+
+    @Test fun `a practice quiz counts as submitted once the server has it`() = runTest(dispatcher) {
+        val fixture = Fixture(this)
+        fixture.submitFailure = true
+        val model = fixture.model(QuizType.Practice)
+        runCurrent()
+        model.submit()
+        runCurrent()
+        assertFalse(model.hasSubmitted.first())
+        fixture.submitFailure = false
+        model.submit()
+        runCurrent()
+        assertTrue(model.hasSubmitted.first())
+    }
+
+    @Test fun `answers cannot be changed while they are submitted and stay as submitted`() = runTest(dispatcher) {
+        listOf(QuizType.Live, QuizType.Practice).forEach { type ->
+            val fixture = Fixture(this, restoredOptions = listOf(101))
+            val upload = CompletableDeferred<Unit>()
+            fixture.blockedSubmit = upload
+            val model = fixture.model(type)
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.quizQuestionsWithData.collect {} }
+            runCurrent()
+            val answers = { model.quizQuestionsWithData.value.orThrow().single().mc() }
+            answers().onRequestChangeAnswerOptionSelectionState(101, true)
+            runCurrent()
+            model.submit()
+            // The screen may be created again now, e.g. after a rotation, and does not know the returned submission.
+            answers().onRequestChangeAnswerOptionSelectionState(102, true)
+            runCurrent()
+            answers().onRequestChangeAnswerOptionSelectionState(102, true)
+            runCurrent()
+            assertEquals("$type", mapOf(101L to true), answers().optionSelectionMapping)
+            upload.complete(Unit)
+            runCurrent()
+            answers().onRequestChangeAnswerOptionSelectionState(102, true)
+            runCurrent()
+            assertTrue("$type", model.quizEndedStatus.first())
+            assertEquals("$type", mapOf(101L to true), answers().optionSelectionMapping)
+            assertEquals("$type", listOf(listOf(101L)), fixture.submits.map(::selected))
+        }
+    }
+
+    @Test fun `the progress of a submission outlives the screen and a failure allows to edit and retry`() = runTest(dispatcher) {
+        val fixture = Fixture(this, restoredOptions = listOf(101))
+        val upload = CompletableDeferred<Unit>()
+        fixture.blockedSubmit = upload
+        fixture.submitFailure = true
+        val model = fixture.model()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.quizQuestionsWithData.collect {} }
+        runCurrent()
+        val first = model.submit()
+        runCurrent()
+        assertEquals(SubmissionProgress.Submitting, model.submissionProgress.value)
+        assertSame(first, model.submit())
+        upload.complete(Unit)
+        runCurrent()
+        assertEquals(SubmissionProgress.Failed, model.submissionProgress.value)
+        assertTrue("A failed submission must not trigger a save", fixture.saves.isEmpty())
+        model.onSubmissionFailureShown()
+        assertEquals(SubmissionProgress.Idle, model.submissionProgress.value)
+
+        model.quizQuestionsWithData.value.orThrow().single().mc().onRequestChangeAnswerOptionSelectionState(102, true)
+        runCurrent()
+        fixture.submitFailure = false
+        model.submit()
+        runCurrent()
+        assertEquals(listOf(listOf(101L), listOf(101L, 102L)), fixture.submits.map(::selected))
+        assertEquals(SubmissionProgress.Idle, model.submissionProgress.value)
+        assertTrue(model.hasSubmitted.first())
+    }
+
+    @Test fun `a cancelled submission allows to edit and submit again`() = runTest(dispatcher) {
+        val fixture = Fixture(this, restoredOptions = listOf(101))
+        fixture.blockedSubmit = CompletableDeferred()
+        val model = fixture.model()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.quizQuestionsWithData.collect {} }
+        runCurrent()
+        model.submit()
+        runCurrent()
+        model.cancelSubmission()
+        assertEquals(SubmissionProgress.Idle, model.submissionProgress.value)
+        runCurrent()
+        model.quizQuestionsWithData.value.orThrow().single().mc().onRequestChangeAnswerOptionSelectionState(102, true)
+        fixture.blockedSubmit = null
+        model.submit()
+        runCurrent()
+        assertEquals(listOf(101L, 102L), selected(fixture.submits.last()))
+        assertTrue(model.hasSubmitted.first())
+    }
+
     private fun QuizQuestionData<*>.mc() = this as QuizQuestionData.MultipleChoiceData.Editable
     private fun selected(submission: QuizSubmission): List<Long> = submission.submittedAnswers
         .filterIsInstance<MultipleChoiceSubmittedAnswer>().single().selectedOptions.map { it.id }
@@ -486,7 +609,7 @@ class QuizInitialAutosaveTest {
         fun runLast(): Boolean = tasks.removeLastOrNull()?.let { it.run(); true } ?: false
     }
 
-    private class Fixture(private val scope: TestScope, restoredOptions: List<Long> = emptyList(), isStarted: Boolean = true, serverOffset: Duration = Duration.ZERO, startedAgo: Duration = Duration.ZERO, additionalQuestions: List<QuizQuestion> = emptyList()) {
+    private class Fixture(private val scope: TestScope, restoredOptions: List<Long> = emptyList(), isStarted: Boolean = true, serverOffset: Duration = Duration.ZERO, startedAgo: Duration = Duration.ZERO, quizMode: QuizExercise.QuizMode = QuizExercise.QuizMode.INDIVIDUAL, isSubmitted: Boolean = false, additionalQuestions: List<QuizQuestion> = emptyList()) {
         val quizzesOfCourse = MutableSharedFlow<QuizExercise>()
         val connection = MutableStateFlow<WebsocketProvider.WebsocketConnectionState>(WebsocketProvider.WebsocketConnectionState.WithSession(true))
         var participationRequests = 0
@@ -501,13 +624,13 @@ class QuizInitialAutosaveTest {
             ),
         )
         private val quiz = QuizExercise(
-            id = 42, duration = 600, quizQuestions = listOf(question) + additionalQuestions,
+            id = 42, duration = 600, quizMode = quizMode, quizQuestions = listOf(question) + additionalQuestions,
             quizBatches = listOf(QuizExercise.QuizBatch(id = 1, started = isStarted, startTime = (now - startedAgo).takeIf { isStarted })),
         )
         private val participation = StudentParticipation.StudentParticipationImpl(
             id = 9, initializationState = Participation.InitializationState.INITIALIZED,
             exercise = quiz,
-            submissions = listOf(QuizSubmission(id = 3, submitted = false, submittedAnswers = listOf(
+            submissions = listOf(QuizSubmission(id = 3, submitted = isSubmitted, submittedAnswers = listOf(
                 MultipleChoiceSubmittedAnswer(
                     quizQuestion = question,
                     selectedOptions = question.answerOptions.filter { it.id in restoredOptions },
@@ -519,6 +642,7 @@ class QuizInitialAutosaveTest {
         var saveFailure = false
         var submitFailure = false
         var blockedSave: CompletableDeferred<Unit>? = null
+        var blockedSubmit: CompletableDeferred<Unit>? = null
         val submits = mutableListOf<QuizSubmission>()
         private val uploads = object : QuizParticipationService {
             override suspend fun saveForLiveMode(submission: QuizSubmission, exerciseId: Long, serverUrl: String, authToken: String): NetworkResponse<Submission> {
@@ -528,10 +652,12 @@ class QuizInitialAutosaveTest {
             }
             override suspend fun submitForLiveMode(submission: QuizSubmission, exerciseId: Long, serverUrl: String, authToken: String): NetworkResponse<Submission> {
                 submits += submission
+                blockedSubmit?.await()
                 return if (submitFailure) NetworkResponse.Failure(IOException("offline")) else NetworkResponse.Response(submission)
             }
             override suspend fun submitForPractice(submission: QuizSubmission, exerciseId: Long, serverUrl: String, authToken: String): NetworkResponse<Result> {
                 submits += submission
+                blockedSubmit?.await()
                 return if (submitFailure) NetworkResponse.Failure(IOException("offline")) else NetworkResponse.Response(Result(submission = submission))
             }
         }

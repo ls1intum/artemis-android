@@ -16,7 +16,7 @@
 
     <!--  Supplied with the from date and to date.   -->
     <string name="course_weekly_list_week_header">%1$s - %2$s</string>
-    <string name="course_weekly_list_unbound_week_header">Kein Datum zugeordnet</string>
+    <string name="course_weekly_list_unbound_week_header">Ohne Datum</string>
     <!--  Screen reader information about the expand button to show weekly exercises  -->
     <string name="course_list_expand_button_more_content_info">Liste ausklappen</string>
     <string name="course_list_expand_button_less_content_info">Liste einklappen</string>
@@ -25,7 +25,7 @@
     <string name="course_list_time_frame_future">Zukünftig</string>
     <string name="course_list_time_frame_no_date">Ohne Datum</string>
     <string name="course_list_time_frame_due_soon">Bald fällig</string>
-    <string name="course_sub_title_no_date">Kein Datum zugeordnet</string>
+    <string name="course_sub_title_no_date">Ohne Datum</string>
     <string name="course_without_title">Kurs ohne Titel</string>
     <string name="course_prerequisites_title">Voraussetzungen</string>
     <string name="course_prerequisites_expanded">Ausgeklappt</string>

@@ -19,6 +19,7 @@ import de.tum.informatics.www1.artemis.native_app.core.test.TestSessionGate
 import de.tum.informatics.www1.artemis.native_app.core.websocket.WebsocketProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.model.FileUploadResponse
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.network.MetisModificationService
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.share.PendingConversationShares
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.MetisStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.ReplyTextStorageService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.service.storage.StoredReplyDraft
@@ -474,6 +475,8 @@ class ConversationAttachmentRoutingTest {
                 },
                 metisService = metisService,
                 sessionGate = sessions.gate,
+                pendingConversationShares = PendingConversationShares(),
+                applicationContext = RuntimeEnvironment.getApplication(),
                 coroutineContext = dispatcher
             )
             scope.runCurrent()

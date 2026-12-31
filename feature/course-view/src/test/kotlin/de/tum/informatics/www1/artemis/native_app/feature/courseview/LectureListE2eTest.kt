@@ -2,6 +2,7 @@ package de.tum.informatics.www1.artemis.native_app.feature.courseview
 
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescriptionExactly
 import androidx.compose.ui.test.hasTestTag
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import de.tum.informatics.www1.artemis.native_app.core.common.test.DefaultTestTimeoutMillis
 import de.tum.informatics.www1.artemis.native_app.core.common.test.EndToEndTest
+import de.tum.informatics.www1.artemis.native_app.core.test.test_setup.DefaultTimeoutMillis
 import de.tum.informatics.www1.artemis.native_app.core.test.test_setup.course_creation.createLecture
 import de.tum.informatics.www1.artemis.native_app.feature.lectureview.TEST_TAG_LECTURE_LIST
 import de.tum.informatics.www1.artemis.native_app.feature.login.test.getAdminAccessToken
@@ -20,6 +22,7 @@ import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
+@OptIn(ExperimentalTestApi::class)
 @Category(EndToEndTest::class)
 @RunWith(RobolectricTestRunner::class)
 class LectureListE2eTest : BaseCourseTest() {
@@ -36,6 +39,9 @@ class LectureListE2eTest : BaseCourseTest() {
         composeTestRule
             .onNodeWithText(context.getString(R.string.course_ui_tab_lectures))
             .performClick()
+
+        // The lectures are loaded from the server, their sections can only be expanded once they are shown
+        composeTestRule.waitUntilExactlyOneExists(hasTestTag(TEST_TAG_LECTURE_LIST), DefaultTimeoutMillis)
 
         // Expand all sections by clicking their headers
         composeTestRule
