@@ -38,6 +38,7 @@
     <string name="review_logs_show">Show build logs</string>
     <string name="review_logs_error">Build logs could not be loaded.</string>
     <string name="review_logs_empty">No build logs for this result.</string>
+    <string name="review_model_empty">This submission contains no diagram elements.</string>
     <string name="review_model_unavailable">The submitted diagram cannot be displayed. Feedback remains readable.</string>
     <string name="review_ai_pending">AI feedback is being prepared</string>
     <string name="review_ai_failed">AI feedback could not be generated</string>

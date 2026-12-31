@@ -7,6 +7,7 @@ plugins {
 
 android {
     namespace = "de.tum.informatics.www1.artemis.native_app.feature.exerciseview"
+    defaultConfig { testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
 }
 
 dependencies {
@@ -23,6 +24,11 @@ dependencies {
     implementation(libs.accompanist.flowlayout)
 
     implementation(libs.toolbar.compose)
+    implementation(libs.apollon.renderer)
+
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.espresso.core)
 
     testImplementation(project(":feature:login"))
     testImplementation(project(":feature:login-test"))
