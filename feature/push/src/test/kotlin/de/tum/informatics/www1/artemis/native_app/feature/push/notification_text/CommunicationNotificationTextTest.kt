@@ -1,14 +1,18 @@
 package de.tum.informatics.www1.artemis.native_app.feature.push.notification_text
 
 import android.content.Context
+import androidx.core.app.Person
+import androidx.core.graphics.drawable.IconCompat
 import androidx.test.core.app.ApplicationProvider
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.feature.push.R
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.CommunicationNotificationPlaceholderContent
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationEntity
 import de.tum.informatics.www1.artemis.native_app.feature.push.communication_notification_model.PushCommunicationKind
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.ReplyPostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationText
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationParticipants
 import io.noties.markwon.Markwon
 import org.junit.Test
 import org.junit.experimental.categories.Category
@@ -119,9 +123,8 @@ class CommunicationNotificationTextTest {
     }
 
     @Test
-    fun `direct message title is the course only`() {
-        val title = CommunicationNotificationText.conversationTitle(
-            context,
+    fun `direct message title is the other person`() {
+        val title = title(
             communication(
                 type = StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION.name,
                 containerTitle = "Markus Paulsen",
@@ -129,13 +132,39 @@ class CommunicationNotificationTextTest {
             )
         )
 
-        assertEquals("Test Course", title)
+        assertEquals("Markus Paulsen", title)
     }
 
     @Test
-    fun `channel title contains course and channel`() {
-        val title = CommunicationNotificationText.conversationTitle(
-            context,
+    fun `direct message without stored name is titled with the sender`() {
+        val title = title(
+            communication(
+                type = StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION.name,
+                containerTitle = null,
+                conversationType = "oneToOneChat"
+            ),
+            participants = participants("Paula Lorem")
+        )
+
+        assertEquals("Paula Lorem", title)
+    }
+
+    @Test
+    fun `direct message without any name is titled as a direct message`() {
+        val title = title(
+            communication(
+                type = StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION.name,
+                containerTitle = " ",
+                conversationType = "oneToOneChat"
+            )
+        )
+
+        assertEquals("Direct message", title)
+    }
+
+    @Test
+    fun `channel title is the channel only`() {
+        val title = title(
             communication(
                 type = StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION.name,
                 containerTitle = "random",
@@ -143,27 +172,51 @@ class CommunicationNotificationTextTest {
             )
         )
 
-        assertEquals("Test Course/random", title)
+        assertEquals("random", title)
+    }
+
+    @Test
+    fun `channel without name is titled with the course`() {
+        val title = title(
+            communication(
+                type = StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION.name,
+                containerTitle = null,
+                conversationType = "channel"
+            )
+        )
+
+        assertEquals("Test Course", title)
+    }
+
+    @Test
+    fun `group chat title replaces the member list`() {
+        val title = title(
+            communication(
+                type = StandalonePostCommunicationNotificationType.NEW_POST_NOTIFICATION.name,
+                containerTitle = "Doris Dolor, Lena Lorem, Markus Paulsen",
+                conversationType = "groupChat"
+            )
+        )
+
+        assertEquals("Group chat", title)
     }
 
     @Test
     fun `announcement title uses the announcement string`() {
-        val title = CommunicationNotificationText.conversationTitle(
-            context,
+        val title = title(
             communication(
                 type = StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION.name,
                 containerTitle = "New Announcement Post",
-                conversationType = null
+                conversationType = "channel"
             )
         )
 
-        assertEquals("Test Course/New Announcement", title)
+        assertEquals("Announcement", title)
     }
 
     @Test
     fun `thread title keeps the reply format`() {
-        val title = CommunicationNotificationText.conversationTitle(
-            context,
+        val title = title(
             communication(
                 type = ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION.name,
                 containerTitle = "random",
@@ -171,13 +224,30 @@ class CommunicationNotificationTextTest {
             )
         )
 
-        assertEquals("Re: Test Course/random", title)
+        assertEquals("Re: random", title)
+    }
+
+    @Test
+    fun `thread takes the title of its stored conversation`() {
+        val title = title(
+            communication(
+                type = ReplyPostCommunicationNotificationType.NEW_ANSWER_NOTIFICATION.name,
+                containerTitle = "Markus Paulsen",
+                conversationType = null
+            ),
+            conversation = communication(
+                type = StandalonePostCommunicationNotificationType.NEW_ANNOUNCEMENT_NOTIFICATION.name,
+                containerTitle = "New Announcement Post",
+                conversationType = "channel"
+            )
+        )
+
+        assertEquals("Re: Announcement", title)
     }
 
     @Test
     fun `mention in a top-level message is not titled as a reply`() {
-        val title = CommunicationNotificationText.conversationTitle(
-            context,
+        val title = title(
             communication(
                 type = ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION.name,
                 containerTitle = "random",
@@ -186,13 +256,12 @@ class CommunicationNotificationTextTest {
             )
         )
 
-        assertEquals("Test Course/random", title)
+        assertEquals("random", title)
     }
 
     @Test
     fun `mention in a reply is titled as a reply`() {
-        val title = CommunicationNotificationText.conversationTitle(
-            context,
+        val title = title(
             communication(
                 type = ReplyPostCommunicationNotificationType.NEW_MENTION_NOTIFICATION.name,
                 containerTitle = "random",
@@ -201,7 +270,7 @@ class CommunicationNotificationTextTest {
             )
         )
 
-        assertEquals("Re: Test Course/random", title)
+        assertEquals("Re: random", title)
     }
 
     @Test
@@ -231,6 +300,22 @@ class CommunicationNotificationTextTest {
     private fun assertPlainText(expected: String, markdown: String) {
         assertEquals(expected, plainText(markdown))
     }
+
+    private fun title(
+        communication: PushCommunicationEntity,
+        participants: ConversationParticipants = participants(),
+        conversation: PushCommunicationEntity? = null
+    ): String = CommunicationNotificationText.conversationTitle(context, communication, participants, conversation)
+
+    private fun participants(vararg names: String) = ConversationParticipants(
+        people = names.mapIndexed { index, name ->
+            Person.Builder()
+                .setKey(index.toString())
+                .setName(name)
+                .build()
+        },
+        icon = IconCompat.createWithResource(context, R.drawable.push_notification_icon)
+    )
 
     private fun communication(
         type: String,

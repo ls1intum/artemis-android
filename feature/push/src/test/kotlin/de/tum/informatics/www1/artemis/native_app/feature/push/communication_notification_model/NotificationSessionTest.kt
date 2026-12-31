@@ -105,7 +105,8 @@ class NotificationSessionTest {
         dbProvider = databaseProvider,
         artemisImageProvider = artemisImageProvider,
         accountDataService = accountDataService,
-        sessionGate = sessions.gate
+        sessionGate = sessions.gate,
+        shortcutPublisher = mockk(relaxed = true)
     )
 
     @After
@@ -153,8 +154,10 @@ class NotificationSessionTest {
     fun `a general notification is only shown for the current session and names it`() = runBlocking {
         val generalNotificationManager = GeneralNotificationManager(context, sessions.gate)
         generalNotificationManager.popGeneralNotification(tokenA, generalNotification())
-        val shown = notificationManager().activeNotifications.single()
-        assertEquals(tokenA, NotificationSession.read(shadowOf(shown.notification.contentIntent).savedIntent))
+        // The notification and the summary of its course.
+        val shown = notificationManager().activeNotifications
+        assertEquals(2, shown.size)
+        shown.forEach { assertEquals(tokenA, NotificationSession.read(shadowOf(it.notification.contentIntent).savedIntent)) }
         notificationManager().cancelAll()
 
         sessions.logout()
