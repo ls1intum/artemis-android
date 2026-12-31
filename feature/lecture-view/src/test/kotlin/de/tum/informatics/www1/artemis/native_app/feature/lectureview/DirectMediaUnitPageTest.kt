@@ -20,6 +20,7 @@ import de.tum.informatics.www1.artemis.native_app.core.model.lecture.*
 import de.tum.informatics.www1.artemis.native_app.core.model.lecture.lecture_units.*
 import de.tum.informatics.www1.artemis.native_app.core.ui.*
 import de.tum.informatics.www1.artemis.native_app.core.ui.media.*
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.*
@@ -123,6 +124,7 @@ class DirectMediaUnitPageTest {
         compose.onNodeWithTag(getLectureUnitTestTag(8)).performClick()
         compose.runOnIdle {
             assertEquals(listOf(MediaPageKind.VIDEO, MediaPageKind.PDF), requests.map { it.kind })
+            assertEquals(List(2) { ShareNotice.COPYRIGHT }, requests.map { it.shareNotice })
         }
     }
 

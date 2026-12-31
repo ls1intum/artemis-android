@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.SpeakerNotesOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +40,7 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.common.BasicDataStateU
 import de.tum.informatics.www1.artemis.native_app.core.ui.common.defaultFailureImageVector
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.LocalMarkdownImagePreviewsEnabled
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.ProvideMarkwon
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.LocalShareNotice
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.R
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.emoji_picker.service.EmojiService
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.emoji_picker.ui.ProvideEmojis
@@ -63,7 +65,10 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.MetisReplyHandler
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.MetisReplyHandlerInputActions
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.reply.ReplyTextField
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.isPrivate
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.isReplyEnabled
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.rememberMessageShare
+import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.shared.shareNoticeOfConversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.util.rememberDerivedConversationName
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IAnswerPost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.IBasePost
@@ -115,71 +120,75 @@ internal fun MetisThreadUi(
 
     val openedPostId by viewModel.postId.collectAsState()
     val threadReplyFocusPostId by viewModel.threadReplyFocusPostId.collectAsState()
+    val shareNotice = shareNoticeOfConversation(conversationDataState.bind { it.isPrivate }.orNull())
 
-    ProvideMarkwon {
-        MetisThreadUi(
-            modifier = modifier,
-            courseId = viewModel.courseId,
-            initialReplyTextProvider = viewModel,
-            conversationDataState = conversationDataState,
-            postDataState = postDataState,
-            chatListContextItem = chatListContextItem,
-            postActionFlags = postActionFlags,
-            forwardMessageUseCase = forwardMessageUseCase,
-            serverUrl = serverUrl,
-            emojiService = koinInject(),
-            isMarkedAsDeleteList = viewModel.isMarkedAsDeleteList,
-            clientId = clientId,
-            answerChatListItemState = answerChatListItemState,
-            actions = MetisReplyHandlerInputActions(
-                create = viewModel::createAnswerPost,
-                edit = { post, newText ->
-                    val parentPost = postDataState.orNull()
+    CompositionLocalProvider(LocalShareNotice provides shareNotice) {
+        ProvideMarkwon {
+            MetisThreadUi(
+                modifier = modifier,
+                courseId = viewModel.courseId,
+                conversationId = viewModel.conversationId,
+                initialReplyTextProvider = viewModel,
+                conversationDataState = conversationDataState,
+                postDataState = postDataState,
+                chatListContextItem = chatListContextItem,
+                postActionFlags = postActionFlags,
+                forwardMessageUseCase = forwardMessageUseCase,
+                serverUrl = serverUrl,
+                emojiService = koinInject(),
+                isMarkedAsDeleteList = viewModel.isMarkedAsDeleteList,
+                clientId = clientId,
+                answerChatListItemState = answerChatListItemState,
+                actions = MetisReplyHandlerInputActions(
+                    create = viewModel::createAnswerPost,
+                    edit = { post, newText ->
+                        val parentPost = postDataState.orNull()
 
-                    when (post) {
-                        is AnswerPostPojo -> {
+                        when (post) {
+                            is AnswerPostPojo -> {
+                                if (parentPost == null) CompletableDeferred(
+                                    MetisModificationFailure.UPDATE_POST
+                                ) else viewModel.editAnswerPost(parentPost, post, newText)
+                            }
+
+                            is PostPojo -> viewModel.editPost(post, newText)
+                            else -> throw NotImplementedError()
+                        }
+                    },
+                    delete = viewModel::deletePost,
+                    react = viewModel::createOrDeleteReaction,
+                    save = viewModel::toggleSavePost,
+                    pin =  { post ->
+                        if (post is PostPojo) {
+                            viewModel.togglePinPost(post)
+                        } else {
+                            throw NotImplementedError()
+                        }
+                    },
+                    resolve = { post ->
+                        val parentPost = postDataState.orNull()
+
+                        if (post is AnswerPostPojo) {
                             if (parentPost == null) CompletableDeferred(
                                 MetisModificationFailure.UPDATE_POST
-                            ) else viewModel.editAnswerPost(parentPost, post, newText)
+                            ) else viewModel.toggleResolvePost(parentPost, post)
+                        } else {
+                            throw NotImplementedError()
                         }
-
-                        is PostPojo -> viewModel.editPost(post, newText)
-                        else -> throw NotImplementedError()
-                    }
+                    },
+                ),
+                onUndoDeletePost = viewModel::undoDeletePost,
+                onRequestReload = viewModel::onRequestReload,
+                onRequestRetrySend = viewModel::retryCreateAnswerPost,
+                generateLinkPreviews = viewModel::generateLinkPreviews,
+                onRemoveLinkPreview = viewModel::removeLinkPreview,
+                onFileSelect = { uri, context, onAppendMarkdown ->
+                    viewModel.onFileSelected(uri, context, onAppendMarkdown)
                 },
-                delete = viewModel::deletePost,
-                react = viewModel::createOrDeleteReaction,
-                save = viewModel::toggleSavePost,
-                pin =  { post ->
-                    if (post is PostPojo) {
-                        viewModel.togglePinPost(post)
-                    } else {
-                        throw NotImplementedError()
-                    }
-                },
-                resolve = { post ->
-                    val parentPost = postDataState.orNull()
-
-                    if (post is AnswerPostPojo) {
-                        if (parentPost == null) CompletableDeferred(
-                            MetisModificationFailure.UPDATE_POST
-                        ) else viewModel.toggleResolvePost(parentPost, post)
-                    } else {
-                        throw NotImplementedError()
-                    }
-                },
-            ),
-            onUndoDeletePost = viewModel::undoDeletePost,
-            onRequestReload = viewModel::onRequestReload,
-            onRequestRetrySend = viewModel::retryCreateAnswerPost,
-            generateLinkPreviews = viewModel::generateLinkPreviews,
-            onRemoveLinkPreview = viewModel::removeLinkPreview,
-            onFileSelect = { uri, context, onAppendMarkdown ->
-                viewModel.onFileSelected(uri, context, onAppendMarkdown)
-            },
-            requestReplyFocus = threadReplyFocusPostId != null && threadReplyFocusPostId == openedPostId,
-            onReplyFocused = viewModel::clearThreadReplyFocus
-        )
+                requestReplyFocus = threadReplyFocusPostId != null && threadReplyFocusPostId == openedPostId,
+                onReplyFocused = viewModel::clearThreadReplyFocus
+            )
+        }
     }
 }
 
@@ -187,6 +196,7 @@ internal fun MetisThreadUi(
 internal fun MetisThreadUi(
     modifier: Modifier,
     courseId: Long,
+    conversationId: Long,
     clientId: Long,
     postDataState: DataState<IStandalonePost>,
     conversationDataState: DataState<Conversation>,
@@ -212,6 +222,7 @@ internal fun MetisThreadUi(
     val isReplyEnabled = isReplyEnabled(conversationDataState = conversationDataState)
     val context = LocalContext.current
     val conversationName by rememberDerivedConversationName(conversationDataState)
+    val isConversationPrivate = conversationDataState.bind { it.isPrivate }.orNull()
     val isPostUnavailable = (postDataState as? DataState.Failure)?.throwable is PostUnavailableException
 
     ProvideEmojis(emojiService) {
@@ -258,6 +269,11 @@ internal fun MetisThreadUi(
                                     postActionFlags = postActionFlags,
                                     forwardMessageUseCase = forwardMessageUseCase,
                                     clientId = clientId,
+                                    serverUrl = serverUrl,
+                                    courseId = courseId,
+                                    conversationId = conversationId,
+                                    conversationName = conversationName,
+                                    isConversationPrivate = isConversationPrivate,
                                     answerChatListItemState = answerChatListItemState,
                                     isMarkedAsDeleteList = isMarkedAsDeleteList,
                                     onRequestReactWithEmoji = actionsDelegate.react,
@@ -309,6 +325,11 @@ private fun PostAndRepliesList(
     forwardMessageUseCase: ForwardMessageUseCase,
     isMarkedAsDeleteList: SnapshotStateList<IBasePost>,
     clientId: Long,
+    serverUrl: String,
+    courseId: Long,
+    conversationId: Long,
+    conversationName: String,
+    isConversationPrivate: Boolean?,
     answerChatListItemState: (IAnswerPost) -> StateFlow<ChatListItem.PostItem.ThreadItem.Answer?>,
     onRequestEdit: (IBasePost) -> Unit,
     onRequestDelete: (IBasePost) -> Unit,
@@ -324,10 +345,19 @@ private fun PostAndRepliesList(
     val rememberPostActions: @Composable (ChatListItem.PostItem, () -> Unit) -> PostActions =
         { chatListItem: ChatListItem.PostItem, showForwardBottomSheet: () -> Unit ->
             val affectedPost = chatListItem.post
+            val isMarkedForDeletion by remember(affectedPost) {
+                derivedStateOf { isMarkedAsDeleteList.contains(affectedPost) }
+            }
             rememberPostActions(
                 chatListItem,
                 postActionFlags,
                 clientId,
+                serverUrl = serverUrl,
+                courseId = courseId,
+                conversationId = conversationId,
+                conversationName = conversationName,
+                isMarkedForDeletion = isMarkedForDeletion,
+                parentServerPostId = post.serverPostId,
                 onRequestEdit = { onRequestEdit(affectedPost) },
                 onRequestDelete = { onRequestDelete(affectedPost) },
                 onRequestUndoDelete = { onRequestUndoDelete(affectedPost) },
@@ -351,6 +381,14 @@ private fun PostAndRepliesList(
                 }
             )
         }
+
+    // Outside of the list, so that the dialog stays when the item of the post is disposed or replaced
+    val messageShare = rememberMessageShare(
+        isConversationPrivate = isConversationPrivate,
+        courseId = courseId,
+        conversationId = conversationId,
+        threadPostId = post.clientPostId ?: post.serverPostId?.toString()
+    )
 
     LazyColumn(
         modifier = modifier,
@@ -387,7 +425,8 @@ private fun PostAndRepliesList(
                     joinedItemType = PostItemViewJoinedType.PARENT,
                     clientId = clientId,
                     onClick = {},
-                    dismissForwardBottomSheet = { displayForwardBottomSheet = false }
+                    dismissForwardBottomSheet = { displayForwardBottomSheet = false },
+                    messageShare = messageShare
                 )
 
                 PostActionBar(
@@ -448,7 +487,8 @@ private fun PostAndRepliesList(
                     getPost = post.orderedAnswerPostings::get
                 ),
                 onClick = {},
-                dismissForwardBottomSheet = { displayForwardBottomSheet = false }
+                dismissForwardBottomSheet = { displayForwardBottomSheet = false },
+                messageShare = messageShare
             )
         }
     }

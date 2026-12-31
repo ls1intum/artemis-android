@@ -57,6 +57,8 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.r
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.render.state.VerticalPdfReaderState
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.render.state.rememberHorizontalPdfReaderState
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.render.state.rememberVerticalPdfReaderState
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.rememberShareWithNotice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +71,7 @@ fun ArtemisPdfView(
     modifier: Modifier,
     pdfFile: PdfFile,
     dismiss: () -> Unit,
+    shareNotice: ShareNotice,
     progressKey: String? = null,
     initialPage: Int? = null,
     showFilename: Boolean = true,
@@ -95,6 +98,7 @@ fun ArtemisPdfView(
             },
             { onReloadSource?.invoke() ?: run { attempt++ } },
             showFilename,
+            shareNotice,
             shareDispatcher,
         )
     }
@@ -109,6 +113,7 @@ private fun ArtemisPdfContent(
     onPageChanged: (Int) -> Unit,
     onRetry: () -> Unit,
     showFilename: Boolean,
+    shareNotice: ShareNotice,
     shareDispatcher: CoroutineDispatcher,
 ) {
     val isVertical = remember { mutableStateOf(true) }
@@ -129,6 +134,7 @@ private fun ArtemisPdfContent(
 
     var showMenu by remember { mutableStateOf(false) }
     var isSharing by remember { mutableStateOf(false) }
+    val shareWithNotice = rememberShareWithNotice(pdfFile)
     val coroutineScope = rememberCoroutineScope()
     LaunchedEffect(pdfState, pdfState.pdfPageCount) {
         val activeState = pdfState
@@ -195,19 +201,21 @@ private fun ArtemisPdfContent(
                 onClick = {
                     val file = pdfState.file
                     if (file != null && !isSharing) {
-                        isSharing = true
-                        coroutineScope.launch {
-                            try {
-                                // Copying a large PDF must not block the main thread.
-                                val pdfUri = withContext(shareDispatcher) { pdfFile.prepareShare(context, file) }
-                                pdfFile.openShareChooser(context, pdfUri)
-                            } catch (error: CancellationException) {
-                                throw error
-                            } catch (_: Exception) {
-                                // A copy can still fail after the reader was left; then nobody waits for the share.
-                                if (isActive) Toast.makeText(context, R.string.pdf_view_share_error, Toast.LENGTH_LONG).show()
-                            } finally {
-                                isSharing = false
+                        shareWithNotice(shareNotice) {
+                            isSharing = true
+                            coroutineScope.launch {
+                                try {
+                                    // Copying a large PDF must not block the main thread.
+                                    val pdfUri = withContext(shareDispatcher) { pdfFile.prepareShare(context, file) }
+                                    pdfFile.openShareChooser(context, pdfUri)
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (_: Exception) {
+                                    // A copy can still fail after the reader was left; then nobody waits for the share.
+                                    if (isActive) Toast.makeText(context, R.string.pdf_view_share_error, Toast.LENGTH_LONG).show()
+                                } finally {
+                                    isSharing = false
+                                }
                             }
                         }
                     }

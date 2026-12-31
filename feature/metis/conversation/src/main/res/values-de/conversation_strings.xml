@@ -44,5 +44,6 @@
     <string name="conversation_connection_outdated">Verbindung: Nachrichten sind möglicherweise veraltet</string>
     <string name="conversation_connection_up_to_date">Verbindung: Nachrichten sind aktuell</string>
     <string name="conversation_more_options">Weitere Optionen</string>
+    <string name="conversation_share_link">Link teilen</string>
     <string name="conversation_search_messages">Nachrichten suchen</string>
 </resources>

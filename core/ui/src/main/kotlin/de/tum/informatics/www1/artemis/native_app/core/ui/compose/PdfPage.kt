@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.PdfFile
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
 
 /** A reading destination in the activity window, independent of the originating pane or sheet. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -20,6 +21,7 @@ fun PdfPage(
     progressKey: String?,
     initialPage: Int?,
     onBack: () -> Unit,
+    shareNotice: ShareNotice,
     onReloadSource: (() -> Unit)? = null,
     description: String? = null,
 ) {
@@ -39,6 +41,7 @@ fun PdfPage(
                 Modifier.weight(1f).fillMaxSize(),
                 pdfFile,
                 onBack,
+                shareNotice,
                 progressKey,
                 initialPage,
                 showFilename = false,

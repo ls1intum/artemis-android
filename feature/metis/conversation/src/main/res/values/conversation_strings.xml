@@ -16,6 +16,7 @@
     <string name="conversation_go_to_exercise">Go to exercise</string>
     <string name="conversation_go_to_lecture">Go to lecture</string>
     <string name="conversation_filter_messages">Filter Messages</string>
+    <string name="conversation_share_link">Share link</string>
     <string name="conversation_filter_messages_all">All</string>
     <string name="conversation_filter_messages_own">Own</string>
     <string name="conversation_filter_messages_unresolved">Unresolved</string>

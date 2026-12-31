@@ -8,6 +8,7 @@ import de.tum.informatics.www1.artemis.native_app.core.model.lecture.lecture_uni
 import de.tum.informatics.www1.artemis.native_app.core.ui.LinkOpener
 import de.tum.informatics.www1.artemis.native_app.core.ui.markdown.AttachmentUtil
 import de.tum.informatics.www1.artemis.native_app.core.ui.media.*
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
 import io.ktor.http.URLBuilder
 import io.ktor.http.appendPathSegments
 
@@ -48,6 +49,7 @@ internal fun openCompletePdf(
             "lecture/${lecture.id}/merged",
             mediaPageScope(session),
             MediaPageKind.PDF,
+            ShareNotice.COPYRIGHT,
         )
     )
 }
@@ -76,6 +78,7 @@ internal fun openLectureUnitMedia(
                     "lecture/$lectureId/attachment/${attachment.id}",
                     scope,
                     MediaPageKind.PDF,
+                    ShareNotice.COPYRIGHT,
                     description = unit.description,
                 )
             else null
@@ -89,6 +92,7 @@ internal fun openLectureUnitMedia(
                 "unit/${unit.id}",
                 scope,
                 MediaPageKind.VIDEO,
+                ShareNotice.COPYRIGHT,
                 description = unit.description,
                 relatedPdf = pdf,
             )

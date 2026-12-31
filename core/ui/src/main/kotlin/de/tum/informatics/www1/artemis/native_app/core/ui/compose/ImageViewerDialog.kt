@@ -61,6 +61,8 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.R
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.LocalArtemisImageProvider
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.ImageFile
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.ImageShareFiles
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.ShareNotice
+import de.tum.informatics.www1.artemis.native_app.core.ui.share.rememberShareWithNotice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -149,11 +151,14 @@ internal class ImageZoomState {
  * Shows the image at [url] in full screen: pinch to zoom, drag to pan when zoomed, double tap to zoom in or out,
  * a close and a share button, as on iOS. The image is loaded with the Artemis image provider, so images on the
  * Artemis server are requested with the user's authentication.
+ *
+ * @param shareNotice what the user has to confirm before the image is shared.
  */
 @Composable
 fun ImageViewerDialog(
     url: String,
     description: String?,
+    shareNotice: ShareNotice,
     onDismissRequest: () -> Unit,
 ) {
     Dialog(
@@ -163,7 +168,12 @@ fun ImageViewerDialog(
             decorFitsSystemWindows = false
         )
     ) {
-        ImageViewerContent(url = url, description = description, onDismissRequest = onDismissRequest)
+        ImageViewerContent(
+            url = url,
+            description = description,
+            shareNotice = shareNotice,
+            onDismissRequest = onDismissRequest
+        )
     }
 }
 
@@ -171,6 +181,7 @@ fun ImageViewerDialog(
 private fun ImageViewerContent(
     url: String,
     description: String?,
+    shareNotice: ShareNotice,
     onDismissRequest: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -178,6 +189,7 @@ private fun ImageViewerContent(
     val zoomState = remember { ImageZoomState() }
     var containerSize by remember { mutableStateOf(Size.Zero) }
     var isSharing by remember { mutableStateOf(false) }
+    val shareWithNotice = rememberShareWithNotice(key = url)
     val zoomInLabel = stringResource(id = R.string.image_view_zoom_in)
     val zoomOutLabel = stringResource(id = R.string.image_view_zoom_out)
 
@@ -282,12 +294,14 @@ private fun ImageViewerContent(
                 onClick = {
                     val image = loadedImage ?: return@IconButton
                     if (isSharing) return@IconButton
-                    isSharing = true
-                    coroutineScope.launch {
-                        try {
-                            shareImage(context, url, image.toBitmap())
-                        } finally {
-                            isSharing = false
+                    shareWithNotice(shareNotice) {
+                        isSharing = true
+                        coroutineScope.launch {
+                            try {
+                                shareImage(context, url, image.toBitmap())
+                            } finally {
+                                isSharing = false
+                            }
                         }
                     }
                 },
