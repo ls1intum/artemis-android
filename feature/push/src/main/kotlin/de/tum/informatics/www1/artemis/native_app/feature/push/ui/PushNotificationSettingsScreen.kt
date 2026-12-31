@@ -23,6 +23,9 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.compose.NavigationBack
 import de.tum.informatics.www1.artemis.native_app.feature.push.R
 import org.koin.androidx.compose.koinViewModel
 
+/** The height of the button that finishes the set-up with its margins, so that the content can be scrolled free of it. */
+private val ContinueButtonSpace = 88.dp
+
 /**
  * Displays the notification settings screen.
  * Contains PushNotificationSettingsUi and is used in the settings screen and after login.
@@ -98,7 +101,7 @@ fun PushNotificationSettingsScreen(
                 .padding(
                     bottom = WindowInsets.systemBars
                         .asPaddingValues()
-                        .calculateBottomPadding()
+                        .calculateBottomPadding() + if (isInitialNotificationSettingsScreen) ContinueButtonSpace else 0.dp
                 ),
             viewModel = viewModel,
             showIllustration = isInitialNotificationSettingsScreen

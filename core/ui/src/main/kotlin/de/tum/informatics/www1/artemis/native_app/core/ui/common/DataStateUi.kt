@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import de.tum.informatics.www1.artemis.native_app.core.data.ContentNotFoundException
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.service.StudentReviewHttpException
 import de.tum.informatics.www1.artemis.native_app.core.ui.R
@@ -72,6 +73,7 @@ private val Throwable.httpStatus: Int?
     get() = when (this) {
         is ResponseException -> response.status.value
         is StudentReviewHttpException -> status
+        is ContentNotFoundException -> HttpStatusCode.NotFound.value
         else -> null
     }
 

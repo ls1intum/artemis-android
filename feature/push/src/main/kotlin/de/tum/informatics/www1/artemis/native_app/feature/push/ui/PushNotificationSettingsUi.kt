@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -72,7 +73,12 @@ fun PushNotificationSettingsUi(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         if (showIllustration) {
-            PushNotificationSetupIllustration(modifier = Modifier.align(Alignment.CenterHorizontally))
+            PushNotificationSetupIllustration(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    // Otherwise it is higher than the whole display in landscape
+                    .widthIn(max = 400.dp)
+            )
         }
 
         InfoMessageCard(

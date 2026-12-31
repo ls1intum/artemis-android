@@ -4,6 +4,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
+import de.tum.informatics.www1.artemis.native_app.core.data.ContentNotFoundException
 import de.tum.informatics.www1.artemis.native_app.core.data.DataState
 import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
 import de.tum.informatics.www1.artemis.native_app.core.data.performNetworkCall
@@ -59,6 +60,13 @@ class DataStateFailureCauseTest {
     @Test
     fun `the status of a review request is used as well`() {
         show(StudentReviewHttpException(404))
+
+        assertCause("This content does not exist or is no longer available.", canRetry = false)
+    }
+
+    @Test
+    fun `content missing in the answer of the server is named without offering to try again`() {
+        show(ContentNotFoundException("Conversation not found"))
 
         assertCause("This content does not exist or is no longer available.", canRetry = false)
     }
