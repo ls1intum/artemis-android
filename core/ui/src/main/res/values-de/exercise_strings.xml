@@ -9,6 +9,7 @@
     <string name="exercise_difficulty_easy">Leicht</string>
     <string name="exercise_difficulty_medium">Mittel</string>
     <string name="exercise_difficulty_hard">Schwer</string>
+    <string name="exercise_item_difficulty_description">Schwierigkeit: %1$s</string>
     <string name="exercise_is_optional">Optional</string>
     <string name="exercise_is_bonus">Bonus</string>
     <string name="exercise_live_quiz">Live</string>
