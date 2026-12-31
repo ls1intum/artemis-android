@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -104,7 +105,8 @@ private fun OverviewChipContainer(
     content: @Composable () -> Unit
 ) {
     Surface(
-        modifier = Modifier.height(Spacings.ExerciseOverviewChips.height),
+        // Grows with the text, by the same factor for all chips, so that they stay equally high
+        modifier = Modifier.height(Spacings.ExerciseOverviewChips.height * LocalDensity.current.fontScale.coerceAtLeast(1f)),
         shape = RoundedCornerShape(Spacings.ExerciseOverviewChips.corner),
         border = BorderStroke(Spacings.ExerciseOverviewChips.border, color = MaterialTheme.colorScheme.outlineVariant),
         color = MaterialTheme.colorScheme.surface

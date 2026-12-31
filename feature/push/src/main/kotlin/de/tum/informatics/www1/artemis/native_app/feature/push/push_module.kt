@@ -22,6 +22,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mark_as_read.MarkConversationAsReadWorker
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.mute.MuteConversationWorker
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.reply.UpdateReplyNotificationWorker
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.network.NotificationSettingsService
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.network.impl.NotificationSettingsServiceImpl
 import de.tum.informatics.www1.artemis.native_app.feature.push.session.DataStorePushTokenJournal
@@ -45,7 +46,7 @@ val pushModule = module {
     }
     single<PushTokenJournal> { DataStorePushTokenJournal(androidContext()) }
     single(named("pushSessionEndCleanup")) {
-        PushSessionEndCleanup(androidContext(), get(), get(), get(), get())
+        PushSessionEndCleanup(androidContext(), get(), get(), get(), get(), get())
     } bind SessionEndCleanup::class
     single(named("pushRestoreRegistration")) {
         PushRestoreRegistration(get(), get())
@@ -57,9 +58,11 @@ val pushModule = module {
 
     single<NotificationManager> { NotificationManagerImpl(get(), get(), get()) }
     single { GeneralNotificationManager(androidContext(), get()) }
+    single<ShortcutPublisher> { ShortcutPublisher.system(androidContext()) }
     single<CommunicationNotificationManager> {
         CommunicationNotificationManagerImpl(
             androidContext(),
+            get(),
             get(),
             get(),
             get(),

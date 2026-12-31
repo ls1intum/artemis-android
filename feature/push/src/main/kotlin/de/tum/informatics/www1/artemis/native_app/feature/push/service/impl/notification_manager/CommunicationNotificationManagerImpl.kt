@@ -10,15 +10,13 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
-import androidx.core.graphics.drawable.IconCompat
+import androidx.core.content.LocusIdCompat
 import androidx.room.withTransaction
-import coil3.request.ErrorResult
-import coil3.request.SuccessResult
-import coil3.toBitmap
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionGate
 import de.tum.informatics.www1.artemis.native_app.core.common.session.SessionToken
 import de.tum.informatics.www1.artemis.native_app.core.data.service.network.AccountDataService
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ArtemisNotificationManager
+import de.tum.informatics.www1.artemis.native_app.core.model.account.Account
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_images.ArtemisImageProvider
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.humanReadableName
 import de.tum.informatics.www1.artemis.native_app.feature.push.PushCommunicationDatabaseProvider
@@ -34,6 +32,8 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.notification_mode
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.CourseNotificationDTO
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.NotificationPriorityClass
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.StandalonePostCommunicationNotificationType
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.isConversation
+import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.sortKey
 import de.tum.informatics.www1.artemis.native_app.feature.push.notification_model.priorityClass
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationManager
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.CommunicationNotificationTap
@@ -44,20 +44,22 @@ import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.noti
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ActiveNotificationsProvider
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationSummary
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.CommunicationNotificationText
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationIcon
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationParticipants
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ConversationShortcuts
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.NotificationTargetManager
+import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.ShortcutPublisher
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.notificationChannel
 import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.priorityClassOfChannel
-import de.tum.informatics.www1.artemis.native_app.feature.push.service.impl.notification_manager.util.toCircleShape
 import de.tum.informatics.www1.artemis.native_app.feature.push.session.NotificationSession
-import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.time.Instant
 
 private const val TAG = "CommunicationNotificationManagerImpl"
 
@@ -80,6 +82,7 @@ internal class CommunicationNotificationManagerImpl(
     private val artemisImageProvider: ArtemisImageProvider,
     private val accountDataService: AccountDataService,
     private val sessionGate: SessionGate,
+    shortcutPublisher: ShortcutPublisher,
     /**
      * The notifications that are really shown, the stored communications can outlive them.
      */
@@ -91,6 +94,8 @@ internal class CommunicationNotificationManagerImpl(
 ) : CommunicationNotificationManager, BaseNotificationManager {
 
     private val markwon by lazy { CommunicationNotificationText.createPlainTextMarkwon(context) }
+
+    private val conversationShortcuts = ConversationShortcuts(context, shortcutPublisher)
 
     /**
      * Serializes all changes to the stored communications and their notifications, so that a notification is never
@@ -131,10 +136,14 @@ internal class CommunicationNotificationManagerImpl(
     ) {
         val courseNotificationDTO = artemisNotification.courseNotificationDTO
         // Read before the commit, which must not wait for a flow.
-        val clientId = getClientId()
+        val clientId = accountDataService.getCachedAccountData()?.id
         val pop = sessionGate.commitIfCurrent(token) {
             mutex.withLock {
                 forgetEndedSessionLocked(token)
+
+                if (courseNotificationDTO.notificationType in conversationEndingTypes) {
+                    removeConversationLocked(token, courseNotificationDTO)
+                }
 
                 val pushKey = PushCommunicationKey.from(courseNotificationDTO)
                 val messageId = pushKey?.let { messageIdOf(it, courseNotificationDTO) }
@@ -183,6 +192,21 @@ internal class CommunicationNotificationManagerImpl(
         latestPriorityClasses.clear()
         storedMessageIds.clear()
         memorySession = token
+    }
+
+    /**
+     * The user was removed from the conversation or it was deleted: its notifications are cleared and its shortcut is
+     * removed, also from the conversation settings of the system. The target of the push has no conversation, see
+     * NotificationTargetGenerator, so the conversation is the channel of the push.
+     */
+    private suspend fun removeConversationLocked(token: SessionToken, courseNotificationDTO: CourseNotificationDTO) {
+        val courseId = courseNotificationDTO.courseId
+        val conversationId = courseNotificationDTO.parameters.channelId ?: return
+        // The targets of other removals have the conversation 0, they must not be cleared.
+        if (courseId <= 0L || conversationId <= 0L) return
+
+        deleteConversationCommunicationsLocked(courseId, conversationId)
+        conversationShortcuts.remove(token, courseId, conversationId)
     }
 
     /**
@@ -250,11 +274,6 @@ internal class CommunicationNotificationManagerImpl(
         val messages: List<CommunicationMessageEntity>,
         val silent: Boolean
     )
-
-    private suspend fun getClientId(): Long? {
-        val accountData = accountDataService.getCachedAccountData()
-        return accountData?.id
-    }
 
     override suspend fun hasCommunication(key: PushCommunicationKey, notificationId: Int): Boolean {
         val communication = dbProvider.pushCommunicationDao.findCommunication(key.kind, key.id)
@@ -334,9 +353,27 @@ internal class CommunicationNotificationManagerImpl(
         token: SessionToken,
         communication: PushCommunicationEntity,
         messages: List<CommunicationMessageEntity>,
-        silent: Boolean = false
+        silent: Boolean
     ) {
-        val style = buildMessagingStyle(communication, messages)
+        // The user of the style is the user of the app, messages they sent themselves are shown as theirs.
+        val account = accountDataService.getCachedAccountData()
+        // Only the latest messages are shown, the others do not need to be prepared.
+        val shownMessages = messages.takeLast(MAX_SHOWN_MESSAGES)
+        // The push of a reply carries no conversation type, a thread takes it from its stored conversation, so that a
+        // reply in a direct message shows the avatar of the other person like the direct message.
+        val conversation = if (communication.kind == PushCommunicationKind.THREAD) {
+            dbProvider.pushCommunicationDao.findCommunication(PushCommunicationKind.CONVERSATION, communication.target.conversationId)
+        } else {
+            null
+        }
+        val participants = ConversationParticipants.load(
+            context = context,
+            artemisImageProvider = artemisImageProvider,
+            messages = shownMessages,
+            userId = account?.id?.toString(),
+            conversationType = communication.conversationType ?: conversation?.conversationType
+        )
+        val style = buildMessagingStyle(communication, conversation, shownMessages, participants, account)
 
         sessionGate.commitIfCurrent(token) {
             mutex.withLock {
@@ -346,8 +383,23 @@ internal class CommunicationNotificationManagerImpl(
                         current.second.lastOrNull()?.id == messages.lastOrNull()?.id
                 if (isUnchanged) {
                     val latest = current.first
-                    val notification =
-                        buildCommunicationNotification(token, latest, style, silent, priorityClassLocked(latest))
+                    val priorityClass = priorityClassLocked(latest)
+                    // Published right before the post, so that a removal of the conversation cannot come in between.
+                    val shortcutId = if (priorityClass.isConversation) {
+                        publishShortcutLocked(token, latest, participants)
+                    } else {
+                        null
+                    }
+                    val notification = buildCommunicationNotification(
+                        token = token,
+                        communication = latest,
+                        conversation = conversation,
+                        style = style,
+                        participants = participants,
+                        silent = silent,
+                        priorityClass = priorityClass,
+                        shortcutId = shortcutId
+                    )
                     popNotification(context, notification, communication.notificationId)
                     val courseId = communication.target.courseId
                     if (courseId > 0L) {
@@ -358,18 +410,84 @@ internal class CommunicationNotificationManagerImpl(
         }
     }
 
+    /**
+     * Must be called in a gated commit of the session of [token], so that a shortcut is never published after the end
+     * of the session removed its shortcuts.
+     * @return the id of the shortcut, null if the communication has no conversation or the system rejected the
+     * shortcut.
+     */
+    private suspend fun publishShortcutLocked(
+        token: SessionToken,
+        communication: PushCommunicationEntity,
+        participants: ConversationParticipants
+    ): String? {
+        val target = communication.target
+        if (target.courseId <= 0L || target.conversationId <= 0L) return null
+        val conversation = if (communication.kind == PushCommunicationKind.THREAD) {
+            dbProvider.pushCommunicationDao.findCommunication(PushCommunicationKind.CONVERSATION, target.conversationId)
+        } else {
+            null
+        }
+        // The notification is still posted, only not as a conversation, if the system rejects the shortcut, e.g.
+        // because of a full shortcut quota or a locked user.
+        return try {
+            conversationShortcuts.publish(token, communication, participants, conversation)
+        } catch (e: IllegalArgumentException) {
+            Log.e(TAG, "Could not publish the conversation shortcut", e)
+            null
+        } catch (e: IllegalStateException) {
+            Log.e(TAG, "Could not publish the conversation shortcut", e)
+            null
+        }
+    }
+
+    /**
+     * @param conversation the stored communication of the conversation of a thread, null if there is none.
+     * @param shortcutId the shortcut of the conversation, without it the system does not show the notification as a
+     * conversation.
+     */
     private fun buildCommunicationNotification(
         token: SessionToken,
         communication: PushCommunicationEntity,
+        conversation: PushCommunicationEntity?,
         style: NotificationCompat.MessagingStyle,
+        participants: ConversationParticipants,
         silent: Boolean,
-        priorityClass: NotificationPriorityClass
+        priorityClass: NotificationPriorityClass,
+        shortcutId: String?
     ): Notification {
         return NotificationCompat.Builder(context, priorityClass.notificationChannel.id)
-            .setStyle(style)
+            .apply {
+                // The shortcut gives a conversation its icon. Without one, e.g. for a hint or a shortcut the system
+                // rejected, the large icon shows the kind of the conversation. A thread whose conversation is no longer
+                // stored keeps the shortcut published before, its icon must not be replaced by one built from the reply.
+                if (shortcutId == null) {
+                    setLargeIcon(ConversationIcon.of(context, conversation ?: communication, participants).toIcon(context))
+                }
+            }
+            .apply {
+                if (priorityClass.isConversation) {
+                    setStyle(style)
+                } else {
+                    // A hint about a conversation, e.g. being added to a channel, is a normal notification with the
+                    // conversation as its title and image.
+                    val text = style.messages.lastOrNull()?.text?.toString().orEmpty()
+                    setContentTitle(style.conversationTitle)
+                    setContentText(text)
+                    setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                }
+            }
             .setSmallIcon(R.drawable.push_notification_icon)
             .setAutoCancel(true)
             .setSilent(silent)
+            .setSortKey(priorityClass.sortKey)
+            .apply {
+                if (priorityClass.isConversation) setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                if (shortcutId != null) {
+                    setShortcutId(shortcutId)
+                    setLocusId(LocusIdCompat(shortcutId))
+                }
+            }
             .setContentIntent(
                 NotificationTargetManager.getMetisContentIntent(
                     context = context,
@@ -384,6 +502,8 @@ internal class CommunicationNotificationManagerImpl(
                 }
             )
             .apply {
+                // Every notification of a course, also a conversation, is in the group of its course, which names the
+                // course in its header. The sort key orders the group by priority.
                 val courseId = communication.target.courseId
                 if (courseId > 0L) setGroup(CommunicationNotificationSummary.groupKey(courseId))
             }
@@ -527,21 +647,29 @@ internal class CommunicationNotificationManagerImpl(
     private fun cancelSummaryIfEmpty(courseId: Long, cancelledIds: Set<Int>) {
         if (courseId <= 0L) return
         val groupKey = CommunicationNotificationSummary.groupKey(courseId)
-        val hasShownChild = activeNotifications.activeNotifications().any { shown ->
-            shown.tag == null &&
-                    shown.id !in cancelledIds &&
-                    shown.notification.group == groupKey &&
-                    shown.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
+        CommunicationNotificationSummary.withGroupLock {
+            val hasShownChild = activeNotifications.activeNotifications().any { shown ->
+                shown.tag == null &&
+                        shown.id !in cancelledIds &&
+                        shown.notification.group == groupKey &&
+                        shown.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
+            }
+            if (!hasShownChild) CommunicationNotificationSummary.cancel(context, courseId)
         }
-        if (!hasShownChild) CommunicationNotificationSummary.cancel(context, courseId)
     }
 
+    /**
+     * @param conversation the stored communication of the conversation of a thread, null if there is none.
+     * @param messages the messages to show.
+     * @param account the account of the app user, null if not known.
+     */
     private fun buildMessagingStyle(
         communication: PushCommunicationEntity,
-        messages: List<CommunicationMessageEntity>
-    ): NotificationCompat.MessagingStyle = runBlocking {
-        // The user of the style is the user of the app, messages they sent themselves are shown as theirs.
-        val account = accountDataService.getCachedAccountData()
+        conversation: PushCommunicationEntity?,
+        messages: List<CommunicationMessageEntity>,
+        participants: ConversationParticipants,
+        account: Account?
+    ): NotificationCompat.MessagingStyle {
         val userId = account?.id?.toString()
         val userName = account?.humanReadableName?.takeIf { it.isNotBlank() }
             ?: context.getString(R.string.push_notification_messaging_user_fallback_name)
@@ -551,39 +679,26 @@ internal class CommunicationNotificationManagerImpl(
             .build()
 
         val style = NotificationCompat.MessagingStyle(user)
-        // Only the latest messages are shown, the others do not need to be prepared.
-        messages.takeLast(MAX_SHOWN_MESSAGES).forEach { message ->
-            // A message without a sender is a message of the user.
-            val sender: Person? = if (userId != null && message.authorId == userId) {
-                null
-            } else {
-                val icon = withContext(Dispatchers.IO) {
-                    getMessageIcon(message)
-                }
-                Person.Builder()
-                    .setIcon(icon)
-                    .setName(message.authorName)
-                    .build()
-            }
-
+        messages.forEach { message ->
             style.addMessage(
                 NotificationCompat.MessagingStyle.Message(
                     getChannelManagementText(communication)
                         ?: CommunicationNotificationText.toPlainText(message.text, markwon),
                     message.date.toEpochMilliseconds(),
-                    sender
+                    // A message without a sender is a message of the user.
+                    participants.senderOf(message)
                 )
             )
         }
 
-        style.isGroupConversation = when (communication.conversationType) {
-            CommunicationNotificationConversationType.ONE_TO_ONE_CHAT -> false
-            else -> true
-        }
+        // Only a one-to-one chat has a single other person. An announcement, a channel and a group chat show the sender
+        // and the avatar of each message. A thread takes the type of its stored conversation.
+        val conversationType = (conversation ?: communication).conversationType
+        style.isGroupConversation = conversationType != CommunicationNotificationConversationType.ONE_TO_ONE_CHAT
 
-        style.conversationTitle = CommunicationNotificationText.conversationTitle(context, communication)
+        style.conversationTitle = CommunicationNotificationText.conversationTitle(context, communication, participants, conversation)
 
-        return@runBlocking style
+        return style
     }
 
     /**
@@ -602,27 +717,6 @@ internal class CommunicationNotificationManagerImpl(
             else -> null
         }
     }
-
-    private suspend fun getMessageIcon(message: CommunicationMessageEntity): IconCompat? {
-        val result = artemisImageProvider.loadArtemisImage(
-            context = context,
-            imagePath = message.authorImageUrl ?: return null
-        )
-
-        when (result) {
-            is SuccessResult -> {
-                val bitmap = result.image.toBitmap()
-                return IconCompat.createWithBitmap(bitmap.toCircleShape())
-            }
-
-            is ErrorResult -> {
-                Log.e(TAG, "Error while loading notification profile image: ${result.throwable}")
-                return null
-            }
-
-        }
-    }
-
 
     private fun constructDeletionIntent(
         context: Context,
@@ -728,5 +822,15 @@ internal class CommunicationNotificationManagerImpl(
             "${communication.kind.name}:${communication.parentId}:${communication.notificationId}:" +
                     NotificationSession.identity(token)
         )
+
+    private companion object {
+        /**
+         * The pushes after which the conversation is not accessible for the user anymore.
+         */
+        val conversationEndingTypes = setOf(
+            StandalonePostCommunicationNotificationType.REMOVED_FROM_CHANNEL_NOTIFICATION,
+            StandalonePostCommunicationNotificationType.CHANNEL_DELETED_NOTIFICATION
+        )
+    }
 }
 

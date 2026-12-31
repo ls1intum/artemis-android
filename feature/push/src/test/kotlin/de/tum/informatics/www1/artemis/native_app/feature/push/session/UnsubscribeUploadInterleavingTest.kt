@@ -62,7 +62,8 @@ class UnsubscribeUploadInterleavingTest {
             jobService,
             configurationService,
             journal,
-            PushCommunicationTestDatabaseProvider(context)
+            PushCommunicationTestDatabaseProvider(context),
+            mockk(relaxed = true)
         )
 
         cleanup.onSessionEnded(SessionToken("https://artemis.example/", "alice", 1), "jwt")
