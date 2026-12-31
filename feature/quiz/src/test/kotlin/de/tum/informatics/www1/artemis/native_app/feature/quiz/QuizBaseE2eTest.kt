@@ -1,5 +1,8 @@
 package de.tum.informatics.www1.artemis.native_app.feature.quiz
 
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import de.tum.informatics.www1.artemis.native_app.feature.login.test.user1Username
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.SavedStateHandle
@@ -82,6 +85,14 @@ internal abstract class QuizBaseE2eTest(
     }
 
     open suspend fun setupHook() {}
+
+    /**
+     * Taps an answer option. The options are in random order and the test screen is small, so the option may be below the
+     * fold, e.g. when the footer grows because the connection is lost. A tap on an option that is not visible does nothing.
+     */
+    protected fun tapOption(text: String) {
+        composeTestRule.onNodeWithText(text).performScrollTo().performClick()
+    }
 
     protected fun setupUi(exerciseId: Long, content: @Composable (QuizParticipationViewModel) -> Unit): QuizParticipationViewModel {
         val viewModel = QuizParticipationViewModel(

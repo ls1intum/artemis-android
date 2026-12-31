@@ -24,12 +24,10 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversati
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.ui.conversation.settings.add_members.TEST_TAG_ADD_MEMBERS_BUTTON
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.R
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
-import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.member_selection.MemberSelectionBaseViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.member_selection.TEST_TAG_MEMBER_SELECTION_SEARCH_FIELD
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.member_selection.testTagForPotentialRecipient
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.member_selection.util.getTestTagForRecipient
 import de.tum.informatics.www1.artemis.native_app.feature.metistest.ConversationBaseTest
-import kotlinx.coroutines.test.TestDispatcher
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
@@ -112,7 +110,7 @@ class ConversationAddMemberSettingsE2eTest : ConversationBaseTest() {
         )
 
         newUsers.forEach { username ->
-            addMember(username, testDispatcher)
+            addMember(username)
         }
 
         newUsers.forEach { username ->
@@ -139,7 +137,7 @@ class ConversationAddMemberSettingsE2eTest : ConversationBaseTest() {
         }
     }
 
-    private fun addMember(username: String, dispatcher: TestDispatcher) {
+    private fun addMember(username: String) {
         composeTestRule
             .onNodeWithTag(TEST_TAG_MEMBER_SELECTION_SEARCH_FIELD)
             .performTextClearance()
@@ -148,12 +146,7 @@ class ConversationAddMemberSettingsE2eTest : ConversationBaseTest() {
             .onNodeWithTag(TEST_TAG_MEMBER_SELECTION_SEARCH_FIELD)
             .performTextInput(username)
 
-        dispatcher.scheduler.advanceTimeBy(MemberSelectionBaseViewModel.QUERY_DEBOUNCE_TIME * 2)
-
-        composeTestRule.waitUntilAtLeastOneExists(
-            hasTestTag(testTagForPotentialRecipient(username)),
-            DefaultTimeoutMillis
-        )
+        waitUntilExistsAfterDelay(hasTestTag(testTagForPotentialRecipient(username)))
 
         composeTestRule
             .onNode(

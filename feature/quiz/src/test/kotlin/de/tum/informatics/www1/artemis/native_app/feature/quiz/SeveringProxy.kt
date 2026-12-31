@@ -3,7 +3,6 @@ package de.tum.informatics.www1.artemis.native_app.feature.quiz
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
@@ -16,7 +15,11 @@ import kotlin.concurrent.thread
  */
 internal class SeveringProxy(private val targetHost: String, private val targetPort: Int) : AutoCloseable {
 
-    private val connections = CopyOnWriteArrayList<Socket>()
+    /**
+     * Guarded by itself, together with [isSevered]: a connection that is accepted while the proxy is severed must be cut too
+     */
+    private val connections = mutableListOf<Socket>()
+    private var isSevered = false
     private val accepted = AtomicInteger()
 
     /**
@@ -34,11 +37,15 @@ internal class SeveringProxy(private val targetHost: String, private val targetP
 
     fun sever() {
         listener.close()
-        connections.forEach { runCatching { it.close() } }
-        connections.clear()
+        synchronized(connections) {
+            isSevered = true
+            connections.forEach { runCatching { it.close() } }
+            connections.clear()
+        }
     }
 
     fun restore() {
+        synchronized(connections) { isSevered = false }
         listener = listen(port)
     }
 
@@ -62,9 +69,16 @@ internal class SeveringProxy(private val targetHost: String, private val targetP
 
     private fun forward(client: Socket) {
         val upstream = Socket(targetHost, targetPort)
+        synchronized(connections) {
+            if (isSevered) {
+                client.close()
+                upstream.close()
+                return
+            }
+            connections += client
+            connections += upstream
+        }
         accepted.incrementAndGet()
-        connections += client
-        connections += upstream
 
         pump(client, upstream)
         pump(upstream, client)

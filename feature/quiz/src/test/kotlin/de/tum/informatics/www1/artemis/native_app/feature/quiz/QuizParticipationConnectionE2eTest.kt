@@ -14,14 +14,21 @@ import androidx.compose.ui.test.performClick
 import de.tum.informatics.www1.artemis.native_app.core.common.test.DefaultTestTimeoutMillis
 import de.tum.informatics.www1.artemis.native_app.core.common.test.EndToEndTest
 import de.tum.informatics.www1.artemis.native_app.core.common.test.testServerUrl
+import de.tum.informatics.www1.artemis.native_app.core.data.NetworkResponse
+import de.tum.informatics.www1.artemis.native_app.core.data.service.KtorProvider
 import de.tum.informatics.www1.artemis.native_app.core.datastore.ServerConfigurationService
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.QuizExercise
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission.QuizSubmission
+import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission.Submission
 import de.tum.informatics.www1.artemis.native_app.core.model.exercise.submission.quiz.MultipleChoiceSubmittedAnswer
 import de.tum.informatics.www1.artemis.native_app.core.test.test_setup.DefaultTimeoutMillis
 import de.tum.informatics.www1.artemis.native_app.core.test.test_setup.course_creation.createQuiz
 import de.tum.informatics.www1.artemis.native_app.feature.login.test.getAdminAccessToken
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.participation.QuizParticipationScreen
 import de.tum.informatics.www1.artemis.native_app.feature.quiz.screens.work.TEST_TAG_WORK_ON_QUIZ_QUESTIONS_SCREEN
+import de.tum.informatics.www1.artemis.native_app.feature.quiz.service.QuizParticipationService
+import de.tum.informatics.www1.artemis.native_app.feature.quiz.service.impl.QuizParticipationServiceImpl
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.flowOf
 import org.junit.After
 import org.junit.Test
@@ -48,6 +55,7 @@ internal class QuizParticipationConnectionE2eTest : QuizBaseE2eTest(QuizType.Liv
 
     private lateinit var quiz: QuizExercise
     private var navigatedUp = false
+    private val failedSaves = AtomicInteger()
 
     private val correctOptionText = "Enter a correct answer option here"
     private val notConnectedText get() = context.getString(R.string.quiz_participation_connection_status_not_connected)
@@ -62,6 +70,20 @@ internal class QuizParticipationConnectionE2eTest : QuizBaseE2eTest(QuizType.Liv
                     override val serverUrl = flowOf(proxy.url)
 
                     override suspend fun updateServerUrl(serverUrl: String) = Unit
+                }
+            }
+
+            single<QuizParticipationService> {
+                val real = QuizParticipationServiceImpl(get<KtorProvider>())
+
+                object : QuizParticipationService by real {
+                    override suspend fun saveForLiveMode(
+                        submission: QuizSubmission,
+                        exerciseId: Long,
+                        serverUrl: String,
+                        authToken: String
+                    ): NetworkResponse<Submission> = real.saveForLiveMode(submission, exerciseId, serverUrl, authToken)
+                        .also { if (it is NetworkResponse.Failure) failedSaves.incrementAndGet() }
                 }
             }
         }
@@ -85,8 +107,7 @@ internal class QuizParticipationConnectionE2eTest : QuizBaseE2eTest(QuizType.Liv
         val connectionsBefore = proxy.acceptedConnections
         assertTrue(connectionsBefore > 0, "The app should reach the server through the proxy")
 
-        proxy.sever()
-        composeTestRule.waitUntilExactlyOneExists(hasText(notConnectedText), DefaultTimeoutMillis)
+        loseConnection()
 
         proxy.restore()
         awaitConnected()
@@ -98,14 +119,20 @@ internal class QuizParticipationConnectionE2eTest : QuizBaseE2eTest(QuizType.Liv
         openQuiz()
         awaitConnected()
 
-        proxy.sever()
-        composeTestRule.onNodeWithText(correctOptionText).performClick()
+        loseConnection()
+        tapOption(correctOptionText)
         composeTestRule.waitUntilExactlyOneExists(hasText(saveFailedText), DefaultTimeoutMillis)
         composeTestRule.onNodeWithText(neverSavedText).assertExists()
 
-        // Trying again while the connection is still gone changes nothing
+        // Trying again while the connection is still gone changes nothing. The message is still there from before, so wait
+        // for the save itself: it would succeed if the connection was back before it is sent.
+        val failedSavesBefore = failedSaves.get()
         composeTestRule.onNodeWithText(tryAgainText).performClick()
-        composeTestRule.waitUntilExactlyOneExists(hasText(saveFailedText), DefaultTimeoutMillis)
+        composeTestRule.waitUntil(DefaultTimeoutMillis) {
+            composeTestRule.waitForIdle()
+            failedSaves.get() > failedSavesBefore
+        }
+        composeTestRule.onNodeWithText(saveFailedText).assertExists()
 
         proxy.restore()
         awaitConnected()
@@ -128,8 +155,8 @@ internal class QuizParticipationConnectionE2eTest : QuizBaseE2eTest(QuizType.Liv
         openQuiz()
         awaitConnected()
 
-        proxy.sever()
-        composeTestRule.onNodeWithText(correctOptionText).performClick()
+        loseConnection()
+        tapOption(correctOptionText)
         composeTestRule.waitUntilExactlyOneExists(hasText(saveFailedText), DefaultTimeoutMillis)
 
         composeTestRule.onNodeWithContentDescription("Back").performClick()
@@ -155,7 +182,7 @@ internal class QuizParticipationConnectionE2eTest : QuizBaseE2eTest(QuizType.Liv
         openQuiz()
         awaitConnected()
 
-        composeTestRule.onNodeWithText(correctOptionText).performClick()
+        tapOption(correctOptionText)
         composeTestRule.waitUntil(DefaultTimeoutMillis) {
             composeTestRule.waitForIdle()
             composeTestRule.onAllNodes(hasText(neverSavedText)).fetchSemanticsNodes().isEmpty()
@@ -178,6 +205,14 @@ internal class QuizParticipationConnectionE2eTest : QuizBaseE2eTest(QuizType.Liv
         }
 
         composeTestRule.waitUntilExactlyOneExists(hasTestTag(TEST_TAG_WORK_ON_QUIZ_QUESTIONS_SCREEN), DefaultTimeoutMillis)
+    }
+
+    /**
+     * Returns once the app shows that the connection is lost, as this moves the answer options
+     */
+    private fun loseConnection() {
+        proxy.sever()
+        composeTestRule.waitUntilExactlyOneExists(hasText(notConnectedText), DefaultTimeoutMillis)
     }
 
     /**

@@ -88,7 +88,7 @@ internal class QuizParticipationUiE2eTest : QuizBaseE2eTest(QuizType.Live, useRe
     fun `tapping an option is uploaded with the submission`() {
         openQuiz()
 
-        composeTestRule.onNodeWithText(correctOptionText).performClick()
+        tapOption(correctOptionText)
         submitThroughDialog()
 
         val submission = submissionOnServer()
@@ -102,8 +102,8 @@ internal class QuizParticipationUiE2eTest : QuizBaseE2eTest(QuizType.Live, useRe
     fun `tapping a selected option takes the answer back`() {
         openQuiz()
 
-        composeTestRule.onNodeWithText(correctOptionText).performClick()
-        composeTestRule.onNodeWithText(correctOptionText).performClick()
+        tapOption(correctOptionText)
+        tapOption(correctOptionText)
         submitThroughDialog()
 
         val submission = submissionOnServer()
@@ -187,7 +187,7 @@ internal class QuizParticipationUiE2eTest : QuizBaseE2eTest(QuizType.Live, useRe
     fun `answers stay when moving away from a question and back`() {
         openQuiz()
 
-        composeTestRule.onNodeWithText(correctOptionText).performClick()
+        tapOption(correctOptionText)
         composeTestRule.onNodeWithText(nextText).performClick()
         composeTestRule.onNodeWithText(previousText).performClick()
         submitThroughDialog()
@@ -204,7 +204,7 @@ internal class QuizParticipationUiE2eTest : QuizBaseE2eTest(QuizType.Live, useRe
         openQuiz()
         composeTestRule.onNodeWithText(context.getString(R.string.quiz_participation_never_saved)).assertExists()
 
-        composeTestRule.onNodeWithText(correctOptionText).performClick()
+        tapOption(correctOptionText)
 
         // The footer says so when the server has taken the answer
         composeTestRule.waitUntil(DefaultTimeoutMillis) {
@@ -224,7 +224,7 @@ internal class QuizParticipationUiE2eTest : QuizBaseE2eTest(QuizType.Live, useRe
     fun `warns when submitting without having answered every question`() {
         openQuiz()
         // Two of the three questions are answered: that is still not all of them
-        composeTestRule.onNodeWithText(correctOptionText).performClick()
+        tapOption(correctOptionText)
         composeTestRule.onNodeWithText("SA").performClick()
         composeTestRule.onAllNodes(hasSetTextAction())[0].performTextInput("is")
 
@@ -243,7 +243,7 @@ internal class QuizParticipationUiE2eTest : QuizBaseE2eTest(QuizType.Live, useRe
         val dropLocation = quiz.quizQuestions.filterIsInstance<DragAndDropQuizQuestion>().single().dropLocations.first()
 
         openQuiz()
-        composeTestRule.onNodeWithText(correctOptionText).performClick()
+        tapOption(correctOptionText)
         composeTestRule.onNodeWithText("SA").performClick()
         composeTestRule.onAllNodes(hasSetTextAction())[0].performTextInput("is")
         composeTestRule.onNodeWithText("DD").performClick()
@@ -273,7 +273,7 @@ internal class QuizParticipationUiE2eTest : QuizBaseE2eTest(QuizType.Live, useRe
     @Test(timeout = DefaultTestTimeoutMillis)
     fun `cancelling the submit dialog leaves the quiz open and unsubmitted`() {
         openQuiz()
-        composeTestRule.onNodeWithText(correctOptionText).performClick()
+        tapOption(correctOptionText)
 
         composeTestRule.onNodeWithText(submitText).performClick()
         composeTestRule
@@ -308,7 +308,7 @@ internal class QuizParticipationUiE2eTest : QuizBaseE2eTest(QuizType.Live, useRe
     @Test(timeout = DefaultTestTimeoutMillis)
     fun `moves on to the result when the quiz ends while the student works`() {
         openQuiz()
-        composeTestRule.onNodeWithText(correctOptionText).performClick()
+        tapOption(correctOptionText)
         composeTestRule.waitUntil(DefaultTimeoutMillis) {
             composeTestRule.waitForIdle()
             composeTestRule.onAllNodes(hasText(context.getString(R.string.quiz_participation_never_saved))).fetchSemanticsNodes().isEmpty()

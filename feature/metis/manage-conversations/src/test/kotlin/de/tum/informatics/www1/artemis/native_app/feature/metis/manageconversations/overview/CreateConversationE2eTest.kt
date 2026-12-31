@@ -14,7 +14,6 @@ import androidx.lifecycle.SavedStateHandle
 import de.tum.informatics.www1.artemis.native_app.core.common.test.DefaultTestTimeoutMillis
 import de.tum.informatics.www1.artemis.native_app.core.common.test.EndToEndTest
 import de.tum.informatics.www1.artemis.native_app.core.common.test.testServerUrl
-import de.tum.informatics.www1.artemis.native_app.core.data.filterSuccess
 import de.tum.informatics.www1.artemis.native_app.core.test.test_setup.DefaultTimeoutMillis
 import de.tum.informatics.www1.artemis.native_app.feature.login.test.user2DisplayName
 import de.tum.informatics.www1.artemis.native_app.feature.login.test.user2Username
@@ -27,12 +26,9 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.GroupChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.OneToOneChat
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.getConversation
-import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.member_selection.MemberSelectionBaseViewModel
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.member_selection.TEST_TAG_MEMBER_SELECTION_SEARCH_FIELD
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.ui.member_selection.util.toMemberSelectionItem
 import de.tum.informatics.www1.artemis.native_app.feature.metistest.ConversationBaseTest
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.first
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
@@ -50,25 +46,14 @@ class CreateConversationE2eTest : ConversationBaseTest() {
     @OptIn(ExperimentalTestApi::class)
     @Test(timeout = DefaultTestTimeoutMillis)
     fun `displays users on search`() {
-        val viewModel = setupUiAndViewModel()
+        setupUiAndViewModel()
 
         composeTestRule
             .onNodeWithTag(TEST_TAG_MEMBER_SELECTION_SEARCH_FIELD)
             .performTextInput(user2DisplayName)
 
-        testDispatcher.scheduler.advanceTimeBy(MemberSelectionBaseViewModel.QUERY_DEBOUNCE_TIME * 2)
-
-        runBlockingWithTestTimeout {
-            viewModel.potentialRecipients.filterSuccess().filter { it.isNotEmpty() }.first()
-        }
-
-        composeTestRule.waitUntilAtLeastOneExists(
-            hasText(user2DisplayName, substring = true) and !hasAnyAncestor(
-                hasTestTag(
-                    TEST_TAG_MEMBER_SELECTION_SEARCH_FIELD
-                )
-            ),
-            DefaultTimeoutMillis
+        waitUntilExistsAfterDelay(
+            hasText(user2DisplayName, substring = true) and !hasAnyAncestor(hasTestTag(TEST_TAG_MEMBER_SELECTION_SEARCH_FIELD))
         )
     }
 
