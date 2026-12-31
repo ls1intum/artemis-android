@@ -6,7 +6,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 
 /** An element of a diagram. Positions are in points from the top left corner of the page. */
 @Serializable
@@ -27,6 +30,10 @@ internal class AssessedDiagram private constructor(private val diagram: Diagram,
     fun elementAt(x: Float, y: Float, tolerance: Float): String? =
         diagram.elementAt(x.toDouble(), y.toDouble(), tolerance.toDouble()).takeIf { it.isNotEmpty() }
 
+    /** Feedback refers to an element by its ID, usually with the element type in front: `Class:1234`. */
+    fun regionFor(reference: String): DiagramRegion? =
+        regions.find { it.id == reference } ?: regions.find { it.id == reference.substringAfter(':') }
+
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
 
@@ -46,5 +53,17 @@ internal class AssessedDiagram private constructor(private val diagram: Diagram,
     }
 }
 
-/** Feedback refers to an element by its ID, usually with the element type in front: `Class:1234`. */
-internal fun elementIdOf(reference: String): String = reference.substringAfter(':')
+/**
+ * Whether the student submitted a diagram without any element.
+ * Models before version 4 call the nodes elements, and version 3 stores them by their ID.
+ */
+internal fun isEmptyModel(model: String): Boolean = try {
+    val json = Json.parseToJsonElement(model) as? JsonObject
+    when (val nodes = json?.get("nodes") ?: json?.get("elements")) {
+        is JsonArray -> nodes.isEmpty()
+        is JsonObject -> nodes.isEmpty()
+        else -> false
+    }
+} catch (_: SerializationException) {
+    false
+}

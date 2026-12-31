@@ -65,13 +65,38 @@ class ModelReviewCanvasTest {
     }
 
     @Test
+    fun referencesResolveWithAndWithoutTypePrefix() = runBlocking {
+        val diagram = AssessedDiagram.render(classModel("a:b"), false)!!
+        assertEquals("a:b", diagram.regionFor("Class:a:b")?.id)
+        assertEquals("a:b", diagram.regionFor("a:b")?.id)
+        assertNull(diagram.regionFor("Class:b"))
+    }
+
+    @Test
+    fun smallDiagramIsNotEnlarged() {
+        val small = classModel("a")
+        val diagram = runBlocking { AssessedDiagram.render(small, false)!! }
+        var selected by mutableStateOf<String?>(null)
+        compose.setContent { ModelReviewCanvas(small, listOf(ReviewFeedback(reference = "a", credits = 1.0)), selected) { selected = it } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag(TEST_TAG_MODEL_CANVAS).fetchSemanticsNodes().isNotEmpty() }
+        val shape = diagram.regions.first().rect!!
+        // The corner of the class is only hit if the diagram has its original size.
+        tap(diagram, shape.x + 2, shape.y + 2)
+        assertEquals("a", selected)
+    }
+
+    @Test
     fun invalidModelIsRejected() = runBlocking {
         assertNull(AssessedDiagram.render("{}", false))
     }
 
+    private fun classModel(id: String) =
+        """{"version":"4.0.0","id":"x","title":"t","type":"ClassDiagram","edges":[],"nodes":[{"id":"$id","type":"class","position":{"x":0,"y":0},"width":160,"height":100,"data":{"name":"A","attributes":[],"methods":[]}}]}"""
+
     private fun position(diagram: AssessedDiagram, x: Float, y: Float): Offset {
         val size = compose.onNodeWithTag(TEST_TAG_MODEL_CANVAS).fetchSemanticsNode().size
-        val scale = minOf(size.width / diagram.width, size.height / diagram.height)
+        val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+        val scale = minOf(size.width / diagram.width, size.height / diagram.height, density)
         return Offset((size.width - diagram.width * scale) / 2 + x * scale, (size.height - diagram.height * scale) / 2 + y * scale)
     }
 

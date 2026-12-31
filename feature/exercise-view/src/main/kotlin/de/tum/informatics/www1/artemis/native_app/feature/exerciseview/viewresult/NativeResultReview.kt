@@ -116,6 +116,10 @@ private fun ResultReviewBody(
                             ModelReviewCanvas(content.submission?.model, content.feedback, selected?.let { content.feedback.getOrNull(it)?.reference }) { reference ->
                                 selected = content.feedback.indexOfFirst { it.reference == reference }.takeIf { it >= 0 }
                             }
+                            selected?.let { content.feedback.getOrNull(it) }?.takeIf { it.reference != null }?.let { feedback ->
+                                FeedbackText(feedback, precision)
+                                HorizontalDivider()
+                            }
                             content.submission?.explanationText?.takeIf { it.isNotBlank() }?.let { SelectionContainer { Text(it) } }
                         }
                         else -> Text(stringResource(R.string.review_source_unavailable))

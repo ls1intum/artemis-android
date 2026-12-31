@@ -38,6 +38,7 @@
     <string name="review_logs_show">Buildprotokoll anzeigen</string>
     <string name="review_logs_error">Das Buildprotokoll konnte nicht geladen werden.</string>
     <string name="review_logs_empty">Für dieses Ergebnis ist kein Buildprotokoll vorhanden.</string>
+    <string name="review_model_empty">Diese Abgabe enthält keine Diagrammelemente.</string>
     <string name="review_model_unavailable">Das abgegebene Diagramm kann nicht angezeigt werden. Das Feedback bleibt lesbar.</string>
     <string name="review_ai_pending">KI-Feedback wird vorbereitet</string>
     <string name="review_ai_failed">KI-Feedback konnte nicht erstellt werden</string>

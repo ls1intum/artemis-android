@@ -27,7 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
@@ -35,6 +37,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -49,6 +52,8 @@ import kotlinx.coroutines.withContext
 
 internal const val TEST_TAG_MODEL_CANVAS = "model_review_canvas"
 private const val MAX_ZOOM = 8f
+private val MinHeight = 320.dp
+private val MaxHeight = 520.dp
 private val DarkPage = Color(0xFF13161C)
 private val Positive = Color(0xFF2E9E4F)
 private val Negative = Color(0xFFD93A3A)
@@ -58,13 +63,21 @@ private val Neutral = Color(0xFF2F7DD1)
 @Composable
 internal fun ModelReviewCanvas(model: String?, feedback: List<ReviewFeedback>, selectedReference: String?, onSelect: (String) -> Unit) {
     if (model.isNullOrBlank()) { Text(stringResource(R.string.review_model_unavailable)); return }
+    if (remember(model) { isEmptyModel(model) }) { Text(stringResource(R.string.review_model_empty)); return }
     val dark = isSystemInDarkTheme()
     val result by produceState<Result<AssessedDiagram?>?>(null, model, dark) { value = Result.success(AssessedDiagram.render(model, dark)) }
     val drawn = result
     if (drawn != null && drawn.getOrNull() == null) { Text(stringResource(R.string.review_model_unavailable)); return }
-    Box(Modifier.fillMaxWidth().height(520.dp).clipToBounds().background(if (dark) DarkPage else Color.White), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
         val diagram = drawn?.getOrNull()
-        if (diagram == null) CircularProgressIndicator() else DiagramCanvas(diagram, feedback, selectedReference, onSelect)
+        // A wide diagram needs less height, so that the selected feedback stays visible below it.
+        val needed = diagram?.let { it.height * minOf(maxWidth.value / it.width, 1f) } ?: 0f
+        Box(
+            Modifier.fillMaxWidth().height(needed.dp.coerceIn(MinHeight, MaxHeight)).clipToBounds().background(if (dark) DarkPage else Color.White),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (diagram == null) CircularProgressIndicator() else DiagramCanvas(diagram, feedback, selectedReference, onSelect)
+        }
     }
 }
 
@@ -81,12 +94,15 @@ private fun DiagramCanvas(diagram: AssessedDiagram, feedback: List<ReviewFeedbac
     DisposableEffect(page) { onDispose { page.close() } }
     val currentFeedback by rememberUpdatedState(feedback)
     val currentOnSelect by rememberUpdatedState(onSelect)
-    val description = stringResource(R.string.review_assessed_work)
+    val title = stringResource(R.string.review_assessed_work)
+    val description = remember(diagram, title) { (listOf(title) + diagram.regions.map { it.label }.filter { it.isNotBlank() }).joinToString() }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val size = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
-        val fit = remember(diagram, size) {
-            val scale = minOf(size.width / diagram.width, size.height / diagram.height)
+        val density = LocalDensity.current.density
+        val fit = remember(diagram, size, density) {
+            // A small diagram keeps its original size.
+            val scale = minOf(size.width / diagram.width, size.height / diagram.height, density)
             Viewport(scale, Offset((size.width - diagram.width * scale) / 2, (size.height - diagram.height * scale) / 2))
         }
         var viewport by remember(fit) { mutableStateOf(fit) }
@@ -108,11 +124,18 @@ private fun DiagramCanvas(diagram: AssessedDiagram, feedback: List<ReviewFeedbac
             ))
         }
 
+        LaunchedEffect(selectedReference) {
+            // The selected feedback can belong to an element outside the visible part of an enlarged diagram.
+            val bounds = selectedReference?.let(diagram::regionFor)?.bounds ?: return@LaunchedEffect
+            val position = Rect(bounds.topLeft * viewport.scale + viewport.offset, bounds.size * viewport.scale)
+            if (!position.overlaps(Rect(Offset.Zero, size))) zoom(1f, size.center - position.center, position.center)
+        }
+
         val transform = rememberTransformableState { centroid, factor, pan, _ -> zoom(factor, pan, centroid) }
         val actions = feedback.mapNotNull { item ->
             val reference = item.reference ?: return@mapNotNull null
-            val region = diagram.regions.find { it.id == elementIdOf(reference) } ?: return@mapNotNull null
-            CustomAccessibilityAction(region.label.ifBlank { item.title ?: description }) { onSelect(reference); true }
+            val region = diagram.regionFor(reference) ?: return@mapNotNull null
+            CustomAccessibilityAction(region.label.ifBlank { item.title ?: title }) { onSelect(reference); true }
         }
         Canvas(
             Modifier.fillMaxSize().testTag(TEST_TAG_MODEL_CANVAS)
@@ -125,7 +148,7 @@ private fun DiagramCanvas(diagram: AssessedDiagram, feedback: List<ReviewFeedbac
                         onTap = { point ->
                             val target = viewport.toPage(point)
                             val id = diagram.elementAt(target.x, target.y, 24.dp.toPx() / viewport.scale)
-                            currentFeedback.firstNotNullOfOrNull { item -> item.reference?.takeIf { elementIdOf(it) == id } }?.let(currentOnSelect)
+                            currentFeedback.firstNotNullOfOrNull { item -> item.reference?.takeIf { diagram.regionFor(it)?.id == id } }?.let(currentOnSelect)
                         },
                     )
                 },
@@ -136,25 +159,30 @@ private fun DiagramCanvas(diagram: AssessedDiagram, feedback: List<ReviewFeedbac
                 withTransform({ translate(shift.x, shift.y); scale(factor, factor, Offset.Zero) }) { drawImage(drawn.bitmap.asImageBitmap()) }
             }
             withTransform({ translate(viewport.offset.x, viewport.offset.y); scale(viewport.scale, viewport.scale, Offset.Zero) }) {
+                // The outlines of a large diagram stay visible when the whole diagram is shown.
+                val outline = maxOf(3f, 1.5.dp.toPx() / fit.scale)
                 feedback.forEach { item ->
-                    val id = item.reference?.let(::elementIdOf) ?: return@forEach
-                    diagram.regions.find { it.id == id }?.let { highlight(it, item, item.reference == selectedReference) }
+                    item.reference?.let(diagram::regionFor)?.let { highlight(it, item, if (item.reference == selectedReference) 2 * outline else outline) }
                 }
             }
         }
     }
 }
 
+private val DiagramRegion.bounds: Rect?
+    get() = rect?.let { Rect(Offset(it.x, it.y), Size(it.width, it.height)) }
+        ?: points.takeIf { it.isNotEmpty() }?.let { points -> Rect(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x }, points.maxOf { it.y }) }
+
 /** Keeps the page inside the viewport, or centered if it is smaller. */
 private fun limit(offset: Float, content: Float, viewport: Float): Float =
     if (content <= viewport) (viewport - content) / 2 else offset.coerceIn(viewport - content, 0f)
 
 /** The selected element differs by the width of its outline and not only by color. */
-private fun DrawScope.highlight(region: DiagramRegion, feedback: ReviewFeedback, selected: Boolean) {
+private fun DrawScope.highlight(region: DiagramRegion, feedback: ReviewFeedback, width: Float) {
     val credits = feedback.credits
     val positive = if (credits != null) (credits > 0).takeIf { credits != 0.0 } else feedback.positive
     val color = when (positive) { true -> Positive; false -> Negative; null -> Neutral }
-    val stroke = Stroke(if (selected) 6f else 3f)
+    val stroke = Stroke(width)
     val rect = region.rect
     if (rect != null) {
         val gap = stroke.width / 2
