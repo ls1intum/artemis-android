@@ -25,7 +25,9 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.StandalonePost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.db.pojo.PostPojo
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -43,7 +45,9 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import kotlinx.coroutines.withContext
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -56,6 +60,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class ConversationChatListUseCase(
     private val viewModelScope: CoroutineScope,
     private val metisService: MetisService,
+    private val conversationService: ConversationService,
     private val metisStorageService: MetisStorageService,
     private val metisContext: MetisContext.Conversation,
     onRequestSoftReload: Flow<Unit>,
@@ -255,6 +260,9 @@ class ConversationChatListUseCase(
             val successfullyLoadedNewPosts =
                 loadNewlyCreatedPosts(pageSize = PAGE_SIZE) is NetworkResponse.Response
 
+            // Neither the refresh of the visible posts nor the status waits for this request.
+            if (successfullyLoadedNewPosts) viewModelScope.launch { markConversationAsRead() }
+
             val highestVisiblePostIndex = highestVisiblePostIndex.value
             val successfullyLoadedExistingPosts = refreshExistingVisiblePosts(
                 startVisibleIndex = 0, // start at the very bottom, as the user has seen all posts until the [highestVisiblePostIndex]
@@ -388,6 +396,23 @@ class ConversationChatListUseCase(
 
             return@insertSeparators null
         }
+
+    /**
+     * Called once for each reload and not for each loaded page. The next reload tries it again, so a failure is not shown.
+     * Closing the conversation must not stop the request.
+     */
+    private suspend fun markConversationAsRead() {
+        val session = sessionGate.awaitSnapshot() ?: return
+        val serverUrl = serverConfigurationService.serverUrl.first()
+        withContext(NonCancellable) {
+            conversationService.markConversationAsRead(
+                courseId = metisContext.courseId,
+                conversationId = metisContext.conversationId,
+                authToken = session.authToken,
+                serverUrl = serverUrl
+            )
+        }
+    }
 
     /**
      * Tries to load all posts that have been added in the meantime.

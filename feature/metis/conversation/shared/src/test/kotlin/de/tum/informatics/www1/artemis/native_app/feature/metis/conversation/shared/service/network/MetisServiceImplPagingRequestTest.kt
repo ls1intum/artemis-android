@@ -72,5 +72,6 @@ class MetisServiceImplPagingRequestTest {
         assertEquals("2", parameters["page"])
         assertEquals("30", parameters["size"])
         assertFalse(parameters.contains("pageSize"))
+        assertEquals("false", parameters["markAsRead"])
     }
 }

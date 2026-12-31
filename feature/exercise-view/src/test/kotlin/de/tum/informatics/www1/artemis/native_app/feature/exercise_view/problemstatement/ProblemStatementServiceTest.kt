@@ -43,9 +43,11 @@ import kotlin.test.assertTrue
 @Category(UnitTest::class)
 @RunWith(RobolectricTestRunner::class)
 class ProblemStatementServiceTest {
-    private val session = ArtemisContextImpl.LoggedIn("https://artemis.example", "token", "student")
+    // A server that refused QUERY is remembered for all tests of the process.
+    private var serverUrl = "https://artemis.example"
     private val context = object : ArtemisContextProvider {
-        override val stateFlow = MutableStateFlow<ArtemisContext>(session)
+        override val stateFlow
+            get() = MutableStateFlow<ArtemisContext>(ArtemisContextImpl.LoggedIn(serverUrl, "token", "student"))
         override fun setCourseId(courseId: Long) = Unit
         override fun clearCourseId() = Unit
     }
@@ -59,6 +61,7 @@ class ProblemStatementServiceTest {
     private var detailsStatus = HttpStatusCode.OK
     private var detailsFailure: IOException? = null
     private var renderStatus = HttpStatusCode.OK
+    private var queryStatus: HttpStatusCode? = null
 
     @Test
     fun `the server renders the statement for the theme and the language of the app`() = runTest {
@@ -66,7 +69,7 @@ class ProblemStatementServiceTest {
 
         assertEquals(NetworkResponse.Response("<p>Sorting</p>"), response)
         val request = requests.single()
-        assertEquals(HttpMethod.Post, request.method)
+        assertEquals("QUERY", request.method.value)
         assertEquals("/api/exercise/problem-statement/render", request.url.encodedPath)
         assertTrue(request.headers[HttpHeaders.Cookie].orEmpty().contains("jwt=token"))
         assertEquals("# Sorting", renderRequest.getValue("markdown").jsonPrimitive.content)
@@ -75,6 +78,18 @@ class ProblemStatementServiceTest {
         assertTrue(renderRequest.getValue("includeCss").jsonPrimitive.boolean)
         assertTrue(renderRequest.getValue("includeJs").jsonPrimitive.boolean)
         assertTrue(testResults().isEmpty())
+    }
+
+    @Test
+    fun `an older server that refuses QUERY renders the statement with POST`() = runTest {
+        serverUrl = "https://older-artemis.example"
+        queryStatus = HttpStatusCode.BadRequest
+
+        val responses = List(2) { render(ProblemStatement("# Sorting", darkMode = false, language = "en", result = null)) }
+
+        assertEquals(List(2) { NetworkResponse.Response("<p>Sorting</p>") }, responses)
+        assertEquals(listOf("QUERY", "POST", "POST"), requests.map { it.method.value })
+        assertEquals("# Sorting", renderRequest.getValue("markdown").jsonPrimitive.content)
     }
 
     @Test
@@ -155,7 +170,7 @@ class ProblemStatementServiceTest {
                 respond(details, detailsStatus, json)
             } else {
                 renderRequest = Json.parseToJsonElement(request.body.toByteArray().decodeToString()).jsonObject
-                respond("""{"html": "<p>Sorting</p>", "contentHash": "a"}""", renderStatus, json)
+                respond("""{"html": "<p>Sorting</p>", "contentHash": "a"}""", queryStatus?.takeIf { request.method != HttpMethod.Post } ?: renderStatus, json)
             }
         }
         val client = HttpClient(engine) {

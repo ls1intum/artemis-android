@@ -2,7 +2,8 @@
 
 Every Artemis REST endpoint this app calls, and how it was checked against the server.
 
-The app has no server-version negotiation: each endpoint is a single hardcoded path. A path the
+The app has no server-version negotiation: each endpoint is a single hardcoded path. The only exception
+is the method QUERY, which servers before 10.11 do not know: `HttpClient.queryOrPost` sends POST to them. A path the
 server stops serving therefore turns into a silent feature failure rather than a build error. This
 page exists so that the next person comparing the app against a new Artemis release does not have to
 rediscover the endpoint list.
@@ -116,6 +117,7 @@ type. They differ only in a prefix of the title, which depends on the `language`
 | GET | `api/programming/programming-exercise-participations/{participationId}/latest-pending-submission` | `LiveParticipationServiceImpl` |
 | GET | `api/text/participations/{participationId}/text-editor` | `TextEditorServiceImpl` |
 | PUT | `api/text/exercises/{exerciseId}/text-submissions` | `TextSubmissionServiceImpl` |
+| QUERY, POST before 10.11 | `api/exercise/problem-statement/render` | `ProblemStatementServiceImpl` |
 
 ### Quizzes
 
@@ -126,6 +128,7 @@ type. They differ only in a prefix of the title, which depends on the `language`
 | POST | `api/quiz/quiz-exercises/{exerciseId}/start-participation` | `ParticipationServiceImpl` |
 | POST | `api/quiz/exercises/{exerciseId}/submissions/live` | `QuizParticipationServiceImpl` |
 | POST | `api/quiz/exercises/{exerciseId}/submissions/practice` | `QuizParticipationServiceImpl` |
+| QUERY, POST before 10.11 | `api/quiz/courses/{courseId}/training-questions` | `QuizTrainingService` |
 
 ### Lectures
 
@@ -185,6 +188,10 @@ type. They differ only in a prefix of the title, which depends on the `language`
 | PUT | `api/communication/saved-posts/{postId}` | `SavedPostServiceImpl` |
 | DELETE | `api/communication/saved-posts/{postId}` | `SavedPostServiceImpl` |
 
+The app sends `markAsRead=false` when it loads messages, and marks an opened conversation as read with
+`conversations/{conversationId}/mark-as-read`. Servers before 10.11 ignore the parameter and mark a single
+conversation as read when they send its messages.
+
 ### FAQ
 
 | Method | Path | Called from |
@@ -222,10 +229,16 @@ knows only that one, while 10.0 added `courseIds` and still accepts `courseId`. 
 | GET | `api/core/files/templates/code-of-conduct` | `CodeOfConductServiceImpl` |
 | POST | `api/core/files/courses/{courseId}/conversations/{conversationId}` | `MetisModificationServiceImpl` |
 | GET | `api/core/files/{path}` | `ArtemisImageProviderImpl`, `AttachmentUtil` |
+| GET | `api/core/files/attachments/lectures/{lectureId}/merge-pdf` | `openCompletePdf` |
+| PUT | `api/core/files/attachments/lectures/{lectureId}/merge-pdf/completion` | `PdfFile` |
 
 `api/core/files/{path}` is not a single endpoint: the app appends whatever relative path the server
 sent for an image or attachment. Artemis keeps these spellings deliberately, because values written
 into post markdown years ago still resolve to them.
+
+The app sends `markAsCompleted=false` to `merge-pdf` and completes the lecture units with `completion` after
+the PDF was loaded. Servers before 10.11 ignore the parameter, complete the units when they send the PDF, and
+answer 404 to `completion`.
 
 ## Known gaps
 

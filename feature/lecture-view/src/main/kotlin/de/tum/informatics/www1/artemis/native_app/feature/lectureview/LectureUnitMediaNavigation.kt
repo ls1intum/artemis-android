@@ -37,19 +37,21 @@ internal fun openCompletePdf(
     session: ArtemisContext,
     opener: LinkOpener,
 ) {
-    val url =
+    val mergedPdfUrl =
         URLBuilder(session.serverUrl)
             .appendPathSegments(*Api.Core.Files.path)
             .appendPathSegments("attachments", "lectures", lecture.id.toString(), "merge-pdf")
             .buildString()
     opener.openMediaPage(
         MediaPageRequest(
-            url,
+            // Servers before 10.11 ignore the parameter and complete the lecture units when they send the PDF.
+            "$mergedPdfUrl?markAsCompleted=false",
             lecture.title,
             "lecture/${lecture.id}/merged",
             mediaPageScope(session),
             MediaPageKind.PDF,
             ShareNotice.COPYRIGHT,
+            completionUrl = "$mergedPdfUrl/completion",
         )
     )
 }

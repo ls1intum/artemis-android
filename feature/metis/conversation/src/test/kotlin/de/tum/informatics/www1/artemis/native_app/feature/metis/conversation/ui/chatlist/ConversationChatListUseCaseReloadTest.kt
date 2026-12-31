@@ -10,13 +10,22 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.sha
 import de.tum.informatics.www1.artemis.native_app.feature.metis.conversation.ui.DataStatus
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.StandalonePost
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.dto.conversation.Conversation
+import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.experimental.categories.Category
@@ -59,6 +68,10 @@ class ConversationChatListUseCaseReloadTest : MetisStorageBaseTest() {
         }
     }
 
+    private val conversationService = mockk<ConversationService> {
+        coEvery { markConversationAsRead(any(), any(), any(), any()) } returns NetworkResponse.Response(true)
+    }
+
     private fun serverPost(id: Long, epochSeconds: Long): StandalonePost = StandalonePost(
         id = id,
         author = author,
@@ -71,11 +84,17 @@ class ConversationChatListUseCaseReloadTest : MetisStorageBaseTest() {
         sut.insertOrUpdatePosts(token = token, host = host, metisContext = metisContext, posts = posts.toList())
     }
 
-    private suspend fun TestScope.performSoftReload() {
+    private suspend fun TestScope.performSoftReload(expectedStatus: DataStatus = DataStatus.UpToDate) {
+        startSoftReload(backgroundScope).dataStatus.first { it == expectedStatus }
+        runCurrent()
+    }
+
+    private fun startSoftReload(viewModelScope: CoroutineScope): ConversationChatListUseCase {
         val testHost = host
-        val useCase = ConversationChatListUseCase(
-            viewModelScope = backgroundScope,
+        return ConversationChatListUseCase(
+            viewModelScope = viewModelScope,
             metisService = metisService,
+            conversationService = conversationService,
             metisStorageService = sut,
             metisContext = metisContext,
             onRequestSoftReload = flowOf(Unit),
@@ -87,8 +106,6 @@ class ConversationChatListUseCaseReloadTest : MetisStorageBaseTest() {
             conversation = MutableStateFlow<DataState<Conversation>>(DataState.Success(conversation)),
             courseId = metisContext.courseId
         )
-
-        useCase.dataStatus.first { it == DataStatus.UpToDate }
     }
 
     @Test
@@ -122,5 +139,86 @@ class ConversationChatListUseCaseReloadTest : MetisStorageBaseTest() {
         assertTrue(1 in requestedPages)
         val storedPost3 = getStoredPosts(metisContext).singleOrNull { it.serverPostId == 3L }
         assertEquals(post3ClientId, storedPost3?.clientPostId)
+    }
+
+    @Test
+    fun `test GIVEN several pages WHEN reloading THEN the conversation is marked as read once`() = runTest {
+        storeServerPosts(serverPost(id = 1, epochSeconds = 100))
+        serverPosts += (1L..50L).map { serverPost(id = it, epochSeconds = 100 * it) }.reversed()
+
+        performSoftReload()
+
+        assertTrue(1 in requestedPages && 2 in requestedPages)
+        coVerify(exactly = 1) {
+            conversationService.markConversationAsRead(
+                metisContext.courseId,
+                metisContext.conversationId,
+                any(),
+                "https://artemis.example/"
+            )
+        }
+    }
+
+    @Test
+    fun `test GIVEN marking as read fails WHEN reloading THEN the posts are still up to date`() = runTest {
+        coEvery { conversationService.markConversationAsRead(any(), any(), any(), any()) } returns
+                NetworkResponse.Failure(RuntimeException("offline"))
+        serverPosts += serverPost(id = 1, epochSeconds = 100)
+
+        performSoftReload()
+
+        coVerify(exactly = 1) { conversationService.markConversationAsRead(any(), any(), any(), any()) }
+        assertEquals(listOf<Long?>(1), getStoredPosts(metisContext).map { it.serverPostId })
+    }
+
+    @Test
+    fun `test GIVEN the visible posts are still refreshing WHEN closing the conversation THEN it is marked as read`() = runTest {
+        var requests = 0
+        coEvery { metisService.getPosts(any(), any(), any(), any(), any()) } coAnswers {
+            // The first request loads the new posts, the next one refreshes the visible posts.
+            if (++requests > 1) awaitCancellation()
+            NetworkResponse.Response(listOf(serverPost(id = 1, epochSeconds = 100)))
+        }
+        val requestStarted = CompletableDeferred<Unit>()
+        val serverResponse = CompletableDeferred<Unit>()
+        val requestFinished = CompletableDeferred<Unit>()
+        coEvery { conversationService.markConversationAsRead(any(), any(), any(), any()) } coAnswers {
+            requestStarted.complete(Unit)
+            serverResponse.await()
+            requestFinished.complete(Unit)
+            NetworkResponse.Response(true)
+        }
+        val viewModelScope = backgroundScope + Job()
+
+        startSoftReload(viewModelScope)
+        requestStarted.await()
+        viewModelScope.cancel()
+        runCurrent()
+        serverResponse.complete(Unit)
+        runCurrent()
+
+        assertTrue(requestFinished.isCompleted)
+    }
+
+    @Test
+    fun `test GIVEN marking as read takes long WHEN reloading THEN the status does not wait for it`() = runTest {
+        val serverResponse = CompletableDeferred<NetworkResponse<Boolean>>()
+        coEvery { conversationService.markConversationAsRead(any(), any(), any(), any()) } coAnswers { serverResponse.await() }
+        serverPosts += serverPost(id = 1, epochSeconds = 100)
+
+        performSoftReload()
+
+        coVerify(exactly = 1) { conversationService.markConversationAsRead(any(), any(), any(), any()) }
+        serverResponse.complete(NetworkResponse.Response(true))
+    }
+
+    @Test
+    fun `test GIVEN the posts cannot be loaded WHEN reloading THEN the conversation is not marked as read`() = runTest {
+        coEvery { metisService.getPosts(any(), any(), any(), any(), any()) } returns
+                NetworkResponse.Failure(RuntimeException("offline"))
+
+        performSoftReload(expectedStatus = DataStatus.Outdated)
+
+        coVerify(exactly = 0) { conversationService.markConversationAsRead(any(), any(), any(), any()) }
     }
 }

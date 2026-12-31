@@ -137,8 +137,12 @@ class DirectMediaUnitPageTest {
         compose.runOnIdle {
             val request = requests.single()
             assertEquals(
-                "https://a.test/api/core/files/attachments/lectures/7/merge-pdf",
+                "https://a.test/api/core/files/attachments/lectures/7/merge-pdf?markAsCompleted=false",
                 request.url,
+            )
+            assertEquals(
+                "https://a.test/api/core/files/attachments/lectures/7/merge-pdf/completion",
+                request.completionUrl,
             )
             assertEquals("Lecture", request.title)
             assertEquals(MediaPageKind.PDF, request.kind)
