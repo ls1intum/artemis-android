@@ -78,7 +78,8 @@ class CourseNotificationTypeDecodingTest {
             "removedFromChannelNotification", "tutorialGroupAssignedNotification",
             "tutorialGroupDeletedNotification", "tutorialGroupUnassignedNotification",
             "registeredToTutorialGroupNotification", "deregisteredFromTutorialGroupNotification",
-            "irisResponseNeedsReviewNotification", "irisResponseNotification"
+            "irisResponseNeedsReviewNotification", "irisResponseNotification",
+            "tutorialGroupSessionCancelledNotification", "tutorialGroupSessionReactivatedNotification"
         )
 
         val types = serverTypes.withIndex().joinToString(",") { (i, name) -> """"$i":"$name"""" }

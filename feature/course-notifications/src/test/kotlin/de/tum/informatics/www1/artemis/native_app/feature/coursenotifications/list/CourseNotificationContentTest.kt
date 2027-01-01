@@ -17,6 +17,7 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * The rows show and open what the iOS app shows and opens.
@@ -262,6 +263,51 @@ class CourseNotificationContentTest {
         assertEquals("You have been registered to a tutorial group", content?.title)
         assertEquals("You have been registered to the tutorial group T1 by user.", content?.body)
         assertEquals(CourseDeeplinks.ToCourse.inAppLink(courseId), content?.deeplink)
+    }
+
+    @Test
+    fun `a cancelled tutorial session shows its dates and the reason if there is one`() {
+        val type = "tutorialGroupSessionCancelledNotification"
+        val withoutReason = content(type, "GENERAL", """{"groupTitle":"T1","groupId":5,"sessionDates":"24.12.2027 10:00 CET"}""")
+        val withReason = content(
+            type,
+            "GENERAL",
+            """{"groupTitle":"T1","groupId":5,"sessionDates":"24.12.2027 10:00 CET, 31.12.2027 10:00 CET","notificationText":"The tutor is ill"}"""
+        )
+
+        assertEquals("Tutorial session cancelled", withoutReason?.title)
+        assertEquals("Tutorial group T1 does not take place on 24.12.2027 10:00 CET.", withoutReason?.body)
+        assertEquals(
+            "Tutorial group T1 does not take place on 24.12.2027 10:00 CET, 31.12.2027 10:00 CET: The tutor is ill",
+            withReason?.body
+        )
+        assertEquals(CourseDeeplinks.ToCourse.inAppLink(courseId), withReason?.deeplink)
+    }
+
+    @Test
+    fun `a reactivated tutorial session shows its dates`() {
+        val content = content(
+            "tutorialGroupSessionReactivatedNotification",
+            "GENERAL",
+            """{"groupTitle":"T1","groupId":5,"sessionDates":"24.12.2027 10:00 CET"}"""
+        )
+
+        assertEquals("Tutorial session takes place", content?.title)
+        assertEquals("Tutorial group T1 takes place after all on 24.12.2027 10:00 CET.", content?.body)
+        assertEquals(CourseDeeplinks.ToCourse.inAppLink(courseId), content?.deeplink)
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun `tutorial session notifications are translated to German`() {
+        val parameters = """{"groupTitle":"T1","sessionDates":"24.12.2027 10:00 CET"}"""
+        val cancelled = content("tutorialGroupSessionCancelledNotification", "GENERAL", parameters)
+        val reactivated = content("tutorialGroupSessionReactivatedNotification", "GENERAL", parameters)
+
+        assertEquals("Übungstermin abgesagt", cancelled?.title)
+        assertEquals("Die Übungsgruppe T1 findet am 24.12.2027 10:00 CET nicht statt.", cancelled?.body)
+        assertEquals("Übungstermin findet statt", reactivated?.title)
+        assertEquals("Die Übungsgruppe T1 findet am 24.12.2027 10:00 CET doch statt.", reactivated?.body)
     }
 
     @Test

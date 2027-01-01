@@ -78,6 +78,10 @@
     <string name="tutorial_assigned_settings_description">You were assigned to hold a tutorial.</string>
     <string name="tutorial_deleted_settings_name">Tutorial Group Deleted</string>
     <string name="tutorial_deleted_settings_description">A tutorial group that you are a part of was deleted.</string>
+    <string name="tutorial_session_cancelled_settings_name">Tutorial session cancelled</string>
+    <string name="tutorial_session_cancelled_settings_description">A session of your tutorial group was cancelled.</string>
+    <string name="tutorial_session_reactivated_settings_name">Tutorial session takes place</string>
+    <string name="tutorial_session_reactivated_settings_description">A cancelled session of your tutorial group takes place after all.</string>
     <string name="tutorial_unassigned_settings_name">Tutorial Group Unassigned</string>
     <string name="tutorial_unassigned_settings_description">You were unassigned from holding a tutorial.</string>
 

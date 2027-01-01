@@ -82,6 +82,10 @@ enum class GeneralNotificationType(@StringRes val title: Int, @StringRes val bod
     DEREGISTERED_FROM_TUTORIAL_GROUP_NOTIFICATION(R.string.push_notification_title_tutorialGroupDeregistrationStudent, R.string.push_notification_text_tutorialGroupDeregistrationStudent),
     @SerialName("tutorialGroupDeletedNotification")
     TUTORIAL_GROUP_DELETED_NOTIFICATION(R.string.push_notification_title_tutorialGroupDeleted, R.string.push_notification_text_tutorialGroupDeleted),
+    @SerialName("tutorialGroupSessionCancelledNotification")
+    TUTORIAL_GROUP_SESSION_CANCELLED_NOTIFICATION(R.string.push_notification_title_tutorialGroupSessionCancelled, R.string.push_notification_text_tutorialGroupSessionCancelled),
+    @SerialName("tutorialGroupSessionReactivatedNotification")
+    TUTORIAL_GROUP_SESSION_REACTIVATED_NOTIFICATION(R.string.push_notification_title_tutorialGroupSessionReactivated, R.string.push_notification_text_tutorialGroupSessionReactivated),
     @SerialName("irisResponseNotification")
     IRIS_RESPONSE_NOTIFICATION(R.string.push_notification_title_irisResponse, R.string.push_notification_text_irisResponse)
 }

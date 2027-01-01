@@ -90,7 +90,10 @@ data class CourseNotificationParameters(
     val deletingUser: String? = null,
     val sessionId: Long? = null,
     val messagePreview: String? = null,
-    val chatTitle: String? = null
+    val chatTitle: String? = null,
+    // One or more dates, already formatted by the server.
+    val sessionDates: String? = null,
+    val notificationText: String? = null
 )
 
 @Serializable
