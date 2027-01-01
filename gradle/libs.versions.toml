@@ -149,7 +149,7 @@ noties-markwon-linkify = { group = "io.noties.markwon", name = "linkify", versio
 noties-markwon-simple-ext = { group = "io.noties.markwon", name = "simple-ext", version.ref = "markwon" }
 noties-markwon-image-coil = { group = "io.noties.markwon", name = "image-coil", version.ref = "markwon" }
 oss-licenses-plugin = { module = "com.google.android.gms:oss-licenses-plugin", version.ref = "ossLicensesPlugin" }
-objenesis = { group = "org.objenesis", name = "objenesis", version = "3.6" }
+objenesis = { group = "org.objenesis", name = "objenesis", version = "3.7" }
 okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver3", version = "5.5.1" }
 placeholder-material = { group = "io.github.fornewid", name = "placeholder-material3", version.ref = "placeholderMaterial" }
 play-services-oss-licences = { group = "com.google.android.gms", name = "play-services-oss-licenses", version = "17.5.3" }
