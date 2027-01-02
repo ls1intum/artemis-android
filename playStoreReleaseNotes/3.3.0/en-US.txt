@@ -1,0 +1,9 @@
+- New: Chat with Iris in your courses, lectures and exercises
+- New: Search in one or all of your courses
+- New: The app is completely available in German
+- New: Calendar widget for your home screen
+- New: Share text, images and files with a conversation
+- New: See when a session of your tutorial group is cancelled
+- Mark conversations as unread, and swipe a message to reply
+- Conversations read on another device are marked as read
+- More reliable login, quizzes and lecture videos
