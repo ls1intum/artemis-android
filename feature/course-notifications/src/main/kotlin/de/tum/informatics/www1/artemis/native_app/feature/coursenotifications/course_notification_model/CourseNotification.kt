@@ -95,6 +95,12 @@ enum class CourseNotificationType {
     @SerialName("tutorialGroupDeletedNotification")
     TUTORIAL_GROUP_DELETED_NOTIFICATION,
 
+    @SerialName("tutorialGroupSessionCancelledNotification")
+    TUTORIAL_GROUP_SESSION_CANCELLED_NOTIFICATION,
+
+    @SerialName("tutorialGroupSessionReactivatedNotification")
+    TUTORIAL_GROUP_SESSION_REACTIVATED_NOTIFICATION,
+
     @SerialName("tutorialGroupUnassignedNotification")
     TUTORIAL_GROUP_UNASSIGNED_NOTIFICATION,
 
@@ -164,6 +170,8 @@ fun CourseNotificationType.settingsTitle(): String = when (this) {
     CourseNotificationType.REGISTERED_TO_TUTORIAL_GROUP_NOTIFICATION -> stringResource(R.string.tutorial_registered_settings_name)
     CourseNotificationType.TUTORIAL_GROUP_ASSIGNED_NOTIFICATION -> stringResource(R.string.tutorial_assigned_settings_name)
     CourseNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION -> stringResource(R.string.tutorial_deleted_settings_name)
+    CourseNotificationType.TUTORIAL_GROUP_SESSION_CANCELLED_NOTIFICATION -> stringResource(R.string.tutorial_session_cancelled_settings_name)
+    CourseNotificationType.TUTORIAL_GROUP_SESSION_REACTIVATED_NOTIFICATION -> stringResource(R.string.tutorial_session_reactivated_settings_name)
     CourseNotificationType.TUTORIAL_GROUP_UNASSIGNED_NOTIFICATION -> stringResource(R.string.tutorial_unassigned_settings_name)
     CourseNotificationType.IRIS_RESPONSE_NEEDS_REVIEW_NOTIFICATION -> stringResource(R.string.iris_response_needs_review_settings_name)
     CourseNotificationType.IRIS_RESPONSE_NOTIFICATION -> stringResource(R.string.iris_response_settings_name)
@@ -196,6 +204,8 @@ fun CourseNotificationType.settingsDescription(): String = when (this) {
     CourseNotificationType.REGISTERED_TO_TUTORIAL_GROUP_NOTIFICATION -> stringResource(R.string.tutorial_registered_settings_description)
     CourseNotificationType.TUTORIAL_GROUP_ASSIGNED_NOTIFICATION -> stringResource(R.string.tutorial_assigned_settings_description)
     CourseNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION -> stringResource(R.string.tutorial_deleted_settings_description)
+    CourseNotificationType.TUTORIAL_GROUP_SESSION_CANCELLED_NOTIFICATION -> stringResource(R.string.tutorial_session_cancelled_settings_description)
+    CourseNotificationType.TUTORIAL_GROUP_SESSION_REACTIVATED_NOTIFICATION -> stringResource(R.string.tutorial_session_reactivated_settings_description)
     CourseNotificationType.TUTORIAL_GROUP_UNASSIGNED_NOTIFICATION -> stringResource(R.string.tutorial_unassigned_settings_description)
     CourseNotificationType.IRIS_RESPONSE_NEEDS_REVIEW_NOTIFICATION -> stringResource(R.string.iris_response_needs_review_settings_description)
     CourseNotificationType.IRIS_RESPONSE_NOTIFICATION -> stringResource(R.string.iris_response_settings_description)

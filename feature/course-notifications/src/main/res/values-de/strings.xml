@@ -76,6 +76,10 @@
     <string name="tutorial_assigned_settings_description">Dir wurde die Leitung einer Übungsgruppe zugeteilt.</string>
     <string name="tutorial_deleted_settings_name">Übungsgruppe gelöscht</string>
     <string name="tutorial_deleted_settings_description">Eine Übungsgruppe, zu der du gehörst, wurde gelöscht.</string>
+    <string name="tutorial_session_cancelled_settings_name">Übungstermin abgesagt</string>
+    <string name="tutorial_session_cancelled_settings_description">Ein Termin deiner Übungsgruppe wurde abgesagt.</string>
+    <string name="tutorial_session_reactivated_settings_name">Übungstermin findet statt</string>
+    <string name="tutorial_session_reactivated_settings_description">Ein abgesagter Termin deiner Übungsgruppe findet doch statt.</string>
     <string name="tutorial_unassigned_settings_name">Leitung einer Übungsgruppe entzogen</string>
     <string name="tutorial_unassigned_settings_description">Dir wurde die Leitung einer Übungsgruppe entzogen.</string>
 

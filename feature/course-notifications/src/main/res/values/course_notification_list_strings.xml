@@ -48,6 +48,11 @@
     <string name="course_notification_list_text_tutorial_group_unassigned">You have been unassigned from leading the tutorial group %1$s by %2$s.</string>
     <string name="course_notification_list_title_tutorial_group_deleted">Tutorial Group deleted</string>
     <string name="course_notification_list_text_tutorial_group_deleted">The tutorial group %1$s has been deleted.</string>
+    <string name="course_notification_list_title_tutorial_group_session_cancelled">Tutorial session cancelled</string>
+    <string name="course_notification_list_text_tutorial_group_session_cancelled">Tutorial group %1$s does not take place on %2$s: %3$s</string>
+    <string name="course_notification_list_text_tutorial_group_session_cancelled_without_reason">Tutorial group %1$s does not take place on %2$s.</string>
+    <string name="course_notification_list_title_tutorial_group_session_reactivated">Tutorial session takes place</string>
+    <string name="course_notification_list_text_tutorial_group_session_reactivated">Tutorial group %1$s takes place after all on %2$s.</string>
     <string name="course_notification_list_title_duplicate_test_case">Duplicate test case was found.</string>
     <string name="course_notification_list_text_duplicate_test_case">There is a duplicate test in %1$s.</string>
     <string name="course_notification_list_title_exercise_assessed">Exercise Submission Assessed</string>

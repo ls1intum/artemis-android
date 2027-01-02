@@ -48,6 +48,11 @@
     <string name="course_notification_list_text_tutorial_group_unassigned">Dir wurde von %2$s die Leitung der Übungsgruppe %1$s entzogen.</string>
     <string name="course_notification_list_title_tutorial_group_deleted">Übungsgruppe gelöscht</string>
     <string name="course_notification_list_text_tutorial_group_deleted">Die Übungsgruppe %1$s wurde gelöscht.</string>
+    <string name="course_notification_list_title_tutorial_group_session_cancelled">Übungstermin abgesagt</string>
+    <string name="course_notification_list_text_tutorial_group_session_cancelled">Die Übungsgruppe %1$s findet am %2$s nicht statt: %3$s</string>
+    <string name="course_notification_list_text_tutorial_group_session_cancelled_without_reason">Die Übungsgruppe %1$s findet am %2$s nicht statt.</string>
+    <string name="course_notification_list_title_tutorial_group_session_reactivated">Übungstermin findet statt</string>
+    <string name="course_notification_list_text_tutorial_group_session_reactivated">Die Übungsgruppe %1$s findet am %2$s doch statt.</string>
     <string name="course_notification_list_title_duplicate_test_case">Doppelter Testfall gefunden</string>
     <string name="course_notification_list_text_duplicate_test_case">In %1$s gibt es einen doppelten Testfall.</string>
     <string name="course_notification_list_title_exercise_assessed">Abgabe bewertet</string>

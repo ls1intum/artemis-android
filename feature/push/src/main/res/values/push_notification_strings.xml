@@ -42,6 +42,8 @@
     <string name="push_notification_title_tutorialGroupRegistered">Tutorial Group Registered</string>
     <string name="push_notification_title_tutorialGroupAssigned">Tutorial Group Assigned</string>
     <string name="push_notification_title_tutorialGroupDeleted">Tutorial Group Deleted</string>
+    <string name="push_notification_title_tutorialGroupSessionCancelled">Tutorial session cancelled</string>
+    <string name="push_notification_title_tutorialGroupSessionReactivated">Tutorial session takes place</string>
     <string name="push_notification_title_tutorialGroupUnassigned">Tutorial Group Unassigned</string>
     <string name="push_notification_title_newCpcPlagiarismCheck">New Similarity</string>
 
@@ -71,6 +73,8 @@
     <string name="push_notification_text_tutorialGroupAssigned">You have been assigned to lead the tutorial group %2$s by %3$s.</string>
     <string name="push_notification_text_tutorialGroupUnassigned">You have been unassigned from leading the tutorial group %2$s by %3$s.</string>
     <string name="push_notification_text_tutorialGroupDeleted">The tutorial group %2$s has been deleted.</string>
+    <string name="push_notification_text_tutorialGroupSessionCancelled">Tutorial group %2$s does not take place on %3$s%4$s</string>
+    <string name="push_notification_text_tutorialGroupSessionReactivated">Tutorial group %2$s takes place after all on %3$s.</string>
 
     <string name="push_notification_title_irisResponse" translatable="false">%1$s</string>
     <string name="push_notification_text_irisResponse" translatable="false">%2$s</string>

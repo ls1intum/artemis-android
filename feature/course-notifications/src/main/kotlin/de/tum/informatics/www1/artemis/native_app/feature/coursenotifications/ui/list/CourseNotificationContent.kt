@@ -213,6 +213,7 @@ private fun generalContent(
     val exerciseTitle = params.exerciseTitle.orEmpty()
     val exerciseType = params.exerciseType.orEmpty()
     val groupTitle = params.groupTitle.orEmpty()
+    val sessionDates = params.sessionDates.orEmpty()
     val moderator = params.moderatorName ?: context.getString(R.string.course_notification_list_user_fallback)
 
     fun content(title: Int, body: String, deeplink: String?, subtitle: String? = null) = CourseNotificationContent(
@@ -343,6 +344,34 @@ private fun generalContent(
         GeneralNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION -> content(
             R.string.course_notification_list_title_tutorial_group_deleted,
             context.getString(R.string.course_notification_list_text_tutorial_group_deleted, groupTitle),
+            links.course()
+        )
+
+        GeneralNotificationType.TUTORIAL_GROUP_SESSION_CANCELLED_NOTIFICATION -> {
+            val reason = params.notificationText.nonBlank()
+            content(
+                R.string.course_notification_list_title_tutorial_group_session_cancelled,
+                if (reason == null) {
+                    context.getString(
+                        R.string.course_notification_list_text_tutorial_group_session_cancelled_without_reason,
+                        groupTitle,
+                        sessionDates
+                    )
+                } else {
+                    context.getString(
+                        R.string.course_notification_list_text_tutorial_group_session_cancelled,
+                        groupTitle,
+                        sessionDates,
+                        reason
+                    )
+                },
+                links.course()
+            )
+        }
+
+        GeneralNotificationType.TUTORIAL_GROUP_SESSION_REACTIVATED_NOTIFICATION -> content(
+            R.string.course_notification_list_title_tutorial_group_session_reactivated,
+            context.getString(R.string.course_notification_list_text_tutorial_group_session_reactivated, groupTitle, sessionDates),
             links.course()
         )
 
