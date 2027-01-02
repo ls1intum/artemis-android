@@ -177,7 +177,7 @@ class ChannelManagementNotificationTest {
             courseId = 3L,
             creationDate = Clock.System.now(),
             category = NotificationCategory.COMMUNICATION,
-            parameters = CourseNotificationParameters(
+            flatParameters = CourseNotificationParameters(
                 courseTitle = "Test Course",
                 channelName = "pushtest-loeschen",
                 channelId = 463L,

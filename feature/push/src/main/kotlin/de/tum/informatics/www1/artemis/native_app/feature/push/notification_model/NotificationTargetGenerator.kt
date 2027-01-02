@@ -123,7 +123,9 @@ object NotificationTargetGenerator {
             GeneralNotificationType.TUTORIAL_GROUP_UNASSIGNED_NOTIFICATION,
             GeneralNotificationType.REGISTERED_TO_TUTORIAL_GROUP_NOTIFICATION,
             GeneralNotificationType.DEREGISTERED_FROM_TUTORIAL_GROUP_NOTIFICATION,
-            GeneralNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION -> CourseTarget(
+            GeneralNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION,
+            GeneralNotificationType.TUTORIAL_GROUP_SESSION_CANCELLED_NOTIFICATION,
+            GeneralNotificationType.TUTORIAL_GROUP_SESSION_REACTIVATED_NOTIFICATION -> CourseTarget(
                 courseId = courseNotificationDTO.courseId
             )
 

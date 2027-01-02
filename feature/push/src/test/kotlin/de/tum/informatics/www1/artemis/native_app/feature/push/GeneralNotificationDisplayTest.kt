@@ -67,6 +67,7 @@ import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
@@ -82,6 +83,7 @@ class GeneralNotificationDisplayTest {
         const val EXERCISE_TITLE = "Sorting Algorithms"
         const val LECTURE_TITLE = "Lecture 3"
         const val GROUP_TITLE = "Group 7"
+        const val SESSION_DATES = "24.12.2027 10:00 CET, 31.12.2027 10:00 CET"
         const val IRIS_ANSWER = "Lorem ipsum 100 % %1\$s"
     }
 
@@ -151,15 +153,60 @@ class GeneralNotificationDisplayTest {
         assertEquals("Iris", shownTitle(parameters))
     }
 
-    private fun shownTitle(parameters: CourseNotificationParameters): String {
+    @Test
+    fun `a session notification names the dates and the reason if there is one`() {
+        val parameters = CourseNotificationParameters(groupTitle = GROUP_TITLE, sessionDates = SESSION_DATES)
+        val cancelled = GeneralNotificationType.TUTORIAL_GROUP_SESSION_CANCELLED_NOTIFICATION
+        val reactivated = GeneralNotificationType.TUTORIAL_GROUP_SESSION_REACTIVATED_NOTIFICATION
+
+        assertEquals("Tutorial session cancelled", shownTitle(parameters, cancelled))
+        assertEquals("Tutorial group Group 7 does not take place on $SESSION_DATES.", shownText(parameters, cancelled))
+        assertEquals(
+            "Tutorial group Group 7 does not take place on $SESSION_DATES.",
+            shownText(parameters.copy(notificationText = " "), cancelled)
+        )
+        assertEquals(
+            "Tutorial group Group 7 does not take place on $SESSION_DATES: The tutor is ill",
+            shownText(parameters.copy(notificationText = "The tutor is ill"), cancelled)
+        )
+        assertEquals("Tutorial session takes place", shownTitle(parameters, reactivated))
+        assertEquals("Tutorial group Group 7 takes place after all on $SESSION_DATES.", shownText(parameters, reactivated))
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun `a session notification is translated to German`() {
+        val parameters = CourseNotificationParameters(groupTitle = GROUP_TITLE, sessionDates = SESSION_DATES)
+        val cancelled = GeneralNotificationType.TUTORIAL_GROUP_SESSION_CANCELLED_NOTIFICATION
+        val reactivated = GeneralNotificationType.TUTORIAL_GROUP_SESSION_REACTIVATED_NOTIFICATION
+
+        assertEquals("Übungstermin abgesagt", shownTitle(parameters, cancelled))
+        assertEquals("Die Übungsgruppe Group 7 findet am $SESSION_DATES nicht statt.", shownText(parameters, cancelled))
+        assertEquals(
+            "Die Übungsgruppe Group 7 findet am $SESSION_DATES nicht statt: Krankheit",
+            shownText(parameters.copy(notificationText = "Krankheit"), cancelled)
+        )
+        assertEquals("Übungstermin findet statt", shownTitle(parameters, reactivated))
+        assertEquals("Die Übungsgruppe Group 7 findet am $SESSION_DATES doch statt.", shownText(parameters, reactivated))
+    }
+
+    private fun shownTitle(
+        parameters: CourseNotificationParameters,
+        type: GeneralNotificationType = GeneralNotificationType.IRIS_RESPONSE_NOTIFICATION
+    ): String = shownExtra(Notification.EXTRA_TITLE, parameters, type)
+
+    private fun shownText(parameters: CourseNotificationParameters, type: GeneralNotificationType): String =
+        shownExtra(Notification.EXTRA_TEXT, parameters, type)
+
+    private fun shownExtra(key: String, parameters: CourseNotificationParameters, type: GeneralNotificationType): String {
         notificationManager().cancelAll()
         val notification = GeneralArtemisNotification(
-            courseNotificationDTO = dto(GeneralNotificationType.IRIS_RESPONSE_NOTIFICATION).copy(parameters = parameters),
+            courseNotificationDTO = dto(type).copy(flatParameters = parameters),
             version = SUPPORTED_VERSION
         )
         runBlocking { generalNotificationManager.popGeneralNotification(token, notification) }
         return notificationManager().activeNotifications.single()
-            .notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString()
+            .notification.extras.getCharSequence(key).toString()
     }
 
     @Test
@@ -174,8 +221,7 @@ class GeneralNotificationDisplayTest {
         )
         val handler = PushNotificationHandlerImpl(
             context,
-            NotificationManagerImpl(generalNotificationManager, mockk<CommunicationNotificationManager>(), sessions.gate),
-            SUPPORTED_VERSION
+            NotificationManagerImpl(generalNotificationManager, mockk<CommunicationNotificationManager>(), sessions.gate)
         )
 
         handler.handleServerPushNotification(token, unknownPayload.toString())
@@ -209,7 +255,9 @@ class GeneralNotificationDisplayTest {
         GeneralNotificationType.TUTORIAL_GROUP_UNASSIGNED_NOTIFICATION,
         GeneralNotificationType.REGISTERED_TO_TUTORIAL_GROUP_NOTIFICATION,
         GeneralNotificationType.DEREGISTERED_FROM_TUTORIAL_GROUP_NOTIFICATION,
-        GeneralNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION -> GROUP_TITLE
+        GeneralNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION,
+        GeneralNotificationType.TUTORIAL_GROUP_SESSION_CANCELLED_NOTIFICATION,
+        GeneralNotificationType.TUTORIAL_GROUP_SESSION_REACTIVATED_NOTIFICATION -> GROUP_TITLE
         GeneralNotificationType.IRIS_RESPONSE_NOTIFICATION -> IRIS_ANSWER
         else -> EXERCISE_TITLE
     }
@@ -227,7 +275,7 @@ class GeneralNotificationDisplayTest {
         courseId = 3L,
         creationDate = Clock.System.now(),
         category = NotificationCategory.GENERAL,
-        parameters = parameters,
+        flatParameters = parameters,
         status = NotificationStatus.UNSEEN
     )
 
@@ -270,7 +318,7 @@ class GeneralNotificationDisplayTest {
             token,
             GeneralArtemisNotification(
                 courseNotificationDTO = dto(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION)
-                    .copy(parameters = parameters.copy(dueDate = (Clock.System.now() + 2.hours).toString())),
+                    .copy(flatParameters = parameters.copy(dueDate = (Clock.System.now() + 2.hours).toString())),
                 version = SUPPORTED_VERSION
             )
         )
@@ -300,7 +348,7 @@ class GeneralNotificationDisplayTest {
             token,
             GeneralArtemisNotification(
                 courseNotificationDTO = dto(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION)
-                    .copy(parameters = parameters.copy(courseIconUrl = "courses/3/icons/icon.png")),
+                    .copy(flatParameters = parameters.copy(courseIconUrl = "courses/3/icons/icon.png")),
                 version = SUPPORTED_VERSION
             )
         )
@@ -435,7 +483,7 @@ class GeneralNotificationDisplayTest {
 
     private fun notificationWithIcon(dueDate: Instant? = null) = GeneralArtemisNotification(
         courseNotificationDTO = dto(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION)
-            .copy(parameters = parameters.copy(courseIconUrl = "courses/3/icons/icon.png", dueDate = dueDate?.toString())),
+            .copy(flatParameters = parameters.copy(courseIconUrl = "courses/3/icons/icon.png", dueDate = dueDate?.toString())),
         version = SUPPORTED_VERSION
     )
 
@@ -487,7 +535,7 @@ class GeneralNotificationDisplayTest {
             token,
             GeneralArtemisNotification(
                 courseNotificationDTO = dto(GeneralNotificationType.NEW_EXERCISE_NOTIFICATION)
-                    .copy(parameters = parameters.copy(courseTitle = null)),
+                    .copy(flatParameters = parameters.copy(courseTitle = null)),
                 version = SUPPORTED_VERSION
             )
         )

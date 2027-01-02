@@ -40,6 +40,8 @@ object CourseNotificationDTOExtractor {
             GeneralNotificationType.REGISTERED_TO_TUTORIAL_GROUP_NOTIFICATION -> extractRegisteredToTutorialGroupPlaceholders(courseNotificationDTO.parameters)
             GeneralNotificationType.DEREGISTERED_FROM_TUTORIAL_GROUP_NOTIFICATION -> extractDeregisteredFromTutorialGroupPlaceholders(courseNotificationDTO.parameters)
             GeneralNotificationType.TUTORIAL_GROUP_DELETED_NOTIFICATION -> extractTutorialGroupDeletedPlaceholders(courseNotificationDTO.parameters)
+            GeneralNotificationType.TUTORIAL_GROUP_SESSION_CANCELLED_NOTIFICATION -> extractTutorialGroupSessionCancelledPlaceholders(courseNotificationDTO.parameters)
+            GeneralNotificationType.TUTORIAL_GROUP_SESSION_REACTIVATED_NOTIFICATION -> extractTutorialGroupSessionReactivatedPlaceholders(courseNotificationDTO.parameters)
             GeneralNotificationType.IRIS_RESPONSE_NOTIFICATION -> extractIrisResponsePlaceholders(courseNotificationDTO.parameters)
             // Unknown fallback
             else -> emptyList()
@@ -206,6 +208,24 @@ object CourseNotificationDTOExtractor {
         return listOf(
             params.courseTitle ?: "",
             params.groupTitle ?: ""
+        )
+    }
+
+    private fun extractTutorialGroupSessionCancelledPlaceholders(params: CourseNotificationParameters): List<String> {
+        return listOf(
+            params.courseTitle ?: "",
+            params.groupTitle ?: "",
+            params.sessionDates ?: "",
+            // The end of the sentence: the reason is optional.
+            params.notificationText?.trim()?.takeIf { it.isNotEmpty() }?.let { reason -> ": $reason" } ?: "."
+        )
+    }
+
+    private fun extractTutorialGroupSessionReactivatedPlaceholders(params: CourseNotificationParameters): List<String> {
+        return listOf(
+            params.courseTitle ?: "",
+            params.groupTitle ?: "",
+            params.sessionDates ?: ""
         )
     }
 

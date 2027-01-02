@@ -41,6 +41,8 @@
     <string name="push_notification_title_tutorialGroupRegistered">Für Übungsgruppe registriert</string>
     <string name="push_notification_title_tutorialGroupAssigned">Leitung einer Übungsgruppe zugeteilt</string>
     <string name="push_notification_title_tutorialGroupDeleted">Übungsgruppe gelöscht</string>
+    <string name="push_notification_title_tutorialGroupSessionCancelled">Übungstermin abgesagt</string>
+    <string name="push_notification_title_tutorialGroupSessionReactivated">Übungstermin findet statt</string>
     <string name="push_notification_title_tutorialGroupUnassigned">Leitung einer Übungsgruppe entzogen</string>
     <string name="push_notification_title_newCpcPlagiarismCheck">Neue Übereinstimmung</string>
 
@@ -70,6 +72,8 @@
     <string name="push_notification_text_tutorialGroupAssigned">Dir wurde von %3$s die Leitung der Übungsgruppe %2$s zugeteilt.</string>
     <string name="push_notification_text_tutorialGroupUnassigned">Dir wurde von %3$s die Leitung der Übungsgruppe %2$s entzogen.</string>
     <string name="push_notification_text_tutorialGroupDeleted">Die Übungsgruppe %2$s wurde gelöscht.</string>
+    <string name="push_notification_text_tutorialGroupSessionCancelled">Die Übungsgruppe %2$s findet am %3$s nicht statt%4$s</string>
+    <string name="push_notification_text_tutorialGroupSessionReactivated">Die Übungsgruppe %2$s findet am %3$s doch statt.</string>
 
     <string name="public_title_message">Neue Nachricht von %1$s: %2$s</string>
     <string name="public_title_announcement">Neue Ankündigung von %1$s</string>

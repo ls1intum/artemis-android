@@ -34,6 +34,18 @@ repositories {
     maven("https://reposilite.aet.cit.tum.de/releases")
     mavenCentral()
     maven("https://jitpack.io")
+    // The diagram renderer is published as a GitHub release of ls1intum/Apollon
+    exclusiveContent {
+        forRepository {
+            ivy("https://github.com/ls1intum/Apollon/releases/download") {
+                patternLayout {
+                    artifact("go-renderer-mobile-v[revision]/[artifact].[ext]")
+                    ivy("go-renderer-mobile-v[revision]/ivy.xml")
+                }
+            }
+        }
+        filter { includeModule("de.tum.cit.ase", "apollon-renderer") }
+    }
 }
 
 dependencies {

@@ -1,5 +1,6 @@
 package de.tum.informatics.www1.artemis.native_app.feature.exercise_view
 
+import androidx.lifecycle.viewModelScope
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContext
 import de.tum.informatics.www1.artemis.native_app.core.common.artemis_context.ArtemisContextImpl
 import de.tum.informatics.www1.artemis.native_app.core.common.test.UnitTest
@@ -19,10 +20,12 @@ import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.ExerciseV
 import de.tum.informatics.www1.artemis.native_app.feature.metis.manageconversations.service.network.impl.ChannelServiceStub
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -43,6 +46,8 @@ class ExerciseReloadFailureTest {
     @Volatile
     private var response: NetworkResponse<Exercise> = NetworkResponse.Response(TextExercise(id = 5, title = "Essay"))
 
+    private var viewModel: ExerciseViewModel? = null
+
     @Before
     fun setUp() {
         Dispatchers.setMain(Dispatchers.Unconfined)
@@ -50,6 +55,8 @@ class ExerciseReloadFailureTest {
 
     @After
     fun tearDown() {
+        // The view model continues on background threads, which must not use the main dispatcher while it is reset
+        runBlocking { viewModel?.viewModelScope?.coroutineContext?.job?.cancelAndJoin() }
         Dispatchers.resetMain()
     }
 
@@ -88,6 +95,7 @@ class ExerciseReloadFailureTest {
                 override val currentNetworkStatus = flowOf(NetworkStatusProvider.NetworkStatus.Internet)
             }
         )
+        this@ExerciseReloadFailureTest.viewModel = viewModel
 
         withTimeout(5_000) {
             viewModel.exerciseDataState.filterSuccess().first()

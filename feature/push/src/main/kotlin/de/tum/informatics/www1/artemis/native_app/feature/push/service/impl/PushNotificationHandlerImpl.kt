@@ -24,8 +24,7 @@ import kotlinx.serialization.json.Json
 
 class PushNotificationHandlerImpl(
     private val context: Context,
-    private val notificationManager: NotificationManager,
-    private val supportedPushNotificationVersion: Int = PUSH_NOTIFICATION_VERSION
+    private val notificationManager: NotificationManager
 ) : PushNotificationHandler {
 
     companion object {
@@ -36,10 +35,18 @@ class PushNotificationHandlerImpl(
             coerceInputValues = true
         }
 
-        /// The version is 1, as of Artemis 6.6.7.
+        /// The push body versions this app understands, declared in `Constants.PUSH_NOTIFICATION_VERSION` on the
+        /// server.
         ///
-        /// The version is declared in the constants of Artemis, see [source](https://github.com/ls1intum/Artemis/blob/6.6.7/src/main/java/de/tum/in/www1/artemis/config/Constants.java#L318).
-        private const val PUSH_NOTIFICATION_VERSION = 1
+        /// Version 1 carries the values as the flat `parameters` map. Version 2 carries the typed `payload` instead,
+        /// which `CourseNotificationDTO` already reads, and the server raises it once
+        /// `artemis.compatible-versions.android.min` rules out the app versions that only accept 1.
+        ///
+        /// A set rather than a single value on purpose. This used to compare for equality, which made the server's
+        /// version field useless as a compatibility signal: any raise silently dropped every notification on every
+        /// installed app, so the server could never raise it without a lockstep release. Accepting the versions we can
+        /// actually decode is what lets the server move on its own.
+        private val SUPPORTED_PUSH_NOTIFICATION_VERSIONS = setOf(1, 2)
 
         internal fun isNotificationContextInVisibleMetisContexts(
             notification: ArtemisNotification<out NotificationType>,
@@ -103,10 +110,10 @@ class PushNotificationHandlerImpl(
                 return false
             }
 
-            version.version != supportedPushNotificationVersion -> {
+            version.version !in SUPPORTED_PUSH_NOTIFICATION_VERSIONS -> {
                 Log.d(
                     TAG,
-                    "Received push notification has version ${version.version}, but we only support $supportedPushNotificationVersion -> discarding"
+                    "Received push notification has version ${version.version}, but we only support $SUPPORTED_PUSH_NOTIFICATION_VERSIONS -> discarding"
                 )
                 return false
             }

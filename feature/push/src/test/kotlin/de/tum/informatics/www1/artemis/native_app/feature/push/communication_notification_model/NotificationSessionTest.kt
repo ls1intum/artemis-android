@@ -364,7 +364,7 @@ class NotificationSessionTest {
             courseId = 3,
             creationDate = Clock.System.now(),
             category = NotificationCategory.COMMUNICATION,
-            parameters = CourseNotificationParameters(
+            flatParameters = CourseNotificationParameters(
                 courseTitle = "Test Course",
                 postMarkdownContent = "text",
                 channelName = "random",
@@ -387,7 +387,7 @@ class NotificationSessionTest {
             courseId = 1L,
             creationDate = Clock.System.now(),
             category = NotificationCategory.GENERAL,
-            parameters = CourseNotificationParameters(
+            flatParameters = CourseNotificationParameters(
                 courseTitle = "Test Course",
                 exerciseId = 4L,
                 exerciseTitle = "Exercise"

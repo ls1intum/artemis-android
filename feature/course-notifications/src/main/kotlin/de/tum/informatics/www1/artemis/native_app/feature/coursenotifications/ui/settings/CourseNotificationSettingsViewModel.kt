@@ -94,6 +94,8 @@ internal class CourseNotificationSettingsViewModel(
                 .toList()
                 .sortedBy { (k, _) -> k.toIntOrNull() ?: 0 }
                 .map { (k, v) -> (types[k] ?: CourseNotificationType.UNKNOWN) to v }
+                // There is no name to show for a type that this version does not know
+                .filter { (type, _) -> type != CourseNotificationType.UNKNOWN }
         }
             .stateIn(viewModelScope + coroutineContext, SharingStarted.Eagerly, emptyList())
 
