@@ -124,8 +124,17 @@ interface MetisStorageService {
 
     /**
      * Update the post with the same id in the database. If this post does not exist, no action is taken.
+     *
+     * @param isLiveUpdate if [post] comes from the websocket. Such a message goes to several users, so its bookmarks
+     * are not those of this user, and the stored bookmarks of the post and its answers are kept.
      */
-    suspend fun updatePost(token: SessionToken, host: String, metisContext: MetisContext, post: StandalonePost): Boolean
+    suspend fun updatePost(
+        token: SessionToken,
+        host: String,
+        metisContext: MetisContext,
+        post: StandalonePost,
+        isLiveUpdate: Boolean = false
+    ): Boolean
 
     /**
      * Insert a post that has been created live and are thus not sent by a regular rest request.

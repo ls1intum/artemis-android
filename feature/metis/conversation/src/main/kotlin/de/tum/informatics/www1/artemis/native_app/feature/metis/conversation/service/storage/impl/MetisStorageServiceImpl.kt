@@ -503,7 +503,8 @@ internal class MetisStorageServiceImpl(
         token: SessionToken,
         host: String,
         metisContext: MetisContext,
-        post: StandalonePost
+        post: StandalonePost,
+        isLiveUpdate: Boolean
     ): Boolean {
         val metisDao = databaseProvider.metisDao
         return commitTransaction(token) {
@@ -525,12 +526,30 @@ internal class MetisStorageServiceImpl(
                 host,
                 metisContext,
                 clientSidePostId,
-                actPost,
+                if (isLiveUpdate) actPost.withStoredBookmarks(metisDao, host, clientSidePostId) else actPost,
                 isLiveCreated = false
             )
             Unit
         } != null
     }
+
+    /**
+     * A live update always contains a value for the bookmark, even if it is not the one of this user. So the received
+     * value is ignored, and an answer that is not stored yet counts as not saved.
+     */
+    private suspend fun StandalonePost.withStoredBookmarks(
+        metisDao: MetisDao,
+        host: String,
+        clientSidePostId: String
+    ): StandalonePost = copy(
+        isSaved = metisDao.queryIsPostSaved(clientSidePostId),
+        answers = answers?.map { answer ->
+            val answerClientPostId = answer.id?.let {
+                metisDao.queryClientPostId(host, it, BasePostingEntity.PostingType.ANSWER)
+            }
+            answer.copy(isSaved = answerClientPostId?.let { metisDao.queryIsPostSaved(it) } ?: false)
+        }
+    )
 
     override suspend fun insertLiveCreatedPost(
         token: SessionToken,

@@ -410,6 +410,9 @@ interface MetisDao {
     @Query("select author_role from postings where id = :clientPostId")
     suspend fun queryPostAuthorRole(clientPostId: String): UserRole?
 
+    @Query("select is_saved from postings where id = :clientPostId")
+    suspend fun queryIsPostSaved(clientPostId: String): Boolean?
+
     @Query("select server_post_id from metis_post_context where server_id = :serverId and client_post_id = :clientPostId")
     suspend fun queryServerSidePostId(serverId: String, clientPostId: String): Long
 }
