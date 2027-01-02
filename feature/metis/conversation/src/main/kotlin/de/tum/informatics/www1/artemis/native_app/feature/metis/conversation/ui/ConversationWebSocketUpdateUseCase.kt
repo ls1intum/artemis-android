@@ -51,7 +51,7 @@ class ConversationWebSocketUpdateUseCase(
             }
 
             MetisCrudAction.UPDATE -> {
-                metisStorageService.updatePost(token, host, context, dto.post)
+                metisStorageService.updatePost(token, host, context, dto.post, isLiveUpdate = true)
             }
 
             MetisCrudAction.DELETE -> {
