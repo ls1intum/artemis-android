@@ -1,0 +1,9 @@
+- Neu: Chatte mit Iris in Kursen, Vorlesungen und Aufgaben
+- Neu: Suche in einem oder in allen Kursen
+- Neu: Die App ist vollständig auf Deutsch verfügbar
+- Neu: Kalender-Widget für den Startbildschirm
+- Neu: Teile Text, Bilder und Dateien in einer Konversation
+- Neu: Du siehst, wenn ein Termin deiner Übungsgruppe ausfällt
+- Markiere Konversationen als ungelesen und wische zum Antworten
+- Anderswo gelesene Konversationen sind auch hier gelesen
+- Login, Quiz und Videos sind zuverlässiger
