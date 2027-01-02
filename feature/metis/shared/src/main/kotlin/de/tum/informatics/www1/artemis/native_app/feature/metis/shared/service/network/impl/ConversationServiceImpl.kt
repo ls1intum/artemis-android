@@ -569,6 +569,8 @@ class ConversationServiceImpl(private val ktorProvider: KtorProvider) : Conversa
                     parameter("page", 0)
                     // The server reads the page size of a Spring Pageable from "size".
                     parameter("size", count)
+                    // Servers before 10.11 ignore this and mark the conversation as read.
+                    parameter("markAsRead", false)
                 }
 
                 cookieAuth(authToken)

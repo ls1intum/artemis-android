@@ -24,6 +24,7 @@ import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.content.d
 import de.tum.informatics.www1.artemis.native_app.feature.metis.shared.service.network.ConversationService
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
@@ -87,6 +88,22 @@ class ConversationOverviewMarkAsUnreadTest {
         assertTrue(result)
         coVerify(exactly = 1) { fixture.conversationService.markMessageAsUnread(COURSE_ID, CONVERSATION_ID, 22L, any(), any()) }
         coVerify(exactly = 1) { fixture.conversationService.getNewestMessages(COURSE_ID, CONVERSATION_ID, 50, any(), any()) }
+        assertNull(fixture.viewModel.markAsUnreadError.value)
+    }
+
+    @Test
+    fun `marks the conversation as read before it marks a message as unread`() = runTest {
+        val fixture = Fixture(this).also { currentFixture = it }
+        fixture.givenMessages(message(id = 21L, authorId = OTHER_USER_ID, epochSeconds = 100))
+        coEvery { fixture.conversationService.markConversationAsRead(any(), any(), any(), any()) } returns
+                NetworkResponse.Failure(RuntimeException("500"))
+
+        assertTrue(fixture.markAsUnread())
+
+        coVerifyOrder {
+            fixture.conversationService.markConversationAsRead(COURSE_ID, CONVERSATION_ID, any(), any())
+            fixture.conversationService.markMessageAsUnread(COURSE_ID, CONVERSATION_ID, 21L, any(), any())
+        }
         assertNull(fixture.viewModel.markAsUnreadError.value)
     }
 
@@ -230,6 +247,7 @@ class ConversationOverviewMarkAsUnreadTest {
                     )
                 )
             }
+            coEvery { markConversationAsRead(any(), any(), any(), any()) } returns NetworkResponse.Response(true)
             coEvery { markMessageAsUnread(any(), any(), any(), any(), any()) } returns NetworkResponse.Response(true)
         }
 

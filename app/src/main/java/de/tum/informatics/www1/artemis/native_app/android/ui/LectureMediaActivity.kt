@@ -38,6 +38,7 @@ class LectureMediaActivity : ComponentActivity() {
         private const val KIND = "kind"
         private const val PAGE = "page"
         private const val EPOCH = "epoch"
+        private const val COMPLETION_URL = "completion_url"
         internal const val DESCRIPTION = "description"
         private const val RELATED_SOURCE = "related_source"
         private const val RELATED_TITLE = "related_title"
@@ -98,6 +99,7 @@ class LectureMediaActivity : ComponentActivity() {
                 putExtra(SHARE_NOTICE, request.shareNotice.name)
                 putExtra(EPOCH, processEpoch)
                 request.initialPage?.let { putExtra(PAGE, it) }
+                putExtra(COMPLETION_URL, request.completionUrl)
                 writeMetadata(this, request)
             }
     }
@@ -173,6 +175,7 @@ class LectureMediaActivity : ComponentActivity() {
                                         pdfFilename(url, title),
                                         session.serverUrl,
                                         progress,
+                                        completionUrl = intent.getStringExtra(COMPLETION_URL),
                                     )
                                 }
                                 PdfPage(

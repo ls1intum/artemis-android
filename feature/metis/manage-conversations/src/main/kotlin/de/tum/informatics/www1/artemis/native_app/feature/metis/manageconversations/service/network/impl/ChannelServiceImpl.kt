@@ -59,6 +59,8 @@ class ChannelServiceImpl(
             parameter("size", 50)
             parameter("filterToCourseWide", "true")
             parameter("filterToUnresolved", "true")
+            // Only finds the channels, the user does not see the messages. Servers before 10.11 ignore this.
+            parameter("markAsRead", "false")
         }.bind {
             it.map { message ->
                 message.conversation ?: error("Conversation is null")

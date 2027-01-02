@@ -761,8 +761,8 @@ class ConversationOverviewViewModel(
      * muting and archiving do, so that the unread counts are the server's. Does nothing while another call runs, so
      * that a double tap sends one request.
      *
-     * Loading the messages of a single conversation also makes the server update the last read date of the user, but
-     * that call returns before the message is marked, so the order of the two requests keeps the message unread.
+     * The conversation is marked as read first: the server can only mark a message as unread for a member, and marking a
+     * course-wide channel as read makes the user a member of it.
      */
     fun markConversationAsUnread(conversationId: Long): Deferred<Boolean> {
         if (!isMarkingAsUnread.compareAndSet(false, true)) {
@@ -813,6 +813,14 @@ class ConversationOverviewViewModel(
             _markAsUnreadError.value = MarkAsUnreadError.NoMessageOfOthers
             return false
         }
+
+        // If this fails, the next request decides whether the message is unread.
+        conversationService.markConversationAsRead(
+            courseId = courseId,
+            conversationId = conversationId,
+            authToken = authToken,
+            serverUrl = serverUrl
+        )
 
         val isSuccessful = conversationService.markMessageAsUnread(
             courseId = courseId,

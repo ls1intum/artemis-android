@@ -62,6 +62,7 @@ class QuizTrainingServiceTest {
                         )
                     }
                     else -> {
+                        assertEquals("QUERY", r.method.value)
                         assertEquals("1", r.url.parameters["page"])
                         assertEquals("10", r.url.parameters["size"])
                         assertEquals("id,asc", r.url.parameters["sort"])
@@ -124,6 +125,43 @@ class QuizTrainingServiceTest {
                 c.close()
             }
         }
+
+    @Test
+    fun `an older server that refuses QUERY gets the same request as POST`() = runBlocking {
+        val requests = mutableListOf<String>()
+        val c =
+            client(
+                MockEngine { r ->
+                    requests +=
+                        "${r.method.value} ${r.url.parameters["page"]} ${(r.body as TextContent).text}"
+                    respond(
+                        "[]",
+                        if (r.method == HttpMethod.Post) HttpStatusCode.OK
+                        else HttpStatusCode.BadRequest,
+                        headersOf(
+                            HttpHeaders.ContentType to listOf("application/json"),
+                            "X-Has-Next" to listOf("true"),
+                        ),
+                    )
+                }
+            )
+        try {
+            val api =
+                QuizTrainingService(
+                    object : KtorProvider {
+                        override val ktorClient = c
+                    },
+                    "https://older-server.example",
+                    "token",
+                    7,
+                )
+            assertTrue(api.loadPage(TrainingPageRequest(0, listOf(80), false)).hasNext)
+            assertTrue(api.loadPage(TrainingPageRequest(1, listOf(80), false)).hasNext)
+            assertEquals(listOf("QUERY 0 [80]", "POST 0 [80]", "POST 1 [80]"), requests)
+        } finally {
+            c.close()
+        }
+    }
 
     @Test
     fun `redirects are rejected without following and missing pagination header fails`() =

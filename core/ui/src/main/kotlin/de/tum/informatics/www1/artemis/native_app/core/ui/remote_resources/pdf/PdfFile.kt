@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -22,13 +23,19 @@ import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.r
 import de.tum.informatics.www1.artemis.native_app.core.ui.remote_resources.pdf.render.state.PdfReaderState
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+
+private const val TAG = "PdfFile"
 
 /**
  * Class representing a PDF file that can be downloaded and shared. Used for lecture unit
@@ -47,11 +54,15 @@ class PdfFile(
     documentScopeKey: String,
     /** An already authenticated file owned by the caller (e.g. an embedded review); it is rendered as is. */
     private val localFile: File? = null,
+    /** Gets one PUT request after the file was loaded. */
+    completionUrl: String? = null,
 ) : BaseFile(authToken, filename, url, serverUrl) {
 
     // Position identity deliberately ignores token/version queries. Bytes belong only to this open
     // reader: reuse between modes, but fetch again after dismissal/reopen even at a stable URL.
     private val readerCacheKey = "$documentScopeKey:${java.util.UUID.randomUUID()}"
+
+    private val pendingCompletionUrl = AtomicReference(completionUrl)
 
     private var pageOwners = 0
     private var retainedDocument: PdfDocumentCache.Lease? = null
@@ -179,6 +190,7 @@ class PdfFile(
                     ownedLease = null
                     rendering = null
                 }
+                reportCompletion()
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -187,6 +199,24 @@ class PdfFile(
             } finally {
                 rendering?.close()
                 ownedLease?.close()
+            }
+        }
+    }
+
+    /**
+     * Servers before 10.11 do not know this request, but have already completed the lecture units. A failure does not
+     * concern the reader of the file, and closing the page must not stop the request.
+     */
+    private suspend fun reportCompletion() {
+        val url = pendingCompletionUrl.getAndSet(null) ?: return
+        withContext(NonCancellable) {
+            try {
+                withMediaResponse(
+                    mediaHttpClient(serverUrl, authToken),
+                    Request.Builder().url(url).put(ByteArray(0).toRequestBody()).build(),
+                ) {}
+            } catch (error: IOException) {
+                Log.w(TAG, "Could not complete the lecture units", error)
             }
         }
     }

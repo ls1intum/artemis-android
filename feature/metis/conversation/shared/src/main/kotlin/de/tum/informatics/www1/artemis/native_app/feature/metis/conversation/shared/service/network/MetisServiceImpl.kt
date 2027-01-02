@@ -125,6 +125,8 @@ class MetisServiceImpl(
                 parameter("pagingEnabled", true)
                 parameter("page", pageNum)
                 parameter("size", pageSize)
+                // The chat list marks the conversation as read with a request of its own. Servers before 10.11 ignore this.
+                parameter("markAsRead", false)
 
                 cookieAuth(authToken)
             }.body()

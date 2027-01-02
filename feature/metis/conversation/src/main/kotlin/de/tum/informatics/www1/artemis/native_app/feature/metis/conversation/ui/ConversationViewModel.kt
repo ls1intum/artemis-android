@@ -207,6 +207,7 @@ internal open class ConversationViewModel(
     val chatListUseCase = ConversationChatListUseCase(
         viewModelScope = viewModelScope,
         metisService = metisService,
+        conversationService = conversationService,
         metisStorageService = metisStorageService,
         metisContext = metisContext,
         onRequestSoftReload = onRequestSoftReload,

@@ -68,6 +68,7 @@ class ConversationServiceMarkAsUnreadRequestTest {
         assertEquals("DESCENDING", request.url.parameters["sortingOrder"])
         assertEquals("0", request.url.parameters["page"])
         assertEquals("50", request.url.parameters["size"])
+        assertEquals("false", request.url.parameters["markAsRead"])
         val messages = assertIs<NetworkResponse.Response<List<*>>>(response).data
         assertEquals(1, messages.size)
     }

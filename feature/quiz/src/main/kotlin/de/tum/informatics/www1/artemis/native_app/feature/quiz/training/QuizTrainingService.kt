@@ -60,7 +60,7 @@ internal class QuizTrainingService(
             }
         try {
             val response =
-                client.post(origin) {
+                client.queryOrPost(origin) {
                     cookieAuth(token)
                     contentType(ContentType.Application.Json)
                     setBody(request.questionIds)

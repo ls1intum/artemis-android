@@ -24,6 +24,8 @@ data class MediaPageRequest(
     val initialPage: Int? = null,
     val description: String? = null,
     val relatedPdf: MediaPageRequest? = null,
+    /** Gets a PUT request after the PDF was loaded, so that the server completes its lecture units. */
+    val completionUrl: String? = null,
 )
 
 fun mediaPageScope(session: ArtemisContext): String =

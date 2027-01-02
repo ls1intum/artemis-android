@@ -9,6 +9,7 @@ import de.tum.informatics.www1.artemis.native_app.core.data.service.Api
 import de.tum.informatics.www1.artemis.native_app.core.data.service.KtorProvider
 import de.tum.informatics.www1.artemis.native_app.core.data.service.StudentReviewHttpException
 import de.tum.informatics.www1.artemis.native_app.core.data.service.artemis_context.LoggedInBasedServiceImpl
+import de.tum.informatics.www1.artemis.native_app.core.data.service.queryOrPost
 import de.tum.informatics.www1.artemis.native_app.core.data.service.studentReviewGet
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.problemstatement.ProblemStatement
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.service.ProblemStatementService
@@ -16,7 +17,6 @@ import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.service.d
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.service.dto.RenderedProblemStatementDto
 import de.tum.informatics.www1.artemis.native_app.feature.exerciseview.service.dto.TestFeedbackDto
 import io.ktor.client.call.body
-import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.appendPathSegments
@@ -52,7 +52,7 @@ class ProblemStatementServiceImpl(
                 expectSuccess = true
             }
             try {
-                client.post(session.serverUrl) {
+                client.queryOrPost(session.serverUrl) {
                     url { appendPathSegments(*Api.Exercise.path, "problem-statement", "render") }
                     contentType(ContentType.Application.Json)
                     cookieAuth(session.authToken)

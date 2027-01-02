@@ -80,5 +80,6 @@ class ChannelServiceImplUnresolvedChannelsRequestTest {
         assertEquals("3,4", parameters["conversationIds"])
         assertEquals("0", parameters["page"])
         assertEquals("50", parameters["size"])
+        assertEquals("false", parameters["markAsRead"])
     }
 }
